@@ -21,6 +21,28 @@ npm run start:pwa      # ng serve
 `models` is a workspace dependency of `server` and `pwa`. Edits in `models/`
 take effect in the consumers without a publish/install cycle.
 
+## Meridian (v19 playtest)
+
+[AXIS v19 "Meridian"](./docs/AXIS_Rulebook_v19.md) is a 4×4 redesign being
+playtested alongside the v18 online game. Its rules engine and bot live in
+`models/src/Meridian/`. To play it locally against the bot or pass-and-play,
+with no server or login needed:
+
+```bash
+npm run build:models   # rebuild after changing models/
+npm run develop:pwa    # then open http://localhost:4200/meridian
+```
+
+`/meridian-3d` is the same game in 3D (three.js, with cannon-es physics
+dice). Both pages share one game-flow controller
+(`pwa/src/app/meridian/meridian.controller.ts`). The 3D scene animates the
+engine's domain events (`State.lastEvents`, see `models/src/Meridian/events.ts`),
+and the engine stays the only authority. The 2D page is the fallback if WebGL
+isn't available.
+
+If the page still runs old rules after a models change, stop the dev server,
+delete `pwa/.angular/cache`, and start it again.
+
 ## History
 
 This repo was assembled from three formerly-separate repos via `git subtree add`,
