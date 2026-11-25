@@ -14,6 +14,11 @@ export const routes: Routes = [
         path: 'meridian',
         loadComponent: () => import('./meridian/meridian.page').then(m => m.MeridianPage),
     },
+    /** The same playtest in 3D (three.js). Lazy, so three.js and the physics stay out of the initial bundle. */
+    {
+        path: 'meridian-3d',
+        loadComponent: () => import('./meridian/meridian-3d/meridian-3d.page').then(m => m.Meridian3dPage),
+    },
     {
         path: 'create-profile',
         canActivate: [authGuard],

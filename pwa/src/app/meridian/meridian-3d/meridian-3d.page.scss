@@ -1,0 +1,105 @@
+@use '../meridian-hud' as hud;
+
+:host { display: block; position: relative; height: 100vh; height: 100dvh; overflow: hidden; color: #fff; }
+
+.hud {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: grid;
+    grid-template:
+        'top top top' auto
+        'players slot log' 1fr
+        'players bottom log' auto / minmax(220px, 270px) 1fr minmax(240px, 320px);
+    pointer-events: none;
+}
+.top, .players > *, .log-col > *, .controls, .failure { pointer-events: auto; }
+
+.top {
+    grid-area: top;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 10px 16px;
+    background: linear-gradient(rgba(5, 8, 16, 0.92), rgba(5, 8, 16, 0.5));
+    h1 { font-size: 1.15rem; }
+}
+.version { color: var(--color-air); font-size: 0.8em; margin-left: 6px; }
+.status { color: rgba(255, 255, 255, 0.7); font-size: 0.85rem; }
+.actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { @include hud.btn; text-decoration: none; padding: 6px 12px; }
+.log-toggle { display: none; }
+
+.players { grid-area: players; display: flex; flex-direction: column; gap: 10px; padding: 12px; align-self: start; }
+.log-col { grid-area: log; padding: 12px; align-self: start; --log-height: 58vh; }
+.slot { grid-area: slot; min-height: 0; }
+
+.bottom { grid-area: bottom; padding: 6px 12px 14px; text-align: center; }
+.prompt {
+    margin: 0 auto 8px;
+    max-width: 640px;
+    min-height: 1.4em;
+    font-size: 1.02rem;
+    text-shadow: 0 1px 8px #000, 0 0 2px #000;
+}
+.controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 40px; }
+
+.banner {
+    position: fixed;
+    left: 50%;
+    top: 42%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+    animation: banner 1.7s ease both;
+    h2 { font-size: clamp(1.8rem, 6vw, 3.2rem); letter-spacing: 0.2em; text-shadow: 0 0 24px rgba(160, 180, 255, 0.9); }
+    p { margin: 4px 0 0; font-size: 1rem; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.8); text-transform: uppercase; }
+}
+@keyframes banner {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
+    15%, 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .banner { animation-name: banner-fade; }
+    @keyframes banner-fade { 0%, 100% { opacity: 0; } 15%, 70% { opacity: 1; } }
+}
+
+.failure {
+    position: fixed;
+    inset: 30% 10% auto;
+    padding: 20px;
+    text-align: center;
+    border-radius: 12px;
+    background: var(--color-bg-1);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+@media (max-width: 899px) {
+    .hud {
+        grid-template:
+            'top' auto
+            'players' auto
+            'slot' 1fr
+            'bottom' auto / 1fr;
+    }
+    .top { padding: 8px 10px; gap: 4px 10px; h1 { font-size: 0.95rem; } }
+    .status { font-size: 0.75rem; }
+    .actions { gap: 4px; }
+    .btn { padding: 5px 8px; font-size: 0.8rem; }
+    .log-toggle { display: inline-block; }
+    .players { flex-direction: row; padding: 4px 8px; gap: 6px; > * { flex: 1; min-width: 0; } }
+    .log-col {
+        display: none;
+        position: fixed;
+        top: 96px;
+        left: 8px;
+        right: 8px;
+        z-index: 5;
+        padding: 0;
+        --log-height: 50vh;
+        &.open { display: block; }
+    }
+    .prompt { font-size: 0.92rem; }
+}

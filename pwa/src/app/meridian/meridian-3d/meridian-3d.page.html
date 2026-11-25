@@ -1,0 +1,70 @@
+<app-meridian-stage
+    [slot]="slot"
+    [fast]="fast()"
+    (narration)="narration.set($event)"
+    (banner)="showBanner($event)"
+    (touchArmed)="touchArmed.set($event)"
+    (failed)="failure.set($event)">
+</app-meridian-stage>
+
+<div class="hud">
+    <header class="top">
+        <h1>AXIS <span class="version">Meridian</span></h1>
+        <span class="status">{{ game.status() }}</span>
+        <nav class="actions">
+            <a class="btn" routerLink="/meridian" title="Open the 2D board">2D</a>
+            <button type="button" class="btn" [class.on]="fast()" [attr.aria-pressed]="fast()" (click)="fast.set(!fast())">Fast</button>
+            <button type="button" class="btn log-toggle" [class.on]="logOpen()" [attr.aria-pressed]="logOpen()" (click)="logOpen.set(!logOpen())">Log</button>
+            <button type="button" class="btn" [disabled]="game.history().length <= 1" (click)="game.undo()">Undo</button>
+            <button type="button" class="btn" (click)="game.rulesOpen.set(true)">Rules</button>
+            <button type="button" class="btn primary" (click)="game.setupOpen.set(true)">New game</button>
+        </nav>
+    </header>
+
+    @if (game.state()) {
+        <aside class="players">
+            @for (side of game.sides; track side) {
+                <app-meridian-player-panel [side]="side" [compact]="true" [showDice]="!narrow()"></app-meridian-player-panel>
+            }
+        </aside>
+
+        <aside class="log-col" [class.open]="logOpen()">
+            <app-meridian-log></app-meridian-log>
+        </aside>
+    }
+
+    <div class="slot" #slot></div>
+
+    <footer class="bottom">
+        <p class="prompt" aria-live="polite">{{ prompt() }}</p>
+        <div class="controls">
+            @for (d of draftChips(); track d.id) {
+                <app-meridian-die [face]="d.face" [compact]="true" [clickable]="true" (picked)="game.onPoolDie(d)"></app-meridian-die>
+            }
+            @if (game.canOverride()) {
+                <button type="button" class="btn" [class.on]="game.overrideMode()" (click)="game.toggleOverride()">Override</button>
+            }
+            @if (game.rally()) {
+                <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
+            }
+        </div>
+    </footer>
+
+    @if (banner(); as b) {
+        @for (id of [b.id]; track id) {
+            <div class="banner" aria-hidden="true">
+                <h2>{{ b.title }}</h2>
+                <p>{{ b.subtitle }}</p>
+            </div>
+        }
+    }
+
+    @if (failure()) {
+        <div class="failure" role="alert">
+            <p>The 3D board couldn't start on this device ({{ failure() }}).</p>
+            <a class="btn primary" routerLink="/meridian">Play on the 2D board</a>
+        </div>
+    }
+</div>
+
+<app-meridian-dialogs></app-meridian-dialogs>

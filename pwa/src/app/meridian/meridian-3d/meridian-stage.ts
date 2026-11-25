@@ -1,0 +1,162 @@
+import {
+    afterNextRender,
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    DestroyRef,
+    effect,
+    ElementRef,
+    inject,
+    input,
+    NgZone,
+    output,
+    signal,
+    viewChild,
+} from '@angular/core';
+import { Meridian } from 'axis-models';
+import { cellKey, MeridianChange, MeridianController, Target } from '../meridian.controller';
+import type { CellMark } from './world/board-view';
+import { FX_COLOR } from './world/textures';
+import { Interaction, MeridianWorld, WorldChange } from './world/world';
+
+export interface Banner {
+    title: string;
+    subtitle: string;
+}
+
+const markOf = (t: Target | undefined): CellMark | null =>
+    !t ? null : t === 'override-source' ? 'override-source' : t.type === 'aim' ? 'aim' : 'target';
+
+const toWorldChange = (change: MeridianChange): WorldChange => ({
+    kind: change.kind,
+    to: change.to,
+    events: change.kind === 'undo' ? [] : change.events,
+});
+
+/**
+ * Owns the 3D canvas. The world renders in its own animation loop, outside
+ * Angular change detection; this component feeds it the controller's
+ * selection state and every change, and turns taps back into controller calls.
+ */
+@Component({
+    selector: 'app-meridian-stage',
+    standalone: true,
+    template: `<canvas #canvas aria-label="Meridian board in 3D" role="img"></canvas>`,
+    styles: `
+        :host { position: fixed; inset: 0; z-index: 0; display: block; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+    `,
+    changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class MeridianStage {
+    private readonly game = inject(MeridianController);
+    private readonly zone = inject(NgZone);
+    private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+
+    /** The HUD's free area; the camera frames the table inside it. */
+    readonly slot = input<HTMLElement | null>(null);
+    readonly fast = input(false);
+
+    readonly narration = output<string>();
+    readonly banner = output<Banner>();
+    readonly touchArmed = output<boolean>();
+    readonly failed = output<string>();
+
+    private world: MeridianWorld | null = null;
+    private readonly ready = signal(false);
+
+    private readonly interaction = computed<Interaction>(() => {
+        const g = this.game;
+        const s = g.state();
+        const die = g.selectedDie();
+        const marks = new Map<number, CellMark>();
+        for (const [k, t] of g.targets()) marks.set(k, markOf(t)!);
+        let markColor = '#ffffff';
+        if (die && s && g.overrideMode()) markColor = FX_COLOR.override;
+        else if (die && s && !Meridian.isElement(die.face)) markColor = die.face === s.turn ? FX_COLOR.charge : FX_COLOR.strike;
+
+        const clickableDice = new Set<number>();
+        for (const d of s?.dice ?? []) if (g.isPoolDieClickable(d) || g.isHandDieClickable(d)) clickableDice.add(d.id);
+
+        const action = g.hoveredAction();
+        const preview = g.preview();
+        return {
+            marks,
+            markColor,
+            hovered: g.hovered(),
+            armed: g.armedElement(),
+            clickableDice,
+            selectedDie: die?.id ?? null,
+            preview:
+                s && action && preview
+                    ? {
+                          ghost: action.type === 'place' ? { position: action.target, owner: s.turn, state: s.options.runesEnter } : null,
+                          effects: preview.lastEffects,
+                          rift: g.previewRift(),
+                      }
+                    : null,
+        };
+    });
+
+    constructor() {
+        const destroyRef = inject(DestroyRef);
+        const unsubscribe = this.game.onChange(change => this.world?.enqueue(toWorldChange(change)));
+        let observer: ResizeObserver | null = null;
+        const onResize = () => this.world?.resize(this.slot()?.getBoundingClientRect() ?? null);
+
+        afterNextRender(() => {
+            this.zone.runOutsideAngular(() => {
+                try {
+                    this.world = new MeridianWorld(this.canvas().nativeElement, {
+                        busy: b => this.game.busy.set(b),
+                        hoverCell: p => this.game.hovered.set(p),
+                        tapCell: p => this.game.onCell(p),
+                        markAt: p => markOf(this.game.targets().get(cellKey(p))),
+                        tapDie: id => this.onDie(id),
+                        narrate: text => this.narration.emit(text),
+                        banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
+                        touchPreview: armed => this.touchArmed.emit(armed),
+                    });
+                } catch (e) {
+                    console.error('Meridian 3D could not start', e);
+                    this.failed.emit(e instanceof Error ? e.message : String(e));
+                    return;
+                }
+                observer = new ResizeObserver(onResize);
+                observer.observe(this.canvas().nativeElement);
+                const slot = this.slot();
+                if (slot) observer.observe(slot);
+                window.addEventListener('resize', onResize);
+                onResize();
+                const s = this.game.state();
+                if (s) this.world.enqueue({ kind: 'undo', to: s, events: [] });
+            });
+            this.ready.set(true);
+        });
+
+        effect(() => {
+            const interaction = this.interaction();
+            if (this.ready()) this.world?.setInteraction(interaction);
+        });
+        effect(() => {
+            const fast = this.fast();
+            if (this.ready()) this.world?.setFast(fast);
+        });
+
+        destroyRef.onDestroy(() => {
+            unsubscribe();
+            observer?.disconnect();
+            window.removeEventListener('resize', onResize);
+            this.world?.dispose();
+            this.world = null;
+            this.game.busy.set(false);
+        });
+    }
+
+    private onDie(id: number): void {
+        const die = this.game.state()?.dice.find(d => d.id === id);
+        if (!die) return;
+        if (die.owner === null) this.game.onPoolDie(die);
+        else this.game.onHandDie(die);
+    }
+}
