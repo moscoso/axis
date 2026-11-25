@@ -41,5 +41,10 @@
     "license": "ISC",
     "devDependencies": {
         "concurrently": "^9.2.1"
+    },
+    "overrides": {
+        "rxfire": {
+            "firebase": "^12.19.0"
+        }
     }
 }
