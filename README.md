@@ -40,8 +40,12 @@ engine's domain events (`State.lastEvents`, see `models/src/Meridian/events.ts`)
 and the engine stays the only authority. The 2D page is the fallback if WebGL
 isn't available.
 
-If the page still runs old rules after a models change, stop the dev server,
-delete `pwa/.angular/cache`, and start it again.
+The PWA dev server has dependency pre-bundling turned off (`prebundle: false`
+in `pwa/angular.json`), so it rebuilds whenever `models/dist` changes. With
+pre-bundling on, it kept serving a stale `axis-models`, which broke the
+Meridian pages in confusing ways. A dev server started before that change still
+needs one restart; if a page ever runs old rules, stop the server, delete
+`pwa/.angular/cache`, and start it again.
 
 ## History
 
