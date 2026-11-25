@@ -20,7 +20,7 @@ export function botUserId(kind: 'random' | 'heuristic', label = 'v1'): string {
 	return `${BOT_USER_PREFIX}${kind}-${label}`;
 }
 
-function isBotUser(userId: string | undefined | null): boolean {
+export function isBotUser(userId: string | undefined | null): boolean {
 	return !!userId && userId.startsWith(BOT_USER_PREFIX);
 }
 

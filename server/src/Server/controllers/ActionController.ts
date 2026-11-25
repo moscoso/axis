@@ -1,7 +1,30 @@
 import { Socket } from 'socket.io';
-import { GameServer } from '../GameServer';
-import { gameCommand, tableCommand } from 'axis-models';
+import { GameServer, RoomDealer } from '../GameServer';
+import { gameCommand, Meridian, tableCommand } from 'axis-models';
 import { LogErrors } from '../decorator/LogErrors';
+
+/** A command as clients send it: `{ name, params }`, as JSON text or an object. */
+type WireCommand = { name: string; params: any };
+
+const parseCommand = (command: unknown): WireCommand =>
+	(typeof command === 'string' ? JSON.parse(command) : command) as WireCommand;
+
+/**
+ * Rebuilds a client's game command for the game the room hosts, or explains why
+ * it can't. Meridian clients may only act (MeridianAct); dealing is the server's
+ * job, so a client can never start a game with a seed of its choosing.
+ */
+function buildGameCommand(dealer: RoomDealer, wire: WireCommand): { command?: any; error?: string } {
+	if (dealer.module.kind === 'meridian') {
+		if (wire?.name !== 'MeridianAct') return { error: `Unknown Meridian command: ${wire?.name}` };
+		const { player, action } = wire.params ?? {};
+		if ((player !== 'light' && player !== 'dark') || typeof action?.type !== 'string') {
+			return { error: 'MeridianAct needs a player side and an action.' };
+		}
+		return { command: Meridian.meridianCommand('MeridianAct', { player, action }) };
+	}
+	return { command: gameCommand(wire.name as any, wire.params) };
+}
 
 export class ActionController {
 	@LogErrors
@@ -12,11 +35,14 @@ export class ActionController {
 			socket.emit('ServerError', `Dealer for roomID: ${payload.roomID} not found`);
 			return;
 		}
-		const commandJSON = JSON.parse(payload.command);
-		const command = gameCommand(commandJSON.name, commandJSON.params);
+		const { command, error } = buildGameCommand(dealer, parseCommand(payload.command));
+		if (!command) {
+			socket.emit('ServerError', `GameError: ${error}`);
+			return;
+		}
 		const result = dealer.executeGameCommand(command);
 		if (result.isFailure) {
-			socket.emit('ServerError', `GameError: ${result.error}`);
+			socket.emit('ServerError', `GameError: ${describe(result.error)}`);
 		}
 	}
 
@@ -28,11 +54,11 @@ export class ActionController {
 			socket.emit('ServerError', `Dealer for roomID: ${payload.roomID} not found`);
 			return;
 		}
-		const commandJSON = JSON.parse(payload.command);
-		const command = tableCommand(commandJSON.name, commandJSON.params);
+		const commandJSON = parseCommand(payload.command);
+		const command = tableCommand(commandJSON.name as any, commandJSON.params);
 		const result = dealer.executeTableCommand(command);
 		if (result?.isFailure) {
-			socket.emit('ServerError', `TableError: ${result.error}`);
+			socket.emit('ServerError', `TableError: ${describe(result.error)}`);
 		}
 	}
 
@@ -46,4 +72,9 @@ export class ActionController {
 			socket.on(handler.name, (payload: any) => handler.fn(payload, socket));
 		});
 	}
+}
+
+/** Error text for clients: an Error's message, an AppError's reason, or the value itself. */
+function describe(error: any): string {
+	return error?.message ?? error?.reason ?? String(error);
 }

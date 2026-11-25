@@ -42,6 +42,17 @@ function getUsageStats() {
 	};
 }
 
+/** Every open room, the game it hosts and how its table stands. */
+index.get('/rooms', (req: express.Request, res: express.Response) => {
+	const rooms = [...GameServer.getInstance().dealerMap.entries()].map(([roomId, dealer]) => ({
+		roomId,
+		game: dealer.module.kind,
+		table: dealer.tableState.status,
+		seated: dealer.tableState.seats.filter(Boolean).length
+	}));
+	res.send(rooms);
+});
+
 index.get('/game/:roomId', (req: express.Request, res: express.Response) => {
 	const roomId = String(req.params.roomId);
 	const dealer = GameServer.getInstance().dealerMap.get(roomId);
