@@ -15,9 +15,11 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Rune Placed',
 	'Pulse Fired',
 	'Rune Aimed',
+	'Rift Pushed',
 	'Rallied',
 	'Rune Charged',
 	'Overflow',
+	'Crux Charged',
 	'Rune Exhausted',
 	'Rune Shattered',
 	'Rift Moved',
@@ -51,11 +53,22 @@ interface Payloads {
 	'Pulse Fired': { player: PlayerSide; position: Position };
 	/** A Light or Dark die used on one Rune. Its single effect follows. */
 	'Rune Aimed': { player: PlayerSide; dieId: number; face: PlayerSide; position: Position };
+	/** A Light or Dark die spent on the Rift instead of a Rune. A Rift Moved follows. */
+	'Rift Pushed': { player: PlayerSide; dieId: number; face: PlayerSide };
 	/** Two same-element dice. A Rune Charged follows for each flipped Rune. */
 	'Rallied': { player: PlayerSide; dieIds: [number, number]; element: Element; flipped: number };
 	'Rune Charged': { player: PlayerSide; position: Position; cause: EffectCause };
-	/** An already Active Rune charged again. A Rift Moved follows. */
-	'Overflow': { player: PlayerSide; position: Position; cause: Exclude<EffectCause, 'rally'> };
+	/**
+	 * An already Active Rune charged again. With `element` set, the energy runs
+	 * down that line into its Crux and a Crux Charged follows; otherwise a Rift
+	 * Moved follows.
+	 */
+	'Overflow': { player: PlayerSide; position: Position; cause: Exclude<EffectCause, 'rally'>; element?: Element };
+	/**
+	 * A Crux dial turned toward `player` (`to` equals `from` when it was already
+	 * at its limit). Positive is toward Light. `position` is the Crux square.
+	 */
+	'Crux Charged': { player: PlayerSide; element: Element; position: Position; from: number; to: number };
 	/** `player` caused it; `owner` owns the Rune (the same side for an Override). */
 	'Rune Exhausted': {
 		player: PlayerSide;
@@ -65,16 +78,28 @@ interface Payloads {
 	};
 	/** An Exhausted Rune hit again: removed from the game. A Rift Moved follows. */
 	'Rune Shattered': { player: PlayerSide; owner: PlayerSide; position: Position; cause: Exclude<EffectCause, 'rally'> };
-	/** Always one step toward `player`. Positive `to` is toward Light. */
-	'Rift Moved': { player: PlayerSide; from: number; to: number; position: Position; cause: 'overflow' | 'shatter' };
+	/**
+	 * Always one step toward `player`. Positive `to` is toward Light. `position`
+	 * is the square the energy came from; a push has none.
+	 */
+	'Rift Moved': {
+		player: PlayerSide;
+		from: number;
+		to: number;
+		position?: Position;
+		cause: 'overflow' | 'shatter' | 'push';
+	};
 	/** `auto`: the engine skipped it because the die had no legal use. */
 	'Die Skipped': { player: PlayerSide; dieId: number; face: Face; auto: boolean };
 	'Round Ended': { round: number };
+	/** `score` is set when the game ended by Attrition under points scoring. */
 	'Game Ended': {
 		winner: PlayerSide | 'draw';
 		reason: WinReason;
 		rift: number;
 		active: Record<PlayerSide, number>;
+		cruxes: Record<PlayerSide, number>;
+		score?: Record<PlayerSide, number>;
 	};
 }
 
@@ -101,7 +126,8 @@ export function effectsOf(events: MeridianEvent[]): CellEffect[] {
 			continue;
 		}
 		const kind = EFFECT_KIND[e.type];
-		if (kind && 'position' in e.payload) out.push({ position: { ...e.payload.position }, kind });
+		const position = 'position' in e.payload ? e.payload.position : undefined;
+		if (kind && position) out.push({ position: { ...position }, kind });
 	}
 	return out;
 }

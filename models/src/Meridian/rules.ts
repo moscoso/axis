@@ -15,6 +15,7 @@ import {
 	Options,
 	Position,
 	State,
+	WinReason,
 } from './types';
 
 /** Any action except drafting: what a player does with a die they hold. */
@@ -65,6 +66,7 @@ export function createGame(seed: number, options: Partial<Options> = {}): State 
 		step: 0,
 		supply: { light: opts.supply, dark: opts.supply },
 		rift: 0,
+		cruxDials: { fire: 0, water: 0, earth: 0, air: 0 },
 		rngSeed: seed,
 		rngCursor: cursor,
 		options: opts,
@@ -93,6 +95,35 @@ export function countRunes(state: State): Record<PlayerSide, { active: number; e
 	return counts;
 }
 
+/** The side a Crux's dial leans toward, or null while it is neutral. */
+export function cruxHolder(state: State, element: Element): PlayerSide | null {
+	const dial = state.cruxDials[element];
+	return dial > 0 ? 'light' : dial < 0 ? 'dark' : null;
+}
+
+export const heldCruxes = (state: State, side: PlayerSide): Element[] =>
+	state.cruxes.map(c => c.element).filter(el => cruxHolder(state, el) === side);
+
+/** Points-scoring total: Active Runes + 2 per Crux held + Rift steps on your side. */
+export function scoreOf(state: State, side: PlayerSide): number {
+	return countRunes(state)[side].active + 2 * heldCruxes(state, side).length + Math.max(0, state.rift * riftSign(side));
+}
+
+/** True when `player` may place a die of `element` on any empty square (they hold its Crux). */
+const isWild = (state: State, player: PlayerSide, element: Element): boolean =>
+	state.options.wildCrux && cruxHolder(state, element) === player;
+
+/** Whether `player` may spend a die showing `face` on the Rift. */
+const canPush = (state: State, player: PlayerSide, face: Face): boolean =>
+	!isElement(face) && (state.options.riftPush === 'either' || (state.options.riftPush === 'own' && face === player));
+
+/** Whether Aim with `face` may target this Rune. Charging your own Active Rune is an Overflow, which only Rift mode allows. */
+function canAim(state: State, player: PlayerSide, face: Face, cell: Cell): boolean {
+	const rune = cell.rune;
+	if (!rune || rune.owner !== face) return false;
+	return !(face === player && rune.state === 'active' && state.options.overflowTo === 'crux');
+}
+
 /** Every action available to `state.turn` right now. */
 export function legalActions(state: State): Action[] {
 	if (state.phase === 'draft') {
@@ -118,8 +149,9 @@ export function inscriptionsFor(state: State, player: PlayerSide, dice: Die[]): 
 		const face = die.face;
 		if (isElement(face)) {
 			if (state.supply[player] <= 0) continue;
+			const wild = isWild(state, player, face);
 			for (const cell of empty) {
-				if (inElementLines(cell, face)) {
+				if (wild || inElementLines(cell, face)) {
 					out.push({ type: 'place', dieId: die.id, target: cell.position });
 				} else {
 					for (const r of ownActive) {
@@ -129,8 +161,9 @@ export function inscriptionsFor(state: State, player: PlayerSide, dice: Die[]): 
 			}
 		} else {
 			for (const cell of open) {
-				if (cell.rune?.owner === face) out.push({ type: 'aim', dieId: die.id, target: cell.position });
+				if (canAim(state, player, face, cell)) out.push({ type: 'aim', dieId: die.id, target: cell.position });
 			}
+			if (canPush(state, player, face)) out.push({ type: 'push', dieId: die.id });
 		}
 	}
 	if (dice.length === 2 && dice[0].face === dice[1].face && rallyFlips(state, player, dice[0].face) > 0) {
@@ -173,7 +206,7 @@ export function validateAction(state: State, action: Action): string | null {
 				if (!rune || rune.owner !== player || rune.state !== 'active') {
 					return 'Override needs one of your Active Runes.';
 				}
-			} else if (!inElementLines(cell, die.face)) {
+			} else if (!inElementLines(cell, die.face) && !isWild(state, player, die.face)) {
 				return `That square is not in the ${faceName(die.face)} row or column.`;
 			}
 			return null;
@@ -182,8 +215,14 @@ export function validateAction(state: State, action: Action): string | null {
 			const die = own(action.dieId);
 			if (!die) return 'You do not hold that die.';
 			if (isElement(die.face)) return 'Only a Light or Dark die can Aim.';
-			const rune = cellAt(state, action.target)?.rune;
-			return rune && rune.owner === die.face ? null : `Aim at a ${faceName(die.face)} Rune.`;
+			const cell = cellAt(state, action.target);
+			if (!cell?.rune || cell.rune.owner !== die.face) return `Aim at a ${faceName(die.face)} Rune.`;
+			return canAim(state, player, die.face, cell) ? null : 'Aim can only charge your Exhausted Runes.';
+		}
+		case 'push': {
+			const die = own(action.dieId);
+			if (!die) return 'You do not hold that die.';
+			return canPush(state, player, die.face) ? null : 'That die cannot push the Rift.';
 		}
 		case 'rally': {
 			const [a, b] = action.dieIds.map(own);
@@ -214,7 +253,7 @@ export function applyAction(state: State, action: Action): State {
 		draft(s, player, action.dieId);
 	} else {
 		resolveInscription(s, player, action);
-		if (!checkRiftBreak(s, player)) {
+		if (!checkRiftBreak(s, player) && !checkCruxLock(s, player)) {
 			s.step++;
 			advanceInscribe(s);
 		}
@@ -289,6 +328,7 @@ function advanceInscribe(s: State): void {
 		}
 		if (inscriptionsFor(s, player, held).length === 0) {
 			resolveInscription(s, player, { type: 'pass', dieId: held[0].id }, true);
+			if (checkCruxLock(s, player)) return;
 			s.step++;
 			continue;
 		}
@@ -311,36 +351,56 @@ function endRound(s: State): void {
 
 function endByAttrition(s: State, why: string): void {
 	const counts = countRunes(s);
-	const diff = counts.light.active - counts.dark.active;
-	const winner: PlayerSide | 'draw' =
-		diff > 0 ? 'light' : diff < 0 ? 'dark' : s.rift > 0 ? 'light' : s.rift < 0 ? 'dark' : 'draw';
-	s.phase = 'game-over';
-	s.winner = winner;
-	s.winReason = 'attrition';
-	emit(s, 'Game Ended', {
-		winner,
-		reason: 'attrition',
-		rift: s.rift,
-		active: { light: counts.light.active, dark: counts.dark.active },
-	});
+	let winner: PlayerSide | 'draw';
+	let detail: string;
+	let score: Record<PlayerSide, number> | undefined;
+	if (s.options.scoring === 'points') {
+		score = { light: scoreOf(s, 'light'), dark: scoreOf(s, 'dark') };
+		winner = score.light > score.dark ? 'light' : score.dark > score.light ? 'dark' : 'draw';
+		detail = `Score: Light ${score.light}, Dark ${score.dark}.`;
+	} else {
+		const diff = counts.light.active - counts.dark.active;
+		winner = diff > 0 ? 'light' : diff < 0 ? 'dark' : s.rift > 0 ? 'light' : s.rift < 0 ? 'dark' : 'draw';
+		detail = `Active Runes: Light ${counts.light.active}, Dark ${counts.dark.active}.`;
+	}
+	endGame(s, winner, 'attrition', score);
 	const result = winner === 'draw' ? 'The game is a draw' : `${sideName(winner)} wins by Attrition`;
-	log(s, null, `${why} Active Runes: Light ${counts.light.active}, Dark ${counts.dark.active}. ${result}.`);
+	log(s, null, `${why} ${detail} ${result}.`);
 }
 
 function checkRiftBreak(s: State, player: PlayerSide): boolean {
 	if (s.rift * riftSign(player) < s.options.riftTarget) return false;
-	s.phase = 'game-over';
-	s.winner = player;
-	s.winReason = 'rift-break';
-	const counts = countRunes(s);
-	emit(s, 'Game Ended', {
-		winner: player,
-		reason: 'rift-break',
-		rift: s.rift,
-		active: { light: counts.light.active, dark: counts.dark.active },
-	});
+	endGame(s, player, 'rift-break');
 	log(s, player, `The Rift reaches ${s.options.riftTarget} on ${sideName(player)}'s side. ${sideName(player)} wins by Rift Break.`);
 	return true;
+}
+
+/**
+ * Crux Lock is checked right after `actor` acts: if their opponent still holds
+ * 3 Cruxes, the opponent wins. So a new hold always gets one answer first.
+ */
+function checkCruxLock(s: State, actor: PlayerSide): boolean {
+	if (!s.options.cruxLock) return false;
+	const holder = opponent(actor);
+	if (heldCruxes(s, holder).length < 3) return false;
+	endGame(s, holder, 'crux-lock');
+	log(s, holder, `${sideName(holder)} still holds 3 Cruxes and wins by Crux Lock.`);
+	return true;
+}
+
+function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score?: Record<PlayerSide, number>): void {
+	s.phase = 'game-over';
+	s.winner = winner;
+	s.winReason = reason;
+	const counts = countRunes(s);
+	emit(s, 'Game Ended', {
+		winner,
+		reason,
+		rift: s.rift,
+		active: { light: counts.light.active, dark: counts.dark.active },
+		cruxes: { light: heldCruxes(s, 'light').length, dark: heldCruxes(s, 'dark').length },
+		...(score ? { score } : {}),
+	});
 }
 
 // ─── Effects ────────────────────────────────────────────────────────────────
@@ -384,6 +444,14 @@ function resolveInscription(s: State, player: PlayerSide, action: InscribeAction
 			log(s, player, `${who} aims ${faceName(die.face)} at ${coordName(action.target)}.${summarize(s, first)}`);
 			return;
 		}
+		case 'push': {
+			const die = dieById(s, action.dieId);
+			die.used = true;
+			emit(s, 'Rift Pushed', { player, dieId: die.id, face: die.face as PlayerSide });
+			moveRift(s, player, undefined, 'push');
+			log(s, player, `${who} pushes the Rift with ${faceName(die.face)} (Rift ${s.rift}).`);
+			return;
+		}
 		case 'rally': {
 			const dice = action.dieIds.map(id => dieById(s, id));
 			dice.forEach(d => (d.used = true));
@@ -415,21 +483,39 @@ function pulse(s: State, player: PlayerSide, center: Position): void {
 			const cell = cellAt(s, { row: center.row + dr, col: center.col + dc });
 			if (!cell?.rune) continue;
 			const orthogonal = dr === 0 || dc === 0;
-			if (orthogonal && cell.rune.owner === player) charge(s, player, cell, 'pulse');
+			// The charge travels along a row (dr = 0) or a column; an Overflow carries on along it.
+			const line = dr === 0 ? cell.rowElement : cell.colElement;
+			if (orthogonal && cell.rune.owner === player) charge(s, player, cell, 'pulse', line);
 			else if (!orthogonal && cell.rune.owner !== player) drain(s, player, cell, 'pulse');
 		}
 	}
 }
 
-function charge(s: State, player: PlayerSide, cell: Cell, cause: EffectCause): void {
+/** `line` is the element of the row or column the charge travelled along (pulses only). */
+function charge(s: State, player: PlayerSide, cell: Cell, cause: EffectCause, line?: Element): void {
 	const position = { ...cell.position };
 	if (cell.rune!.state === 'exhausted') {
 		cell.rune!.state = 'active';
 		emit(s, 'Rune Charged', { player, position, cause });
 	} else if (cause !== 'rally') {
-		emit(s, 'Overflow', { player, position, cause });
-		moveRift(s, player, position, 'overflow');
+		if (s.options.overflowTo === 'crux' && line) {
+			emit(s, 'Overflow', { player, position, cause, element: line });
+			feedCrux(s, player, line);
+		} else {
+			emit(s, 'Overflow', { player, position, cause });
+			moveRift(s, player, position, 'overflow');
+		}
 	}
+}
+
+/** Turns a Crux dial one step toward `player`, up to the dial's limit. */
+function feedCrux(s: State, player: PlayerSide, element: Element): void {
+	const from = s.cruxDials[element];
+	const limit = s.options.cruxDial;
+	const to = Math.max(-limit, Math.min(limit, from + riftSign(player)));
+	s.cruxDials[element] = to;
+	const crux = s.cruxes.find(c => c.element === element)!;
+	emit(s, 'Crux Charged', { player, element, position: { ...crux.position }, from, to });
 }
 
 function drain(s: State, player: PlayerSide, cell: Cell, cause: Exclude<EffectCause, 'rally'>): void {
@@ -446,10 +532,10 @@ function drain(s: State, player: PlayerSide, cell: Cell, cause: Exclude<EffectCa
 }
 
 /** The Rift always moves one step toward the player who caused it. */
-function moveRift(s: State, player: PlayerSide, position: Position, cause: 'overflow' | 'shatter'): void {
+function moveRift(s: State, player: PlayerSide, position: Position | undefined, cause: 'overflow' | 'shatter' | 'push'): void {
 	const from = s.rift;
 	s.rift += riftSign(player);
-	emit(s, 'Rift Moved', { player, from, to: s.rift, position: { ...position }, cause });
+	emit(s, 'Rift Moved', { player, from, to: s.rift, ...(position ? { position: { ...position } } : {}), cause });
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -491,6 +577,7 @@ function cloneState(state: State): State {
 		board: state.board.map(row => row.map(cell => ({ ...cell, rune: cell.rune ? { ...cell.rune } : null }))),
 		dice: state.dice.map(d => ({ ...d })),
 		supply: { ...state.supply },
+		cruxDials: { ...state.cruxDials },
 		lastEvents: [],
 		lastEffects: [],
 		log: [...state.log],

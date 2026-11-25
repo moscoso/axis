@@ -48,7 +48,7 @@ export interface Die {
 export type Phase = 'draft' | 'inscribe' | 'game-over';
 export type Layout = 'pinwheel' | 'random';
 export type DraftOrder = 'alternate' | 'snake';
-export type WinReason = 'rift-break' | 'attrition';
+export type WinReason = 'rift-break' | 'crux-lock' | 'attrition';
 
 /** Playtest knobs from the rulebook's open decisions. */
 export interface Options {
@@ -56,20 +56,62 @@ export interface Options {
 	riftTarget: number;
 	/** Runes per player (rulebook: 8). */
 	supply: number;
-	/** State a newly placed Rune enters in (rulebook: exhausted). */
+	/** State a newly placed Rune enters in. */
 	runesEnter: RuneState;
 	layout: Layout;
 	/** alternate = lead, other, lead, other; snake = lead, other, other, lead. */
 	draftOrder: DraftOrder;
+	/**
+	 * Where an Overflow's energy goes: the Rift (v1.2), or along the line the
+	 * charge travelled into that line's Crux dial (v1.3).
+	 */
+	overflowTo: 'rift' | 'crux';
+	/** How far each Crux dial runs toward either side. */
+	cruxDial: number;
+	/** Crux Lock: hold 3 of the 4 Cruxes right after your opponent acts and you win. */
+	cruxLock: boolean;
+	/** Dice of an element whose Crux you hold can be placed on any empty square. */
+	wildCrux: boolean;
+	/** Which Light/Dark dice may push the Rift 1 toward their user instead of Aiming. */
+	riftPush: 'off' | 'own' | 'either';
+	/**
+	 * Attrition: most Active Runes, Rift breaks ties (v1.2); or points: Active
+	 * Runes + 2 per Crux held + Rift steps on your side (v1.3).
+	 */
+	scoring: 'active' | 'points';
 }
 
-export const DEFAULT_OPTIONS: Options = {
-	riftTarget: 6,
-	supply: 8,
-	runesEnter: 'exhausted',
-	layout: 'pinwheel',
-	draftOrder: 'alternate',
+/** Named rule sets. `v1.3` is the current design; `v1.2` is the previous playtest build. */
+export const PRESETS: Record<'v1.3' | 'v1.2', Options> = {
+	'v1.3': {
+		riftTarget: 6,
+		supply: 8,
+		runesEnter: 'active',
+		layout: 'pinwheel',
+		draftOrder: 'alternate',
+		overflowTo: 'crux',
+		cruxDial: 2,
+		cruxLock: true,
+		wildCrux: true,
+		riftPush: 'own',
+		scoring: 'points',
+	},
+	'v1.2': {
+		riftTarget: 6,
+		supply: 8,
+		runesEnter: 'exhausted',
+		layout: 'pinwheel',
+		draftOrder: 'alternate',
+		overflowTo: 'rift',
+		cruxDial: 2,
+		cruxLock: false,
+		wildCrux: false,
+		riftPush: 'off',
+		scoring: 'active',
+	},
 };
+
+export const DEFAULT_OPTIONS: Options = PRESETS['v1.3'];
 
 export type EffectKind = 'placed' | 'charged' | 'overflow' | 'exhausted' | 'shattered' | 'override';
 
@@ -102,6 +144,11 @@ export interface State {
 	supply: Record<PlayerSide, number>;
 	/** Positive toward Light, negative toward Dark. */
 	rift: number;
+	/**
+	 * Each Crux's dial, from −cruxDial (Dark) to +cruxDial (Light). A Crux is
+	 * held by the side its dial leans toward; 0 is neutral.
+	 */
+	cruxDials: Record<Element, number>;
 	rngSeed: number;
 	rngCursor: number;
 	options: Options;
@@ -123,5 +170,6 @@ export type Action =
 	| { type: 'draft'; dieId: number }
 	| { type: 'place'; dieId: number; target: Position; override?: Position }
 	| { type: 'aim'; dieId: number; target: Position }
+	| { type: 'push'; dieId: number }
 	| { type: 'rally'; dieIds: [number, number] }
 	| { type: 'pass'; dieId: number };

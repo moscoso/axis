@@ -3,6 +3,7 @@ import { inBounds, inElementLines, openCells } from './board';
 import {
 	applyAction,
 	countRunes,
+	heldCruxes,
 	heldDice,
 	inscriptionsFor,
 	legalActions,
@@ -10,7 +11,7 @@ import {
 	riftSign,
 	simulateInscription,
 } from './rules';
-import { Action, Die, isElement, Position, State } from './types';
+import { Action, Die, ELEMENTS, isElement, Position, State } from './types';
 
 const WIN = 1000;
 
@@ -22,12 +23,19 @@ export function evaluate(state: State, me: PlayerSide): number {
 	}
 	const them = opponent(me);
 	const runes = countRunes(state);
+	const dialLean = ELEMENTS.reduce((sum, el) => sum + state.cruxDials[el], 0) * riftSign(me);
+	const mine = heldCruxes(state, me).length;
+	const theirs = heldCruxes(state, them).length;
+	const lockThreat = state.options.cruxLock ? 8 * (Number(mine >= 3) - Number(theirs >= 3)) : 0;
 	return (
 		4 * state.rift * riftSign(me) +
 		3 * (runes[me].active - runes[them].active) +
 		1.5 * (runes[me].exhausted - runes[them].exhausted) -
 		risk(state, me) +
-		risk(state, them)
+		risk(state, them) +
+		dialLean +
+		3 * (mine - theirs) +
+		lockThreat
 	);
 }
 

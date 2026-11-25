@@ -4,8 +4,11 @@ import { inElementLines, openCells } from './board';
 import { chooseBotAction } from './bot';
 import { effectsOf, MeridianEvent, MeridianEventOf, MeridianEventType } from './events';
 import { applyAction, createGame, legalActions, validateAction } from './rules';
-import { Action, ELEMENTS, Face, Options, Position, RuneState, State } from './types';
+import { Action, ELEMENTS, Face, Options, Position, PRESETS, RuneState, State } from './types';
 import { mulberry32 } from '../Utility/rng';
+
+/** These suites pin the v1.2 rules; the v1.3 suite at the end uses the defaults. */
+const game = (seed: number, options: Partial<Options> = {}): State => createGame(seed, { ...PRESETS['v1.2'], ...options });
 
 /** "B2" → { row: 1, col: 1 } (columns A–D, rows 1–4). */
 const at = (name: string): Position => ({ row: Number(name[1]) - 1, col: 'ABCD'.indexOf(name[0]) });
@@ -26,7 +29,7 @@ function inscribing(spec: {
 	rift?: number;
 	options?: Partial<Options>;
 }): State {
-	const s = createGame(1, spec.options);
+	const s = game(1, spec.options);
 	s.phase = 'inscribe';
 	s.step = spec.step;
 	s.turn = spec.step % 2 === 0 ? 'dark' : 'light';
@@ -41,21 +44,21 @@ function inscribing(spec: {
 describe('Meridian', () => {
 	describe('setup', () => {
 		it('uses the Pinwheel layout: Fire B1, Water D2, Air A3, Earth C4', () => {
-			const s = createGame(1);
+			const s = game(1);
 			const cruxes = s.board.flat().filter(c => c.crux).map(c => `${c.crux}@${'ABCD'[c.position.col]}${c.position.row + 1}`);
 			expect(cruxes.sort()).to.deep.equal(['air@A3', 'earth@C4', 'fire@B1', 'water@D2']);
 			expect(openCells(s.board)).to.have.length(12);
 		});
 
 		it('gives every element exactly 6 open squares', () => {
-			const s = createGame(1);
+			const s = game(1);
 			for (const el of ELEMENTS) {
 				expect(openCells(s.board).filter(c => inElementLines(c, el))).to.have.length(6);
 			}
 		});
 
 		it('starts round 1 with Light leading the draft', () => {
-			const s = createGame(1);
+			const s = game(1);
 			expect(s.round).to.equal(1);
 			expect(s.phase).to.equal('draft');
 			expect(s.turn).to.equal('light');
@@ -65,12 +68,12 @@ describe('Meridian', () => {
 		});
 
 		it('rolls the same dice for the same seed', () => {
-			expect(createGame(42).dice).to.deep.equal(createGame(42).dice);
+			expect(game(42).dice).to.deep.equal(game(42).dice);
 		});
 
 		it('builds random layouts with one Crux per row and column', () => {
 			for (let seed = 0; seed < 20; seed++) {
-				const s = createGame(seed, { layout: 'random' });
+				const s = game(seed, { layout: 'random' });
 				const cruxes = s.board.flat().filter(c => c.crux);
 				expect(new Set(cruxes.map(c => c.position.row)).size).to.equal(4);
 				expect(new Set(cruxes.map(c => c.position.col)).size).to.equal(4);
@@ -84,7 +87,7 @@ describe('Meridian', () => {
 	describe('draft', () => {
 		/** Element faces so no die is auto-skipped when inscribing starts. */
 		const freshGame = (options?: Partial<Options>): State => {
-			const s = createGame(1, options);
+			const s = game(1, options);
 			s.dice.forEach(d => (d.face = 'fire'));
 			return s;
 		};
@@ -318,7 +321,7 @@ describe('Meridian', () => {
 			s.lastEvents.filter((e): e is MeridianEventOf<T> => e.type === type).map(e => e.payload);
 
 		it('opens a game with Game Started, Round Started and the first roll', () => {
-			const s = createGame(7);
+			const s = game(7);
 			expect(types(s)).to.deep.equal(['Game Started', 'Round Started', 'Dice Rolled']);
 			expect(only(s, 'Round Started')).to.deep.equal([{ round: 1, lead: 'light' }]);
 			expect(only(s, 'Dice Rolled')[0].faces).to.deep.equal(s.dice.map(d => d.face));
@@ -382,7 +385,7 @@ describe('Meridian', () => {
 		});
 
 		it('includes the forced last pick and auto-skips in the draft that triggers them', () => {
-			let s = createGame(1);
+			let s = game(1);
 			const faces: Face[] = ['fire', 'dark', 'fire', 'dark'];
 			s.dice.forEach((d, i) => (d.face = faces[i]));
 			s = applyAction(s, { type: 'draft', dieId: 0 });
@@ -453,6 +456,7 @@ describe('Meridian', () => {
 				reason: 'rift-break',
 				rift: 6,
 				active: { light: 1, dark: 0 },
+				cruxes: { light: 0, dark: 0 },
 			});
 		});
 
@@ -495,7 +499,7 @@ describe('Meridian', () => {
 		it('carries enough to rebuild the board and Rift through whole bot games', () => {
 			for (let seed = 0; seed < 12; seed++) {
 				const rng = mulberry32(seed);
-				let s = createGame(seed, seed % 3 === 0 ? { layout: 'random' } : {});
+				let s = game(seed, seed % 3 === 0 ? { layout: 'random' } : {});
 				for (let i = 0; i < 500 && s.phase !== 'game-over'; i++) {
 					const next = applyAction(s, chooseBotAction(s, rng));
 					const { runes, rift } = replay(s, next.lastEvents);
@@ -515,7 +519,7 @@ describe('Meridian', () => {
 
 	describe('full games', () => {
 		const play = (seed: number, pick: (s: State) => Action, options?: Partial<Options>): State => {
-			let s = createGame(seed, options);
+			let s = game(seed, options);
 			for (let i = 0; i < 500 && s.phase !== 'game-over'; i++) s = applyAction(s, pick(s));
 			return s;
 		};
@@ -538,6 +542,180 @@ describe('Meridian', () => {
 				const rng = mulberry32(seed);
 				const end = play(seed, s => chooseBotAction(s, rng));
 				expect(end.phase, `seed ${seed}`).to.equal('game-over');
+			}
+		});
+	});
+
+	describe('v1.3 rules (the defaults)', () => {
+		const V13 = PRESETS['v1.3'];
+		const only = <T extends MeridianEventType>(s: State, type: T) =>
+			s.lastEvents.filter((e): e is MeridianEventOf<T> => e.type === type).map(e => e.payload);
+
+		/** Light to act (step 1) with a Fire die; Dark has nothing left this round. */
+		const lightWithFire = (runes: RuneSpec[], dials: Partial<State['cruxDials']> = {}): State => {
+			const s = inscribing({
+				step: 1,
+				dice: [{ face: 'water', owner: 'dark', used: true }, { face: 'fire', owner: 'light' }],
+				runes,
+				options: V13,
+			});
+			Object.assign(s.cruxDials, dials);
+			return s;
+		};
+
+		it('defaults to v1.3: Runes enter Active and Overflow feeds Cruxes', () => {
+			const s = createGame(1);
+			expect(s.options).to.deep.equal(V13);
+			expect(s.cruxDials).to.deep.equal({ fire: 0, water: 0, earth: 0, air: 0 });
+		});
+
+		it('sends an Overflow along the line the charge travelled, into that Crux', () => {
+			// A2 sits in the Water row and the Air column.
+			const down = applyAction(lightWithFire([['A2', 'light', 'active']]), { type: 'place', dieId: 1, target: at('A1') });
+			expect(down.cruxDials).to.include({ air: 1, water: 0 });
+			expect(only(down, 'Overflow')[0].element).to.equal('air');
+			expect(only(down, 'Crux Charged')).to.deep.equal([{ player: 'light', element: 'air', position: at('A3'), from: 0, to: 1 }]);
+			expect(down.rift).to.equal(0);
+
+			const across = applyAction(lightWithFire([['A2', 'light', 'active']]), { type: 'place', dieId: 1, target: at('B2') });
+			expect(across.cruxDials).to.include({ water: 1, air: 0 });
+		});
+
+		it('stops a dial at its limit and lets the other side turn it back', () => {
+			const capped = applyAction(lightWithFire([['A2', 'light', 'active']], { air: 2 }), { type: 'place', dieId: 1, target: at('A1') });
+			expect(only(capped, 'Crux Charged')[0]).to.include({ from: 2, to: 2 });
+
+			const s = inscribing({ step: 0, dice: [{ face: 'fire', owner: 'dark' }], runes: [['A2', 'dark', 'active']], options: V13 });
+			s.cruxDials.air = 1;
+			expect(applyAction(s, { type: 'place', dieId: 0, target: at('A1') }).cruxDials.air).to.equal(0);
+		});
+
+		it('makes the element of a held Crux wild for its holder', () => {
+			// C3 is in the Air row and the Earth column, not Fire's.
+			expect(validateAction(lightWithFire([]), { type: 'place', dieId: 1, target: at('C3') })).to.match(/not in the Fire/);
+			expect(validateAction(lightWithFire([], { fire: 1 }), { type: 'place', dieId: 1, target: at('C3') })).to.equal(null);
+			expect(validateAction(lightWithFire([], { fire: -1 }), { type: 'place', dieId: 1, target: at('C3') })).to.match(/not in the Fire/);
+		});
+
+		describe('Crux Lock', () => {
+			const darkToAct = (runes: RuneSpec[] = []): State => {
+				const s = inscribing({ step: 0, dice: [{ face: 'earth', owner: 'dark' }], runes, options: V13 });
+				Object.assign(s.cruxDials, { fire: 1, water: 1, air: 1 });
+				return s;
+			};
+
+			it('wins for a side still holding 3 Cruxes after the opponent acts', () => {
+				const next = applyAction(darkToAct(), { type: 'place', dieId: 0, target: at('C1') });
+				expect(next.phase).to.equal('game-over');
+				expect(next.winner).to.equal('light');
+				expect(next.winReason).to.equal('crux-lock');
+				expect(only(next, 'Game Ended')[0].cruxes).to.deep.equal({ light: 3, dark: 0 });
+			});
+
+			it('does not win if the opponent breaks the hold first', () => {
+				// Dark's D1 sits in the Fire row: placing at C1 overflows it back into Fire.
+				const next = applyAction(darkToAct([['D1', 'dark', 'active']]), { type: 'place', dieId: 0, target: at('C1') });
+				expect(next.cruxDials.fire).to.equal(0);
+				expect(next.phase).to.not.equal('game-over');
+			});
+
+			it('gives the opponent one action before a new hold wins', () => {
+				const s = inscribing({
+					step: 1,
+					dice: [
+						{ face: 'earth', owner: 'dark', used: true },
+						{ face: 'fire', owner: 'light' },
+						{ face: 'earth', owner: 'dark' },
+					],
+					runes: [['A2', 'light', 'active']],
+					options: V13,
+				});
+				Object.assign(s.cruxDials, { fire: 1, water: 1 });
+				const third = applyAction(s, { type: 'place', dieId: 1, target: at('A1') });
+				expect(third.cruxDials.air).to.equal(1);
+				expect(third.phase).to.equal('inscribe');
+				expect(third.turn).to.equal('dark');
+				const answered = applyAction(third, { type: 'place', dieId: 2, target: at('C1') });
+				expect(answered.winReason).to.equal('crux-lock');
+			});
+		});
+
+		describe('pushing the Rift', () => {
+			const lightHolding = (face: Face, riftPush: Options['riftPush']) =>
+				inscribing({
+					step: 1,
+					dice: [{ face: 'water', owner: 'dark', used: true }, { face, owner: 'light' }],
+					runes: [['A2', 'dark', 'active']],
+					options: { ...V13, riftPush },
+				});
+			const canPush = (s: State) => legalActions(s).some(a => a.type === 'push');
+
+			it('lets your own color push the Rift 1 toward you', () => {
+				const s = lightHolding('light', 'own');
+				expect(canPush(s)).to.equal(true);
+				const next = applyAction(s, { type: 'push', dieId: 1 });
+				expect(next.rift).to.equal(1);
+				expect(next.lastEvents.slice(0, 2).map(e => e.type)).to.deep.equal(['Rift Pushed', 'Rift Moved']);
+				expect(only(next, 'Rift Moved')[0]).to.deep.equal({ player: 'light', from: 0, to: 1, cause: 'push' });
+			});
+
+			it('limits which dice may push by the riftPush option', () => {
+				expect(canPush(lightHolding('dark', 'own'))).to.equal(false);
+				expect(canPush(lightHolding('dark', 'either'))).to.equal(true);
+				expect(canPush(lightHolding('light', 'off'))).to.equal(false);
+				expect(validateAction(lightHolding('dark', 'own'), { type: 'push', dieId: 1 })).to.match(/cannot push/);
+			});
+		});
+
+		it('only lets Aim charge your Exhausted Runes, since Overflow needs a direction', () => {
+			const s = inscribing({
+				step: 1,
+				dice: [{ face: 'water', owner: 'dark', used: true }, { face: 'light', owner: 'light' }],
+				runes: [['A1', 'light', 'active'], ['A2', 'light', 'exhausted']],
+				options: V13,
+			});
+			expect(validateAction(s, { type: 'aim', dieId: 1, target: at('A1') })).to.match(/Exhausted/);
+			expect(validateAction(s, { type: 'aim', dieId: 1, target: at('A2') })).to.equal(null);
+		});
+
+		it('scores Attrition as Active Runes + 2 per Crux held + Rift steps', () => {
+			const names = ['A1', 'C1', 'D1', 'A2', 'B2', 'C2', 'B3', 'C3', 'D3', 'A4', 'B4', 'D4'];
+			const runes = names.map((name, i): RuneSpec => {
+				const owner: PlayerSide = i % 2 === 0 ? 'light' : 'dark';
+				const index = Math.floor(i / 2);
+				return [name, owner, index < (owner === 'light' ? 3 : 5) ? 'active' : 'exhausted'];
+			});
+			const s = inscribing({ step: 3, dice: [{ face: 'water', owner: 'light' }], runes, rift: 1, options: V13 });
+			Object.assign(s.cruxDials, { fire: 1, water: 2 });
+			const end = applyAction(s, { type: 'pass', dieId: 0 });
+			expect(end.winReason).to.equal('attrition');
+			expect(only(end, 'Game Ended')[0].score).to.deep.equal({ light: 3 + 4 + 1, dark: 5 });
+			expect(end.winner).to.equal('light');
+		});
+
+		it('carries enough in events to rebuild the Crux dials and Rift through whole games', () => {
+			for (let seed = 0; seed < 40; seed++) {
+				const rng = mulberry32(seed);
+				let s = createGame(seed, seed % 4 === 0 ? { layout: 'random', riftPush: 'either' } : {});
+				for (let i = 0; i < 500 && s.phase !== 'game-over'; i++) {
+					const actions = legalActions(s);
+					const action = seed % 2 ? chooseBotAction(s, rng) : actions[Math.floor(rng() * actions.length)];
+					const next = applyAction(s, action);
+					const dials = { ...s.cruxDials };
+					let rift = s.rift;
+					for (const e of next.lastEvents) {
+						if (e.type === 'Crux Charged') {
+							expect(e.payload.from).to.equal(dials[e.payload.element]);
+							dials[e.payload.element] = e.payload.to;
+						}
+						if (e.type === 'Rift Moved') rift = e.payload.to;
+					}
+					expect(dials, `seed ${seed} step ${i}`).to.deep.equal(next.cruxDials);
+					expect(rift).to.equal(next.rift);
+					s = next;
+				}
+				expect(s.phase, `seed ${seed}`).to.equal('game-over');
+				expect(s.winner).to.not.equal(null);
 			}
 		});
 	});
