@@ -1,4 +1,5 @@
 export * from './Table';
+export * from './resolveSides';
 export * from './TableCommand';
 export * from './TableError';
 export * from './TableEvent/TableEvent';

@@ -27,8 +27,9 @@ abstract class TableEvents<P> extends AppEvent<TableEventType, P> {
 type GameRecordedPayload = {
 	lightId: UserID;
 	darkId: UserID;
-	winner: PlayerSide | null;
-	reason: 'rift-break' | 'end-score' | null;
+	winner: PlayerSide | 'draw' | null;
+	/** The game's own win reason, e.g. v18 `'rift-break'` / `'end-score'`, or Meridian `'crux-lock'`. */
+	reason: string | null;
 };
 export class GameRecorded extends TableEvents<GameRecordedPayload> {
 	override readonly type = 'Game Recorded';

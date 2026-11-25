@@ -1,28 +1,38 @@
-import { Aggregate } from '@moscoso/models';
-import {
-	clientGameCommand,
-	GameCommand,
-	GameCommandResult,
-	GameEvent,
-	INIT_GAME_STATE,
-	gameReducer,
-} from '../Game';
+import { Aggregate, AppEvent, Command } from '@moscoso/models';
+import { GameCommand, GameEvent } from '../Game';
 import { Game } from '../Game/Game';
 import { TableCommand, TableCommandFactory, TableCommandResult, TableEvent, INIT_TABLE_STATE, tableReducer } from '../Table';
 import { Table } from '../Table/Table';
+import { AXIS_GAME } from './AxisGame';
 import { DealerEmitter, DealerEvents, newDealerEmitter, RoomBroadcaster } from './DealerEmitter';
 import { DEALER_TRIGGERS } from './DealerTrigger';
+import { GameModule } from './GameModule';
 
 /**
- * The {@link Dealer} orchestrates both the {@link Table} and {@link Game}.
- * It executes commands, applies events, fires automatic triggers, and broadcasts updates.
+ * The {@link Dealer} orchestrates a room's {@link Table} and the game played at
+ * it. It executes commands, applies events, fires automatic triggers, and
+ * broadcasts updates. The game itself is pluggable through a {@link GameModule};
+ * by default it hosts the v18 AXIS game.
+ *
+ * @typeParam S the game's state
+ * @typeParam E the game's events
+ * @typeParam C the game's commands
  */
-export class Dealer {
+export class Dealer<
+	S = Game,
+	E extends AppEvent<string, any> = GameEvent,
+	C extends Command<any, any> = GameCommand<any>,
+> {
 	private table = new Aggregate('_table', INIT_TABLE_STATE, tableReducer);
-	private game  = new Aggregate('_game',  INIT_GAME_STATE,  gameReducer);
-	private eventEmitter = newDealerEmitter();
+	private game: Aggregate<E, S>;
+	private eventEmitter = newDealerEmitter<S, E, C>();
 
-	constructor(private roomId: string, private broadcaster?: RoomBroadcaster) {
+	constructor(
+		private roomId: string,
+		private broadcaster?: RoomBroadcaster,
+		readonly module: GameModule<S, E, C> = AXIS_GAME as unknown as GameModule<S, E, C>
+	) {
+		this.game = new Aggregate('_game', module.initState, module.reducer);
 		this.setupBroadcaster();
 	}
 
@@ -65,23 +75,23 @@ export class Dealer {
 	// ─── Game ────────────────────────────────────────────────────────────────────
 
 	/** Current game state */
-	public get gameState(): Game { return this.game.state; }
+	public get gameState(): S { return this.game.state; }
 
 	/** Full event history for the current game */
-	public get gameEvents(): readonly GameEvent[] { return this.game.events; }
+	public get gameEvents(): readonly E[] { return this.game.events; }
 
 	/**
-	 * Executes a {@link GameCommand}.
+	 * Executes a game command.
 	 * Injects the current game state, applies resulting events, and runs any follow-up commands.
 	 */
-	public executeGameCommand(command: GameCommand<any>): GameCommandResult {
-		command.params.game = this.gameState;
+	public executeGameCommand(command: C): ReturnType<C['execute']> {
+		this.module.prepare(command, this.gameState);
 
-		const result = this.game.executeCommand(command);
+		const result = this.game.executeCommand(command as any);
 
 		if (result.isSuccess) {
 			const { commands, events } = result.value;
-			commands.forEach(c => this.executeGameCommand(c));
+			(commands as C[]).forEach(c => this.executeGameCommand(c));
 			setImmediate(() => {
 				this.eventEmitter.emit('GameUpdate', { events, game: this.gameState });
 				this.triggerCommands(events);
@@ -90,7 +100,14 @@ export class Dealer {
 			this.eventEmitter.emit('GameError', { command, error: result.error });
 		}
 
-		return result;
+		return result as ReturnType<C['execute']>;
+	}
+
+	/** Deals a new game for the seated table. No-op unless both seats are filled. */
+	public startGame(): void {
+		const { seats } = this.tableState;
+		if (!seats[0] || !seats[1]) return;
+		this.executeGameCommand(this.module.start(this.tableState));
 	}
 
 	/**
@@ -98,7 +115,7 @@ export class Dealer {
 	 * fresh state to the room. The broadcast matters when nothing follows to
 	 * carry the update — e.g. "New Game" / Table Cleaned — otherwise clients
 	 * never learn the reset and stay stuck on the game-over screen. (Play Again
-	 * follows this with StartGame, whose own broadcast lands the new game.)
+	 * follows this with a new game, whose own broadcast lands it.)
 	 */
 	public resetGame(): void {
 		this.game.reset();
@@ -114,30 +131,27 @@ export class Dealer {
 	 */
 	public restartGame(): void {
 		this.resetGame();
-		const { seats } = this.tableState;
-		if (!seats[0] || !seats[1]) return;
-		this.executeGameCommand(
-			clientGameCommand('StartGame', { table: this.tableState })
-		);
+		this.startGame();
 	}
 
 	// ─── Shared ──────────────────────────────────────────────────────────────────
 
 	/** The typed event emitter */
-	public get emitter(): DealerEmitter { return this.eventEmitter; }
+	public get emitter(): DealerEmitter<S, E, C> { return this.eventEmitter; }
 
 	/**
 	 * Checks each event against {@link DEALER_TRIGGERS} and fires any matching commands automatically.
 	 * Accepts both table and game events.
 	 */
-	private triggerCommands(events: TableEvent[] | GameEvent[]): void {
+	private triggerCommands(events: readonly AppEvent<string, any>[]): void {
 		events.forEach(event => {
 			DEALER_TRIGGERS.forEach(trigger => {
-				const matches = trigger.on === '*' || (trigger.on as string[]).includes(event.type);
-				const passes  = !trigger.if || trigger.if(this);
+				const type = event.type ?? '';
+				const matches = trigger.on === '*' || trigger.on.includes(type);
+				const passes  = !trigger.if || trigger.if(this, type);
 				if (!matches || !passes) return;
 
-				trigger.effect?.(this);
+				trigger.effect?.(this, type);
 
 				if (trigger.tableCommand) {
 					const commandClass = TableCommandFactory.getType(trigger.tableCommand);
@@ -150,7 +164,7 @@ export class Dealer {
 	}
 
 	private setupBroadcaster(): void {
-		const handlers: [keyof DealerEvents, (payload: any) => void][] = [
+		const handlers: [keyof DealerEvents<S, E, C>, (payload: any) => void][] = [
 			['GameUpdate',  payload => this.broadcast('GameUpdate',  payload)],
 			['TableUpdate', payload => this.broadcast('TableUpdate', payload)],
 			['GameError',   payload => console.warn('GameError',  payload)],
@@ -159,7 +173,10 @@ export class Dealer {
 		handlers.forEach(([event, handler]) => this.eventEmitter.on(event, handler));
 	}
 
-	private broadcast(event: keyof DealerEvents, payload: any): void {
+	private broadcast(event: keyof DealerEvents<S, E, C>, payload: any): void {
 		this.broadcaster?.to(this.roomId).emit(event, payload);
 	}
 }
+
+/** A Dealer of any game, for code that only touches the table and lifecycle. */
+export type AnyDealer = Dealer<any, any, any>;

@@ -1,10 +1,10 @@
-import { UserID } from '@moscoso/models';
 import { COLORS } from '../../../Element/Element';
 import { generateBoard } from '../../../Board/generateBoard';
 import { Die } from '../../../Die/Die';
 import { rollFaces } from '../../../Utility/rng';
 import { GameSeed } from '../../GameSeed/GameSeed';
-import { Table, SidePreference } from '../../../Table/Table';
+import { Table } from '../../../Table/Table';
+import { resolveSides } from '../../../Table/resolveSides';
 import { GameCommand, GameCommandResult, okGameCommand, failGameCommand } from '..';
 import { Game } from '../../Game';
 import { GameError } from '../../GameError/GameError';
@@ -65,18 +65,4 @@ export class StartGame implements GameCommand<StartGameParams> {
 
 		return okGameCommand([new GameStarted(seed)]);
 	}
-}
-
-function resolveSides(
-	idA: UserID, prefA: SidePreference | null,
-	idB: UserID, prefB: SidePreference | null,
-): { lightPlayer: UserID; darkPlayer: UserID } {
-	if (prefA === 'light' && prefB === 'dark') return { lightPlayer: idA, darkPlayer: idB };
-	if (prefA === 'dark'  && prefB === 'light') return { lightPlayer: idB, darkPlayer: idA };
-
-	// All other cases (same side, either is 'random', or null) → random
-	const flip = Math.random() < 0.5;
-	return flip
-		? { lightPlayer: idA, darkPlayer: idB }
-		: { lightPlayer: idB, darkPlayer: idA };
 }
