@@ -29,6 +29,12 @@ import { MeridianController } from '../meridian.controller';
                         <span>Supply <b>{{ s.supply[side()] }}</b></span>
                         <span>Active <b>{{ c[side()].active }}</b></span>
                         <span>Exhausted <b>{{ c[side()].exhausted }}</b></span>
+                        @if (s.options.overflowTo === 'crux') {
+                            <span>Cruxes <b>{{ game.heldCount(side()) }}</b></span>
+                        }
+                        @if (game.score(side()) !== null) {
+                            <span>Score <b>{{ game.score(side()) }}</b></span>
+                        }
                     </div>
                 }
                 @if (showDice()) {

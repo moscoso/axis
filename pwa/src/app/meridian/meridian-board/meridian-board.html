@@ -7,9 +7,16 @@
         <span class="axis row-axis" aria-hidden="true">{{ r + 1 }}</span>
         @for (cell of row; track $index) {
             @if (cell.crux; as crux) {
-                <div class="cell crux" [attr.data-el]="crux" [attr.aria-label]="label(cell)" role="img">
+                <div class="cell crux" [attr.data-el]="crux" [attr.data-holder]="holder(crux)" [attr.aria-label]="label(cell)" role="img">
                     <span class="material-symbols-outlined" aria-hidden="true">{{ icon[crux] }}</span>
                     <span class="crux-name">{{ crux }}</span>
+                    @if (dials(); as d) {
+                        <span class="dial" aria-hidden="true">
+                            @for (step of dialSteps(); track step) {
+                                <span class="pip" [attr.data-side]="step < 0 ? 'dark' : 'light'" [class.on]="step < 0 ? d[crux] <= step : d[crux] >= step"></span>
+                            }
+                        </span>
+                    }
                 </div>
             } @else {
                 <button

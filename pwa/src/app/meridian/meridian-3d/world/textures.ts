@@ -369,7 +369,7 @@ export type MarkerKind = Meridian.EffectKind | 'rift';
 const MARKER: Record<MarkerKind, { text: string; color: string }> = {
     placed: { text: '', color: '#ffffff' },
     charged: { text: '+ Charge', color: FX_COLOR.charge },
-    overflow: { text: 'Rift +1', color: FX_COLOR.overflow },
+    overflow: { text: 'Overflow', color: FX_COLOR.overflow },
     exhausted: { text: '× Exhaust', color: '#ff9a4d' },
     shattered: { text: 'Shatter', color: FX_COLOR.shatter },
     override: { text: 'Override', color: FX_COLOR.override },

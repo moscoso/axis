@@ -25,6 +25,17 @@ export type MeridianChange =
 
 export const cellKey = (p: Position): number => p.row * 4 + p.col;
 
+export type PresetName = keyof typeof Meridian.PRESETS;
+
+/** Options compared as rules: layout and draft order don't make a different rule set. */
+const rulesKey = (o: Meridian.Options): string => JSON.stringify({ ...o, layout: null, draftOrder: null });
+
+const WIN_REASON: Record<Meridian.WinReason, string> = {
+    'rift-break': 'Rift Break',
+    'crux-lock': 'Crux Lock',
+    attrition: 'Attrition',
+};
+
 const BOT_DELAY_MS = 700;
 
 /**
@@ -108,6 +119,44 @@ export class MeridianController {
     });
 
     readonly rally = computed(() => this.legal().find(a => a.type === 'rally') ?? null);
+
+    /** Pushing the Rift with the selected Light/Dark die, when the rules allow it. */
+    readonly push = computed(() => {
+        const die = this.selectedDie();
+        return die ? (this.legal().find(a => a.type === 'push' && a.dieId === die.id) ?? null) : null;
+    });
+
+    /** The selected element die can go anywhere because its Crux is held by the player. */
+    readonly wild = computed(() => {
+        const s = this.state();
+        const face = this.selectedDie()?.face;
+        return !!s && !!face && Meridian.isElement(face) && s.options.wildCrux && Meridian.cruxHolder(s, face) === s.turn;
+    });
+
+    /** Each Crux's dial and holder, for the views. */
+    readonly cruxes = computed(() => {
+        const s = this.state();
+        if (!s) return [];
+        return s.cruxes.map(c => ({ ...c, dial: s.cruxDials[c.element], holder: Meridian.cruxHolder(s, c.element) }));
+    });
+
+    /** The dials to draw (the hovered move's result while previewing), or null when Overflow feeds the Rift. */
+    readonly dialsShown = computed(() => {
+        const s = this.state();
+        if (!s || s.options.overflowTo !== 'crux') return null;
+        return (this.preview() ?? s).cruxDials;
+    });
+
+    heldCount(side: PlayerSide): number {
+        const s = this.state();
+        return s ? Meridian.heldCruxes(s, side).length : 0;
+    }
+
+    /** End-of-game points so far, under points scoring. */
+    score(side: PlayerSide): number | null {
+        const s = this.state();
+        return s && s.options.scoring === 'points' ? Meridian.scoreOf(s, side) : null;
+    }
 
     readonly canOverride = computed(() => {
         const s = this.state();
@@ -205,19 +254,22 @@ export class MeridianController {
         if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
         const die = this.selectedDie();
         if (!die) return `${who}: choose one of your dice${this.rally() ? ', or Rally' : ''}.`;
+        const push = this.push() ? ', or push the Rift' : '';
         if (this.targets().size === 0 && !this.overrideMode()) {
+            if (this.push()) return `${who}: no Rune to Aim at. Push the Rift, or use your other die.`;
             return `${who}: that die has no legal use right now. Use your other die${this.canOverride() ? ' or Override' : ''}.`;
         }
         if (!Meridian.isElement(die.face)) {
-            return die.face === s.turn
-                ? `${who}: Aim — pick one of your Runes to charge.`
-                : `${who}: Aim — pick a ${Meridian.sideName(die.face)} Rune to drain.`;
+            if (die.face !== s.turn) return `${who}: Aim — pick a ${Meridian.sideName(die.face)} Rune to drain${push}.`;
+            const which = s.options.overflowTo === 'crux' ? 'Exhausted Runes' : 'Runes';
+            return `${who}: Aim — pick one of your ${which} to charge${push}.`;
         }
         if (this.overrideMode()) {
             return this.overrideFrom()
                 ? `${who}: Override — place on any empty square.`
                 : `${who}: Override — pick one of your Active Runes to exhaust.`;
         }
+        if (this.wild()) return `${who}: you hold the ${Meridian.faceName(die.face)} Crux, so place anywhere.`;
         return `${who}: place in the ${Meridian.faceName(die.face)} row or column.`;
     });
 
@@ -229,8 +281,19 @@ export class MeridianController {
         const s = this.state();
         if (!s?.winner) return '';
         if (s.winner === 'draw') return 'The game is a draw.';
-        const how = s.winReason === 'rift-break' ? 'Rift Break' : 'Attrition';
-        return `${Meridian.sideName(s.winner)} wins by ${how}.`;
+        return `${Meridian.sideName(s.winner)} wins by ${WIN_REASON[s.winReason!]}.`;
+    }
+
+    /** The final tally line for the result dialog. */
+    resultDetail(): string {
+        const s = this.state();
+        if (!s) return '';
+        const c = Meridian.countRunes(s);
+        const cruxes = `Cruxes: Light ${this.heldCount('light')}, Dark ${this.heldCount('dark')}`;
+        if (s.options.scoring === 'points') {
+            return `Score: Light ${this.score('light')}, Dark ${this.score('dark')} · ${cruxes} · Rift ${s.rift}`;
+        }
+        return `Active Runes: Light ${c.light.active}, Dark ${c.dark.active} · ${cruxes} · Rift ${s.rift}`;
     }
 
     // ─── Bot ────────────────────────────────────────────────────────────────
@@ -282,6 +345,11 @@ export class MeridianController {
         if (action) this.commit(action);
     }
 
+    onPush(): void {
+        const action = this.push();
+        if (action) this.commit(action);
+    }
+
     undo(): void {
         const h = this.history();
         if (h.length <= 1) return;
@@ -308,10 +376,23 @@ export class MeridianController {
         this.setup.update(s => ({ ...s, options: { ...s.options, [key]: value } }));
     }
 
-    stepOption(key: 'riftTarget' | 'supply', delta: number, min: number, max: number): void {
+    stepOption(key: 'riftTarget' | 'supply' | 'cruxDial', delta: number, min: number, max: number): void {
         const value = Math.min(max, Math.max(min, this.setup().options[key] + delta));
         this.setOption(key, value);
     }
+
+    /** Loads a named rule set, keeping the layout and draft order already chosen. */
+    applyPreset(name: PresetName): void {
+        const { layout, draftOrder } = this.setup().options;
+        this.setup.update(s => ({ ...s, options: { ...Meridian.PRESETS[name], layout, draftOrder } }));
+    }
+
+    /** The rule set the current options match, ignoring layout and draft order. */
+    readonly preset = computed<PresetName | 'custom'>(() => {
+        const key = rulesKey(this.setup().options);
+        const names = Object.keys(Meridian.PRESETS) as PresetName[];
+        return names.find(name => rulesKey(Meridian.PRESETS[name]) === key) ?? 'custom';
+    });
 
     start(): void {
         const seed = Math.floor(Math.random() * 2 ** 31);

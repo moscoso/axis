@@ -13,7 +13,7 @@ export interface GhostRune {
 const BADGE: Record<Meridian.EffectKind, string> = {
     placed: '',
     charged: '+',
-    overflow: 'Rift',
+    overflow: 'Overflow',
     exhausted: '×',
     shattered: 'Shatter',
     override: 'Override',
@@ -37,6 +37,9 @@ export class MeridianBoard {
     /** True when `effects` is a preview of the hovered move rather than history. */
     readonly previewing = input(false);
     readonly ghost = input<GhostRune | null>(null);
+    /** Crux dials to show on the Crux squares (null hides them, in Rift-Overflow rules). */
+    readonly dials = input<Record<Meridian.Element, number> | null>(null);
+    readonly dialMax = input(2);
 
     readonly cellClick = output<Position>();
     readonly cellHover = output<Position | null>();
@@ -69,9 +72,24 @@ export class MeridianBoard {
         return this.targets().has(cellKey(cell.position));
     }
 
+    /** Dial pips left to right: Dark's (−max … −1), then Light's (1 … max). */
+    readonly dialSteps = computed(() => {
+        const max = this.dialMax();
+        return [...Array.from({ length: max }, (_, i) => i - max), ...Array.from({ length: max }, (_, i) => i + 1)];
+    });
+
+    holder(element: Meridian.Element): PlayerSide | null {
+        const dial = this.dials()?.[element] ?? 0;
+        return dial > 0 ? 'light' : dial < 0 ? 'dark' : null;
+    }
+
     label(cell: Meridian.Cell): string {
         const coord = Meridian.coordName(cell.position);
-        if (cell.crux) return `${coord}, ${cell.crux} Crux`;
+        if (cell.crux) {
+            const holder = this.dials() ? this.holder(cell.crux) : undefined;
+            const held = holder === undefined ? '' : holder ? `, held by ${holder} (${Math.abs(this.dials()![cell.crux])})` : ', neutral';
+            return `${coord}, ${cell.crux} Crux${held}`;
+        }
         const rune = cell.rune ? `, ${cell.rune.owner} ${cell.rune.state} Rune` : ', empty';
         return `${coord}, ${cell.rowElement} row, ${cell.colElement} column${rune}`;
     }

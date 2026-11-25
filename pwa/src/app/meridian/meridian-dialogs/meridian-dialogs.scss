@@ -27,6 +27,13 @@
 .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .rules { padding-left: 18px; line-height: 1.5; font-size: 0.92rem; li { margin-bottom: 6px; } }
 
+.group {
+    margin: 20px 0 0;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.5);
+}
 .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .label { font-size: 0.9rem; color: rgba(255, 255, 255, 0.8); }
 .seg {

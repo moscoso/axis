@@ -860,7 +860,32 @@ export class MeridianWorld {
                 const at = cellCenter(e.payload.position, RUNE_Y + 0.25);
                 this.fx.flash(at, FX_COLOR.overflow, 1.8);
                 if (token) void token.burst(a, 2);
-                await this.fx.mote(at, this.rift.orbPosition(), FX_COLOR.overflow, a, 0.6);
+                const crux = e.payload.element ? this.cruxPosition(e.payload.element) : null;
+                const to = crux ? cellCenter(crux, TILE_TOP + 0.8) : this.rift.orbPosition();
+                await this.fx.mote(at, to, FX_COLOR.overflow, a, 0.6);
+                return;
+            }
+            case 'Crux Charged': {
+                const { player, element, from, to } = e.payload;
+                const name = Meridian.faceName(element);
+                const holder = to > 0 ? 'light' : to < 0 ? 'dark' : null;
+                this.callbacks.narrate(
+                    from === to
+                        ? `The ${name} Crux is already full for ${side(player)}.`
+                        : holder
+                          ? `${side(holder)} holds the ${name} Crux (${Math.abs(to)}).`
+                          : `The ${name} Crux is neutral again.`
+                );
+                this.board.setDial(element, to);
+                await this.board.flare(element, a);
+                return;
+            }
+            case 'Rift Pushed': {
+                const { player, dieId, face } = e.payload;
+                this.callbacks.narrate(`${side(player)} pushes the Rift with ${Meridian.faceName(face)}.`);
+                void this.dice.use(dieId, a);
+                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                await this.fx.mote(from, this.rift.orbPosition(), sideColor(player), a, 0.6);
                 return;
             }
             case 'Rift Moved': {
@@ -913,7 +938,7 @@ export class MeridianWorld {
                 return;
             case 'Game Ended': {
                 const { winner, reason } = e.payload;
-                const how = reason === 'rift-break' ? 'Rift Break' : 'Attrition';
+                const how = reason === 'rift-break' ? 'Rift Break' : reason === 'crux-lock' ? 'Crux Lock' : 'Attrition';
                 this.callbacks.narrate(winner === 'draw' ? 'The game is a draw.' : `${side(winner)} wins by ${how}!`);
                 if (winner !== 'draw') {
                     this.callbacks.banner(`${side(winner)} wins`, `by ${how}`);
@@ -936,6 +961,11 @@ export class MeridianWorld {
         return cruxes.some(c => c.position.row === p.row && c.position.col === p.col);
     }
 
+    private cruxPosition(element: Meridian.Element): Position | null {
+        const cruxes = this.shown?.cruxes ?? Meridian.PINWHEEL;
+        return cruxes.find(c => c.element === element)?.position ?? null;
+    }
+
     // ─── Snapping ───────────────────────────────────────────────────────────
 
     /** Makes the scene match `state` with no animation. `withoutDice` leaves the tray empty for a roll. */
@@ -947,6 +977,7 @@ export class MeridianWorld {
         }
         this.rift.setTarget(state.options.riftTarget);
         this.rift.setValue(state.rift);
+        for (const c of state.cruxes) this.board.setDial(c.element, state.cruxDials[c.element]);
 
         for (const row of state.board) {
             for (const cell of row) {

@@ -47,6 +47,9 @@
             @if (game.rally()) {
                 <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
             }
+            @if (game.push()) {
+                <button type="button" class="btn" (click)="game.onPush()">Push the Rift</button>
+            }
         </div>
     </footer>
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Meridian, Position } from 'axis-models';
 import { CELL, cellX, cellZ, SLAB_HALF, SLAB_TOP, TILE_TOP } from './layout';
-import { cruxTopTexture, faceColor, frameTexture, labelTexture } from './textures';
+import { cruxTopTexture, faceColor, frameTexture, labelTexture, PALETTE } from './textures';
 import { Animator, ease } from './tween';
 
 /** How a square is highlighted for the current selection. */
@@ -46,7 +46,15 @@ interface CruxView {
     light: THREE.PointLight;
     phase: number;
     flare: number;
+    /** A ring around the pedestal in the holder's color; hidden while neutral. */
+    halo: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
+    /** One orbiting charge per dial step toward the holder. */
+    orbs: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>[];
+    dial: number;
 }
+
+const HOLDER_COLOR = { light: '#ffe2b0', dark: PALETTE.dark } as const;
+const MAX_ORBS = 4;
 
 /**
  * The 4×4 slab: tiles, the glowing element lines along every row and column,
@@ -248,8 +256,48 @@ export class BoardView {
         light.position.y = 0.7;
         group.add(light);
 
+        const halo = new THREE.Mesh(
+            new THREE.TorusGeometry(0.52, 0.03, 8, 48),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.17;
+        group.add(halo);
+
+        const orbs = Array.from({ length: MAX_ORBS }, () => {
+            const orb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+            orb.visible = false;
+            group.add(orb);
+            return orb;
+        });
+
         this.dynamic.add(group);
-        return { element: crux.element, group, crystal, core, light, phase: Math.random() * Math.PI * 2, flare: 0 };
+        return {
+            element: crux.element,
+            group,
+            crystal,
+            core,
+            light,
+            phase: Math.random() * Math.PI * 2,
+            flare: 0,
+            halo,
+            orbs,
+            dial: 0,
+        };
+    }
+
+    /** Shows a Crux's dial: the holder's halo, plus one orbiting charge per step. */
+    setDial(element: Meridian.Element, dial: number): void {
+        const crux = this.cruxes.find(c => c.element === element);
+        if (!crux) return;
+        crux.dial = dial;
+        const color = new THREE.Color(dial >= 0 ? HOLDER_COLOR.light : HOLDER_COLOR.dark).multiplyScalar(1.6);
+        crux.halo.material.color.copy(color);
+        crux.halo.material.opacity = dial === 0 ? 0 : 0.95;
+        crux.orbs.forEach((orb, i) => {
+            orb.visible = i < Math.abs(dial);
+            orb.material.color.copy(color);
+        });
     }
 
     /** Highlights squares for the current selection. `hovered` gets a brighter frame. */
@@ -300,6 +348,13 @@ export class BoardView {
             const armed = this.armed === c.element ? 1 : 0;
             c.light.intensity = 4 + armed * 4 + c.flare * 14;
             (c.crystal.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 + armed * 0.8 + c.flare * 2.5;
+            const count = Math.abs(c.dial);
+            const spin = reducedMotion ? 0 : this.time * 1.3 + c.phase;
+            c.orbs.forEach((orb, i) => {
+                if (!orb.visible) return;
+                const angle = spin + (i / Math.max(1, count)) * Math.PI * 2;
+                orb.position.set(Math.cos(angle) * 0.42, 0.42 + (reducedMotion ? 0 : Math.sin(spin * 2 + i) * 0.04), Math.sin(angle) * 0.42);
+            });
         }
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
         for (let k = 0; k < 16; k++) {
