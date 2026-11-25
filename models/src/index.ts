@@ -11,4 +11,7 @@ export * from './Glyph/Glyph';
 export * from './Utility';
 export * from './Zone';
 
+/** AXIS v19 (Meridian 4×4) — a separate rules engine for playtesting. */
+export * as Meridian from './Meridian';
+
 export { ok, fail } from '@moscoso/models';

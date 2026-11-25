@@ -1,0 +1,107 @@
+import { PlayerSide } from '../Player/Player';
+import { CellEffect, Crux, Element, Face, Options, Position, RuneState, WinReason } from './types';
+
+/**
+ * Meridian domain events, in the style of `GAME_EVENT_TYPES`: when Meridian goes
+ * online, each one becomes an `AppEvent<MeridianEventType, Payload>` subclass
+ * 1:1 (same `type` string, same `payload`). The store assigns `eventNumber`,
+ * `aggregateID` and `timestamp`, so the engine leaves them out.
+ */
+export const MERIDIAN_EVENT_TYPES = [
+	'Game Started',
+	'Round Started',
+	'Dice Rolled',
+	'Die Drafted',
+	'Rune Placed',
+	'Pulse Fired',
+	'Rune Aimed',
+	'Rallied',
+	'Rune Charged',
+	'Overflow',
+	'Rune Exhausted',
+	'Rune Shattered',
+	'Rift Moved',
+	'Die Skipped',
+	'Round Ended',
+	'Game Ended',
+] as const;
+
+export type MeridianEventType = (typeof MERIDIAN_EVENT_TYPES)[number];
+
+/** What made a Rune move on its ladder. */
+export type EffectCause = 'pulse' | 'aim' | 'rally';
+
+interface Payloads {
+	'Game Started': { seed: number; options: Options; cruxes: Crux[] };
+	'Round Started': { round: number; lead: PlayerSide };
+	/** `faces[i]` is the face of die `i`. `rngCursor` is the cursor after the roll. */
+	'Dice Rolled': { round: number; faces: Face[]; rngCursor: number };
+	/** `forced`: the last die in the pool, handed to the player whose pick it was. */
+	'Die Drafted': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
+	/** `override` is the player's Rune exhausted to place off-line (see its Rune Exhausted). */
+	'Rune Placed': {
+		player: PlayerSide;
+		dieId: number;
+		element: Element;
+		position: Position;
+		state: RuneState;
+		override?: Position;
+	};
+	/** A new Rune pulses: `+` to orthogonal friends, `×` to diagonal enemies. Effects follow. */
+	'Pulse Fired': { player: PlayerSide; position: Position };
+	/** A Light or Dark die used on one Rune. Its single effect follows. */
+	'Rune Aimed': { player: PlayerSide; dieId: number; face: PlayerSide; position: Position };
+	/** Two same-element dice. A Rune Charged follows for each flipped Rune. */
+	'Rallied': { player: PlayerSide; dieIds: [number, number]; element: Element; flipped: number };
+	'Rune Charged': { player: PlayerSide; position: Position; cause: EffectCause };
+	/** An already Active Rune charged again. A Rift Moved follows. */
+	'Overflow': { player: PlayerSide; position: Position; cause: Exclude<EffectCause, 'rally'> };
+	/** `player` caused it; `owner` owns the Rune (the same side for an Override). */
+	'Rune Exhausted': {
+		player: PlayerSide;
+		owner: PlayerSide;
+		position: Position;
+		cause: Exclude<EffectCause, 'rally'> | 'override';
+	};
+	/** An Exhausted Rune hit again: removed from the game. A Rift Moved follows. */
+	'Rune Shattered': { player: PlayerSide; owner: PlayerSide; position: Position; cause: Exclude<EffectCause, 'rally'> };
+	/** Always one step toward `player`. Positive `to` is toward Light. */
+	'Rift Moved': { player: PlayerSide; from: number; to: number; position: Position; cause: 'overflow' | 'shatter' };
+	/** `auto`: the engine skipped it because the die had no legal use. */
+	'Die Skipped': { player: PlayerSide; dieId: number; face: Face; auto: boolean };
+	'Round Ended': { round: number };
+	'Game Ended': {
+		winner: PlayerSide | 'draw';
+		reason: WinReason;
+		rift: number;
+		active: Record<PlayerSide, number>;
+	};
+}
+
+export type MeridianEventPayload<T extends MeridianEventType> = Payloads[T];
+
+/** One event: `{ type, payload }`, discriminated on `type`. */
+export type MeridianEventOf<T extends MeridianEventType> = { type: T; payload: Payloads[T] };
+
+export type MeridianEvent = { [T in MeridianEventType]: MeridianEventOf<T> }[MeridianEventType];
+
+const EFFECT_KIND: Partial<Record<MeridianEventType, CellEffect['kind']>> = {
+	'Rune Placed': 'placed',
+	'Rune Charged': 'charged',
+	'Overflow': 'overflow',
+	'Rune Shattered': 'shattered',
+};
+
+/** The per-square highlights (`State.lastEffects`) that a run of events adds up to. */
+export function effectsOf(events: MeridianEvent[]): CellEffect[] {
+	const out: CellEffect[] = [];
+	for (const e of events) {
+		if (e.type === 'Rune Exhausted') {
+			out.push({ position: { ...e.payload.position }, kind: e.payload.cause === 'override' ? 'override' : 'exhausted' });
+			continue;
+		}
+		const kind = EFFECT_KIND[e.type];
+		if (kind && 'position' in e.payload) out.push({ position: { ...e.payload.position }, kind });
+	}
+	return out;
+}
