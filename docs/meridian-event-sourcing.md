@@ -78,24 +78,38 @@ This is the reducer the server aggregate will use, unchanged.
 
   The v18 server bot smoke test still passes.
 
-## Phase 3 — Server
+## Phase 3 — Server ✅ (done)
 
-1. **Rooms per game.** Create rooms on demand (not only `blackhole`), each with
-   a Dealer for its game: `new Dealer(room, io, MERIDIAN_GAME)`. The room's
-   `module.kind` tells clients which game it hosts. Meridian options would
-   come from the table, which today carries only v18 `GameOptions`: make
-   `Table.options` per game, or pass Meridian options when the room is created.
-2. **Socket messages.** Route `gameAction` by the room's kind: rebuild
-   Meridian commands with `meridianCommand(name, params)` instead of v18's
-   `gameCommand`. `GameUpdate { events, game }` already carries Meridian
-   events and state; add the last `eventNumber` so clients can detect gaps.
-   Answer `SyncRequested` the same way.
-3. **Server bots.** A `MeridianBotRunner` using `chooseBotAction`, driven by
-   `Turn Started` events for seated `bot-*` users.
-4. **REST.** `/meridian/:roomId` and `/meridian/:roomId/events` for debugging
-   and replays.
-5. **Done when:** two browser tabs can play a game through the server, and a
-   bot can fill either seat.
+- **Rooms per game kind.** `GameServer.openRoom(roomId, kind)` creates a room
+  hosting `axis` or `meridian` (`server/src/Server/rooms.ts`), with the matching
+  bot runner. `blackhole` (v18) and `meridian` exist from startup. Sockets
+  still join `blackhole` automatically, so the v18 client is unchanged.
+- **Socket messages.**
+  - `joinRoom { roomID, game }` opens or joins a room and answers `RoomJoined`
+    with the game kind, table, state and the current game's events. A room
+    keeps its game: joining it for another game is a `ServerError`.
+  - `gameAction` builds the command for the room's kind. Meridian clients may
+    only send `MeridianAct { player, action }`, so dealing (and its seed) stays
+    on the server.
+  - `GameUpdate { events, game }` is unchanged; each event carries its
+    `eventNumber`, so clients can spot gaps.
+  - `DeltaUpdate` (the sync reply) now includes `kind`.
+- **Server bot.** `MeridianBotRunner` moves for any seated `bot-*` user after
+  `botDelayMs` (600 ms by default).
+- **REST.** `/rooms` lists rooms, games and seat counts. The existing
+  `/game/:roomId[/events]` and `/table/:roomId[/events]` work for any game.
+- **Specs** (`server/src/Server/Meridian.spec.ts`, `npm run test:server`) run
+  against a real server and real Socket.IO clients:
+  - two players finish a game, and the streamed events (numbered 0…n) replay
+    to the final state
+  - out-of-turn moves and client-sent `StartMeridian` are rejected
+  - a server bot plays a seat
+  - rooms keep their game
+  - `/rooms` lists them
+
+  The v18 bot smoke test still passes.
+- **Still to do here:** Meridian options per table. `Table.options` is v18's
+  `GameOptions`, so hosted Meridian games use the default (v1.3) rules for now.
 
 ## Phase 4 — Online clients
 
