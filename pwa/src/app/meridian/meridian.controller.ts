@@ -1,0 +1,361 @@
+import { computed, effect, Injectable, signal } from '@angular/core';
+import { Meridian, PlayerSide, Position } from 'axis-models';
+
+export type Mode = 'bot' | 'local';
+
+export interface Setup {
+    mode: Mode;
+    /** The human's side when playing the bot. */
+    humanSide: PlayerSide;
+    options: Meridian.Options;
+}
+
+/** What clicking a highlighted square does: an action, or choosing the Rune to exhaust for Override. */
+export type Target = Meridian.Action | 'override-source';
+
+/**
+ * How the position changed, for views that animate. `action` carries the
+ * engine's events in resolution order; `start` is a new game (its events are
+ * the opening roll); `undo` jumps back with nothing to play.
+ */
+export type MeridianChange =
+    | { kind: 'action'; from: Meridian.State; to: Meridian.State; action: Meridian.Action; events: Meridian.MeridianEvent[] }
+    | { kind: 'start'; to: Meridian.State; events: Meridian.MeridianEvent[] }
+    | { kind: 'undo'; to: Meridian.State };
+
+export const cellKey = (p: Position): number => p.row * 4 + p.col;
+
+const BOT_DELAY_MS = 700;
+
+/**
+ * Game flow for a local Meridian game, shared by the 2D and 3D pages: setup,
+ * history and undo, the bot loop, die selection, targets, the two-step
+ * Override, Rally and the hover preview. Provide one per page.
+ *
+ * The engine stays the only authority: every move goes through
+ * `Meridian.applyAction`. A view that animates sets `busy` while it plays a
+ * change; that blocks human input and holds the bot until it clears.
+ */
+@Injectable()
+export class MeridianController {
+    readonly sideName = Meridian.sideName;
+    readonly sides: PlayerSide[] = ['light', 'dark'];
+
+    readonly setup = signal<Setup>({ mode: 'bot', humanSide: 'light', options: { ...Meridian.DEFAULT_OPTIONS } });
+    readonly setupOpen = signal(true);
+    readonly rulesOpen = signal(false);
+    readonly victoryDismissed = signal(false);
+    readonly seed = signal(0);
+
+    /** Every state so far; the last one is the current position. */
+    readonly history = signal<Meridian.State[]>([]);
+    readonly state = computed<Meridian.State | null>(() => this.history().at(-1) ?? null);
+
+    readonly chosenDieId = signal<number | null>(null);
+    readonly overrideMode = signal(false);
+    readonly overrideFrom = signal<Position | null>(null);
+    readonly hovered = signal<Position | null>(null);
+
+    /** True while a view is still animating the latest change. */
+    readonly busy = signal(false);
+    /** How long the bot waits before moving, once nothing is animating. */
+    botDelayMs = BOT_DELAY_MS;
+
+    private readonly listeners = new Set<(change: MeridianChange) => void>();
+
+    // ─── Whose move ─────────────────────────────────────────────────────────
+
+    readonly isBotTurn = computed(() => {
+        const s = this.state();
+        const { mode, humanSide } = this.setup();
+        return !!s && s.phase !== 'game-over' && mode === 'bot' && s.turn !== humanSide;
+    });
+
+    readonly canAct = computed(() => {
+        const s = this.state();
+        return !!s && s.phase !== 'game-over' && !this.isBotTurn() && !this.busy();
+    });
+
+    readonly legal = computed(() => {
+        const s = this.state();
+        return s ? Meridian.legalActions(s) : [];
+    });
+
+    // ─── Dice ───────────────────────────────────────────────────────────────
+
+    readonly pool = computed(() => this.state()?.dice.filter(d => d.owner === null) ?? []);
+
+    diceOf(side: PlayerSide): Meridian.Die[] {
+        return this.state()?.dice.filter(d => d.owner === side) ?? [];
+    }
+
+    /** Dice the acting human can still use this round. */
+    readonly heldNow = computed(() => {
+        const s = this.state();
+        return s && s.phase === 'inscribe' && this.canAct() ? Meridian.heldDice(s, s.turn) : [];
+    });
+
+    /** The chosen die, or the only die left in hand. */
+    readonly selectedDie = computed<Meridian.Die | null>(() => {
+        const held = this.heldNow();
+        const chosen = held.find(d => d.id === this.chosenDieId());
+        return chosen ?? (held.length === 1 ? held[0] : null);
+    });
+
+    readonly armedElement = computed(() => {
+        const face = this.selectedDie()?.face;
+        return face && Meridian.isElement(face) && !this.overrideMode() ? face : null;
+    });
+
+    readonly rally = computed(() => this.legal().find(a => a.type === 'rally') ?? null);
+
+    readonly canOverride = computed(() => {
+        const s = this.state();
+        const die = this.selectedDie();
+        if (!s || !die || !Meridian.isElement(die.face) || s.supply[s.turn] <= 0) return false;
+        return s.board.flat().some(c => c.rune?.owner === s.turn && c.rune.state === 'active');
+    });
+
+    // ─── Board targets and preview ──────────────────────────────────────────
+
+    readonly targets = computed(() => {
+        const map = new Map<number, Target>();
+        const s = this.state();
+        const die = this.selectedDie();
+        if (!s || !die) return map;
+        const cells = s.board.flat().filter(c => c.crux === null);
+
+        if (!Meridian.isElement(die.face)) {
+            for (const a of this.legal()) if (a.type === 'aim' && a.dieId === die.id) map.set(cellKey(a.target), a);
+        } else if (!this.overrideMode()) {
+            for (const a of this.legal()) {
+                if (a.type === 'place' && a.dieId === die.id && !a.override) map.set(cellKey(a.target), a);
+            }
+        } else if (!this.overrideFrom()) {
+            for (const c of cells) {
+                if (c.rune?.owner === s.turn && c.rune.state === 'active') map.set(cellKey(c.position), 'override-source');
+            }
+        } else {
+            const override = this.overrideFrom()!;
+            for (const c of cells) {
+                const action: Meridian.Action = { type: 'place', dieId: die.id, target: c.position, override };
+                if (Meridian.validateAction(s, action) === null) map.set(cellKey(c.position), action);
+            }
+        }
+        return map;
+    });
+
+    readonly targetKeys = computed<ReadonlySet<number>>(() => new Set(this.targets().keys()));
+
+    /** The move the hovered square would make, if it makes one. */
+    readonly hoveredAction = computed(() => {
+        const h = this.hovered();
+        const target = h ? this.targets().get(cellKey(h)) : undefined;
+        return target && target !== 'override-source' ? target : null;
+    });
+
+    /** The position after the hovered move, used to preview its effects. */
+    readonly preview = computed(() => {
+        const s = this.state();
+        const action = this.hoveredAction();
+        if (!s || !action) return null;
+        try {
+            return Meridian.applyAction(s, action);
+        } catch {
+            return null;
+        }
+    });
+
+    readonly boardEffects = computed(() => this.preview()?.lastEffects ?? this.state()?.lastEffects ?? []);
+
+    // ─── Rift, counts, log ──────────────────────────────────────────────────
+
+    readonly riftSlots = computed(() => {
+        const t = this.state()?.options.riftTarget ?? 6;
+        return Array.from({ length: 2 * t + 1 }, (_, i) => i - t);
+    });
+
+    readonly previewRift = computed(() => {
+        const p = this.preview();
+        const s = this.state();
+        return p && s && p.rift !== s.rift ? p.rift : null;
+    });
+
+    readonly counts = computed(() => {
+        const s = this.state();
+        return s ? Meridian.countRunes(s) : null;
+    });
+
+    readonly log = computed(() => [...(this.state()?.log ?? [])].reverse());
+
+    readonly status = computed(() => {
+        const s = this.state();
+        if (!s) return '';
+        if (s.phase === 'game-over') return 'Game over';
+        const phase = s.phase === 'draft' ? 'Draft' : 'Inscribe';
+        return `Round ${s.round} · ${Meridian.sideName(s.lead)} leads · ${phase}`;
+    });
+
+    readonly prompt = computed(() => {
+        const s = this.state();
+        if (!s) return '';
+        if (s.phase === 'game-over') return this.resultText();
+        const who = this.setup().mode === 'bot' && !this.isBotTurn() ? 'You' : Meridian.sideName(s.turn);
+        if (this.isBotTurn()) return `${Meridian.sideName(s.turn)} (bot) is thinking…`;
+        if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
+        const die = this.selectedDie();
+        if (!die) return `${who}: choose one of your dice${this.rally() ? ', or Rally' : ''}.`;
+        if (this.targets().size === 0 && !this.overrideMode()) {
+            return `${who}: that die has no legal use right now. Use your other die${this.canOverride() ? ' or Override' : ''}.`;
+        }
+        if (!Meridian.isElement(die.face)) {
+            return die.face === s.turn
+                ? `${who}: Aim — pick one of your Runes to charge.`
+                : `${who}: Aim — pick a ${Meridian.sideName(die.face)} Rune to drain.`;
+        }
+        if (this.overrideMode()) {
+            return this.overrideFrom()
+                ? `${who}: Override — place on any empty square.`
+                : `${who}: Override — pick one of your Active Runes to exhaust.`;
+        }
+        return `${who}: place in the ${Meridian.faceName(die.face)} row or column.`;
+    });
+
+    readonly showVictory = computed(
+        () => this.state()?.phase === 'game-over' && !this.victoryDismissed() && !this.busy()
+    );
+
+    resultText(): string {
+        const s = this.state();
+        if (!s?.winner) return '';
+        if (s.winner === 'draw') return 'The game is a draw.';
+        const how = s.winReason === 'rift-break' ? 'Rift Break' : 'Attrition';
+        return `${Meridian.sideName(s.winner)} wins by ${how}.`;
+    }
+
+    // ─── Bot ────────────────────────────────────────────────────────────────
+
+    private readonly botLoop = effect(onCleanup => {
+        const s = this.state();
+        if (!s || !this.isBotTurn() || this.busy()) return;
+        const timer = setTimeout(() => {
+            if (this.state() === s && !this.busy()) this.commit(Meridian.chooseBotAction(s));
+        }, this.botDelayMs);
+        onCleanup(() => clearTimeout(timer));
+    });
+
+    // ─── Interaction ────────────────────────────────────────────────────────
+
+    onPoolDie(die: Meridian.Die): void {
+        if (this.canAct() && this.state()?.phase === 'draft') this.commit({ type: 'draft', dieId: die.id });
+    }
+
+    onHandDie(die: Meridian.Die): void {
+        if (!this.heldNow().some(d => d.id === die.id)) return;
+        this.chosenDieId.set(this.selectedDie()?.id === die.id && this.heldNow().length > 1 ? null : die.id);
+        this.overrideMode.set(false);
+        this.overrideFrom.set(null);
+    }
+
+    isHandDieClickable(die: Meridian.Die): boolean {
+        return this.heldNow().some(d => d.id === die.id);
+    }
+
+    isPoolDieClickable(die: Meridian.Die): boolean {
+        return this.canAct() && this.state()?.phase === 'draft' && die.owner === null;
+    }
+
+    onCell(pos: Position): void {
+        const target = this.targets().get(cellKey(pos));
+        if (!target) return;
+        if (target === 'override-source') this.overrideFrom.set(pos);
+        else this.commit(target);
+    }
+
+    toggleOverride(): void {
+        this.overrideMode.update(on => !on);
+        this.overrideFrom.set(null);
+    }
+
+    onRally(): void {
+        const action = this.rally();
+        if (action) this.commit(action);
+    }
+
+    undo(): void {
+        const h = this.history();
+        if (h.length <= 1) return;
+        let i = h.length - 2;
+        const { mode, humanSide } = this.setup();
+        if (mode === 'bot') while (i > 0 && h[i].turn !== humanSide) i--;
+        this.history.set(h.slice(0, i + 1));
+        this.victoryDismissed.set(false);
+        this.clearSelection();
+        this.emit({ kind: 'undo', to: h[i] });
+    }
+
+    // ─── Setup ──────────────────────────────────────────────────────────────
+
+    setMode(mode: Mode): void {
+        this.setup.update(s => ({ ...s, mode }));
+    }
+
+    setHumanSide(humanSide: PlayerSide): void {
+        this.setup.update(s => ({ ...s, humanSide }));
+    }
+
+    setOption<K extends keyof Meridian.Options>(key: K, value: Meridian.Options[K]): void {
+        this.setup.update(s => ({ ...s, options: { ...s.options, [key]: value } }));
+    }
+
+    stepOption(key: 'riftTarget' | 'supply', delta: number, min: number, max: number): void {
+        const value = Math.min(max, Math.max(min, this.setup().options[key] + delta));
+        this.setOption(key, value);
+    }
+
+    start(): void {
+        const seed = Math.floor(Math.random() * 2 ** 31);
+        const first = Meridian.createGame(seed, this.setup().options);
+        this.seed.set(seed);
+        this.history.set([first]);
+        this.setupOpen.set(false);
+        this.victoryDismissed.set(false);
+        this.clearSelection();
+        this.emit({ kind: 'start', to: first, events: first.lastEvents });
+    }
+
+    // ─── Views ──────────────────────────────────────────────────────────────
+
+    /** Calls `listener` synchronously after every move, new game and undo. Returns an unsubscribe. */
+    onChange(listener: (change: MeridianChange) => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    private commit(action: Meridian.Action): void {
+        const s = this.state();
+        if (!s) return;
+        let next: Meridian.State;
+        try {
+            next = Meridian.applyAction(s, action);
+        } catch (e) {
+            console.error('Illegal Meridian action', action, e);
+            this.clearSelection();
+            return;
+        }
+        this.history.update(h => [...h, next]);
+        this.clearSelection();
+        this.emit({ kind: 'action', from: s, to: next, action, events: next.lastEvents });
+    }
+
+    private emit(change: MeridianChange): void {
+        for (const listener of this.listeners) listener(change);
+    }
+
+    private clearSelection(): void {
+        this.chosenDieId.set(null);
+        this.overrideMode.set(false);
+        this.overrideFrom.set(null);
+        this.hovered.set(null);
+    }
+}

@@ -9,6 +9,11 @@ export const routes: Routes = [
         canActivate: [authGuard],
         loadComponent: () => import('./game/game.page').then(m => m.GamePage),
     },
+    /** AXIS v19 (Meridian) playtest: local play against a bot or pass-and-play, no account needed. */
+    {
+        path: 'meridian',
+        loadComponent: () => import('./meridian/meridian.page').then(m => m.MeridianPage),
+    },
     {
         path: 'create-profile',
         canActivate: [authGuard],

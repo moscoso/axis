@@ -1,0 +1,44 @@
+<div class="grid" (mouseleave)="cellHover.emit(null)">
+    <span class="corner" aria-hidden="true"></span>
+    @for (c of columns; track c) {
+        <span class="axis col-axis" aria-hidden="true">{{ c }}</span>
+    }
+    @for (row of board(); track $index; let r = $index) {
+        <span class="axis row-axis" aria-hidden="true">{{ r + 1 }}</span>
+        @for (cell of row; track $index) {
+            @if (cell.crux; as crux) {
+                <div class="cell crux" [attr.data-el]="crux" [attr.aria-label]="label(cell)" role="img">
+                    <span class="material-symbols-outlined" aria-hidden="true">{{ icon[crux] }}</span>
+                    <span class="crux-name">{{ crux }}</span>
+                </div>
+            } @else {
+                <button
+                    type="button"
+                    class="cell"
+                    [attr.data-row-el]="cell.rowElement"
+                    [attr.data-col-el]="cell.colElement"
+                    [class.target]="isTarget(cell)"
+                    [class.lit-row]="armedElement() === cell.rowElement"
+                    [class.lit-col]="armedElement() === cell.colElement"
+                    [class.placed]="wasPlaced(cell)"
+                    [class.preview]="previewing()"
+                    [disabled]="!isTarget(cell)"
+                    [attr.aria-label]="label(cell)"
+                    (click)="cellClick.emit(cell.position)"
+                    (mouseenter)="cellHover.emit(cell.position)"
+                    (focus)="cellHover.emit(cell.position)">
+                    <span class="line row" aria-hidden="true"></span>
+                    <span class="line col" aria-hidden="true"></span>
+                    @if (cell.rune; as rune) {
+                        <span class="rune" [attr.data-owner]="rune.owner" [attr.data-state]="rune.state"></span>
+                    } @else if (ghost()?.key === key(cell.position)) {
+                        <span class="rune ghost" [attr.data-owner]="ghost()!.owner" [attr.data-state]="ghost()!.state"></span>
+                    }
+                    @for (b of badges(cell); track b.kind) {
+                        <span class="badge" [attr.data-kind]="b.kind">{{ b.text }}</span>
+                    }
+                </button>
+            }
+        }
+    }
+</div>

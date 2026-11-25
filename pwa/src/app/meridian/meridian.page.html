@@ -1,0 +1,77 @@
+<app-hex-grid class="bg"></app-hex-grid>
+
+<header class="top">
+    <h1>AXIS <span class="version">Meridian</span></h1>
+    <span class="status">{{ game.status() }}</span>
+    <div class="actions">
+        <button type="button" class="btn" [disabled]="game.history().length <= 1" (click)="game.undo()">Undo</button>
+        <button type="button" class="btn" (click)="game.rulesOpen.set(true)">Rules</button>
+        <button type="button" class="btn primary" (click)="game.setupOpen.set(true)">New game</button>
+    </div>
+</header>
+
+@if (game.state(); as s) {
+    <div class="layout">
+        <main class="play">
+            <div class="rift" role="img" [attr.aria-label]="'Rift at ' + s.rift + ', target ' + s.options.riftTarget">
+                <span class="end">Dark {{ s.options.riftTarget }}</span>
+                <div class="track">
+                    @for (v of game.riftSlots(); track v) {
+                        <span
+                            class="slot"
+                            [class.zero]="v === 0"
+                            [class.dark-side]="v < 0"
+                            [class.light-side]="v > 0"
+                            [class.marker]="v === s.rift"
+                            [class.ghost]="v === game.previewRift()"></span>
+                    }
+                </div>
+                <span class="end">{{ s.options.riftTarget }} Light</span>
+            </div>
+
+            <app-meridian-board
+                [board]="s.board"
+                [targets]="game.targetKeys()"
+                [armedElement]="game.armedElement()"
+                [effects]="game.boardEffects()"
+                [previewing]="!!game.preview()"
+                [ghost]="ghost()"
+                (cellClick)="game.onCell($event)"
+                (cellHover)="game.hovered.set($event)">
+            </app-meridian-board>
+
+            <p class="prompt" aria-live="polite">{{ game.prompt() }}</p>
+            <div class="controls">
+                @if (game.canOverride()) {
+                    <button type="button" class="btn" [class.on]="game.overrideMode()" (click)="game.toggleOverride()">
+                        Override
+                    </button>
+                }
+                @if (game.rally()) {
+                    <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
+                }
+            </div>
+        </main>
+
+        <aside class="side">
+            @if (s.phase === 'draft') {
+                <section class="panel">
+                    <h2>Dice pool</h2>
+                    <div class="dice">
+                        @for (d of game.pool(); track d.id) {
+                            <app-meridian-die [face]="d.face" [clickable]="game.canAct()" (picked)="game.onPoolDie(d)"></app-meridian-die>
+                        }
+                    </div>
+                </section>
+            }
+
+            @for (side of game.sides; track side) {
+                <app-meridian-player-panel [side]="side"></app-meridian-player-panel>
+            }
+
+            <app-meridian-log></app-meridian-log>
+        </aside>
+    </div>
+}
+
+<app-meridian-dialogs></app-meridian-dialogs>

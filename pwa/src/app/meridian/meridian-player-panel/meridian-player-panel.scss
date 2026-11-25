@@ -1,0 +1,23 @@
+@use '../meridian-hud' as hud;
+
+:host { display: block; }
+
+.panel { @include hud.panel; }
+.player {
+    --side: #fff;
+    border-left: 4px solid var(--side);
+    &[data-side='light'] { --side: var(--color-light); }
+    &[data-side='dark'] { --side: var(--color-dark); }
+    &.turn { box-shadow: 0 0 0 1px var(--side), 0 0 18px color-mix(in srgb, var(--side) 35%, transparent); }
+    h2 { color: var(--side); }
+}
+.stats { display: flex; gap: 14px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.7); margin-bottom: 10px; b { color: #fff; } }
+.dice { @include hud.dice-row; }
+.muted { color: rgba(255, 255, 255, 0.5); font-size: 0.85rem; }
+
+.compact {
+    padding: 8px 10px;
+    h2 { font-size: 0.75rem; margin-bottom: 4px; }
+    .stats { gap: 8px; font-size: 0.72rem; margin-bottom: 4px; }
+    .dice { min-height: 0; gap: 6px; }
+}

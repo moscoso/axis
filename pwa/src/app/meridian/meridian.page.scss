@@ -1,0 +1,60 @@
+@use './meridian-hud' as hud;
+
+:host {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    color: #fff;
+    position: relative;
+}
+
+.bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.12; }
+:host > *:not(.bg):not(app-meridian-dialogs) { position: relative; z-index: 1; }
+
+.top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    padding: 12px 20px;
+    background: rgba(5, 8, 16, 0.85);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    h1 { font-size: 1.3rem; }
+}
+.version { color: var(--color-air); font-size: 0.8em; margin-left: 6px; }
+.status { color: rgba(255, 255, 255, 0.7); font-size: 0.9rem; }
+.actions { margin-left: auto; display: flex; gap: 8px; }
+
+.btn { @include hud.btn; }
+
+.layout {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 24px;
+    padding: 20px;
+}
+
+.play { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.prompt { margin: 0; min-height: 1.4em; font-size: 1.05rem; text-align: center; }
+.controls { display: flex; gap: 10px; min-height: 38px; }
+
+.rift { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.7); }
+.track { display: flex; gap: 3px; }
+.slot {
+    width: 14px;
+    height: 22px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    &.dark-side { background: color-mix(in srgb, var(--color-dark) 18%, transparent); }
+    &.light-side { background: color-mix(in srgb, var(--color-light) 14%, transparent); }
+    &.zero { background: rgba(255, 255, 255, 0.3); }
+    &.ghost { outline: 2px dashed #fff; }
+    &.marker { background: #fff; box-shadow: 0 0 12px #fff; transform: scaleY(1.25); }
+}
+
+.side { display: flex; flex-direction: column; gap: 14px; width: min(92vw, 360px); }
+
+.panel { @include hud.panel; }
+.dice { @include hud.dice-row; }

@@ -1,0 +1,106 @@
+@if (game.rulesOpen()) {
+    <div class="overlay" (click)="game.rulesOpen.set(false)">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
+            <h2 id="rules-title">How to play</h2>
+            <ul class="rules">
+                <li><b>Each round</b> roll 4 dice. Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.</li>
+                <li><b>Element die:</b> place an Exhausted Rune in that element's row or column. It pulses.</li>
+                <li><b>Pulse +</b> (orthogonal) charges your Runes: Exhausted → Active, Active → Rift +1.</li>
+                <li><b>Pulse ×</b> (diagonal) hits enemy Runes: Active → Exhausted, Exhausted → Shatter and Rift +1.</li>
+                <li><b>Light / Dark die:</b> Aim. Your color charges one of your Runes; the other color drains one of theirs.</li>
+                <li><b>Rally:</b> two dice of the same element turn all your Exhausted Runes in its lines Active. Uses both actions.</li>
+                <li><b>Override:</b> exhaust one of your Active Runes to place anywhere.</li>
+                <li><b>Win</b> by pushing the Rift to the target on your side, or with the most Active Runes when the board fills or a supply runs out.</li>
+            </ul>
+            <div class="row">
+                <button type="button" class="btn primary" (click)="game.rulesOpen.set(false)">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (game.setupOpen()) {
+    <div class="overlay">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+            <h2 id="setup-title">New game</h2>
+            <p class="muted">AXIS v19 playtest build. Defaults match the rulebook.</p>
+
+            <div class="field">
+                <span class="label">Opponent</span>
+                <div class="seg">
+                    <button type="button" [class.on]="game.setup().mode === 'bot'" (click)="game.setMode('bot')">Bot</button>
+                    <button type="button" [class.on]="game.setup().mode === 'local'" (click)="game.setMode('local')">Pass and play</button>
+                </div>
+            </div>
+            @if (game.setup().mode === 'bot') {
+                <div class="field">
+                    <span class="label">You play</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="game.setup().humanSide === 'light'" (click)="game.setHumanSide('light')">Light (leads round 1)</button>
+                        <button type="button" [class.on]="game.setup().humanSide === 'dark'" (click)="game.setHumanSide('dark')">Dark</button>
+                    </div>
+                </div>
+            }
+            <div class="field">
+                <span class="label">New Runes enter</span>
+                <div class="seg">
+                    <button type="button" [class.on]="game.setup().options.runesEnter === 'exhausted'" (click)="game.setOption('runesEnter', 'exhausted')">Exhausted</button>
+                    <button type="button" [class.on]="game.setup().options.runesEnter === 'active'" (click)="game.setOption('runesEnter', 'active')">Active</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Draft order</span>
+                <div class="seg">
+                    <button type="button" [class.on]="game.setup().options.draftOrder === 'alternate'" (click)="game.setOption('draftOrder', 'alternate')">Alternate</button>
+                    <button type="button" [class.on]="game.setup().options.draftOrder === 'snake'" (click)="game.setOption('draftOrder', 'snake')">Snake</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Crux layout</span>
+                <div class="seg">
+                    <button type="button" [class.on]="game.setup().options.layout === 'pinwheel'" (click)="game.setOption('layout', 'pinwheel')">Pinwheel</button>
+                    <button type="button" [class.on]="game.setup().options.layout === 'random'" (click)="game.setOption('layout', 'random')">Random</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Rift target</span>
+                <div class="stepper">
+                    <button type="button" aria-label="Lower Rift target" (click)="game.stepOption('riftTarget', -1, 3, 10)">−</button>
+                    <b>{{ game.setup().options.riftTarget }}</b>
+                    <button type="button" aria-label="Raise Rift target" (click)="game.stepOption('riftTarget', 1, 3, 10)">+</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Runes each</span>
+                <div class="stepper">
+                    <button type="button" aria-label="Fewer Runes" (click)="game.stepOption('supply', -1, 4, 16)">−</button>
+                    <b>{{ game.setup().options.supply }}</b>
+                    <button type="button" aria-label="More Runes" (click)="game.stepOption('supply', 1, 4, 16)">+</button>
+                </div>
+            </div>
+
+            <div class="row">
+                @if (game.state()) {
+                    <button type="button" class="btn" (click)="game.setupOpen.set(false)">Cancel</button>
+                }
+                <button type="button" class="btn primary" (click)="game.start()">Start</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (game.showVictory() && !game.setupOpen()) {
+    <div class="overlay">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="result-title">
+            <h2 id="result-title">{{ game.resultText() }}</h2>
+            @if (game.counts(); as c) {
+                <p class="muted">Active Runes: Light {{ c.light.active }}, Dark {{ c.dark.active }} · Rift {{ game.state()?.rift }}</p>
+            }
+            <div class="row">
+                <button type="button" class="btn" (click)="game.victoryDismissed.set(true)">View board</button>
+                <button type="button" class="btn" (click)="game.setupOpen.set(true)">Change setup</button>
+                <button type="button" class="btn primary" (click)="game.start()">Rematch</button>
+            </div>
+        </div>
+    </div>
+}
