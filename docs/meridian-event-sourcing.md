@@ -25,8 +25,9 @@ keep working throughout.
   `DealerFacade`, and on each update **replaces** its state with the attached
   snapshot. It never replays events.
 
-Everything above is typed to v18 (`Game`, `GameEvent`, `GameCommand`,
-`GameOptions`); `Table.options` has no game type.
+All of this was typed to v18 (`Game`, `GameEvent`, `GameCommand`,
+`GameOptions`). The Dealer is now generic (Phase 2); the server, PWA state and
+`Table.options` still are typed to v18.
 
 ## Phase 1 — Engine as decide/evolve ✅ (done)
 
@@ -45,36 +46,50 @@ Everything above is typed to v18 (`Game`, `GameEvent`, `GameCommand`,
 
 This is the reducer the server aggregate will use, unchanged.
 
-## Phase 2 — Meridian aggregate and commands (models)
+## Phase 2 — Meridian on a generic Dealer ✅ (done)
 
-1. **Event classes.** `MeridianGameEvent<T>` extending `AppEvent` with the same
-   `type` / `payload` as `MeridianEvent`, plus a `toAppEvent` / `fromAppEvent`
-   pair. Keep the type strings; isolate them by channel (below) rather than
-   renaming. `'Game Started'` / `'Game Ended'` collide with v18 names, and
-   v18's `'Game Ended' → RecordGame` trigger must never see Meridian events.
-2. **Commands.** `StartMeridian { table, seed, options }` → Game Started …
-   Turn Started (from `createGame`), and `MeridianAct { player, action }` →
-   checks `player === state.turn`, then `validateAction`, then
-   `applyAction(state).lastEvents`. Both return `Result`s and never throw.
-   Register them in their own `ConstructorFactory`.
-3. **Aggregate.** `new Aggregate(roomId, emptyState(), (e, s) => evolve(s, e))`.
-4. **Dealer.** Make `Dealer` generic over `{ State, Event, Command, reducer,
-   triggers }`, or add a parallel `MeridianDealer`. Generic is less code
-   overall, but touches v18; a parallel dealer is safer while v18 is live.
-   Start parallel, merge later.
-5. **Done when:** a spec drives a full game through the aggregate with
-   commands and gets the same state as calling `applyAction` directly, and an
-   illegal or out-of-turn action fails without adding events.
+- **`Dealer<S, E, C>` is generic over a `GameModule`** (`models/src/Dealer/GameModule.ts`).
+  The module supplies the game's initial state and reducer, how commands get
+  the state (`prepare`), when the table is idle, how to deal a game (`start`),
+  which events end it, and its `GameResult`. v18 is `AXIS_GAME` and stays the
+  default, so `new Dealer(room, io)` and the server are unchanged.
+- **The triggers are game-agnostic**: start when the table is ready and the
+  game is idle, reset on Table Cleaned, and record on the module's end events.
+  `RecordGame` now takes a `GameResult`; `Game Recorded` allows `'draw'` and any
+  reason name. Seat-to-side resolution moved to `Table/resolveSides.ts`.
+- **Meridian** (`models/src/Meridian/online.ts`):
+  - `MeridianAppEvent` (same `type` / `payload`)
+  - `StartMeridian`, which deals from the seats
+  - `MeridianAct { player, action }`, which checks the turn and then
+    `validateAction`, and never throws
+  - `meridianCommand(name, params)`, which rebuilds a command from the wire
+  - `MERIDIAN_GAME`, whose reducer is the engine's own `applyEvent`
+
+  The engine gained a `setup` phase and `players` (who plays each side, from
+  Game Started).
+- **Specs** (`online.spec.ts`):
+  - seating deals the game
+  - a whole bot game through commands matches `applyAction` at every step
+  - the stored events replay to the aggregate's state
+  - out-of-turn and illegal actions add no events
+  - the result is recorded at the table
+  - restart deals again
+  - the default Dealer still deals v18
+
+  The v18 server bot smoke test still passes.
 
 ## Phase 3 — Server
 
-1. **Game type on tables.** Add `game: 'axis-v18' | 'meridian'` to the table
-   (or one Dealer per room created with a game type), and let rooms be created
-   on demand instead of only `blackhole`.
-2. **Socket messages.** `meridianAction { roomID, action }` (an engine
-   `Action`, not a serialized class) → `MeridianAct`. Broadcast
-   `MeridianUpdate { events, state, eventNumber }`. Answer `SyncRequested` with
-   the snapshot plus the last event number.
+1. **Rooms per game.** Create rooms on demand (not only `blackhole`), each with
+   a Dealer for its game: `new Dealer(room, io, MERIDIAN_GAME)`. The room's
+   `module.kind` tells clients which game it hosts. Meridian options would
+   come from the table, which today carries only v18 `GameOptions`: make
+   `Table.options` per game, or pass Meridian options when the room is created.
+2. **Socket messages.** Route `gameAction` by the room's kind: rebuild
+   Meridian commands with `meridianCommand(name, params)` instead of v18's
+   `gameCommand`. `GameUpdate { events, game }` already carries Meridian
+   events and state; add the last `eventNumber` so clients can detect gaps.
+   Answer `SyncRequested` the same way.
 3. **Server bots.** A `MeridianBotRunner` using `chooseBotAction`, driven by
    `Turn Started` events for seated `bot-*` users.
 4. **REST.** `/meridian/:roomId` and `/meridian/:roomId/events` for debugging
@@ -106,7 +121,7 @@ caller's seat. This also fixes the v18 game.
 
 ## Open decisions
 
-- Parallel `MeridianDealer` first, or make `Dealer` generic now?
+- ~~Parallel `MeridianDealer` first, or make `Dealer` generic now?~~ Generic (done).
 - Persist event streams (for replays and balance data), or keep them in memory
   as v18 does?
 - Should Meridian events carry a `timestamp`? `AppEvent` stamps one; the
