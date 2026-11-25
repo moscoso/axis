@@ -162,7 +162,6 @@ export interface State {
 	lastEvents: MeridianEvent[];
 	/** Per-square highlights for the same action, derived from `lastEvents`. */
 	lastEffects: CellEffect[];
-	log: LogEntry[];
 }
 
 /** Actions are always taken by `state.turn`. */

@@ -235,7 +235,8 @@ export class MeridianController {
         return s ? Meridian.countRunes(s) : null;
     });
 
-    readonly log = computed(() => [...(this.state()?.log ?? [])].reverse());
+    /** The log, newest first: a projection of every event so far (undo truncates it with the history). */
+    readonly log = computed(() => Meridian.logOf(this.history().flatMap(s => s.lastEvents)).reverse());
 
     readonly status = computed(() => {
         const s = this.state();

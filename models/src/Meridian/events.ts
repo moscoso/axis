@@ -11,6 +11,7 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Game Started',
 	'Round Started',
 	'Dice Rolled',
+	'Turn Started',
 	'Die Drafted',
 	'Rune Placed',
 	'Pulse Fired',
@@ -34,10 +35,13 @@ export type MeridianEventType = (typeof MERIDIAN_EVENT_TYPES)[number];
 export type EffectCause = 'pulse' | 'aim' | 'rally';
 
 interface Payloads {
-	'Game Started': { seed: number; options: Options; cruxes: Crux[] };
+	/** `rngCursor`: draws already used to place the Cruxes (random layouts). */
+	'Game Started': { seed: number; options: Options; cruxes: Crux[]; rngCursor: number };
 	'Round Started': { round: number; lead: PlayerSide };
 	/** `faces[i]` is the face of die `i`. `rngCursor` is the cursor after the roll. */
 	'Dice Rolled': { round: number; faces: Face[]; rngCursor: number };
+	/** The next decision: `player` drafts (draft) or acts (inscribe) at `step` of that phase's order. */
+	'Turn Started': { player: PlayerSide; phase: 'draft' | 'inscribe'; step: number };
 	/** `forced`: the last die in the pool, handed to the player whose pick it was. */
 	'Die Drafted': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
 	/** `override` is the player's Rune exhausted to place off-line (see its Rune Exhausted). */

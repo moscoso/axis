@@ -1,13 +1,13 @@
 import { PlayerSide } from '../Player/Player';
 import { mulberry32 } from '../Utility/rng';
-import { buildBoard, inBounds, inElementLines, openCells, PINWHEEL, randomCruxes } from './board';
+import { inBounds, inElementLines, openCells, PINWHEEL, randomCruxes } from './board';
 import { EffectCause, effectsOf, MeridianEvent, MeridianEventPayload, MeridianEventType } from './events';
+import { applyEvent, cloneState, emptyState } from './evolve';
 import {
 	Action,
 	Cell,
 	DEFAULT_OPTIONS,
 	Die,
-	EffectKind,
 	Element,
 	Face,
 	FACES,
@@ -49,34 +49,19 @@ export function inscribeOrder(state: Pick<State, 'lead'>): PlayerSide[] {
 
 export function createGame(seed: number, options: Partial<Options> = {}): State {
 	const opts: Options = { ...DEFAULT_OPTIONS, ...options };
-	let cursor = 0;
+	let rngCursor = 0;
 	let cruxes = PINWHEEL;
 	if (opts.layout === 'random') {
-		cruxes = randomCruxes(draws(seed, cursor, 6));
-		cursor += 6;
+		cruxes = randomCruxes(draws(seed, rngCursor, 6));
+		rngCursor += 6;
 	}
-	const state: State = {
-		board: buildBoard(cruxes),
-		cruxes,
-		round: 0,
-		lead: 'light',
-		phase: 'draft',
-		dice: [],
-		turn: 'light',
-		step: 0,
-		supply: { light: opts.supply, dark: opts.supply },
-		rift: 0,
-		cruxDials: { fire: 0, water: 0, earth: 0, air: 0 },
-		rngSeed: seed,
-		rngCursor: cursor,
-		options: opts,
-		winner: null,
-		winReason: null,
-		lastEvents: [],
-		lastEffects: [],
-		log: [],
-	};
-	emit(state, 'Game Started', { seed, options: { ...opts }, cruxes: cruxes.map(c => ({ ...c, position: { ...c.position } })) });
+	const state = emptyState();
+	emit(state, 'Game Started', {
+		seed,
+		options: { ...opts },
+		cruxes: cruxes.map(c => ({ ...c, position: { ...c.position } })),
+		rngCursor,
+	});
 	startRound(state, 1, 'light');
 	return state;
 }
@@ -253,10 +238,7 @@ export function applyAction(state: State, action: Action): State {
 		draft(s, player, action.dieId);
 	} else {
 		resolveInscription(s, player, action);
-		if (!checkRiftBreak(s, player) && !checkCruxLock(s, player)) {
-			s.step++;
-			advanceInscribe(s);
-		}
+		if (!checkRiftBreak(s, player) && !checkCruxLock(s, player)) advanceInscribe(s, s.step + 1);
 	}
 	s.lastEffects = effectsOf(s.lastEvents);
 	return s;
@@ -279,60 +261,41 @@ export function simulateInscription(state: State, player: PlayerSide, die: Die, 
 
 function startRound(s: State, round: number, lead: PlayerSide): void {
 	const faces = draws(s.rngSeed, s.rngCursor, DICE_PER_ROUND).map(x => FACES[Math.floor(x * FACES.length)]);
-	s.rngCursor += DICE_PER_ROUND;
-	s.round = round;
-	s.lead = lead;
-	s.phase = 'draft';
-	s.step = 0;
-	s.dice = faces.map((face, id) => ({ id, face, owner: null, used: false }));
-	s.turn = draftOrder(s)[0];
 	emit(s, 'Round Started', { round, lead });
-	emit(s, 'Dice Rolled', { round, faces: [...faces], rngCursor: s.rngCursor });
-	log(s, null, `Round ${round}: ${sideName(lead)} leads. Rolled ${faces.map(faceName).join(', ')}.`);
+	emit(s, 'Dice Rolled', { round, faces, rngCursor: s.rngCursor + DICE_PER_ROUND });
+	emit(s, 'Turn Started', { player: draftOrder(s)[0], phase: 'draft', step: 0 });
 }
 
 function draft(s: State, player: PlayerSide, dieId: number): void {
 	const order = draftOrder(s);
-	const die = s.dice.find(d => d.id === dieId)!;
-	die.owner = player;
-	emit(s, 'Die Drafted', { player, dieId, face: die.face, forced: false });
-	log(s, player, `${sideName(player)} drafts ${faceName(die.face)}.`);
-	s.step++;
+	emit(s, 'Die Drafted', { player, dieId, face: dieById(s, dieId).face, forced: false });
+	let step = s.step + 1;
 
 	const pool = s.dice.filter(d => d.owner === null);
 	if (pool.length === 1) {
-		const last = order[s.step];
-		pool[0].owner = last;
-		s.step++;
-		emit(s, 'Die Drafted', { player: last, dieId: pool[0].id, face: pool[0].face, forced: true });
-		log(s, last, `${sideName(last)} takes the last die, ${faceName(pool[0].face)}.`);
+		emit(s, 'Die Drafted', { player: order[step], dieId: pool[0].id, face: pool[0].face, forced: true });
+		step++;
 	}
-	if (pool.length <= 1) {
-		s.phase = 'inscribe';
-		s.step = 0;
-		advanceInscribe(s);
-	} else {
-		s.turn = order[s.step];
-	}
+	if (pool.length <= 1) advanceInscribe(s, 0);
+	else emit(s, 'Turn Started', { player: order[step], phase: 'draft', step });
 }
 
-/** Moves to the next inscription slot, skipping empty slots and dice with no legal use. */
-function advanceInscribe(s: State): void {
+/**
+ * Hands the next inscription to whoever's slot it is, from `step` on: empty
+ * slots are passed over and dice with no legal use are skipped.
+ */
+function advanceInscribe(s: State, step: number): void {
 	const order = inscribeOrder(s);
-	while (s.step < order.length) {
-		const player = order[s.step];
+	for (; step < order.length; step++) {
+		const player = order[step];
 		const held = heldDice(s, player);
-		if (held.length === 0) {
-			s.step++;
-			continue;
-		}
+		if (held.length === 0) continue;
 		if (inscriptionsFor(s, player, held).length === 0) {
 			resolveInscription(s, player, { type: 'pass', dieId: held[0].id }, true);
 			if (checkCruxLock(s, player)) return;
-			s.step++;
 			continue;
 		}
-		s.turn = player;
+		emit(s, 'Turn Started', { player, phase: 'inscribe', step });
 		return;
 	}
 	endRound(s);
@@ -342,36 +305,24 @@ function endRound(s: State): void {
 	emit(s, 'Round Ended', { round: s.round });
 	const full = openCells(s.board).every(c => c.rune !== null);
 	const emptySupply = s.supply.light === 0 || s.supply.dark === 0;
-	if (full || emptySupply) {
-		endByAttrition(s, full ? 'The board is full.' : 'A supply is empty.');
-		return;
-	}
-	startRound(s, s.round + 1, opponent(s.lead));
+	if (full || emptySupply) endByAttrition(s);
+	else startRound(s, s.round + 1, opponent(s.lead));
 }
 
-function endByAttrition(s: State, why: string): void {
-	const counts = countRunes(s);
-	let winner: PlayerSide | 'draw';
-	let detail: string;
-	let score: Record<PlayerSide, number> | undefined;
+function endByAttrition(s: State): void {
 	if (s.options.scoring === 'points') {
-		score = { light: scoreOf(s, 'light'), dark: scoreOf(s, 'dark') };
-		winner = score.light > score.dark ? 'light' : score.dark > score.light ? 'dark' : 'draw';
-		detail = `Score: Light ${score.light}, Dark ${score.dark}.`;
-	} else {
-		const diff = counts.light.active - counts.dark.active;
-		winner = diff > 0 ? 'light' : diff < 0 ? 'dark' : s.rift > 0 ? 'light' : s.rift < 0 ? 'dark' : 'draw';
-		detail = `Active Runes: Light ${counts.light.active}, Dark ${counts.dark.active}.`;
+		const score = { light: scoreOf(s, 'light'), dark: scoreOf(s, 'dark') };
+		endGame(s, score.light > score.dark ? 'light' : score.dark > score.light ? 'dark' : 'draw', 'attrition', score);
+		return;
 	}
-	endGame(s, winner, 'attrition', score);
-	const result = winner === 'draw' ? 'The game is a draw' : `${sideName(winner)} wins by Attrition`;
-	log(s, null, `${why} ${detail} ${result}.`);
+	const counts = countRunes(s);
+	const diff = counts.light.active - counts.dark.active;
+	endGame(s, diff > 0 ? 'light' : diff < 0 ? 'dark' : s.rift > 0 ? 'light' : s.rift < 0 ? 'dark' : 'draw', 'attrition');
 }
 
 function checkRiftBreak(s: State, player: PlayerSide): boolean {
 	if (s.rift * riftSign(player) < s.options.riftTarget) return false;
 	endGame(s, player, 'rift-break');
-	log(s, player, `The Rift reaches ${s.options.riftTarget} on ${sideName(player)}'s side. ${sideName(player)} wins by Rift Break.`);
 	return true;
 }
 
@@ -384,14 +335,10 @@ function checkCruxLock(s: State, actor: PlayerSide): boolean {
 	const holder = opponent(actor);
 	if (heldCruxes(s, holder).length < 3) return false;
 	endGame(s, holder, 'crux-lock');
-	log(s, holder, `${sideName(holder)} still holds 3 Cruxes and wins by Crux Lock.`);
 	return true;
 }
 
 function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score?: Record<PlayerSide, number>): void {
-	s.phase = 'game-over';
-	s.winner = winner;
-	s.winReason = reason;
 	const counts = countRunes(s);
 	emit(s, 'Game Ended', {
 		winner,
@@ -406,70 +353,51 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score
 // ─── Effects ────────────────────────────────────────────────────────────────
 
 function resolveInscription(s: State, player: PlayerSide, action: InscribeAction, auto = false): void {
-	const who = sideName(player);
 	switch (action.type) {
 		case 'place': {
 			const die = dieById(s, action.dieId);
-			die.used = true;
 			if (action.override) {
-				cellAt(s, action.override)!.rune!.state = 'exhausted';
 				emit(s, 'Rune Exhausted', { player, owner: player, position: { ...action.override }, cause: 'override' });
 			}
-			const state = s.options.runesEnter;
-			cellAt(s, action.target)!.rune = { owner: player, state };
-			s.supply[player]--;
 			emit(s, 'Rune Placed', {
 				player,
 				dieId: die.id,
 				element: die.face as Element,
 				position: { ...action.target },
-				state,
+				state: s.options.runesEnter,
 				...(action.override ? { override: { ...action.override } } : {}),
 			});
-			const how = action.override ? ` with Override from ${coordName(action.override)}` : '';
-			const first = s.lastEvents.length;
 			emit(s, 'Pulse Fired', { player, position: { ...action.target } });
 			pulse(s, player, action.target);
-			log(s, player, `${who} places at ${coordName(action.target)} with ${faceName(die.face)}${how}.${summarize(s, first)}`);
 			return;
 		}
 		case 'aim': {
 			const die = dieById(s, action.dieId);
-			die.used = true;
 			const cell = cellAt(s, action.target)!;
-			const first = s.lastEvents.length;
 			emit(s, 'Rune Aimed', { player, dieId: die.id, face: die.face as PlayerSide, position: { ...action.target } });
 			if (cell.rune!.owner === player) charge(s, player, cell, 'aim');
 			else drain(s, player, cell, 'aim');
-			log(s, player, `${who} aims ${faceName(die.face)} at ${coordName(action.target)}.${summarize(s, first)}`);
 			return;
 		}
 		case 'push': {
 			const die = dieById(s, action.dieId);
-			die.used = true;
 			emit(s, 'Rift Pushed', { player, dieId: die.id, face: die.face as PlayerSide });
 			moveRift(s, player, undefined, 'push');
-			log(s, player, `${who} pushes the Rift with ${faceName(die.face)} (Rift ${s.rift}).`);
 			return;
 		}
 		case 'rally': {
 			const dice = action.dieIds.map(id => dieById(s, id));
-			dice.forEach(d => (d.used = true));
 			const element = dice[0].face as Element;
 			const flips = openCells(s.board).filter(
 				c => c.rune?.owner === player && c.rune.state === 'exhausted' && inElementLines(c, element)
 			);
 			emit(s, 'Rallied', { player, dieIds: [dice[0].id, dice[1].id], element, flipped: flips.length });
 			for (const cell of flips) charge(s, player, cell, 'rally');
-			const flipped = flips.length;
-			log(s, player, `${who} rallies ${faceName(element)}: ${flipped} Rune${flipped === 1 ? '' : 's'} flip to Active.`);
 			return;
 		}
 		case 'pass': {
 			const die = dieById(s, action.dieId);
-			die.used = true;
 			emit(s, 'Die Skipped', { player, dieId: die.id, face: die.face, auto });
-			log(s, player, `${who}'s ${faceName(die.face)} die has no legal use and is skipped.`);
 			return;
 		}
 	}
@@ -495,7 +423,6 @@ function pulse(s: State, player: PlayerSide, center: Position): void {
 function charge(s: State, player: PlayerSide, cell: Cell, cause: EffectCause, line?: Element): void {
 	const position = { ...cell.position };
 	if (cell.rune!.state === 'exhausted') {
-		cell.rune!.state = 'active';
 		emit(s, 'Rune Charged', { player, position, cause });
 	} else if (cause !== 'rally') {
 		if (s.options.overflowTo === 'crux' && line) {
@@ -513,7 +440,6 @@ function feedCrux(s: State, player: PlayerSide, element: Element): void {
 	const from = s.cruxDials[element];
 	const limit = s.options.cruxDial;
 	const to = Math.max(-limit, Math.min(limit, from + riftSign(player)));
-	s.cruxDials[element] = to;
 	const crux = s.cruxes.find(c => c.element === element)!;
 	emit(s, 'Crux Charged', { player, element, position: { ...crux.position }, from, to });
 }
@@ -522,10 +448,8 @@ function drain(s: State, player: PlayerSide, cell: Cell, cause: Exclude<EffectCa
 	const position = { ...cell.position };
 	const owner = cell.rune!.owner;
 	if (cell.rune!.state === 'active') {
-		cell.rune!.state = 'exhausted';
 		emit(s, 'Rune Exhausted', { player, owner, position, cause });
 	} else {
-		cell.rune = null;
 		emit(s, 'Rune Shattered', { player, owner, position, cause });
 		moveRift(s, player, position, 'shatter');
 	}
@@ -534,8 +458,8 @@ function drain(s: State, player: PlayerSide, cell: Cell, cause: Exclude<EffectCa
 /** The Rift always moves one step toward the player who caused it. */
 function moveRift(s: State, player: PlayerSide, position: Position | undefined, cause: 'overflow' | 'shatter' | 'push'): void {
 	const from = s.rift;
-	s.rift += riftSign(player);
-	emit(s, 'Rift Moved', { player, from, to: s.rift, ...(position ? { position: { ...position } } : {}), cause });
+	const to = from + riftSign(player);
+	emit(s, 'Rift Moved', { player, from, to, ...(position ? { position: { ...position } } : {}), cause });
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -548,38 +472,9 @@ function draws(seed: number, cursor: number, count: number): number[] {
 
 const dieById = (s: State, id: number): Die => s.dice.find(d => d.id === id)!;
 
+/** Records an event and applies it: the only way the engine changes `s`. */
 function emit<T extends MeridianEventType>(s: State, type: T, payload: MeridianEventPayload<T>): void {
-	s.lastEvents.push({ type, payload } as MeridianEvent);
-}
-
-const log = (s: State, player: PlayerSide | null, text: string): void => {
-	s.log.push({ round: s.round, player, text });
-};
-
-const EFFECT_WORDS: Partial<Record<EffectKind, string>> = {
-	charged: 'Charged',
-	overflow: 'Overflow',
-	exhausted: 'Exhausted',
-	shattered: 'Shattered',
-};
-
-/** " Charged B2; Overflow C1." for the events emitted since index `from`. */
-function summarize(s: State, from: number): string {
-	const parts = effectsOf(s.lastEvents.slice(from))
-		.filter(e => EFFECT_WORDS[e.kind])
-		.map(e => `${EFFECT_WORDS[e.kind]} ${coordName(e.position)}`);
-	return parts.length ? ` ${parts.join('; ')}.` : '';
-}
-
-function cloneState(state: State): State {
-	return {
-		...state,
-		board: state.board.map(row => row.map(cell => ({ ...cell, rune: cell.rune ? { ...cell.rune } : null }))),
-		dice: state.dice.map(d => ({ ...d })),
-		supply: { ...state.supply },
-		cruxDials: { ...state.cruxDials },
-		lastEvents: [],
-		lastEffects: [],
-		log: [...state.log],
-	};
+	const event = { type, payload } as MeridianEvent;
+	s.lastEvents.push(event);
+	applyEvent(s, event);
 }

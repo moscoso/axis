@@ -3,6 +3,8 @@ import { PlayerSide } from '../Player/Player';
 import { inElementLines, openCells } from './board';
 import { chooseBotAction } from './bot';
 import { effectsOf, MeridianEvent, MeridianEventOf, MeridianEventType } from './events';
+import { evolve, replay } from './evolve';
+import { logOf } from './log';
 import { applyAction, createGame, legalActions, validateAction } from './rules';
 import { Action, ELEMENTS, Face, Options, Position, PRESETS, RuneState, State } from './types';
 import { mulberry32 } from '../Utility/rng';
@@ -256,7 +258,7 @@ describe('Meridian', () => {
 			});
 			const next = applyAction(s, { type: 'place', dieId: 0, target: at('B2') });
 			expect(next.round).to.equal(2);
-			expect(next.log.some(l => /skipped/.test(l.text))).to.equal(true);
+			expect(next.lastEvents.some(e => e.type === 'Die Skipped' && e.payload.auto)).to.equal(true);
 		});
 	});
 
@@ -322,7 +324,8 @@ describe('Meridian', () => {
 
 		it('opens a game with Game Started, Round Started and the first roll', () => {
 			const s = game(7);
-			expect(types(s)).to.deep.equal(['Game Started', 'Round Started', 'Dice Rolled']);
+			expect(types(s)).to.deep.equal(['Game Started', 'Round Started', 'Dice Rolled', 'Turn Started']);
+			expect(only(s, 'Turn Started')).to.deep.equal([{ player: 'light', phase: 'draft', step: 0 }]);
 			expect(only(s, 'Round Started')).to.deep.equal([{ round: 1, lead: 'light' }]);
 			expect(only(s, 'Dice Rolled')[0].faces).to.deep.equal(s.dice.map(d => d.face));
 			expect(only(s, 'Game Started')[0].seed).to.equal(7);
@@ -352,6 +355,7 @@ describe('Meridian', () => {
 				'Round Ended', // nobody holds a die
 				'Round Started',
 				'Dice Rolled',
+				'Turn Started',
 			]);
 			expect(only(next, 'Rune Placed')).to.deep.equal([
 				{ player: 'light', dieId: 1, element: 'fire', position: at('B2'), state: 'exhausted' },
@@ -389,7 +393,7 @@ describe('Meridian', () => {
 			const faces: Face[] = ['fire', 'dark', 'fire', 'dark'];
 			s.dice.forEach((d, i) => (d.face = faces[i]));
 			s = applyAction(s, { type: 'draft', dieId: 0 });
-			expect(types(s)).to.deep.equal(['Die Drafted']);
+			expect(types(s)).to.deep.equal(['Die Drafted', 'Turn Started']);
 			s = applyAction(s, { type: 'draft', dieId: 1 });
 			s = applyAction(s, { type: 'draft', dieId: 2 });
 			// Dark is handed die 3, then its Dark dice have no Rune to Aim at.
@@ -397,11 +401,12 @@ describe('Meridian', () => {
 				{ type: 'Die Drafted', payload: { player: 'light', dieId: 2, face: 'fire', forced: false } },
 				{ type: 'Die Drafted', payload: { player: 'dark', dieId: 3, face: 'dark', forced: true } },
 				{ type: 'Die Skipped', payload: { player: 'dark', dieId: 1, face: 'dark', auto: true } },
+				{ type: 'Turn Started', payload: { player: 'light', phase: 'inscribe', step: 1 } },
 			]);
 			expect(s.turn).to.equal('light');
 
 			s = applyAction(s, { type: 'place', dieId: 0, target: at('B2') });
-			expect(types(s)).to.deep.equal(['Rune Placed', 'Pulse Fired', 'Die Skipped']);
+			expect(types(s)).to.deep.equal(['Rune Placed', 'Pulse Fired', 'Die Skipped', 'Turn Started']);
 
 			s = applyAction(s, { type: 'place', dieId: 2, target: at('B3') });
 			expect(types(s)).to.deep.equal([
@@ -411,6 +416,7 @@ describe('Meridian', () => {
 				'Round Ended',
 				'Round Started',
 				'Dice Rolled',
+				'Turn Started',
 			]);
 			expect(only(s, 'Round Started')).to.deep.equal([{ round: 2, lead: 'dark' }]);
 			expect(only(s, 'Dice Rolled')[0]).to.deep.equal({ round: 2, faces: s.dice.map(d => d.face), rngCursor: 8 });
@@ -421,7 +427,7 @@ describe('Meridian', () => {
 				inscribing({ step: 0, dice: [{ face: 'light', owner: 'dark' }, { face: 'fire', owner: 'light' }], runes: [['A2', 'light', 'exhausted']] }),
 				{ type: 'aim', dieId: 0, target: at('A2') }
 			);
-			expect(types(aim)).to.deep.equal(['Rune Aimed', 'Rune Shattered', 'Rift Moved']);
+			expect(types(aim)).to.deep.equal(['Rune Aimed', 'Rune Shattered', 'Rift Moved', 'Turn Started']);
 			expect(only(aim, 'Rune Shattered')[0].cause).to.equal('aim');
 
 			const rally = applyAction(
@@ -437,7 +443,7 @@ describe('Meridian', () => {
 				}),
 				{ type: 'rally', dieIds: [2, 3] }
 			);
-			expect(types(rally)).to.deep.equal(['Rallied', 'Rune Charged', 'Rune Charged']);
+			expect(types(rally)).to.deep.equal(['Rallied', 'Rune Charged', 'Rune Charged', 'Turn Started']);
 			expect(only(rally, 'Rallied')[0]).to.deep.equal({ player: 'light', dieIds: [2, 3], element: 'water', flipped: 2 });
 			expect(only(rally, 'Rune Charged').map(c => c.cause)).to.deep.equal(['rally', 'rally']);
 		});
@@ -717,6 +723,52 @@ describe('Meridian', () => {
 				expect(s.phase, `seed ${seed}`).to.equal('game-over');
 				expect(s.winner).to.not.equal(null);
 			}
+		});
+	});
+
+	describe('event sourcing', () => {
+		/** The state without the per-action fields, which describe a step rather than the position. */
+		const position = (s: State) => ({ ...s, lastEvents: [], lastEffects: [] });
+
+		it('rebuilds every state by folding its events, and whole games by replay', () => {
+			const variants: Partial<Options>[] = [{}, PRESETS['v1.2'], { layout: 'random', riftPush: 'either' }];
+			for (let seed = 0; seed < 30; seed++) {
+				const rng = mulberry32(seed);
+				let s = createGame(seed, variants[seed % variants.length]);
+				const stream = [...s.lastEvents];
+				expect(position(replay(stream))).to.deep.equal(position(s));
+				for (let i = 0; i < 500 && s.phase !== 'game-over'; i++) {
+					const actions = legalActions(s);
+					const action = seed % 2 ? chooseBotAction(s, rng) : actions[Math.floor(rng() * actions.length)];
+					const next = applyAction(s, action);
+					const folded = next.lastEvents.reduce(evolve, s);
+					expect(position(folded), `seed ${seed} step ${i}`).to.deep.equal(position(next));
+					expect(folded.lastEvents.slice(-next.lastEvents.length)).to.deep.equal(next.lastEvents);
+					stream.push(...next.lastEvents);
+					s = next;
+				}
+				expect(position(replay(stream)), `seed ${seed}`).to.deep.equal(position(s));
+			}
+		});
+
+		it('leaves the state it folds onto untouched', () => {
+			const s = createGame(3);
+			const before = JSON.stringify(s);
+			evolve(s, { type: 'Rift Moved', payload: { player: 'light', from: 0, to: 1, cause: 'push' } });
+			expect(JSON.stringify(s)).to.equal(before);
+		});
+
+		it('projects the log from events, one line per decision with its effects', () => {
+			const s = inscribing({
+				step: 1,
+				dice: [{ face: 'water', owner: 'dark', used: true }, { face: 'fire', owner: 'light' }],
+				runes: [['A1', 'dark', 'active'], ['C1', 'dark', 'exhausted'], ['A2', 'light', 'exhausted']],
+			});
+			const next = applyAction(s, { type: 'place', dieId: 1, target: at('B2') });
+			const lines = logOf(next.lastEvents).map(l => l.text);
+			expect(lines[0]).to.equal('Light places at B2 with Fire. Exhausted A1; Shattered C1; Charged A2.');
+			expect(lines[1]).to.match(/^Round 2: Dark leads\. Rolled \w+, \w+, \w+, \w+\.$/);
+			expect(logOf(createGame(1).lastEvents)[0].text).to.match(/^Round 1: Light leads\. Rolled/);
 		});
 	});
 });
