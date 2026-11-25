@@ -12,8 +12,10 @@ import { DEFAULT_OPTIONS, State } from './types';
 export function applyEvent(s: State, e: MeridianEvent): void {
 	switch (e.type) {
 		case 'Game Started': {
-			const { seed, options, cruxes, rngCursor } = e.payload;
+			const { seed, options, cruxes, rngCursor, players } = e.payload;
 			Object.assign(s, emptyState(), { lastEvents: s.lastEvents, lastEffects: s.lastEffects });
+			s.phase = 'draft';
+			s.players = players ? { ...players } : null;
 			s.options = { ...options };
 			s.cruxes = cruxes.map(c => ({ ...c, position: { ...c.position } }));
 			s.board = buildBoard(s.cruxes);
@@ -102,7 +104,7 @@ export function emptyState(): State {
 		cruxes: [],
 		round: 0,
 		lead: 'light',
-		phase: 'draft',
+		phase: 'setup',
 		dice: [],
 		turn: 'light',
 		step: 0,
@@ -112,6 +114,7 @@ export function emptyState(): State {
 		rngSeed: 0,
 		rngCursor: 0,
 		options: DEFAULT_OPTIONS,
+		players: null,
 		winner: null,
 		winReason: null,
 		lastEvents: [],

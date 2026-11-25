@@ -45,7 +45,8 @@ export interface Die {
 	used: boolean;
 }
 
-export type Phase = 'draft' | 'inscribe' | 'game-over';
+/** `setup`: no game dealt yet (a hosted table waiting for players). */
+export type Phase = 'setup' | 'draft' | 'inscribe' | 'game-over';
 export type Layout = 'pinwheel' | 'random';
 export type DraftOrder = 'alternate' | 'snake';
 export type WinReason = 'rift-break' | 'crux-lock' | 'attrition';
@@ -152,6 +153,8 @@ export interface State {
 	rngSeed: number;
 	rngCursor: number;
 	options: Options;
+	/** Who plays each side when the game is hosted at a table; null in local play. */
+	players: Record<PlayerSide, string> | null;
 	winner: PlayerSide | 'draw' | null;
 	winReason: WinReason | null;
 	/**

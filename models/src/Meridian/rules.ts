@@ -47,7 +47,8 @@ export function inscribeOrder(state: Pick<State, 'lead'>): PlayerSide[] {
 	return [other, lead, other, lead];
 }
 
-export function createGame(seed: number, options: Partial<Options> = {}): State {
+/** Deals a new game. `players` names who plays each side when the game is hosted at a table. */
+export function createGame(seed: number, options: Partial<Options> = {}, players: Record<PlayerSide, string> | null = null): State {
 	const opts: Options = { ...DEFAULT_OPTIONS, ...options };
 	let rngCursor = 0;
 	let cruxes = PINWHEEL;
@@ -61,6 +62,7 @@ export function createGame(seed: number, options: Partial<Options> = {}): State 
 		options: { ...opts },
 		cruxes: cruxes.map(c => ({ ...c, position: { ...c.position } })),
 		rngCursor,
+		players: players ? { ...players } : null,
 	});
 	startRound(state, 1, 'light');
 	return state;
@@ -168,6 +170,7 @@ export function rallyFlips(state: State, player: PlayerSide, face: Face): number
 /** Why `action` is illegal for `state.turn`, or null when it is legal. */
 export function validateAction(state: State, action: Action): string | null {
 	if (state.phase === 'game-over') return 'The game is over.';
+	if (state.phase === 'setup') return 'The game has not started.';
 	if (action.type === 'draft') {
 		if (state.phase !== 'draft') return 'It is not the draft.';
 		const die = state.dice.find(d => d.id === action.dieId);

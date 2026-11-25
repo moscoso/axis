@@ -35,8 +35,17 @@ export type MeridianEventType = (typeof MERIDIAN_EVENT_TYPES)[number];
 export type EffectCause = 'pulse' | 'aim' | 'rally';
 
 interface Payloads {
-	/** `rngCursor`: draws already used to place the Cruxes (random layouts). */
-	'Game Started': { seed: number; options: Options; cruxes: Crux[]; rngCursor: number };
+	/**
+	 * `rngCursor`: draws already used to place the Cruxes (random layouts).
+	 * `players`: who plays each side at a hosted table; null in local play.
+	 */
+	'Game Started': {
+		seed: number;
+		options: Options;
+		cruxes: Crux[];
+		rngCursor: number;
+		players: Record<PlayerSide, string> | null;
+	};
 	'Round Started': { round: number; lead: PlayerSide };
 	/** `faces[i]` is the face of die `i`. `rngCursor` is the cursor after the roll. */
 	'Dice Rolled': { round: number; faces: Face[]; rngCursor: number };
