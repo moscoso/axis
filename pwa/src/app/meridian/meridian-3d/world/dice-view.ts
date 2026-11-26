@@ -1,15 +1,16 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Meridian, PlayerSide } from 'axis-models';
 import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
 import { DIE, Layout, RACK_TOP, rackSlot } from './layout';
+import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geometry';
+import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
-import { dieFaceTextures, glowTexture, PALETTE } from './textures';
 import { Animator, ease } from './tween';
 
 /**
- * The canonical die: BoxGeometry material slots are +X, −X, +Y, −Y, +Z, −Z.
- * Opposite faces pair up as on a real die (Fire/Water, Earth/Air, Light/Dark).
+ * The canonical die: material slots 0–5 are the faces +X, −X, +Y, −Y, +Z, −Z
+ * (slot 6 is the chamfered edges). Opposite faces pair up as on a real die
+ * (Fire/Water, Earth/Air, Light/Dark).
  */
 const SLOT_FACES: Meridian.Face[] = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
 const NORMALS: THREE.Vector3[] = [
@@ -24,12 +25,86 @@ const faceNormal = (f: Meridian.Face) => NORMALS[SLOT_FACES.indexOf(f)];
 const UP = new THREE.Vector3(0, 1, 0);
 const AWAY = new THREE.Vector3(0, 0, -1);
 const TRAY_FLOOR = 0.04;
+const CHAMFER = 0.06;
+/** Physics frames that flatten a die at the end of a throw (see dice-physics.ts). */
+const SETTLE_FRAMES = 9;
+const SIDES: readonly PlayerSide[] = ['light', 'dark'];
+
+/**
+ * How bright a face glyph's core is (linear luminance; bloom starts near 1).
+ * The face that came up carries the die's light; the others glow faintly.
+ */
+const LEVEL = { tumbling: 0.4, side: 0.1, top: 0.55, clickable: 0.72, hovered: 1.0, selected: 1.25, used: 0.04, usedSide: 0.02 };
+/** Opacity of the element-colored light a die spills on the surface under it. */
+const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
 
 type Place = 'tray' | 'rack';
 
+/** Everything the dice share: geometry, base materials and decals, built once. */
+class DiceKit {
+    readonly geometry = chamferedCube(DIE, CHAMFER);
+    readonly faces: THREE.MeshPhysicalMaterial[];
+    readonly trim = new THREE.MeshStandardMaterial({ color: '#86683a', metalness: 1, roughness: 0.4 });
+    readonly decal = flatPlane();
+    readonly poolTexture = poolTexture();
+    readonly contact = new THREE.MeshBasicMaterial({
+        map: contactTexture(),
+        color: '#000000',
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+    });
+    /** 1 / luminance of each slot's glow color, so every element shines equally bright. */
+    readonly gain = SLOT_FACES.map(f => 1 / luminance(FACE_GLOW[f]));
+    private readonly maps: SurfaceMaps[];
+
+    constructor() {
+        this.maps = SLOT_FACES.map(face => dieFaceMaps(face));
+        this.faces = SLOT_FACES.map(
+            (face, i) =>
+                new THREE.MeshPhysicalMaterial({
+                    map: this.maps[i].map,
+                    normalMap: this.maps[i].normalMap,
+                    roughnessMap: this.maps[i].orm,
+                    metalnessMap: this.maps[i].orm,
+                    clearcoatMap: this.maps[i].orm,
+                    roughness: 1,
+                    metalness: 1,
+                    clearcoat: 1,
+                    clearcoatRoughness: 0.12,
+                    emissive: FACE_GLOW[face],
+                    emissiveMap: this.maps[i].emissiveMap,
+                    emissiveIntensity: LEVEL.side * this.gain[i],
+                })
+        );
+    }
+
+    dispose(): void {
+        this.geometry.dispose();
+        this.faces.forEach(m => m.dispose());
+        this.maps.forEach(disposeMaps);
+        this.trim.dispose();
+        this.decal.dispose();
+        this.poolTexture.dispose();
+        this.contact.map?.dispose();
+        this.contact.dispose();
+    }
+}
+
 class DieMesh {
-    readonly mesh: THREE.Mesh<RoundedBoxGeometry, THREE.MeshStandardMaterial[]>;
-    readonly halo: THREE.Sprite;
+    readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>;
+    private readonly faces: THREE.MeshPhysicalMaterial[];
+    private readonly trim: THREE.MeshStandardMaterial;
+    private readonly trimColor: THREE.Color;
+    /** Light spilled on the surface under the die, in its top face's color. */
+    readonly pool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    /** Soft contact shadow. */
+    readonly shade: THREE.Mesh;
+    /** The material slot of the face the engine rolled (the one on top at rest). */
+    readonly topSlot: number;
     place: Place = 'tray';
     owner: PlayerSide | null = null;
     slot = 0;
@@ -39,60 +114,102 @@ class DieMesh {
     /** Resting transform in its current place. */
     readonly home = new THREE.Vector3();
     readonly homeQ = new THREE.Quaternion();
+    /** The surface it last rested on (the decals lie there). */
+    floorY = TRAY_FLOOR;
     lift = 0;
     dim = 0;
-    glow = 0;
+    /** 0 while tumbling (every face dimly lit) … 1 at rest (the top face carries the light). */
+    reveal = 1;
+    topLevel = LEVEL.top;
+    sideLevel = LEVEL.side;
+    poolLevel = 0;
+    /** Transient light (landing, arriving in a rack), decaying in `tick`. */
+    flash = 0;
+    /** A landing squash, decaying in `tick`. */
+    squash = 0;
 
     constructor(
         readonly id: number,
         readonly face: Meridian.Face,
-        geometry: RoundedBoxGeometry,
-        materials: THREE.MeshStandardMaterial[],
-        haloTex: THREE.Texture
+        private readonly kit: DiceKit
     ) {
-        this.mesh = new THREE.Mesh(geometry, materials.map(m => m.clone()));
+        this.faces = kit.faces.map(m => m.clone());
+        this.trim = kit.trim.clone();
+        this.trimColor = kit.trim.color.clone();
+        this.mesh = new THREE.Mesh(kit.geometry, [...this.faces, this.trim]);
         this.mesh.castShadow = true;
+        this.mesh.receiveShadow = true;
         this.mesh.userData = { dieId: id };
-        this.halo = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-                map: haloTex,
-                color: new THREE.Color(PALETTE[face]).multiplyScalar(1.6),
+        this.topSlot = SLOT_FACES.indexOf(face);
+        this.pool = new THREE.Mesh(
+            kit.decal,
+            new THREE.MeshBasicMaterial({
+                map: kit.poolTexture,
+                color: FACE_GLOW[face],
                 transparent: true,
+                opacity: 0,
                 depthWrite: false,
                 blending: THREE.AdditiveBlending,
-                opacity: 0,
+                polygonOffset: true,
+                polygonOffsetFactor: -3,
+                polygonOffsetUnits: -3,
             })
         );
-        this.halo.scale.setScalar(1.7);
+        this.pool.scale.setScalar(1.7);
+        this.pool.renderOrder = 2;
+        this.pool.visible = false;
+        this.shade = new THREE.Mesh(kit.decal, kit.contact);
+        this.shade.renderOrder = 1;
     }
 
     setDim(d: number): void {
         this.dim = d;
-        for (const m of this.mesh.material) {
-            m.color.setScalar(1 - 0.7 * d);
-            m.emissiveIntensity = 1.15 * (1 - 0.85 * d);
+        this.trim.color.copy(this.trimColor).multiplyScalar(1 - 0.62 * d);
+    }
+
+    /**
+     * Pushes the current light levels into the face materials. At rest the
+     * faces that didn't come up also darken a little, so the rolled face leads.
+     */
+    applyLight(): void {
+        const gain = this.kit.gain;
+        const c = 1 - 0.62 * this.dim;
+        const aside = c * (1 - 0.35 * this.reveal);
+        for (let s = 0; s < 6; s++) {
+            const top = s === this.topSlot;
+            this.faces[s].emissiveIntensity = (top ? this.topLevel + this.flash : this.sideLevel) * gain[s];
+            this.faces[s].color.setScalar(top ? c : aside);
         }
     }
 
     dispose(): void {
-        this.mesh.material.forEach(m => m.dispose());
-        this.halo.material.dispose();
+        this.faces.forEach(m => m.dispose());
+        this.trim.dispose();
+        this.pool.material.dispose();
     }
 }
 
 /**
- * The four dice: a walled tray where they are thrown each round, and a rack on
- * each player's edge where drafted dice wait. The engine decides every face;
- * physics only decides how the dice tumble (see `dice-physics.ts`).
+ * The four dice: a recessed tray where they are thrown each round, and a rack
+ * on each player's edge where drafted dice wait. The engine decides every
+ * face; physics only decides how the dice tumble (see `dice-physics.ts`).
+ *
+ * The dice are black stone with gold chamfers; each face's engraved glyph is
+ * filled with its element's enamel and light. At rest the rolled face carries
+ * the light; while tumbling every face glows dimly; a die you can take
+ * breathes, a hovered one rises, the selected one rises further over a
+ * turning sigil, and a spent one dims and sinks into its socket.
  */
 export class DiceView {
     readonly group = new THREE.Group();
     private readonly furniture = new THREE.Group();
-    private readonly geometry = new RoundedBoxGeometry(DIE, DIE, DIE, 3, 0.085);
-    private readonly materials: THREE.MeshStandardMaterial[];
-    private readonly haloTex = glowTexture();
+    /** The tray's walls and inlay, which fold down while the tray is empty. */
+    private readonly trayWalls = new THREE.Group();
+    private readonly kit = new DiceKit();
     private readonly faceQ = new Map<Meridian.Face, THREE.Quaternion>();
     private dice = new Map<number, DieMesh>();
+    /** The same dice as `dice`, for allocation-free iteration in `tick`. */
+    private readonly list: DieMesh[] = [];
     private layout!: Layout;
     private clickable = new Set<number>();
     private selected: number | null = null;
@@ -102,25 +219,63 @@ export class DiceView {
     sound: SoundBank | null = null;
     private activeSide: PlayerSide | null = null;
     private turnGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
-    private readonly rackGlow: Partial<Record<PlayerSide, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>> = {};
-    private readonly rackTrim: Partial<Record<PlayerSide, THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>>> = {};
+    /** 1 while the tray holds dice (or is being thrown into); 0 folds it away. */
+    private presence = 0;
+    private rolling = false;
+    /** Reduced motion, as last passed to `tick`. */
+    private still = false;
     /** Set by a layout change so the next snap re-tidies the tray. */
     private relaid = false;
 
+    // Furniture materials live as long as the view; geometry is rebuilt per layout.
+    private readonly obsidian = new THREE.MeshPhysicalMaterial({ color: '#0c0d15', metalness: 0.15, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.18 });
+    private readonly gunmetal = new THREE.MeshStandardMaterial({ color: '#3d3f4d', metalness: 1, roughness: 0.3 });
+    private readonly brass = new THREE.MeshStandardMaterial({ color: '#a07c3c', metalness: 1, roughness: 0.3 });
+    private readonly trayInlay = new THREE.MeshStandardMaterial({ color: '#86652e', metalness: 1, roughness: 0.3, emissive: '#ffae4d', emissiveIntensity: 0 });
+    private readonly rackInlay: Record<PlayerSide, THREE.MeshStandardMaterial> = {
+        light: new THREE.MeshStandardMaterial({ color: '#86652e', metalness: 1, roughness: 0.3, emissive: RUNE_GLOW.light, emissiveIntensity: 0 }),
+        dark: new THREE.MeshStandardMaterial({ color: '#5e5688', metalness: 1, roughness: 0.3, emissive: RUNE_GLOW.dark, emissiveIntensity: 0 }),
+    };
+    private readonly rackPool: Record<PlayerSide, THREE.MeshBasicMaterial> = {
+        light: this.poolMaterial(RUNE_GLOW.light),
+        dark: this.poolMaterial(RUNE_GLOW.dark),
+    };
+    private floor: { material: THREE.MeshStandardMaterial; maps: SurfaceMaps } | null = null;
+    private readonly sigil: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    private sigilFor: DieMesh | null = null;
+
     constructor() {
-        this.materials = SLOT_FACES.map(face => {
-            const { map, emissiveMap } = dieFaceTextures(face);
-            return new THREE.MeshStandardMaterial({
-                map,
-                emissiveMap,
-                emissive: '#ffffff',
-                emissiveIntensity: 1.15,
-                metalness: 0.15,
-                roughness: 0.38,
-            });
-        });
         this.computeFaceOrientations();
         this.group.add(this.furniture);
+        this.sigil = new THREE.Mesh(
+            this.kit.decal,
+            new THREE.MeshBasicMaterial({
+                map: sigilTexture(),
+                color: new THREE.Color('#ffcf7a'),
+                transparent: true,
+                opacity: 0,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+                polygonOffset: true,
+                polygonOffsetFactor: -4,
+                polygonOffsetUnits: -4,
+            })
+        );
+        this.sigil.scale.setScalar(1.25);
+        this.sigil.renderOrder = 3;
+        this.sigil.visible = false;
+        this.group.add(this.sigil);
+    }
+
+    private poolMaterial(color: string): THREE.MeshBasicMaterial {
+        return new THREE.MeshBasicMaterial({
+            map: this.kit.poolTexture,
+            color,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+        });
     }
 
     /**
@@ -128,10 +283,13 @@ export class DiceView {
      * upright from the camera, found from the geometry's own UVs.
      */
     private computeFaceOrientations(): void {
-        const pos = this.geometry.getAttribute('position');
-        const uv = this.geometry.getAttribute('uv');
-        const index = this.geometry.getIndex();
-        this.geometry.groups.forEach((group, slot) => {
+        const geometry = this.kit.geometry;
+        const pos = geometry.getAttribute('position');
+        const uv = geometry.getAttribute('uv');
+        const index = geometry.getIndex();
+        geometry.groups.forEach(group => {
+            const slot = group.materialIndex ?? 0;
+            if (slot > 5) return;
             const top = new THREE.Vector3();
             const bottom = new THREE.Vector3();
             let nt = 0;
@@ -160,74 +318,78 @@ export class DiceView {
     /** Builds the tray and racks for a layout and moves the dice to match. */
     setLayout(layout: Layout, state: Meridian.State | null): void {
         this.layout = layout;
-        for (const child of [...this.furniture.children]) {
-            this.furniture.remove(child);
-            child.traverse(o => {
-                if (o instanceof THREE.Mesh) {
-                    o.geometry.dispose();
-                    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
-                }
-            });
+        for (const holder of [this.furniture, this.trayWalls]) {
+            for (const child of [...holder.children]) {
+                holder.remove(child);
+                if (child instanceof THREE.Mesh && child.geometry !== this.kit.decal) child.geometry.dispose();
+            }
         }
+        if (this.floor) {
+            this.floor.material.dispose();
+            disposeMaps(this.floor.maps);
+            this.floor = null;
+        }
+        const add = (parent: THREE.Object3D, mesh: THREE.Mesh, x: number, y: number, z: number, shadows: 'cast' | 'receive' | 'both' | 'none' = 'both') => {
+            mesh.position.set(x, y, z);
+            mesh.castShadow = shadows === 'cast' || shadows === 'both';
+            mesh.receiveShadow = shadows === 'receive' || shadows === 'both';
+            parent.add(mesh);
+            return mesh;
+        };
+
+        // ─── The tray: an obsidian base, a felt-dark floor with a gold compass, and a beveled rim ───
         const { center, halfX, halfZ } = layout.tray;
-        const floor = new THREE.Mesh(
-            new RoundedBoxGeometry(halfX * 2 + 0.1, 0.04, halfZ * 2 + 0.1, 2, 0.02),
-            new THREE.MeshStandardMaterial({ color: '#0d1433', roughness: 0.92, metalness: 0.05 })
+        const wall = 0.16;
+        const wallH = 0.28;
+        const outerW = halfX * 2 + wall * 2;
+        const outerD = halfZ * 2 + wall * 2;
+        add(this.furniture, new THREE.Mesh(beveledSlab(outerW + 0.06, outerD + 0.06, TRAY_FLOOR, { radius: 0.16, bevel: 0.015 }), [this.obsidian, this.obsidian]), center.x, 0, center.z, 'receive');
+        const maps = trayFloorMaps(halfX / halfZ);
+        const floorMaterial = new THREE.MeshStandardMaterial({
+            map: maps.map,
+            normalMap: maps.normalMap,
+            roughnessMap: maps.orm,
+            metalnessMap: maps.orm,
+            roughness: 1,
+            metalness: 1,
+            emissive: '#ffae4d',
+            emissiveMap: maps.emissiveMap,
+            emissiveIntensity: 0,
+        });
+        this.floor = { material: floorMaterial, maps };
+        const floorGeo = new THREE.PlaneGeometry(halfX * 2, halfZ * 2);
+        floorGeo.rotateX(-Math.PI / 2);
+        add(this.furniture, new THREE.Mesh(floorGeo, floorMaterial), center.x, TRAY_FLOOR + 0.0005, center.z, 'receive');
+        this.trayWalls.position.set(center.x, 0, center.z);
+        add(
+            this.trayWalls,
+            new THREE.Mesh(beveledSlab(outerW, outerD, wallH, { radius: 0.14, bevel: 0.03, hole: { w: halfX * 2, d: halfZ * 2, radius: 0.06 } }), [this.gunmetal, this.obsidian]),
+            0,
+            0,
+            0
         );
-        floor.position.set(center.x, 0.02, center.z);
-        floor.receiveShadow = true;
-        this.furniture.add(floor);
-        const wallMat = new THREE.MeshStandardMaterial({ color: '#141c44', metalness: 0.6, roughness: 0.35 });
-        const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#6abeff').multiplyScalar(1.3) });
-        const t = 0.14;
-        const h = 0.42;
-        for (const [w, d, x, z] of [
-            [halfX * 2 + t * 2, t, center.x, center.z - halfZ - t / 2],
-            [halfX * 2 + t * 2, t, center.x, center.z + halfZ + t / 2],
-            [t, halfZ * 2, center.x - halfX - t / 2, center.z],
-            [t, halfZ * 2, center.x + halfX + t / 2, center.z],
-        ]) {
-            const wall = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, 0.04), wallMat);
-            wall.position.set(x, h / 2, z);
-            wall.castShadow = true;
-            wall.receiveShadow = true;
-            const edge = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.015, Math.min(d, 0.03) || 0.03), edgeMat);
-            if (d > w) edge.scale.set(0.03 / (w * 0.96), 1, (d * 0.96) / 0.03);
-            edge.position.set(x, h + 0.008, z);
-            this.furniture.add(wall, edge);
-        }
+        add(this.trayWalls, new THREE.Mesh(flatOutline(halfX * 2 + wall, halfZ * 2 + wall, 0.1, 0.022), this.trayInlay), 0, wallH + 0.0015, 0, 'none');
+        this.furniture.add(this.trayWalls);
+
+        // ─── The racks: obsidian plinths with two brass sockets and an inlay that lights on its owner's turn ───
         for (const side of ['light', 'dark'] as const) {
             const base = layout.rack[side];
-            const plinth = new THREE.Mesh(
-                new RoundedBoxGeometry(2.3, RACK_TOP, 1.0, 2, 0.05),
-                new THREE.MeshStandardMaterial({ color: '#10173a', metalness: 0.55, roughness: 0.4 })
-            );
-            plinth.position.set(base.x, RACK_TOP / 2, base.z);
-            plinth.receiveShadow = true;
-            plinth.castShadow = true;
-            const trim = new THREE.Mesh(
-                new THREE.BoxGeometry(2.2, 0.012, 0.03),
-                new THREE.MeshBasicMaterial({ color: new THREE.Color(PALETTE[side]).multiplyScalar(side === 'dark' ? 1.3 : 0.7) })
-            );
-            trim.position.set(base.x, RACK_TOP + 0.006, base.z + (side === 'light' ? 0.47 : -0.47));
-            // A pool of light under the rack of the player whose turn it is.
-            const glow = new THREE.Mesh(
-                new THREE.PlaneGeometry(1, 1),
-                new THREE.MeshBasicMaterial({
-                    map: this.haloTex,
-                    color: new THREE.Color(PALETTE[side]).multiplyScalar(side === 'dark' ? 1.4 : 0.9),
-                    transparent: true,
-                    opacity: 0,
-                    depthWrite: false,
-                    blending: THREE.AdditiveBlending,
-                })
-            );
-            glow.rotation.x = -Math.PI / 2;
-            glow.scale.set(4.2, 2.2, 1);
-            glow.position.set(base.x, 0.015, base.z);
-            this.rackGlow[side] = glow;
-            this.rackTrim[side] = trim;
-            this.furniture.add(plinth, trim, glow);
+            add(this.furniture, new THREE.Mesh(beveledSlab(2.3, 1.0, RACK_TOP, { radius: 0.14, bevel: 0.035 }), [this.obsidian, this.obsidian]), base.x, 0, base.z);
+            for (const slot of [0, 1]) {
+                const at = rackSlot(layout, side, slot);
+                add(
+                    this.furniture,
+                    new THREE.Mesh(beveledSlab(0.88, 0.88, 0.055, { radius: 0.07, bevel: 0.014, hole: { w: 0.76, d: 0.76, radius: 0.05 } }), [this.brass, this.gunmetal]),
+                    at.x,
+                    RACK_TOP,
+                    at.z
+                );
+            }
+            add(this.furniture, new THREE.Mesh(flatOutline(2.08, 0.8, 0.1, 0.018), this.rackInlay[side]), base.x, RACK_TOP + 0.0015, base.z, 'none');
+            // A pool of light around the rack of the player whose turn it is.
+            const glow = add(this.furniture, new THREE.Mesh(this.kit.decal, this.rackPool[side]), base.x, 0.012, base.z, 'none');
+            glow.scale.set(4.4, 1, 2.2);
+            glow.renderOrder = 1;
         }
         this.relaid = true;
         if (state) this.snap(state);
@@ -251,6 +413,7 @@ export class DiceView {
                 die.owner = null;
                 // Dice stay where they landed; only new arrivals (or a new layout) get tidied.
                 if (fresh) this.tidyTrayHome(die, pool.indexOf(d), pool.length);
+                die.floorY = TRAY_FLOOR;
             } else {
                 const keepSlot = die.place === 'rack' && die.owner === d.owner;
                 die.place = 'rack';
@@ -258,15 +421,19 @@ export class DiceView {
                 if (!keepSlot) die.slot = this.freeSlot(d.owner, die);
                 die.home.copy(rackSlot(this.layout, d.owner, die.slot));
                 die.homeQ.copy(this.faceQ.get(d.face)!);
+                die.floorY = RACK_TOP;
             }
             die.used = d.used;
             die.setDim(d.used ? 1 : 0);
             die.animating = false;
+            die.reveal = 1;
+            die.squash = 0;
             die.mesh.scale.setScalar(1);
             die.mesh.position.copy(die.home);
             die.mesh.quaternion.copy(die.homeQ);
             die.mesh.visible = true;
         }
+        this.rolling = false;
         this.relaid = false;
     }
 
@@ -284,16 +451,19 @@ export class DiceView {
     }
 
     private add(id: number, face: Meridian.Face): DieMesh {
-        const die = new DieMesh(id, face, this.geometry, this.materials, this.haloTex);
+        const die = new DieMesh(id, face, this.kit);
         this.dice.set(id, die);
-        this.group.add(die.mesh, die.halo);
+        this.list.push(die);
+        this.group.add(die.mesh, die.pool, die.shade);
         return die;
     }
 
     private remove(die: DieMesh): void {
-        this.group.remove(die.mesh, die.halo);
+        this.group.remove(die.mesh, die.pool, die.shade);
+        if (this.sigilFor === die) this.sigilFor = null;
         die.dispose();
         this.dice.delete(die.id);
+        this.list.splice(this.list.indexOf(die), 1);
     }
 
     get count(): number {
@@ -303,7 +473,7 @@ export class DiceView {
     /** Dice still waiting in the tray. */
     get trayCount(): number {
         let n = 0;
-        for (const die of this.dice.values()) if (die.place === 'tray') n++;
+        for (const die of this.list) if (die.place === 'tray') n++;
         return n;
     }
 
@@ -311,11 +481,16 @@ export class DiceView {
         for (const die of [...this.dice.values()]) this.remove(die);
     }
 
-    /** Throws new dice into the tray; each lands showing its engine face. */
+    /**
+     * Throws new dice into the tray; each lands showing its engine face. While
+     * they tumble every face glows dimly; as each settles, its rolled face lights.
+     */
     async roll(faces: Meridian.Face[], animator: Animator, reducedMotion: boolean): Promise<void> {
         this.clear();
         this.relaid = false;
+        this.rolling = true;
         const dice = faces.map((face, id) => this.add(id, face));
+        dice.forEach(d => (d.floorY = TRAY_FLOOR));
         if (reducedMotion) {
             dice.forEach((die, i) => {
                 this.tidyTrayHome(die, i, dice.length);
@@ -324,6 +499,7 @@ export class DiceView {
             });
             await animator.tween(0.3, k => dice.forEach(d => d.mesh.scale.setScalar(Math.max(0.01, k))));
             dice.forEach(d => d.mesh.scale.setScalar(1));
+            this.rolling = false;
             return;
         }
         const { trajectories: paths, hits } = simulateThrow(dice.length, this.tray(), DIE / 2);
@@ -350,21 +526,34 @@ export class DiceView {
                 die.mesh.position.lerpVectors(p.positions[a], p.positions[b], u);
                 q.slerpQuaternions(p.quaternions[a], p.quaternions[b], u);
                 die.mesh.quaternion.copy(q).multiply(remaps[i]);
+                // The rolled face kindles as the die comes to rest.
+                const landing = n - SETTLE_FRAMES - 4;
+                const reveal = THREE.MathUtils.clamp((f - landing) / 14, 0, 1);
+                if (reveal > 0 && die.reveal === 0) die.flash = 0.55;
+                die.reveal = reveal;
             });
         };
+        dice.forEach(d => {
+            d.animating = true;
+            d.reveal = 0;
+        });
         apply(0);
-        dice.forEach(d => (d.animating = true));
         const done = await animator.tween(frames / 60, (_k, t) => apply(t * (frames - 1)), ease.linear);
+        this.rolling = false;
         if (!done) return;
         apply(frames);
         dice.forEach(die => {
             die.home.copy(die.mesh.position);
             die.homeQ.copy(die.mesh.quaternion);
             die.animating = false;
+            die.reveal = 1;
         });
     }
 
-    /** The drafted die arcs from the tray to its owner's rack, turning its face upright. */
+    /**
+     * The drafted die is plucked from the tray, arcs to its owner's rack while
+     * turning its face upright, and seats in its socket with a small settle.
+     */
     async draft(dieId: number, side: PlayerSide, animator: Animator, reducedMotion = false): Promise<void> {
         const die = this.dice.get(dieId);
         if (!die) return;
@@ -379,6 +568,7 @@ export class DiceView {
         die.homeQ.copy(toQ);
         const spin = new THREE.Quaternion();
         die.animating = true;
+        die.reveal = 1;
         const done = await animator.tween(0.62, (k, t) => {
             die.mesh.position.lerpVectors(fromP, toP, k);
             if (!reducedMotion) die.mesh.position.y += Math.sin(t * Math.PI) * 1.5;
@@ -388,16 +578,19 @@ export class DiceView {
         if (!done) return;
         die.mesh.position.copy(toP);
         die.mesh.quaternion.copy(toQ);
+        die.floorY = RACK_TOP;
         die.animating = false;
-        die.glow = 1.2;
+        die.flash = 0.7;
+        die.squash = reducedMotion ? 0 : 1;
     }
 
-    /** A die spent on an action dims and sinks into its rack. */
+    /** A die spent on an action dims and sinks into its socket. */
     async use(dieId: number, animator: Animator): Promise<void> {
         const die = this.dice.get(dieId);
         if (!die || die.used) return;
         die.used = true;
-        await animator.tween(0.3, k => die.setDim(k));
+        die.flash = 0.5;
+        await animator.tween(0.35, k => die.setDim(k));
     }
 
     /** A die with no legal use shakes, then dims. */
@@ -405,9 +598,10 @@ export class DiceView {
         const die = this.dice.get(dieId);
         if (!die) return;
         const x = die.home.x;
+        const shake = this.still ? 0 : 0.08;
         die.animating = true;
         const done = await animator.tween(0.45, (_k, t) => {
-            die.mesh.position.x = x + Math.sin(t * Math.PI * 8) * 0.08 * (1 - t);
+            die.mesh.position.x = x + Math.sin(t * Math.PI * 8) * shake * (1 - t);
         }, ease.linear);
         if (!done) return;
         die.mesh.position.x = x;
@@ -449,26 +643,88 @@ export class DiceView {
     }
 
     tick(dt: number, reducedMotion: boolean): void {
-        for (const side of ['light', 'dark'] as const) {
+        this.time += dt;
+        this.still = reducedMotion;
+        const breathe = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 2.4);
+        for (const side of SIDES) {
             const goal = this.activeSide === side ? 1 : 0;
             this.turnGlow[side] += (goal - this.turnGlow[side]) * Math.min(1, dt * 5);
-            const breathe = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(this.time * 2.6);
-            const glow = this.rackGlow[side];
-            if (glow) glow.material.opacity = 0.55 * this.turnGlow[side] * breathe;
-            const trim = this.rackTrim[side];
-            if (trim) trim.scale.set(1, 1, 1 + 2.5 * this.turnGlow[side]);
+            const glow = this.turnGlow[side];
+            this.rackInlay[side].emissiveIntensity = glow * (side === 'dark' ? 1.5 : 1.1) * (0.85 + 0.15 * breathe);
+            this.rackPool[side].opacity = glow * (side === 'dark' ? 0.2 : 0.14) * (0.8 + 0.2 * breathe);
         }
-        this.time += dt;
-        for (const die of this.dice.values()) {
+
+        // The tray folds its walls down and goes dark while it is empty.
+        const want = this.rolling || this.trayCount > 0 ? 1 : 0;
+        this.presence += (want - this.presence) * Math.min(1, dt * (want ? 6 : 2.5));
+        if (reducedMotion && Math.abs(want - this.presence) < 0.02) this.presence = want;
+        const p = this.presence;
+        this.trayWalls.scale.y = 0.18 + 0.82 * p;
+        this.trayInlay.emissiveIntensity = 0.9 * p;
+        if (this.floor) this.floor.material.emissiveIntensity = 0.32 * p;
+
+        let sigilTarget: DieMesh | null = null;
+        for (const die of this.list) {
             const selected = this.selected === die.id;
             const clickable = this.clickable.has(die.id);
             const hovered = clickable && this.hovered === die.id;
-            const lift = (selected ? 0.32 : hovered ? 0.14 : 0) - (die.used ? 0.2 : 0);
+            if (selected) sigilTarget = die;
+            const bob = selected && !reducedMotion ? Math.sin(this.time * 2.2) * 0.025 : 0;
+            const lift = (selected ? 0.3 + bob : hovered ? 0.13 : 0) - (die.used ? 0.2 : 0);
             die.lift += (lift - die.lift) * Math.min(1, dt * 10);
-            die.glow = Math.max(selected ? 1 : clickable ? 0.35 + (reducedMotion ? 0 : 0.25 * Math.sin(this.time * 4)) : 0, die.glow - dt * 1.5);
-            die.halo.material.opacity = die.glow * (die.used ? 0.2 : 1);
-            if (!die.animating) die.mesh.position.y = die.home.y + die.lift;
-            die.halo.position.set(die.mesh.position.x, Math.max(0.05, die.mesh.position.y - DIE / 2 + 0.02), die.mesh.position.z);
+
+            const top = die.used ? LEVEL.used : selected ? LEVEL.selected : hovered ? LEVEL.hovered : clickable ? LEVEL.clickable + 0.12 * (breathe - 0.5) : LEVEL.top;
+            const sideLevel = die.used ? LEVEL.usedSide : LEVEL.side;
+            const k = Math.min(1, dt * 9);
+            die.topLevel += (LEVEL.tumbling + (top - LEVEL.tumbling) * die.reveal - die.topLevel) * k;
+            die.sideLevel += (LEVEL.tumbling + (sideLevel - LEVEL.tumbling) * die.reveal - die.sideLevel) * k;
+            die.flash = Math.max(0, die.flash - dt * 2);
+            die.applyLight();
+
+            const pool = die.used ? 0 : selected ? POOL.selected : hovered ? POOL.hovered : clickable ? POOL.clickable * (0.75 + 0.5 * breathe) : 0;
+            die.poolLevel += (pool + die.flash * 0.4 - die.poolLevel) * k;
+
+            die.squash = Math.max(0, die.squash - dt * 6);
+            if (!die.animating) {
+                const s = Math.sin(die.squash * Math.PI) * die.squash;
+                die.mesh.scale.set(1 + 0.04 * s, 1 - 0.07 * s, 1 + 0.04 * s);
+                die.mesh.position.y = die.home.y + die.lift - (0.07 * s * DIE) / 2;
+            }
+
+            // Decals on the surface it rests on, fading as it rises.
+            const height = Math.max(0, die.mesh.position.y - DIE / 2 - die.floorY);
+            const near = Math.max(0, 1 - height / 0.9);
+            const x = die.mesh.position.x;
+            const z = die.mesh.position.z;
+            die.shade.position.set(x, die.floorY + 0.002, z);
+            die.shade.scale.setScalar(DIE * (1.25 + 0.5 * (1 - near)));
+            die.shade.visible = near > 0.02 && die.mesh.visible;
+            die.pool.position.set(x, die.floorY + 0.003, z);
+            die.pool.material.opacity = die.poolLevel * (0.4 + 0.6 * near);
+            die.pool.visible = die.pool.material.opacity > 0.003 && die.mesh.visible;
         }
+
+        // A slowly turning sigil under the selected die.
+        if (sigilTarget) this.sigilFor = sigilTarget;
+        const s = this.sigilFor;
+        const mat = this.sigil.material;
+        mat.opacity += ((sigilTarget ? 0.55 : 0) - mat.opacity) * Math.min(1, dt * 8);
+        this.sigil.visible = !!s && mat.opacity > 0.01;
+        if (s) {
+            this.sigil.position.set(s.mesh.position.x, s.floorY + 0.004, s.mesh.position.z);
+            if (!reducedMotion) this.sigil.rotation.y += dt * 0.35;
+        }
+    }
+
+    dispose(): void {
+        this.clear();
+        this.kit.dispose();
+        for (const m of [this.obsidian, this.gunmetal, this.brass, this.trayInlay, this.rackInlay.light, this.rackInlay.dark, this.rackPool.light, this.rackPool.dark]) m.dispose();
+        if (this.floor) {
+            this.floor.material.dispose();
+            disposeMaps(this.floor.maps);
+        }
+        this.sigil.material.map?.dispose();
+        this.sigil.material.dispose();
     }
 }
