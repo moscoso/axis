@@ -40,11 +40,15 @@ export function draftOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[]
 	return state.options.draftOrder === 'snake' ? [lead, other, other, lead] : [lead, other, lead, other];
 }
 
-/** Inscribing runs opposite to the draft: the lead picks first but inscribes second. */
-export function inscribeOrder(state: Pick<State, 'lead'>): PlayerSide[] {
+/**
+ * The order of play for inscribing. After an alternate draft it is the draft
+ * reversed, so the lead picks first but acts second. After a snake draft
+ * (lead, other, other, lead) whoever picked first also acts first, alternating.
+ */
+export function inscribeOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
-	return [other, lead, other, lead];
+	return state.options.draftOrder === 'snake' ? [lead, other, lead, other] : [other, lead, other, lead];
 }
 
 /** Deals a new game. `players` names who plays each side when the game is hosted at a table. */

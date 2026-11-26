@@ -5,7 +5,7 @@ import { chooseBotAction } from './bot';
 import { effectsOf, MeridianEvent, MeridianEventOf, MeridianEventType } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
-import { applyAction, createGame, legalActions, validateAction } from './rules';
+import { applyAction, createGame, inscribeOrder, legalActions, validateAction } from './rules';
 import { Action, ELEMENTS, Face, Options, Position, PRESETS, RuneState, State } from './types';
 import { mulberry32 } from '../Utility/rng';
 
@@ -112,6 +112,19 @@ describe('Meridian', () => {
 			expect(s.turn).to.equal('dark');
 			s = applyAction(s, { type: 'draft', dieId: 2 });
 			expect(s.dice.map(d => d.owner)).to.deep.equal(['light', 'dark', 'dark', 'light']);
+		});
+
+		it('lets whoever picked first act first after a snake draft, alternating', () => {
+			const order = (lead: PlayerSide, draftOrder: Options['draftOrder']) => inscribeOrder({ lead, options: { ...PRESETS['v1.2'], draftOrder } });
+			expect(order('light', 'snake')).to.deep.equal(['light', 'dark', 'light', 'dark']);
+			expect(order('dark', 'snake')).to.deep.equal(['dark', 'light', 'dark', 'light']);
+			expect(order('light', 'alternate')).to.deep.equal(['dark', 'light', 'dark', 'light']);
+
+			// Light leads round 1, so Light acts (or has a die skipped) first.
+			let s = freshGame({ draftOrder: 'snake' });
+			while (s.phase === 'draft') s = applyAction(s, legalActions(s)[0]);
+			const first = s.lastEvents.find(e => (e.type === 'Turn Started' && e.payload.phase === 'inscribe') || e.type === 'Die Skipped');
+			expect(first && 'player' in first.payload ? first.payload.player : null).to.equal('light');
 		});
 
 		it('rejects a die that was already drafted', () => {

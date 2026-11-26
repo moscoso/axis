@@ -60,7 +60,10 @@ export interface Options {
 	/** State a newly placed Rune enters in. */
 	runesEnter: RuneState;
 	layout: Layout;
-	/** alternate = lead, other, lead, other; snake = lead, other, other, lead. */
+	/**
+	 * alternate: draft lead, other, lead, other, then act in the reverse order.
+	 * snake: draft lead, other, other, lead, then act lead, other, lead, other.
+	 */
 	draftOrder: DraftOrder;
 	/**
 	 * Where an Overflow's energy goes: the Rift (v1.2), or along the line the
