@@ -1,11 +1,24 @@
 import { PlayerSide } from '../Player/Player';
-import { mulberry32 } from '../Utility/rng';
-import { inBounds, inElementLines, openCells, PINWHEEL, randomCruxes, regionDraws, regionMap } from './board';
-import { EffectCause, effectsOf, MeridianEvent, MeridianEventPayload, MeridianEventType } from './events';
-import { applyEvent, cloneState, emptyState } from './evolve';
+import { inElementLines, openCells, PINWHEEL, randomCruxes, regionDraws, regionMap } from './board';
+import { cellAt, dieById, draws, emit, faceName, heldDice, opponent, riftSign } from './core';
+import {
+	CrystalAction,
+	crystalActions,
+	crystalCount,
+	crystalEnding,
+	crystalSetup,
+	isCrystals,
+	nextLead,
+	resolveCrystalAction,
+	validateCrystalAction,
+} from './crystals';
+import { EffectCause, effectsOf } from './events';
+import { cloneState, emptyState } from './evolve';
 import {
 	Action,
 	Cell,
+	CRYSTAL_FACES,
+	CrystalEnding,
 	DEFAULT_OPTIONS,
 	Die,
 	Element,
@@ -19,21 +32,12 @@ import {
 	WinReason,
 } from './types';
 
+export { cellAt, coordName, faceName, heldDice, opponent, riftSign, sideName } from './core';
+
 /** Any action except drafting: what a player does with a die they hold. */
 export type InscribeAction = Exclude<Action, { type: 'draft' }>;
 
 const DICE_PER_ROUND = 4;
-
-export const opponent = (p: PlayerSide): PlayerSide => (p === 'light' ? 'dark' : 'light');
-
-/** +1 for Light, −1 for Dark: the direction a side pushes the Rift. */
-export const riftSign = (p: PlayerSide): number => (p === 'light' ? 1 : -1);
-
-export const sideName = (p: PlayerSide): string => (p === 'light' ? 'Light' : 'Dark');
-export const faceName = (f: Face): string => f.charAt(0).toUpperCase() + f.slice(1);
-
-/** Board coordinate as players read it: columns A–D, rows 1–4. */
-export const coordName = (p: Position): string => `${'ABCD'.charAt(p.col)}${p.row + 1}`;
 
 export function draftOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
 	const lead = state.lead;
@@ -58,11 +62,19 @@ export function createGame(seed: number, options: Partial<Options> = {}, players
 	let rngCursor = 0;
 	let cruxes = PINWHEEL;
 	let regions: Element[][] | null = null;
+	let lead: PlayerSide = 'light';
+	let crystals: { position: Position; owner: PlayerSide }[] | null = null;
 	if (opts.map === 'regions') {
 		const count = regionDraws(opts.layout);
 		regions = regionMap(opts.layout, draws(seed, rngCursor, count));
 		rngCursor += count;
 		cruxes = [];
+		if (opts.crystals) {
+			const setup = crystalSetup(seed, rngCursor, opts);
+			rngCursor += setup.used;
+			crystals = setup.crystals;
+			lead = setup.lead;
+		}
 	} else if (opts.layout === 'random') {
 		cruxes = randomCruxes(draws(seed, rngCursor, 6));
 		rngCursor += 6;
@@ -73,18 +85,13 @@ export function createGame(seed: number, options: Partial<Options> = {}, players
 		options: { ...opts },
 		cruxes: cruxes.map(c => ({ ...c, position: { ...c.position } })),
 		...(regions ? { regions: regions.map(row => [...row]) } : {}),
+		...(crystals ? { crystals: crystals.map(c => ({ position: { ...c.position }, owner: c.owner })) } : {}),
 		rngCursor,
 		players: players ? { ...players } : null,
 	});
-	startRound(state, 1, 'light');
+	startRound(state, 1, lead);
 	return state;
 }
-
-export const cellAt = (state: State, p: Position): Cell | undefined =>
-	inBounds(p) ? state.board[p.row][p.col] : undefined;
-
-export const heldDice = (state: State, player: PlayerSide): Die[] =>
-	state.dice.filter(d => d.owner === player && !d.used);
 
 export function countRunes(state: State): Record<PlayerSide, { active: number; exhausted: number }> {
 	const counts = { light: { active: 0, exhausted: 0 }, dark: { active: 0, exhausted: 0 } };
@@ -169,6 +176,7 @@ export function legalActions(state: State): Action[] {
  * for squares the die can't already reach, since they would be wasted otherwise.
  */
 export function inscriptionsFor(state: State, player: PlayerSide, dice: Die[]): InscribeAction[] {
+	if (isCrystals(state)) return crystalActions(state, player, dice);
 	const out: InscribeAction[] = [];
 	const open = openCells(state.board);
 	const empty = open.filter(c => !c.rune);
@@ -231,6 +239,7 @@ export function validateAction(state: State, action: Action): string | null {
 	const player = state.turn;
 	const held = heldDice(state, player);
 	const own = (id: number) => held.find(d => d.id === id);
+	if (isCrystals(state) && action.type !== 'pass') return validateCrystalAction(state, player, held, action);
 
 	switch (action.type) {
 		case 'place': {
@@ -279,6 +288,9 @@ export function validateAction(state: State, action: Action): string | null {
 			}
 			return null;
 		}
+		case 'target':
+		case 'transmute':
+			return 'That action is only part of v3.5.';
 		case 'pass': {
 			if (!own(action.dieId)) return 'You do not hold that die.';
 			if (inscriptionsFor(state, player, held).length > 0) return 'You can only skip a die with no legal use.';
@@ -323,7 +335,8 @@ export function simulateInscription(state: State, player: PlayerSide, die: Die, 
 // ─── Round flow ─────────────────────────────────────────────────────────────
 
 function startRound(s: State, round: number, lead: PlayerSide): void {
-	const faces = draws(s.rngSeed, s.rngCursor, DICE_PER_ROUND).map(x => FACES[Math.floor(x * FACES.length)]);
+	const set = isCrystals(s) ? CRYSTAL_FACES : FACES;
+	const faces = draws(s.rngSeed, s.rngCursor, DICE_PER_ROUND).map(x => set[Math.floor(x * set.length)]);
 	emit(s, 'Round Started', { round, lead });
 	emit(s, 'Dice Rolled', { round, faces, rngCursor: s.rngCursor + DICE_PER_ROUND });
 	emit(s, 'Turn Started', { player: draftOrder(s)[0], phase: 'draft', step: 0 });
@@ -366,6 +379,12 @@ function advanceInscribe(s: State, step: number): void {
 
 function endRound(s: State): void {
 	emit(s, 'Round Ended', { round: s.round });
+	if (isCrystals(s)) {
+		const ending = crystalEnding(s);
+		if (ending) endByCrystals(s, ending);
+		else startRound(s, s.round + 1, nextLead(s));
+		return;
+	}
 	const full = openCells(s.board).every(c => c.rune !== null);
 	const emptySupply = s.supply.light === 0 || s.supply.dark === 0;
 	if (full || emptySupply) endByAttrition(s);
@@ -389,6 +408,13 @@ function endByAttrition(s: State): void {
 	const counts = countRunes(s);
 	const diff = counts.light.active - counts.dark.active;
 	endGame(s, diff > 0 ? 'light' : diff < 0 ? 'dark' : s.rift > 0 ? 'light' : s.rift < 0 ? 'dark' : 'draw', 'attrition');
+}
+
+/** v3.5: the most Crystals wins; equal counts are a draw, whatever the Rift. */
+function endByCrystals(s: State, ending: CrystalEnding): void {
+	const count = crystalCount(s);
+	const winner = count.light > count.dark ? 'light' : count.dark > count.light ? 'dark' : 'draw';
+	endGame(s, winner, 'crystals', undefined, ending);
 }
 
 function checkRiftBreak(s: State, player: PlayerSide): boolean {
@@ -422,8 +448,9 @@ function checkDominion(s: State, actor: PlayerSide): boolean {
 	return false;
 }
 
-function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score?: Record<PlayerSide, number>): void {
+function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score?: Record<PlayerSide, number>, ending?: CrystalEnding): void {
 	const counts = countRunes(s);
+	const crystals = isCrystals(s);
 	emit(s, 'Game Ended', {
 		winner,
 		reason,
@@ -431,13 +458,19 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score
 		active: { light: counts.light.active, dark: counts.dark.active },
 		cruxes: { light: heldCruxes(s, 'light').length, dark: heldCruxes(s, 'dark').length },
 		...(score ? { score } : {}),
-		...(isRegions(s) ? { axis: axisTally(s) } : {}),
+		...(isRegions(s) && !crystals ? { axis: axisTally(s) } : {}),
+		...(crystals ? { crystals: crystalCount(s) } : {}),
+		...(ending ? { ending } : {}),
 	});
 }
 
 // ─── Effects ────────────────────────────────────────────────────────────────
 
 function resolveInscription(s: State, player: PlayerSide, action: InscribeAction, auto = false): void {
+	if (isCrystals(s) && action.type !== 'pass') {
+		resolveCrystalAction(s, player, action as CrystalAction);
+		return;
+	}
 	switch (action.type) {
 		case 'place': {
 			const die = dieById(s, action.dieId);
@@ -496,6 +529,9 @@ function resolveInscription(s: State, player: PlayerSide, action: InscribeAction
 			emit(s, 'Die Skipped', { player, dieId: die.id, face: die.face, auto });
 			return;
 		}
+		case 'target':
+		case 'transmute':
+			return;
 	}
 }
 
@@ -586,19 +622,3 @@ function moveRift(s: State, player: PlayerSide, position: Position | undefined, 
 	emit(s, 'Rift Moved', { player, from, to, ...(position ? { position: { ...position } } : {}), cause });
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
-function draws(seed: number, cursor: number, count: number): number[] {
-	const rng = mulberry32(seed);
-	for (let i = 0; i < cursor; i++) rng();
-	return Array.from({ length: count }, () => rng());
-}
-
-const dieById = (s: State, id: number): Die => s.dice.find(d => d.id === id)!;
-
-/** Records an event and applies it: the only way the engine changes `s`. */
-function emit<T extends MeridianEventType>(s: State, type: T, payload: MeridianEventPayload<T>): void {
-	const event = { type, payload } as MeridianEvent;
-	s.lastEvents.push(event);
-	applyEvent(s, event);
-}

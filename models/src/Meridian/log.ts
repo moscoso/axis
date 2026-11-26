@@ -1,7 +1,7 @@
 import { PlayerSide } from '../Player/Player';
-import { MeridianEvent, MeridianEventPayload } from './events';
+import { MeridianEvent, MeridianEventPayload, TargetEffect } from './events';
 import { coordName, faceName, sideName } from './rules';
-import { LogEntry } from './types';
+import { CrystalEnding, LogEntry } from './types';
 
 /**
  * The game log as a projection of the event stream: one line per decision, with
@@ -44,10 +44,10 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Rune Placed': {
-				const { player, position, element, override, resonant } = e.payload;
+				const { player, position, element, override, resonant, wild } = e.payload;
 				const how = override ? ` with Override from ${coordName(override)}` : '';
-				const tone = resonant === undefined ? '' : resonant ? ', resonant' : ', not resonant';
-				line(player, `${sideName(player)} places at ${coordName(position)} with ${faceName(element)}${how}${tone}.`, true);
+				const tone = resonant === undefined || wild ? '' : resonant ? ', resonant' : ', not resonant';
+				line(player, `${sideName(player)} places at ${coordName(position)} with ${wild ? 'Wild' : faceName(element)}${how}${tone}.`, true);
 				break;
 			}
 			case 'Rune Aimed':
@@ -66,11 +66,25 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				line(player, `${sideName(player)} rallies ${faceName(element)}: ${flipped} Rune${flipped === 1 ? '' : 's'} flip to Active.`);
 				break;
 			}
+			case 'Rune Targeted': {
+				const { player, face, position, effect: what } = e.payload;
+				line(player, `${sideName(player)} ${TARGET_VERB[what]} ${coordName(position)} with ${faceName(face)}.`, true);
+				break;
+			}
+			case 'Crystal Transmuted': {
+				const { player, element, position } = e.payload;
+				line(player, `${sideName(player)} transmutes the Crystal at ${coordName(position)} with a ${faceName(element)} pair.`, true);
+				break;
+			}
+			case 'Rune Detonated':
+			case 'Rune Crystallized':
+				if (e.type === 'Rune Crystallized') effect(`Crystallized ${coordName(e.payload.position)}`);
+				break;
 			case 'Die Skipped':
 				line(e.payload.player, `${sideName(e.payload.player)}'s ${faceName(e.payload.face)} die has no legal use and is skipped.`);
 				break;
 			case 'Rune Charged':
-				effect(`Charged ${coordName(e.payload.position)}`);
+				if (e.payload.cause !== 'direct') effect(`Charged ${coordName(e.payload.position)}`);
 				break;
 			case 'Overflow':
 				effect(`Overflow ${coordName(e.payload.position)}`);
@@ -81,13 +95,14 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Rune Exhausted':
-				if (e.payload.cause !== 'override') effect(`Exhausted ${coordName(e.payload.position)}`);
+				if (e.payload.cause !== 'override' && e.payload.cause !== 'direct') effect(`Exhausted ${coordName(e.payload.position)}`);
 				break;
 			case 'Rune Shattered':
-				effect(`Shattered ${coordName(e.payload.position)}`);
+				if (e.payload.cause !== 'direct') effect(`Shattered ${coordName(e.payload.position)}`);
 				break;
 			case 'Rift Moved':
 				if (e.payload.cause === 'push') effect(`Rift ${e.payload.to}`);
+				else if (e.payload.cause === 'shatter' || e.payload.cause === 'transmute') effect(`Rift ${laneText(e.payload.to)}`);
 				break;
 			case 'Lane Moved':
 				effect(`${faceName(e.payload.element)} ${laneText(e.payload.to)}`);
@@ -111,10 +126,29 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 	return out;
 }
 
+const TARGET_VERB: Record<TargetEffect, string> = {
+	activate: 'activates',
+	detonate: 'detonates',
+	strike: 'strikes',
+	shatter: 'shatters',
+};
+
+const ENDING_TEXT: Record<CrystalEnding, string> = {
+	supply: 'a supply ran out',
+	'full-board': 'the board is full',
+	'round-cap': 'the last round is over',
+	deadlock: 'no one can act',
+};
+
 /** A lane position as players say it: "Light 2", "Dark 1" or "even". */
 export const laneText = (lane: number): string => (lane > 0 ? `Light ${lane}` : lane < 0 ? `Dark ${-lane}` : 'even');
 
 function endText(p: MeridianEventPayload<'Game Ended'>): string {
+	if (p.crystals && p.reason === 'crystals') {
+		const why = p.ending ? ` (${ENDING_TEXT[p.ending]})` : '';
+		const tally = `Crystals: Light ${p.crystals.light}, Dark ${p.crystals.dark}${why}.`;
+		return `${tally} ${p.winner === 'draw' ? 'The game is a draw.' : `${sideName(p.winner)} wins by Crystals.`}`;
+	}
 	if (p.axis) {
 		const { claims, leaning, lean } = p.axis;
 		if (p.winner !== 'draw' && p.reason === 'dominion') {

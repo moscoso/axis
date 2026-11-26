@@ -12,13 +12,14 @@ import { DEFAULT_OPTIONS, State } from './types';
 export function applyEvent(s: State, e: MeridianEvent): void {
 	switch (e.type) {
 		case 'Game Started': {
-			const { seed, options, cruxes, regions, rngCursor, players } = e.payload;
+			const { seed, options, cruxes, regions, crystals, rngCursor, players } = e.payload;
 			Object.assign(s, emptyState(), { lastEvents: s.lastEvents, lastEffects: s.lastEffects });
 			s.phase = 'draft';
 			s.players = players ? { ...players } : null;
 			s.options = { ...options };
 			s.cruxes = cruxes.map(c => ({ ...c, position: { ...c.position } }));
 			s.board = buildBoard(s.cruxes, regions ?? null);
+			for (const c of crystals ?? []) s.board[c.position.row][c.position.col].crystal = c.owner;
 			s.supply = { light: options.supply, dark: options.supply };
 			s.rngSeed = seed;
 			s.rngCursor = rngCursor;
@@ -50,6 +51,7 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 		case 'Rune Aimed':
 		case 'Rift Pushed':
 		case 'Lane Pushed':
+		case 'Rune Targeted':
 		case 'Die Skipped':
 			die(s, e.payload.dieId).used = true;
 			return;
@@ -64,6 +66,22 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			return;
 		case 'Rune Shattered':
 			s.board[e.payload.position.row][e.payload.position.col].rune = null;
+			s.lost[e.payload.owner]++;
+			return;
+		case 'Rune Detonated':
+			s.board[e.payload.position.row][e.payload.position.col].rune = null;
+			s.lost[e.payload.player]++;
+			return;
+		case 'Rune Crystallized': {
+			const cell = s.board[e.payload.position.row][e.payload.position.col];
+			cell.rune = null;
+			cell.crystal = e.payload.owner;
+			if (e.payload.returned) s.supply[e.payload.owner]++;
+			return;
+		}
+		case 'Crystal Transmuted':
+			for (const id of e.payload.dieIds) die(s, id).used = true;
+			s.board[e.payload.position.row][e.payload.position.col].crystal = null;
 			return;
 		case 'Crux Charged':
 			s.cruxDials[e.payload.element] = e.payload.to;
@@ -116,6 +134,7 @@ export function emptyState(): State {
 		turn: 'light',
 		step: 0,
 		supply: { light: 0, dark: 0 },
+		lost: { light: 0, dark: 0 },
 		rift: 0,
 		cruxDials: { fire: 0, water: 0, earth: 0, air: 0 },
 		lanes: { fire: 0, water: 0, earth: 0, air: 0 },
@@ -137,6 +156,7 @@ export function cloneState(state: State): State {
 		board: state.board.map(row => row.map(cell => ({ ...cell, rune: cell.rune ? { ...cell.rune } : null }))),
 		dice: state.dice.map(d => ({ ...d })),
 		supply: { ...state.supply },
+		lost: { ...state.lost },
 		cruxDials: { ...state.cruxDials },
 		lanes: { ...state.lanes },
 		claims: { ...state.claims },

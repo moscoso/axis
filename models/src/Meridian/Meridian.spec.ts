@@ -6,7 +6,8 @@ import { effectsOf, MeridianEvent, MeridianEventOf, MeridianEventType } from './
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
 import { applyAction, createGame, inscribeOrder, legalActions, validateAction } from './rules';
-import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, RuneState, State } from './types';
+import { Action, CRYSTAL_FACES, Element, ELEMENTS, Face, Options, Position, PRESETS, RuneState, State } from './types';
+import { canEverAct } from './crystals';
 import { mulberry32 } from '../Utility/rng';
 
 /** These suites pin the v1.2 rules; the v1.3 suite at the end uses the defaults. */
@@ -739,7 +740,7 @@ describe('Meridian', () => {
 		});
 	});
 
-	describe('v2.0 regions (the defaults)', () => {
+	describe('v2.0 regions', () => {
 		const V20 = PRESETS['v2.0'];
 		const only = <T extends MeridianEventType>(s: State, type: T) =>
 			s.lastEvents.filter((e): e is MeridianEventOf<T> => e.type === type).map(e => e.payload);
@@ -774,7 +775,7 @@ describe('Meridian', () => {
 
 			it('opens all 16 squares, four of each element, with no Cruxes', () => {
 				for (const layout of ['quadrants', 'pinwheel', 'random'] as const) {
-					const s = createGame(7, { layout });
+					const s = createGame(7, { ...V20, layout });
 					expect(s.options).to.deep.equal({ ...V20, layout });
 					expect(s.cruxes).to.deep.equal([]);
 					expect(openCells(s.board)).to.have.length(16);
@@ -785,7 +786,7 @@ describe('Meridian', () => {
 			it('makes each quadrant one element, shuffled from game to game', () => {
 				const corners = new Set<string>();
 				for (let seed = 0; seed < 20; seed++) {
-					const s = createGame(seed, { layout: 'quadrants' });
+					const s = createGame(seed, { ...V20, layout: 'quadrants' });
 					for (const el of ELEMENTS) {
 						const rows = new Set(squares(s, el).map(p => Math.floor(p.row / 2)));
 						const cols = new Set(squares(s, el).map(p => Math.floor(p.col / 2)));
@@ -799,7 +800,7 @@ describe('Meridian', () => {
 			it('gives every pinwheel arm one centre square, spinning either way', () => {
 				const spins = new Set<string>();
 				for (let seed = 0; seed < 20; seed++) {
-					const s = createGame(seed, { layout: 'pinwheel' });
+					const s = createGame(seed, { ...V20, layout: 'pinwheel' });
 					for (const el of ELEMENTS) {
 						const centre = squares(s, el).filter(p => p.row >= 1 && p.row <= 2 && p.col >= 1 && p.col <= 2);
 						expect(centre, `seed ${seed} ${el}`).to.have.length(1);
@@ -811,7 +812,7 @@ describe('Meridian', () => {
 			});
 
 			it('carries the map in Game Started, so replay rebuilds it', () => {
-				const s = createGame(5, { layout: 'random' });
+				const s = createGame(5, { ...V20, layout: 'random' });
 				const started = only(s, 'Game Started')[0];
 				expect(started.regions).to.deep.equal(s.board.map(row => row.map(c => c.region)));
 				expect(replay(s.lastEvents).board).to.deep.equal(s.board);
@@ -952,12 +953,362 @@ describe('Meridian', () => {
 			const reasons = new Set<string>();
 			for (let seed = 0; seed < 24; seed++) {
 				const rng = mulberry32(seed);
-				let s = createGame(seed, { layout: (['quadrants', 'pinwheel', 'random'] as const)[seed % 3] });
+				let s = createGame(seed, { ...V20, layout: (['quadrants', 'pinwheel', 'random'] as const)[seed % 3] });
 				for (let i = 0; i < 500 && s.phase !== 'game-over'; i++) s = applyAction(s, chooseBotAction(s, rng));
 				expect(s.phase, `seed ${seed}`).to.equal('game-over');
 				reasons.add(s.winReason!);
 			}
 			expect([...reasons]).to.include('dominion');
+		});
+	});
+
+	describe('v3.5 Crystals and the Rift (the defaults)', () => {
+		const V35 = PRESETS['v3.5'];
+		const only = <T extends MeridianEventType>(s: State, type: T) =>
+			s.lastEvents.filter((e): e is MeridianEventOf<T> => e.type === type).map(e => e.payload);
+
+		/** The fixed map from the v2.0 suite: Fire A1 B1 A2 B2 · Water C1 D1 C2 D2 · Air A3 B3 A4 B4 · Earth C3 D3 C4 D4. */
+		const MAP: Element[][] = [
+			['fire', 'fire', 'water', 'water'],
+			['fire', 'fire', 'water', 'water'],
+			['air', 'air', 'earth', 'earth'],
+			['air', 'air', 'earth', 'earth'],
+		];
+		type Piece = [string, PlayerSide, RuneState | 'crystal'];
+		const SPENT: DieSpec = { face: 'fire', owner: 'dark', used: true };
+
+		/**
+		 * A round-1 position on the fixed map, Light leading (snake order: Light,
+		 * Dark, Light, Dark), at the given action step with the given dice and pieces.
+		 */
+		const crystalsAt = (spec: { step: number; dice: DieSpec[]; pieces?: Piece[]; rift?: number; round?: number; options?: Partial<Options> }): State => {
+			const s = createGame(1, { ...V35, startCrystals: 'none', firstLead: 'light', ...spec.options });
+			for (const cell of s.board.flat()) {
+				const element = MAP[cell.position.row][cell.position.col];
+				Object.assign(cell, { region: element, rowElement: element, colElement: element, rune: null, crystal: null });
+			}
+			s.phase = 'inscribe';
+			s.lead = 'light';
+			s.round = spec.round ?? 1;
+			s.step = spec.step;
+			s.turn = inscribeOrder(s)[spec.step];
+			s.dice = spec.dice.map((d, id) => ({ id, face: d.face, owner: d.owner, used: d.used ?? false }));
+			s.rift = spec.rift ?? 0;
+			for (const [name, owner, what] of spec.pieces ?? []) {
+				const cell = s.board[at(name).row][at(name).col];
+				if (what === 'crystal') cell.crystal = owner;
+				else cell.rune = { owner, state: what };
+			}
+			return s;
+		};
+		/** Light to act with die 0; every other die is spent, so the round ends after it. */
+		const lightWith = (face: Face, pieces: Piece[] = [], options: Partial<Options> = {}) =>
+			crystalsAt({ step: 0, dice: [{ face, owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, SPENT], pieces, options });
+		/** Dark to act with die 1. */
+		const darkWith = (face: Face, pieces: Piece[] = []) =>
+			crystalsAt({ step: 1, dice: [{ ...SPENT, owner: 'light' }, { face, owner: 'dark' }, { ...SPENT, owner: 'light' }, SPENT], pieces });
+		const crystalAt = (s: State, name: string) => s.board[at(name).row][at(name).col].crystal;
+
+		describe('setup', () => {
+			it('deals random regions, 12 Runes and a Crystal each, a random first lead and Wild dice', () => {
+				const s = createGame(1);
+				expect(s.options).to.deep.equal(V35);
+				expect(s.supply).to.deep.equal({ light: 12, dark: 12 });
+				expect(s.board.flat().filter(c => c.crystal).map(c => c.crystal).sort()).to.deep.equal(['dark', 'light']);
+				const leads = new Set<PlayerSide>();
+				for (let seed = 0; seed < 20; seed++) {
+					const g = createGame(seed);
+					leads.add(g.lead);
+					for (const d of g.dice) expect(CRYSTAL_FACES).to.include(d.face);
+				}
+				expect([...leads].sort()).to.deep.equal(['dark', 'light']);
+			});
+
+			it('can mirror the starting Crystals, leave them out, or give Light the first lead', () => {
+				for (let seed = 0; seed < 10; seed++) {
+					const s = createGame(seed, { startCrystals: 'mirrored' });
+					const light = s.board.flat().find(c => c.crystal === 'light')!.position;
+					const dark = s.board.flat().find(c => c.crystal === 'dark')!.position;
+					expect(dark).to.deep.equal({ row: 3 - light.row, col: 3 - light.col });
+				}
+				expect(createGame(1, { startCrystals: 'none' }).board.flat().some(c => c.crystal)).to.equal(false);
+				expect(createGame(3, { firstLead: 'light' }).lead).to.equal('light');
+			});
+		});
+
+		describe('single-die actions', () => {
+			it('resonates an element on its own square: the Rune enters Charged and pulses', () => {
+				const s = applyAction(lightWith('fire', [['B1', 'light', 'exhausted']]), { type: 'place', dieId: 0, target: at('A1') });
+				expect(rune(s, 'A1')).to.deep.equal({ owner: 'light', state: 'active' });
+				expect(only(s, 'Pulse Fired')).to.have.length(1);
+				expect(rune(s, 'B1')!.state).to.equal('active');
+				expect(s.supply.light).to.equal(11);
+			});
+
+			it('enters off-element and Wild placements Exhausted, without a pulse', () => {
+				const pieces: Piece[] = [['B1', 'light', 'exhausted'], ['B2', 'dark', 'active']];
+				for (const face of ['water', 'wild'] as const) {
+					const s = applyAction(lightWith(face, pieces), { type: 'place', dieId: 0, target: at('A1') });
+					expect(rune(s, 'A1')).to.deep.equal({ owner: 'light', state: 'exhausted' });
+					expect(only(s, 'Pulse Fired')).to.deep.equal([]);
+					expect(rune(s, 'B1')!.state).to.equal('exhausted');
+					expect(rune(s, 'B2')!.state).to.equal('active');
+				}
+				const wild = applyAction(lightWith('wild'), { type: 'place', dieId: 0, target: at('C3') });
+				expect(only(wild, 'Rune Placed')[0]).to.include({ wild: true, resonant: false, element: 'earth' });
+			});
+
+			it('Activates your Exhausted Rune: Charged, with a pulse, and what it charges does not pulse again', () => {
+				const pieces: Piece[] = [['A1', 'light', 'exhausted'], ['B1', 'light', 'exhausted'], ['B2', 'dark', 'active']];
+				const s = applyAction(lightWith('fire', pieces), { type: 'target', dieId: 0, target: at('A1') });
+				expect(only(s, 'Rune Targeted')[0].effect).to.equal('activate');
+				expect(rune(s, 'A1')!.state).to.equal('active');
+				expect(rune(s, 'B1')!.state).to.equal('active');
+				expect(rune(s, 'B2')!.state).to.equal('exhausted');
+				expect(only(s, 'Pulse Fired')).to.have.length(1);
+			});
+
+			it('Detonates your Charged Rune: lost for good, pulsing from its empty square', () => {
+				const s = applyAction(lightWith('fire', [['A1', 'light', 'active'], ['B1', 'light', 'exhausted']]), { type: 'target', dieId: 0, target: at('A1') });
+				expect(only(s, 'Rune Targeted')[0].effect).to.equal('detonate');
+				expect(rune(s, 'A1')).to.equal(null);
+				expect(crystalAt(s, 'A1')).to.equal(null);
+				expect(s.lost.light).to.equal(1);
+				expect(s.supply.light).to.equal(12);
+				expect(only(s, 'Pulse Fired')[0].position).to.deep.equal(at('A1'));
+				expect(rune(s, 'B1')!.state).to.equal('active');
+			});
+
+			it('Strikes an enemy Charged Rune and Shatters an Exhausted one, moving the Rift and losing the Rune', () => {
+				const struck = applyAction(lightWith('water', [['C1', 'dark', 'active']]), { type: 'target', dieId: 0, target: at('C1') });
+				expect(rune(struck, 'C1')).to.deep.equal({ owner: 'dark', state: 'exhausted' });
+				expect(only(struck, 'Pulse Fired')).to.deep.equal([]);
+				expect(struck.rift).to.equal(0);
+				const shattered = applyAction(lightWith('water', [['C1', 'dark', 'exhausted']]), { type: 'target', dieId: 0, target: at('C1') });
+				expect(rune(shattered, 'C1')).to.equal(null);
+				expect(shattered.rift).to.equal(1);
+				expect(shattered.lost).to.deep.equal({ light: 0, dark: 1 });
+			});
+
+			it("needs the square's element or a Wild to use a die on a Rune, and never one die on a Crystal", () => {
+				const pieces: Piece[] = [['C1', 'dark', 'active'], ['A1', 'light', 'crystal']];
+				expect(validateAction(lightWith('fire', pieces), { type: 'target', dieId: 0, target: at('C1') })).to.match(/only be used on Fire squares/);
+				expect(validateAction(lightWith('wild', pieces), { type: 'target', dieId: 0, target: at('C1') })).to.equal(null);
+				expect(validateAction(lightWith('fire', pieces), { type: 'target', dieId: 0, target: at('A1') })).to.match(/Crystal/);
+				expect(validateAction(lightWith('fire', pieces), { type: 'place', dieId: 0, target: at('A1') })).to.match(/not empty/);
+			});
+
+			it('can leave Shattering to pulses (directShatter off)', () => {
+				const s = lightWith('wild', [['C1', 'dark', 'exhausted'], ['D1', 'dark', 'active']], { directShatter: false });
+				expect(validateAction(s, { type: 'target', dieId: 0, target: at('C1') })).to.match(/only be shattered by a pulse/);
+				expect(legalActions(s).some(a => a.type === 'target' && a.target.row === 0 && a.target.col === 2)).to.equal(false);
+				expect(validateAction(s, { type: 'target', dieId: 0, target: at('D1') })).to.equal(null);
+			});
+		});
+
+		describe('pulses and Crystals', () => {
+			it('crystallizes a Charged Rune charged again by its own side; the Rune stays out of supply unless the option returns it', () => {
+				const s = applyAction(lightWith('fire', [['B1', 'light', 'active']]), { type: 'place', dieId: 0, target: at('A1') });
+				expect(rune(s, 'B1')).to.equal(null);
+				expect(crystalAt(s, 'B1')).to.equal('light');
+				expect(only(s, 'Rune Crystallized')[0]).to.include({ owner: 'light', returned: false });
+				expect(s.supply.light).to.equal(11);
+				const returned = applyAction(lightWith('fire', [['B1', 'light', 'active']], { crystalReturnsRune: true }), { type: 'place', dieId: 0, target: at('A1') });
+				expect(returned.supply.light).to.equal(12);
+			});
+
+			it('shatters an Exhausted enemy on a diagonal with the same Rift step and loss as a direct Shatter', () => {
+				const s = applyAction(lightWith('fire', [['B2', 'dark', 'exhausted']]), { type: 'place', dieId: 0, target: at('A1') });
+				expect(rune(s, 'B2')).to.equal(null);
+				expect(s.rift).to.equal(1);
+				expect(s.lost).to.deep.equal({ light: 0, dark: 1 });
+			});
+
+			it('leaves wrong-side Runes alone, and they stop the ray', () => {
+				const s = applyAction(lightWith('fire', [['B1', 'dark', 'active'], ['B2', 'light', 'exhausted']]), { type: 'place', dieId: 0, target: at('A1') });
+				expect(rune(s, 'B1')).to.deep.equal({ owner: 'dark', state: 'active' });
+				expect(rune(s, 'B2')).to.deep.equal({ owner: 'light', state: 'exhausted' });
+			});
+
+			it('conducts through your own Crystals, keeping the ray its kind, and acts only on the first square after them', () => {
+				const s = applyAction(
+					lightWith('fire', [
+						// East: through two Crystals, then charges D1 into a Crystal.
+						['B1', 'light', 'crystal'],
+						['C1', 'light', 'crystal'],
+						['D1', 'light', 'active'],
+						// South: Dark's Crystal on A3 blocks the ray, so A4 is untouched.
+						['A2', 'light', 'crystal'],
+						['A3', 'dark', 'crystal'],
+						['A4', 'light', 'exhausted'],
+						// South-east: through B2, shatters C3; D4 beyond is untouched.
+						['B2', 'light', 'crystal'],
+						['C3', 'dark', 'exhausted'],
+						['D4', 'dark', 'active'],
+					]),
+					{ type: 'place', dieId: 0, target: at('A1') }
+				);
+				expect(crystalAt(s, 'D1')).to.equal('light');
+				expect(crystalAt(s, 'A3')).to.equal('dark');
+				expect(rune(s, 'A4')).to.deep.equal({ owner: 'light', state: 'exhausted' });
+				expect(rune(s, 'C3')).to.equal(null);
+				expect(rune(s, 'D4')).to.deep.equal({ owner: 'dark', state: 'active' });
+				const rays = only(s, 'Pulse Fired')[0].rays!;
+				const ray = (row: number, col: number) => rays.find(r => r.direction.row === row && r.direction.col === col)!;
+				expect(ray(0, 1)).to.deep.equal({ direction: { row: 0, col: 1 }, path: [at('B1'), at('C1'), at('D1')], end: 'effect' });
+				expect(ray(1, 0)).to.deep.equal({ direction: { row: 1, col: 0 }, path: [at('A2'), at('A3')], end: 'blocked' });
+				expect(ray(1, 1)).to.deep.equal({ direction: { row: 1, col: 1 }, path: [at('B2'), at('C3')], end: 'effect' });
+				expect(ray(0, -1)).to.deep.equal({ direction: { row: 0, col: -1 }, path: [], end: 'edge' });
+			});
+
+			it('stops at an empty square, and makes every Crystal a wall without conduction', () => {
+				const gap = applyAction(lightWith('fire', [['B1', 'light', 'crystal'], ['D1', 'light', 'active']]), { type: 'place', dieId: 0, target: at('A1') });
+				expect(rune(gap, 'D1')).to.deep.equal({ owner: 'light', state: 'active' });
+				const off = applyAction(lightWith('fire', [['B1', 'light', 'crystal'], ['C1', 'light', 'active']], { conduction: false }), { type: 'place', dieId: 0, target: at('A1') });
+				expect(rune(off, 'C1')).to.deep.equal({ owner: 'light', state: 'active' });
+				expect(crystalAt(off, 'C1')).to.equal(null);
+			});
+
+			it("works the same for Dark through Dark's Crystals, and Light's Crystals block Dark", () => {
+				const pieces: Piece[] = [['C4', 'dark', 'crystal'], ['B4', 'dark', 'active'], ['C3', 'light', 'crystal'], ['B2', 'light', 'active']];
+				const s = applyAction(darkWith('earth', pieces), { type: 'place', dieId: 1, target: at('D4') });
+				expect(crystalAt(s, 'B4')).to.equal('dark');
+				expect(rune(s, 'B2')).to.deep.equal({ owner: 'light', state: 'active' });
+			});
+
+			it('does not let a new Crystal conduct the pulse that made it', () => {
+				const s = applyAction(lightWith('fire', [['B1', 'light', 'active'], ['C1', 'light', 'exhausted']]), { type: 'place', dieId: 0, target: at('A1') });
+				expect(crystalAt(s, 'B1')).to.equal('light');
+				expect(rune(s, 'C1')).to.deep.equal({ owner: 'light', state: 'exhausted' });
+			});
+		});
+
+		describe('Transmutation', () => {
+			const holding = (a: Face, b: Face, pieces: Piece[]) =>
+				crystalsAt({ step: 0, dice: [{ face: a, owner: 'light' }, SPENT, { face: b, owner: 'light' }, SPENT], pieces });
+
+			it('spends a matching pair on your Crystal to move the Rift 2, forfeiting your second action', () => {
+				const s = holding('fire', 'wild', [['A2', 'light', 'crystal'], ['C1', 'light', 'crystal']]);
+				expect(legalActions(s).filter(a => a.type === 'transmute')).to.deep.equal([{ type: 'transmute', dieIds: [0, 2], target: at('A2') }]);
+				const next = applyAction(s, { type: 'transmute', dieIds: [0, 2], target: at('A2') });
+				expect(crystalAt(next, 'A2')).to.equal(null);
+				expect(crystalAt(next, 'C1')).to.equal('light');
+				expect(next.rift).to.equal(2);
+				expect(only(next, 'Turn Started').some(t => t.phase === 'inscribe')).to.equal(false);
+				expect(next.round).to.equal(2);
+			});
+
+			it('needs two of an element, or an element and a Wild, and your own Crystal on that element', () => {
+				const pieces: Piece[] = [['A2', 'light', 'crystal'], ['B2', 'dark', 'crystal']];
+				const transmute = { type: 'transmute' as const, dieIds: [0, 2] as [number, number] };
+				expect(validateAction(holding('wild', 'wild', pieces), { ...transmute, target: at('A2') })).to.match(/two of an element/);
+				expect(validateAction(holding('fire', 'water', pieces), { ...transmute, target: at('A2') })).to.match(/two of an element/);
+				expect(validateAction(holding('fire', 'fire', pieces), { ...transmute, target: at('B2') })).to.match(/your own/);
+				expect(validateAction(holding('water', 'wild', pieces), { ...transmute, target: at('A2') })).to.match(/not on a Water square/);
+				expect(validateAction(holding('fire', 'fire', pieces), { ...transmute, target: at('A2') })).to.equal(null);
+			});
+		});
+
+		describe('the Rift and initiative', () => {
+			it('wins at once when the Rift reaches your end, mid-round', () => {
+				const s = crystalsAt({ step: 0, dice: [{ face: 'water', owner: 'light' }, { face: 'fire', owner: 'dark' }], pieces: [['C1', 'dark', 'exhausted']], rift: 3 });
+				expect(applyAction(s, { type: 'target', dieId: 0, target: at('C1') })).to.include({ phase: 'game-over', winner: 'light', winReason: 'rift-break' });
+			});
+
+			it('gives the next round to the side the Rift favors, alternating while it is neutral', () => {
+				// Dark acts last (step 3), then the round ends.
+				const lastAct = (rift: number, options: Partial<Options> = {}) =>
+					applyAction(
+						crystalsAt({ step: 3, dice: [{ ...SPENT, owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, { face: 'wild', owner: 'dark' }], rift, options }),
+						{ type: 'place', dieId: 3, target: at('D4') }
+					);
+				expect(lastAct(1).lead).to.equal('light');
+				expect(lastAct(-1).lead).to.equal('dark');
+				expect(lastAct(0).lead).to.equal('dark');
+				expect(lastAct(1, { leadRule: 'alternate' }).lead).to.equal('dark');
+			});
+		});
+
+		describe('the end', () => {
+			/** Dark's last action of a round (a Wild placed on D4). */
+			const endOfRound = (pieces: Piece[] = [], options: Partial<Options> = {}, supply = { light: 5, dark: 5 }, round = 1) => {
+				const s = crystalsAt({ step: 3, dice: [{ ...SPENT, owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, { face: 'wild', owner: 'dark' }], pieces, options, round });
+				s.supply = { ...supply };
+				return s;
+			};
+			const placeD4 = { type: 'place' as const, dieId: 3, target: at('D4') };
+
+			it('ends on Crystals when a supply is empty at the end of the round; ties are draws whatever the Rift', () => {
+				const won = endOfRound([['A1', 'light', 'crystal'], ['B1', 'light', 'crystal'], ['C1', 'dark', 'crystal']], {}, { light: 0, dark: 4 });
+				won.rift = -3;
+				const end = applyAction(won, placeD4);
+				expect(end).to.include({ winner: 'light', winReason: 'crystals' });
+				expect(only(end, 'Game Ended')[0]).to.include({ ending: 'supply' });
+				expect(only(end, 'Game Ended')[0].crystals).to.deep.equal({ light: 2, dark: 1 });
+				const tie = endOfRound([['A1', 'light', 'crystal'], ['C1', 'dark', 'crystal']], {}, { light: 0, dark: 4 });
+				tie.rift = 3;
+				expect(applyAction(tie, placeD4).winner).to.equal('draw');
+			});
+
+			it('plays on when crystallizing refilled an empty supply before the check (crystalReturnsRune)', () => {
+				const lightLast = (options: Partial<Options>) => {
+					const s = crystalsAt({
+						step: 2,
+						dice: [{ ...SPENT, owner: 'light' }, SPENT, { face: 'fire', owner: 'light' }, SPENT],
+						pieces: [['A1', 'light', 'exhausted'], ['B1', 'light', 'active']],
+						options,
+					});
+					s.supply.light = 0;
+					return applyAction(s, { type: 'target', dieId: 2, target: at('A1') });
+				};
+				const refilled = lightLast({ crystalReturnsRune: true });
+				expect(refilled.supply.light).to.equal(1);
+				expect(refilled).to.include({ phase: 'draft', round: 2 });
+				expect(lightLast({})).to.include({ phase: 'game-over', winReason: 'crystals' });
+			});
+
+			it('ends after the round cap and on a full board, each only when set', () => {
+				expect(only(applyAction(endOfRound([], {}, undefined, 12), placeD4), 'Game Ended')[0]).to.include({ ending: 'round-cap' });
+				expect(applyAction(endOfRound([], { roundCap: 0 }, undefined, 12), placeD4).round).to.equal(13);
+				const names = ['A1', 'B1', 'C1', 'D1', 'A2', 'B2', 'C2', 'D2', 'A3', 'B3', 'C3', 'D3', 'A4', 'B4', 'C4'];
+				const crystals = names.map((name, i): Piece => [name, i % 2 ? 'dark' : 'light', 'crystal']);
+				expect(only(applyAction(endOfRound(crystals), placeD4), 'Game Ended')[0]).to.include({ ending: 'full-board' });
+				expect(applyAction(endOfRound(crystals, { fullBoardEnds: false }), placeD4).phase).to.equal('draft');
+			});
+
+			it('knows when a side could never act again', () => {
+				const s = crystalsAt({ step: 0, dice: [{ face: 'fire', owner: 'light' }] });
+				s.supply.light = 0;
+				expect(canEverAct(s, 'light')).to.equal(false);
+				s.board[0][0].crystal = 'light';
+				expect(canEverAct(s, 'light')).to.equal(true);
+			});
+		});
+
+		it('logs the new actions', () => {
+			const pieces: Piece[] = [['A1', 'light', 'exhausted'], ['B1', 'light', 'active'], ['B2', 'dark', 'exhausted']];
+			const s = applyAction(lightWith('fire', pieces), { type: 'target', dieId: 0, target: at('A1') });
+			expect(logOf(s.lastEvents)[0].text).to.equal('Light activates A1 with Fire. Crystallized B1; Shattered B2; Rift Light 1.');
+			const t = crystalsAt({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, { face: 'fire', owner: 'light' }, SPENT], pieces: [['A2', 'light', 'crystal']] });
+			const done = applyAction(t, { type: 'transmute', dieIds: [0, 2], target: at('A2') });
+			expect(logOf(done.lastEvents)[0].text).to.equal('Light transmutes the Crystal at A2 with a Fire pair. Rift Light 2.');
+		});
+
+		it('plays whole games to an end under each option', () => {
+			const variants: Partial<Options>[] = [
+				{},
+				{ conduction: false },
+				{ directShatter: false },
+				{ crystalReturnsRune: true, roundCap: 0 },
+				{ startCrystals: 'mirrored', leadRule: 'alternate' },
+				{ fullBoardEnds: false },
+			];
+			for (let seed = 0; seed < 18; seed++) {
+				const rng = mulberry32(seed);
+				let s = createGame(seed, variants[seed % variants.length]);
+				for (let i = 0; i < 1500 && s.phase !== 'game-over'; i++) s = applyAction(s, chooseBotAction(s, rng));
+				expect(s.phase, `seed ${seed}`).to.equal('game-over');
+			}
 		});
 	});
 
@@ -970,11 +1321,13 @@ describe('Meridian', () => {
 				{},
 				PRESETS['v1.2'],
 				{ ...PRESETS['v1.3'], layout: 'random', riftPush: 'either' },
-				{ layout: 'quadrants' },
-				{ layout: 'random', draftOrder: 'snake' },
+				{ ...PRESETS['v2.0'], layout: 'quadrants' },
+				{ ...PRESETS['v2.0'], layout: 'random', draftOrder: 'snake' },
+				{ conduction: false, directShatter: false, crystalReturnsRune: true },
+				{ startCrystals: 'mirrored', leadRule: 'alternate', roundCap: 0, fullBoardEnds: false },
 				PRESETS['v1.3'],
 			];
-			for (let seed = 0; seed < 36; seed++) {
+			for (let seed = 0; seed < 40; seed++) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, variants[seed % variants.length]);
 				const stream = [...s.lastEvents];
@@ -1008,9 +1361,9 @@ describe('Meridian', () => {
 			});
 			const next = applyAction(s, { type: 'place', dieId: 1, target: at('B2') });
 			const lines = logOf(next.lastEvents).map(l => l.text);
-			expect(lines[0]).to.equal('Light places at B2 with Fire. Exhausted A1; Shattered C1; Charged A2.');
+			expect(lines[0]).to.equal('Light places at B2 with Fire. Exhausted A1; Shattered C1; Rift Light 1; Charged A2.');
 			expect(lines[1]).to.match(/^Round 2: Dark leads\. Rolled \w+, \w+, \w+, \w+\.$/);
-			expect(logOf(createGame(1).lastEvents)[0].text).to.match(/^Round 1: Light leads\. Rolled/);
+			expect(logOf(createGame(1, PRESETS['v2.0']).lastEvents)[0].text).to.match(/^Round 1: Light leads\. Rolled/);
 		});
 	});
 });

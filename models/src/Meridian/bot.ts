@@ -1,5 +1,6 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds, inElementLines, openCells } from './board';
+import { crystalCount, isCrystals, targetEffect } from './crystals';
 import {
 	applyAction,
 	countRunes,
@@ -23,6 +24,7 @@ export function evaluate(state: State, me: PlayerSide): number {
 		if (state.winner === 'draw') return 0;
 		return state.winner === me ? WIN : -WIN;
 	}
+	if (isCrystals(state)) return crystalsValue(state, me);
 	const them = opponent(me);
 	const runes = countRunes(state);
 	const board = 3 * (runes[me].active - runes[them].active) + 1.5 * (runes[me].exhausted - runes[them].exhausted) - risk(state, me) + risk(state, them);
@@ -33,6 +35,61 @@ export function evaluate(state: State, me: PlayerSide): number {
 	const theirs = heldCruxes(state, them).length;
 	const lockThreat = state.options.cruxLock ? 8 * (Number(mine >= 3) - Number(theirs >= 3)) : 0;
 	return 4 * state.rift * riftSign(me) + board + dialLean + 3 * (mine - theirs) + lockThreat;
+}
+
+/**
+ * v3.5 from `me`'s side: Crystals are what wins at the end, the Rift can win at
+ * once, Charged Runes are next turn's pulses and crystals, and an Exhausted Rune
+ * is a Rift step for the opponent if they can reach it.
+ */
+function crystalsValue(state: State, me: PlayerSide): number {
+	const them = opponent(me);
+	const crystals = crystalCount(state);
+	const runes = countRunes(state);
+	const target = state.options.riftTarget;
+	const rift = state.rift * riftSign(me);
+	return (
+		12 * (crystals[me] - crystals[them]) +
+		5 * rift +
+		(rift === target - 1 ? 8 : 0) -
+		(rift === 1 - target ? 8 : 0) +
+		2.5 * (runes[me].active - runes[them].active) +
+		(runes[me].exhausted - runes[them].exhausted) +
+		0.4 * (state.supply[me] - state.supply[them]) -
+		exposure(state, me) +
+		exposure(state, them) +
+		1.5 * (crystalSetups(state, me) - crystalSetups(state, them))
+	);
+}
+
+/**
+ * v3.5: how exposed `side`'s Exhausted Runes are to a direct Shatter: heavily
+ * if the opponent holds a die that can reach one right now, a little otherwise.
+ */
+function exposure(state: State, side: PlayerSide): number {
+	const them = opponent(side);
+	const dice = state.phase === 'inscribe' ? heldDice(state, them) : [];
+	let total = 0;
+	for (const cell of state.board.flat()) {
+		if (cell.rune?.owner !== side || cell.rune.state !== 'exhausted') continue;
+		const reachable = state.options.directShatter && dice.some(d => targetEffect(state, them, d.face, cell) === 'shatter');
+		total += reachable ? 3 : 0.6;
+	}
+	return total;
+}
+
+/** v3.5: pairs of `side`'s Charged Runes side by side, one charge away from a Crystal. */
+function crystalSetups(state: State, side: PlayerSide): number {
+	let pairs = 0;
+	for (const cell of state.board.flat()) {
+		if (cell.rune?.owner !== side || cell.rune.state !== 'active') continue;
+		const { row, col } = cell.position;
+		for (const p of [{ row, col: col + 1 }, { row: row + 1, col }]) {
+			const next = inBounds(p) ? state.board[p.row][p.col].rune : null;
+			if (next?.owner === side && next.state === 'active') pairs++;
+		}
+	}
+	return pairs;
 }
 
 /**

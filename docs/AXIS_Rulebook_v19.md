@@ -8,7 +8,7 @@
 > in `models/src/Meridian/` and local playtest pages at `/meridian` (2D) and
 > `/meridian-3d` in the PWA. This file matches Meridian rules draft **v1.3**;
 > the previous draft (v1.2) is still available as a preset on the setup screen.
-> The engine's default is now **[v2.0 (regions and the Axis)](./AXIS_Rules_v2.0.md)**.
+> The engine's default is now **[v3.5 (Crystals and the Rift)](./AXIS_Rulebook_v3.5.md)**; [v2.0 (regions and the Axis)](./AXIS_Rules_v2.0.md) is also a preset.
 
 ---
 

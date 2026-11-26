@@ -1,5 +1,5 @@
 import { PlayerSide } from '../Player/Player';
-import { CellEffect, Crux, Element, Face, Options, Position, RuneState, WinReason } from './types';
+import { CellEffect, CrystalEnding, Crux, Element, Face, Options, Position, RuneState, WinReason } from './types';
 
 /**
  * Meridian domain events, in the style of `GAME_EVENT_TYPES`: when Meridian goes
@@ -27,6 +27,10 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Lane Pushed',
 	'Lane Moved',
 	'Element Claimed',
+	'Rune Targeted',
+	'Rune Detonated',
+	'Rune Crystallized',
+	'Crystal Transmuted',
 	'Die Skipped',
 	'Round Ended',
 	'Game Ended',
@@ -34,8 +38,22 @@ export const MERIDIAN_EVENT_TYPES = [
 
 export type MeridianEventType = (typeof MERIDIAN_EVENT_TYPES)[number];
 
-/** What made a Rune move on its ladder. */
-export type EffectCause = 'pulse' | 'aim' | 'rally';
+/** What made a Rune move on its ladder. `direct`: a die used on it (v3.5 Activate, Strike, Shatter). */
+export type EffectCause = 'pulse' | 'aim' | 'rally' | 'direct';
+
+/** v3.5: what a die does to the Rune it is used on, decided by the Rune. */
+export type TargetEffect = 'activate' | 'detonate' | 'strike' | 'shatter';
+
+/**
+ * v3.5: one ray of a pulse. `path` runs outward from the source: any of the
+ * pulser's Crystals it passed through, then the square it stopped on (absent
+ * when it ran off the board). `end` says why it stopped.
+ */
+export interface PulseRay {
+	direction: { row: number; col: number };
+	path: Position[];
+	end: 'edge' | 'empty' | 'blocked' | 'unaffected' | 'effect';
+}
 
 interface Payloads {
 	/**
@@ -49,6 +67,8 @@ interface Payloads {
 		options: Options;
 		cruxes: Crux[];
 		regions?: Element[][];
+		/** v3.5: the starting Crystals. */
+		crystals?: { position: Position; owner: PlayerSide }[];
 		rngCursor: number;
 		players: Record<PlayerSide, string> | null;
 	};
@@ -63,6 +83,8 @@ interface Payloads {
 	 * `override` is the player's Rune exhausted to place off-line (see its Rune
 	 * Exhausted). `resonant` (regions map): the die matched the square's
 	 * element, so the Rune entered Active and its pulse can shatter.
+	 * `wild` (v3.5): placed with a Wild, so `element` is the square's element; it
+	 * never resonates.
 	 */
 	'Rune Placed': {
 		player: PlayerSide;
@@ -72,9 +94,13 @@ interface Payloads {
 		state: RuneState;
 		override?: Position;
 		resonant?: boolean;
+		wild?: boolean;
 	};
-	/** A new Rune pulses: `+` to orthogonal friends, `×` to diagonal enemies. Effects follow. */
-	'Pulse Fired': { player: PlayerSide; position: Position };
+	/**
+	 * A pulse: `+` to orthogonal friends, `×` to diagonal enemies. Effects follow.
+	 * `rays` (v3.5): each ray's path through the pulser's Crystals and why it stopped.
+	 */
+	'Pulse Fired': { player: PlayerSide; position: Position; rays?: PulseRay[] };
 	/** A Light or Dark die used on one Rune. Its single effect follows. */
 	'Rune Aimed': { player: PlayerSide; dieId: number; face: PlayerSide; position: Position };
 	/** A Light or Dark die spent on the Rift instead of a Rune. A Rift Moved follows. */
@@ -111,7 +137,7 @@ interface Payloads {
 		from: number;
 		to: number;
 		position?: Position;
-		cause: 'overflow' | 'shatter' | 'push';
+		cause: 'overflow' | 'shatter' | 'push' | 'transmute';
 	};
 	/**
 	 * Regions: a Light or Dark die moves `element`'s lane one step toward the
@@ -134,6 +160,21 @@ interface Payloads {
 	};
 	/** Regions: a lane reached `player`'s end, so they claim its element and the lane locks. */
 	'Element Claimed': { player: PlayerSide; element: Element };
+	/**
+	 * v3.5: a die used on an existing Rune; `effect` is what the Rune made of it.
+	 * The effect's events follow (Rune Charged and a Pulse Fired, Rune Detonated
+	 * and a Pulse Fired, Rune Exhausted, or Rune Shattered and a Rift Moved).
+	 */
+	'Rune Targeted': { player: PlayerSide; dieId: number; face: Face; position: Position; effect: TargetEffect };
+	/** v3.5: `player` sacrificed their own Charged Rune; it is out of the game. A Pulse Fired from its square follows. */
+	'Rune Detonated': { player: PlayerSide; position: Position };
+	/**
+	 * v3.5: a Charged Rune charged again by its own side's pulse became a Crystal
+	 * owned by `owner`. `returned`: the Rune went back to its owner's supply.
+	 */
+	'Rune Crystallized': { player: PlayerSide; owner: PlayerSide; position: Position; returned: boolean };
+	/** v3.5: a pair of dice sacrificed `player`'s Crystal on an `element` square. A Rift Moved follows. */
+	'Crystal Transmuted': { player: PlayerSide; dieIds: [number, number]; element: Element; position: Position };
 	/** `auto`: the engine skipped it because the die had no legal use. */
 	'Die Skipped': { player: PlayerSide; dieId: number; face: Face; auto: boolean };
 	'Round Ended': { round: number };
@@ -150,6 +191,9 @@ interface Payloads {
 		cruxes: Record<PlayerSide, number>;
 		score?: Record<PlayerSide, number>;
 		axis?: { claims: Record<PlayerSide, number>; leaning: Record<PlayerSide, number>; lean: number };
+		/** v3.5: Crystals each side owned, and what ended a game decided by them. */
+		crystals?: Record<PlayerSide, number>;
+		ending?: CrystalEnding;
 	};
 }
 
@@ -165,6 +209,9 @@ const EFFECT_KIND: Partial<Record<MeridianEventType, CellEffect['kind']>> = {
 	'Rune Charged': 'charged',
 	'Overflow': 'overflow',
 	'Rune Shattered': 'shattered',
+	'Rune Crystallized': 'crystallized',
+	'Rune Detonated': 'detonated',
+	'Crystal Transmuted': 'transmuted',
 };
 
 /** The per-square highlights (`State.lastEffects`) that a run of events adds up to. */

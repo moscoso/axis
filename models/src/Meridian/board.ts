@@ -67,6 +67,7 @@ export function buildBoard(cruxes: Crux[], regions: Element[][] | null = null): 
 				region: element,
 				crux: null,
 				rune: null,
+				crystal: null,
 			}))
 		);
 	}
@@ -86,6 +87,7 @@ export function buildBoard(cruxes: Crux[], regions: Element[][] | null = null): 
 				region: null,
 				crux: crux ? crux.element : null,
 				rune: null,
+				crystal: null,
 			};
 		})
 	);

@@ -3,9 +3,9 @@
 *Four regions • Resonance • Four lanes on the Axis*
 **2 Players | 10–15 Minutes (bot-tested, not yet playtested by people)**
 
-> v2.0 is the engine's default rule set (`PRESETS['v2.0']` in
-> `models/src/Meridian/types.ts`) and the default on the `/meridian` and
-> `/meridian-3d` setup screens. The earlier drafts, v1.3 and v1.2, are described
+> v2.0 is a preset (`PRESETS['v2.0']` in `models/src/Meridian/types.ts`) on the
+> `/meridian` and `/meridian-3d` setup screens. The current draft and default is
+> [v3.5, Crystals and the Rift](./AXIS_Rulebook_v3.5.md). The earlier drafts, v1.3 and v1.2, are described
 > in [the v19 rulebook](./AXIS_Rulebook_v19.md) and stay available as presets.
 
 ---
