@@ -1,0 +1,90 @@
+@use '../../meridian-hud' as hud;
+
+:host { display: block; }
+
+.top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 22px;
+    padding: 10px 18px;
+    background: linear-gradient(rgba(4, 5, 14, 0.9), rgba(4, 5, 14, 0.55) 70%, transparent);
+}
+
+.brand { display: flex; align-items: center; gap: 14px; }
+.mark {
+    font: 800 1.6rem/1 var(--font-display);
+    letter-spacing: 0.32em;
+    margin-right: -0.32em;
+    background: linear-gradient(180deg, #fff6df 10%, hud.$gold 55%, #9c7c3e);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 10px rgba(216, 182, 115, 0.25));
+}
+.sub {
+    padding-left: 14px;
+    border-left: 1px solid hud.$metal;
+    font-size: 0.72rem;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: hud.$dim;
+}
+
+// One line whatever the phase or result, so the header (and the board below it) never changes height.
+.status {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 0.74rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: hud.$dim;
+    b { color: #fff; font-size: 0.9rem; }
+}
+.phase {
+    padding: 3px 12px;
+    border-radius: 999px;
+    border: 1px solid hud.$gold-soft;
+    background: rgba(216, 182, 115, 0.1);
+    color: hud.$gold;
+    font-weight: 700;
+    &.over { border-color: rgba(255, 255, 255, 0.3); color: #fff; }
+}
+.turn {
+    --side: var(--color-light);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--side);
+    font-weight: 600;
+    &[data-side='dark'] { --side: var(--color-dark); }
+    .material-symbols-outlined { font-size: 18px; }
+    small { padding: 1px 6px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--side) 50%, transparent); font-size: 0.6rem; }
+}
+.result { overflow: hidden; text-overflow: ellipsis; color: #fff; letter-spacing: 0.06em; text-transform: none; font-size: 0.85rem; }
+
+.actions { margin-left: auto; display: flex; gap: 6px; }
+.btn { @include hud.hud-btn; padding: 0 10px; }
+.primary { border-color: hud.$gold-soft; color: hud.$gold; }
+
+@media (max-width: 1279px) {
+    .lbl { display: none; }
+    .primary .lbl { display: inline; }
+}
+
+@media (max-width: 899px) {
+    .top { gap: 6px 12px; padding: 8px 8px 6px; }
+    .mark { font-size: 1.15rem; letter-spacing: 0.26em; }
+    .sub { display: none; }
+    .status { gap: 8px; font-size: 0.64rem; letter-spacing: 0.1em; b { font-size: 0.78rem; } }
+    .tm { display: none; }
+    .result { font-size: 0.72rem; }
+    .phase { padding: 2px 8px; }
+    .actions { flex: 1 0 100%; margin: 0; justify-content: space-between; gap: 2px; }
+    .primary .lbl { display: none; }
+}

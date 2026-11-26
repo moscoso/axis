@@ -1,0 +1,85 @@
+@switch (mode()) {
+    @case ('draft') {
+        <section class="panel" aria-label="Dice pool">
+            <h3>Dice pool</h3>
+            <div class="list">
+                @for (c of choices(); track c.die.id) {
+                    <button type="button" class="choice" [style.--el]="faceColor(c.die.face)" [attr.aria-label]="'Draft the ' + c.name + ' die: ' + c.brief" (click)="pick(c.die)">
+                        <span class="material-symbols-outlined" aria-hidden="true">{{ icon[c.die.face] }}</span>
+                        <span class="text"><b>{{ c.name }}</b><small>{{ c.brief }}</small></span>
+                    </button>
+                }
+            </div>
+            <p class="note">Then act in this order: {{ actOrder() }}</p>
+        </section>
+    }
+    @case ('hand') {
+        <section class="panel" aria-label="Your dice">
+            <h3>Choose a die</h3>
+            <div class="list">
+                @for (c of choices(); track c.die.id) {
+                    <button type="button" class="choice" [style.--el]="faceColor(c.die.face)" [attr.aria-label]="'Use the ' + c.name + ' die: ' + c.brief" (click)="pick(c.die)">
+                        <span class="material-symbols-outlined" aria-hidden="true">{{ icon[c.die.face] }}</span>
+                        <span class="text"><b>{{ c.name }}</b><small>{{ c.brief }}</small></span>
+                    </button>
+                }
+            </div>
+            @if (rallyText()) {
+                <p class="note">{{ rallyText() }}</p>
+            }
+        </section>
+    }
+    @case ('die') {
+        @if (die(); as d) {
+            <section class="panel" aria-label="Selected die">
+                <h3>Selected die</h3>
+                <div class="die" [style.--el]="faceColor(d.face)">
+                    <span class="tile material-symbols-outlined" aria-hidden="true">{{ icon[d.face] }}</span>
+                    <div>
+                        <p class="title">{{ d.title }}</p>
+                        @for (line of d.lines; track $index) {
+                            <p class="line">{{ line }}</p>
+                        }
+                        @if (d.openResonant !== null) {
+                            <p class="line em">{{ d.openResonant }} {{ faceName(d.face) }} square{{ d.openResonant === 1 ? '' : 's' }} open</p>
+                        }
+                    </div>
+                </div>
+                @if (d.other; as other) {
+                    <button type="button" class="swap" (click)="game.onHandDie(other)">
+                        <span class="material-symbols-outlined" aria-hidden="true">swap_horiz</span>
+                        Use the {{ faceName(other.face) }} die instead
+                    </button>
+                }
+
+                @if (toward(); as side) {
+                    <h3>Choose element</h3>
+                    <app-hud-lane-picker [toward]="side" role="group" aria-label="Axis lanes"></app-hud-lane-picker>
+                }
+
+                <h3>Preview</h3>
+                @if (preview(); as p) {
+                    <app-hud-move-summary [summary]="p"></app-hud-move-summary>
+                    @for (t of previewTracks(); track t.key) {
+                        <div class="track-row" [style.--el]="t.color">
+                            <span class="name">{{ t.name }}</span>
+                            <app-hud-lane-track [slots]="t.slots" [value]="t.value" [current]="t.current"></app-hud-lane-track>
+                            <span class="at">{{ laneText(t.current) }} → {{ laneText(t.value) }}</span>
+                        </div>
+                    }
+                    @if (touchArmed()) {
+                        <p class="note">Tap it again to confirm.</p>
+                    }
+                } @else {
+                    <p class="note">{{ hint() }}</p>
+                }
+            </section>
+        }
+    }
+    @case ('last') {
+        <section class="panel quiet" aria-label="Last move">
+            <h3>Last move</h3>
+            <app-hud-move-summary [summary]="last()" [showSide]="true"></app-hud-move-summary>
+        </section>
+    }
+}

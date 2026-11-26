@@ -1,7 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
-import { PlayerSide } from 'axis-models';
-import { MeridianDie } from '../meridian-die/meridian-die';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { Meridian, PlayerSide } from 'axis-models';
+import { FACE_ICON, MeridianDie } from '../meridian-die/meridian-die';
 import { MeridianController } from '../meridian.controller';
+
+/** One element's standing for a side: claimed (or Crux held), leaning its way, or neither. */
+interface Pip {
+    element: Meridian.Element;
+    state: 'claimed' | 'leaning' | 'none';
+    label: string;
+}
 
 /** One side's supply, Rune counts and dice. Clicking a held die selects it. */
 @Component({
@@ -11,51 +18,60 @@ import { MeridianController } from '../meridian.controller';
     template: `
         @if (game.state(); as s) {
             @if (compact()) {
-                <section class="card" [attr.data-side]="side()" [class.turn]="s.turn === side() && s.phase !== 'game-over'">
-                    <div class="head">
-                        <div>
-                            <h2>{{ game.sideName(side()) }}</h2>
-                            <div class="tags">
-                                @if (game.setup().mode === 'bot') {
-                                    <span class="tag">{{ side() === game.setup().humanSide ? 'You' : 'Bot' }}</span>
-                                }
-                                @if (s.lead === side()) {
-                                    <span class="tag">Lead</span>
-                                }
-                            </div>
-                        </div>
-                        @if (game.counts(); as c) {
-                            <div class="headline">
-                                <b>{{ game.score(side()) ?? c[side()].active }}</b>
-                                <span>{{ game.score(side()) !== null ? 'Score' : 'Active' }}</span>
-                            </div>
+                <section
+                    class="card"
+                    [attr.data-side]="side()"
+                    [class.turn]="s.turn === side() && s.phase !== 'game-over'"
+                    [attr.aria-label]="game.sideName(side()) + (s.turn === side() && s.phase !== 'game-over' ? ', to move' : '')">
+                    <span class="sigil material-symbols-outlined" aria-hidden="true">{{ icon[side()] }}</span>
+                    <div class="who">
+                        <h2>{{ game.sideName(side()) }}</h2>
+                        @if (game.setup().mode === 'bot') {
+                            <span class="tag">{{ side() === game.setup().humanSide ? 'You' : 'Bot' }}</span>
+                        }
+                        @if (s.lead === side()) {
+                            <span class="tag">Lead</span>
                         }
                     </div>
+                    @if (headline(); as h) {
+                        <div class="headline">
+                            <b>{{ h.value }}@if (h.of) {<span>/{{ h.of }}</span>}</b>
+                            <small>{{ h.label }}</small>
+                        </div>
+                    }
                     @if (game.counts(); as c) {
                         <dl class="facts">
-                            @if (game.score(side()) !== null) {
+                            @if (headline()?.label !== 'Active') {
                                 <div><dt>Active</dt><dd>{{ c[side()].active }}</dd></div>
                             }
                             <div><dt>Exhausted</dt><dd>{{ c[side()].exhausted }}</dd></div>
                             <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
-                            @if (game.regions()) {
-                                <div><dt>Claimed</dt><dd>{{ game.claimCount(side()) }}/{{ s.options.claimsToWin }}</dd></div>
-                            } @else if (s.options.overflowTo === 'crux') {
-                                <div><dt>Cruxes</dt><dd>{{ game.heldCount(side()) }}</dd></div>
-                            }
                         </dl>
+                    }
+                    @if (pips().length) {
+                        <ul class="pips" [attr.aria-label]="game.regions() ? 'Elements' : 'Cruxes'">
+                            @for (p of pips(); track p.element) {
+                                <li [attr.data-state]="p.state" [style.--el]="'var(--color-' + p.element + ')'" [attr.title]="p.label" [attr.aria-label]="p.label" role="img">
+                                    <span class="material-symbols-outlined" aria-hidden="true">{{ icon[p.element] }}</span>
+                                </li>
+                            }
+                        </ul>
                     }
                     @if (showDice() && game.diceOf(side()).length) {
                         <div class="dice">
                             @for (d of game.diceOf(side()); track d.id) {
-                                <app-meridian-die
-                                    [face]="d.face"
-                                    [used]="d.used"
-                                    [compact]="true"
-                                    [selected]="game.selectedDie()?.id === d.id"
-                                    [clickable]="game.isHandDieClickable(d)"
-                                    (picked)="game.onHandDie(d)">
-                                </app-meridian-die>
+                                <button
+                                    type="button"
+                                    class="die"
+                                    [style.--el]="'var(--color-' + d.face + ')'"
+                                    [class.used]="d.used"
+                                    [class.selected]="game.selectedDie()?.id === d.id"
+                                    [disabled]="!game.isHandDieClickable(d)"
+                                    [attr.aria-pressed]="game.isHandDieClickable(d) ? game.selectedDie()?.id === d.id : null"
+                                    [attr.aria-label]="faceName(d.face) + ' die' + (d.used ? ', used' : '')"
+                                    (click)="game.onHandDie(d)">
+                                    <span class="material-symbols-outlined" aria-hidden="true">{{ icon[d.face] }}</span>
+                                </button>
                             }
                         </div>
                     }
@@ -108,7 +124,7 @@ import { MeridianController } from '../meridian.controller';
             }
         }
     `,
-    styleUrls: ['./meridian-player-panel.scss'],
+    styleUrls: ['./meridian-player-panel.scss', './meridian-player-card.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MeridianPlayerPanel {
@@ -117,4 +133,44 @@ export class MeridianPlayerPanel {
     /** A card with one headline number, for the 3D HUD. */
     readonly compact = input(false);
     readonly showDice = input(true);
+
+    readonly icon = FACE_ICON;
+    readonly faceName = Meridian.faceName;
+
+    /** The number that decides the game: claims (regions), score (points scoring) or Active Runes. */
+    readonly headline = computed(() => {
+        const s = this.game.state();
+        const side = this.side();
+        if (!s) return null;
+        if (Meridian.isRegions(s)) return { value: this.game.claimCount(side), of: s.options.claimsToWin, label: 'Claimed' };
+        const score = this.game.score(side);
+        if (score !== null) return { value: score, of: 0, label: 'Score' };
+        return { value: Meridian.countRunes(s)[side].active, of: 0, label: 'Active' };
+    });
+
+    /** Regions: each element claimed by this side or leaning its way. Lines (v1.3): each Crux it holds. */
+    readonly pips = computed<Pip[]>(() => {
+        const s = this.game.state();
+        const side = this.side();
+        if (!s) return [];
+        const name = Meridian.faceName;
+        if (Meridian.isRegions(s)) {
+            return Meridian.ELEMENTS.map(element => {
+                const claim = s.claims[element];
+                const lane = s.lanes[element];
+                const leaning = !claim && Meridian.laneHolder(s, element) === side;
+                const label = claim
+                    ? `${name(element)}: claimed by ${Meridian.sideName(claim)}`
+                    : `${name(element)}: ${Meridian.laneText(lane)}`;
+                return { element, state: claim === side ? 'claimed' : leaning ? 'leaning' : 'none', label };
+            });
+        }
+        if (s.options.overflowTo !== 'crux') return [];
+        return s.cruxes.map(({ element }) => {
+            const dial = s.cruxDials[element];
+            const held = Meridian.cruxHolder(s, element) === side;
+            const label = `${name(element)} Crux: ${dial === 0 ? 'neutral' : Meridian.laneText(dial)}${held ? ', held' : ''}`;
+            return { element, state: held ? 'claimed' : 'none', label };
+        });
+    });
 }

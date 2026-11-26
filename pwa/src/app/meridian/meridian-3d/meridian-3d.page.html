@@ -9,71 +9,38 @@
 </app-meridian-stage>
 
 <div class="hud">
-    <header class="top">
-        <h1>AXIS <span class="version">Meridian</span></h1>
-        <span class="status">{{ game.status() }}</span>
-        <nav class="actions">
-            <a class="btn" routerLink="/meridian" title="Open the 2D board">2D</a>
-            <button type="button" class="btn" [class.on]="fast()" [attr.aria-pressed]="fast()" (click)="fast.set(!fast())">Fast</button>
-            <button type="button" class="btn" [class.on]="soundOn()" [attr.aria-pressed]="soundOn()" (click)="toggleSound()">Sound</button>
-            <button type="button" class="btn log-toggle" [class.on]="logOpen()" [attr.aria-pressed]="logOpen()" (click)="logOpen.set(!logOpen())">Log</button>
-            <button type="button" class="btn" [disabled]="game.history().length <= 1" (click)="game.undo()">Undo</button>
-            <button type="button" class="btn" (click)="game.rulesOpen.set(true)">Rules</button>
-            <button type="button" class="btn primary" (click)="game.setupOpen.set(true)">New game</button>
-        </nav>
-    </header>
+    <app-hud-top-bar
+        class="top"
+        [(fast)]="fast"
+        [soundOn]="soundOn()"
+        (soundToggle)="toggleSound()"
+        [logOpen]="logOpen()"
+        (logOpenChange)="setLog($event)">
+    </app-hud-top-bar>
 
     @if (game.state()) {
-        <aside class="players">
-            @for (side of game.sides; track side) {
-                <app-meridian-player-panel [side]="side" [compact]="true" [showDice]="!narrow()"></app-meridian-player-panel>
-            }
-        </aside>
+        <app-meridian-player-panel class="card far" [side]="far()" [compact]="true" [showDice]="!narrow()"></app-meridian-player-panel>
+        <app-meridian-player-panel class="card near" [side]="near()" [compact]="true" [showDice]="!narrow()"></app-meridian-player-panel>
 
-        <aside class="log-col" [class.open]="logOpen()">
-            <app-meridian-log></app-meridian-log>
-        </aside>
+        @if (!narrow()) {
+            <aside class="side">
+                <app-hud-context-panel class="context" [touchArmed]="touchArmed()"></app-hud-context-panel>
+                <app-hud-log class="log" [open]="logOpen()" (openChange)="setLog($event)"></app-hud-log>
+            </aside>
+        } @else if (logOpen()) {
+            <app-hud-log class="log-sheet" [open]="true" (openChange)="setLog($event)"></app-hud-log>
+        }
     }
 
     <div class="slot" #slot></div>
 
-    <footer class="bottom">
-        <div class="bar" [attr.data-side]="barSide()" [class.live]="!!barSide()">
-            @if (barTag(); as tag) {
-                <span class="tag">{{ tag }}</span>
-            }
-            <p class="prompt" aria-live="polite">{{ barText() }}</p>
-            @if (hasControls()) {
-                <div class="controls">
-                    @for (d of draftChips(); track d.id) {
-                        <app-meridian-die [face]="d.face" [compact]="true" [clickable]="true" (picked)="game.onPoolDie(d)"></app-meridian-die>
-                    }
-                    @if (game.canOverride()) {
-                        <button type="button" class="btn" [class.on]="game.overrideMode()" (click)="game.toggleOverride()">Override</button>
-                    }
-                    @if (game.rally()) {
-                        <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
-                    }
-                    @if (game.push()) {
-                        <button type="button" class="btn" (click)="game.onPush()">Push the Rift</button>
-                    }
-                    @for (lane of laneButtons(); track lane.element) {
-                        <button
-                            type="button"
-                            class="btn lane"
-                            [style.--element]="'var(--color-' + lane.element + ')'"
-                            (click)="game.onLane(lane.element)"
-                            (mouseenter)="game.hoveredLane.set(lane.element)"
-                            (mouseleave)="game.hoveredLane.set(null)"
-                            (focus)="game.hoveredLane.set(lane.element)"
-                            (blur)="game.hoveredLane.set(null)">
-                            {{ lane.label }}
-                        </button>
-                    }
-                </div>
-            }
-        </div>
-    </footer>
+    @if (preview(); as p) {
+        <app-hud-move-summary class="float" [summary]="p"></app-hud-move-summary>
+    }
+
+    <div class="bottom">
+        <app-hud-action-bar [narration]="narration()" [touchArmed]="touchArmed()"></app-hud-action-bar>
+    </div>
 
     @if (banner(); as b) {
         @for (id of [b.id]; track id) {
@@ -87,7 +54,7 @@
     @if (failure()) {
         <div class="failure" role="alert">
             <p>The 3D board couldn't start on this device ({{ failure() }}).</p>
-            <a class="btn primary" routerLink="/meridian">Play on the 2D board</a>
+            <a class="btn" routerLink="/meridian">Play on the 2D board</a>
         </div>
     }
 </div>

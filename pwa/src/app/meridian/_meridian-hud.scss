@@ -30,3 +30,54 @@
     min-height: 64px;
     align-items: center;
 }
+
+// ─── 3D HUD ──────────────────────────────────────────────────────────────────
+// Celestial minimalism: dark glass, a thin metal edge and small gold accents.
+// Only the side to move and the hovered choice get light.
+
+$gold: #d8b673;
+$gold-soft: rgba(216, 182, 115, 0.45);
+$metal: rgba(214, 198, 160, 0.2);
+$dim: rgba(236, 230, 214, 0.6);
+
+@mixin glass($radius: 14px) {
+    border-radius: $radius;
+    border: 1px solid $metal;
+    background: linear-gradient(180deg, rgba(17, 19, 38, 0.88), rgba(7, 9, 20, 0.92));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+// A small-caps section label in gold.
+@mixin label {
+    margin: 0;
+    font: 600 0.64rem/1.3 var(--font-body);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: $gold;
+}
+
+// The HUD's buttons: dark, metal-edged, gold when pressed. Touch targets ≥ 40 px.
+// An element-colored button sets --el.
+@mixin hud-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--el, #{$gold}) 32%, transparent);
+    background: rgba(10, 12, 26, 0.84);
+    color: #efe8d8;
+    font: 600 0.78rem var(--font-body);
+    letter-spacing: 0.06em;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+    &:hover:not(:disabled), &.hot { border-color: color-mix(in srgb, var(--el, #{$gold}) 80%, transparent); background: color-mix(in srgb, var(--el, #{$gold}) 14%, #0a0c1a); color: #fff; }
+    &:focus-visible { outline: 2px solid $gold; outline-offset: 2px; }
+    &:disabled { opacity: 0.35; cursor: default; }
+    &[aria-pressed='true'] { border-color: $gold; color: $gold; background: rgba(216, 182, 115, 0.14); }
+    .material-symbols-outlined { font-size: 20px; color: var(--el, inherit); }
+}

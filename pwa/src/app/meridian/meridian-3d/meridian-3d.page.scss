@@ -2,76 +2,45 @@
 
 :host { display: block; position: relative; height: 100vh; height: 100dvh; overflow: hidden; color: #fff; }
 
+// Every track is fixed or flexible, never sized by changing content, so `.slot`
+// (the area the camera frames the board into) only moves when the window does.
 .hud {
     position: relative;
     z-index: 1;
+    box-sizing: border-box;
     height: 100%;
     display: grid;
     grid-template:
-        'top top top' auto
-        'players slot log' 1fr
-        'players bottom log' auto / minmax(220px, 270px) 1fr minmax(240px, 320px);
+        'top  top  top' auto
+        'far  slot side' auto
+        'near slot side' 1fr
+        'near bar  side' 128px / clamp(208px, 19vw, 280px) minmax(0, 1fr) clamp(240px, 22vw, 340px);
+    column-gap: 12px;
+    padding: 0 14px 14px;
     pointer-events: none;
 }
-.top, .players > *, .log-col > *, .bar, .failure { pointer-events: auto; }
+.top { grid-area: top; margin: 0 -14px 6px; }
+.top, .card, .side > *, app-hud-action-bar, .log-sheet, .failure { pointer-events: auto; }
 
-.top {
-    grid-area: top;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
-    padding: 10px 16px;
-    background: linear-gradient(rgba(5, 8, 16, 0.92), rgba(5, 8, 16, 0.5));
-    h1 { font-size: 1.15rem; }
-}
-.version { color: var(--color-air); font-size: 0.8em; margin-left: 6px; }
-.status { color: rgba(255, 255, 255, 0.7); font-size: 0.85rem; }
-.actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
-.btn { @include hud.btn; text-decoration: none; padding: 6px 12px; }
-.log-toggle { display: none; }
-
-.players { grid-area: players; display: flex; flex-direction: column; gap: 10px; padding: 12px; align-self: start; }
-.log-col { grid-area: log; padding: 12px; align-self: start; --log-height: 58vh; }
+.far { grid-area: far; align-self: start; }
+.near { grid-area: near; align-self: end; }
+.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.context { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.log { margin-top: auto; flex: none; --log-height: min(34vh, 320px); }
 .slot { grid-area: slot; min-height: 0; }
+.bottom { grid-area: bar; display: flex; align-items: flex-end; justify-content: center; min-height: 0; }
 
-.bottom { grid-area: bottom; display: flex; justify-content: center; padding: 6px 12px 14px; }
-// The one thing to do next, in the acting player's color.
-.bar {
-    --side: rgba(255, 255, 255, 0.4);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 8px 14px;
-    max-width: min(820px, 100%);
-    padding: 10px 18px;
-    border-radius: 16px;
-    border: 1px solid color-mix(in srgb, var(--side) 55%, transparent);
-    background: rgba(7, 10, 22, 0.88);
-    transition: border-color 200ms ease, box-shadow 200ms ease;
-    &[data-side='light'] { --side: var(--color-light); }
-    &[data-side='dark'] { --side: var(--color-dark); }
-    &.live { box-shadow: 0 0 0 1px color-mix(in srgb, var(--side) 30%, transparent), 0 0 28px color-mix(in srgb, var(--side) 30%, transparent); }
-}
-.tag {
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: var(--side);
-    color: #070a16;
-    font-size: 0.72rem;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    white-space: nowrap;
-}
-.prompt { margin: 0; font-size: 1.1rem; font-weight: 600; text-align: center; }
-.bar:not(.live) .prompt { font-weight: 500; color: rgba(255, 255, 255, 0.85); }
-.controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; }
-// Regions: one button per Axis lane the selected Light/Dark die can push, edged in the element's color (--element, set inline).
-.lane {
-    border-color: color-mix(in srgb, var(--element) 70%, transparent);
-    &:hover, &:focus-visible { background: color-mix(in srgb, var(--element) 22%, transparent); }
+// What the hovered or tapped move would do, over the foot of the board (portrait).
+.float {
+    grid-area: slot;
+    align-self: end;
+    justify-self: center;
+    z-index: 2;
+    max-width: 100%;
+    margin-bottom: 6px;
+    padding: 8px 10px;
+    @include hud.glass(12px);
+    pointer-events: none;
 }
 
 .banner {
@@ -82,8 +51,13 @@
     text-align: center;
     pointer-events: none;
     animation: banner 1.7s ease both;
-    h2 { font-size: clamp(1.8rem, 6vw, 3.2rem); letter-spacing: 0.2em; text-shadow: 0 0 24px rgba(160, 180, 255, 0.9); }
-    p { margin: 4px 0 0; font-size: 1rem; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.8); text-transform: uppercase; }
+    h2 {
+        font-size: clamp(1.8rem, 6vw, 3.2rem);
+        letter-spacing: 0.24em;
+        color: #fff6df;
+        text-shadow: 0 0 22px rgba(216, 182, 115, 0.75), 0 2px 0 rgba(0, 0, 0, 0.4);
+    }
+    p { margin: 6px 0 0; font-size: 0.95rem; letter-spacing: 0.2em; color: hud.$gold; text-transform: uppercase; }
 }
 @keyframes banner {
     0% { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
@@ -98,39 +72,32 @@
 .failure {
     position: fixed;
     inset: 30% 10% auto;
-    padding: 20px;
+    padding: 22px;
     text-align: center;
-    border-radius: 12px;
-    background: var(--color-bg-1);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    @include hud.glass;
+    .btn { display: inline-block; margin-top: 8px; padding: 10px 16px; border-radius: 10px; border: 1px solid hud.$gold-soft; color: hud.$gold; text-decoration: none; }
 }
 
 @media (max-width: 899px) {
     .hud {
         grid-template:
             'top' auto
-            'players' auto
-            'slot' 1fr
-            'bottom' auto / 1fr;
+            'far' 48px
+            'slot' minmax(0, 1fr)
+            'near' 48px
+            'bar' 124px / 100%;
+        row-gap: 4px;
+        padding: 0 8px 8px;
     }
-    .top { padding: 8px 10px; gap: 4px 10px; h1 { font-size: 0.95rem; } }
-    .status { font-size: 0.75rem; }
-    .actions { gap: 4px; flex-wrap: nowrap; margin-left: 0; }
-    .btn { padding: 4px 7px; font-size: 0.72rem; white-space: nowrap; }
-    .log-toggle { display: inline-block; }
-    .players { flex-direction: row; padding: 4px 8px; gap: 6px; > * { flex: 1; min-width: 0; } }
-    .log-col {
-        display: none;
+    .top { margin: 0 -8px; }
+    .far, .near { align-self: stretch; }
+    .float { max-width: calc(100% - 8px); }
+    .log-sheet {
         position: fixed;
-        top: 96px;
+        top: 92px;
         left: 8px;
         right: 8px;
         z-index: 5;
-        padding: 0;
         --log-height: 50vh;
-        &.open { display: block; }
     }
-    .bottom { padding: 4px 8px 10px; }
-    .bar { width: 100%; padding: 8px 12px; gap: 6px 10px; }
-    .prompt { font-size: 0.95rem; }
 }

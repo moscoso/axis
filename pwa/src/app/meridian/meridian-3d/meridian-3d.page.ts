@@ -1,24 +1,55 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Meridian, PlayerSide } from 'axis-models';
+import { PlayerSide } from 'axis-models';
 import { MeridianController } from '../meridian.controller';
 import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
-import { MeridianDie } from '../meridian-die/meridian-die';
-import { MeridianLog } from '../meridian-log/meridian-log';
 import { MeridianPlayerPanel } from '../meridian-player-panel/meridian-player-panel';
+import { HudActionBar } from './hud/hud-action-bar';
+import { HudContextPanel } from './hud/hud-context-panel';
+import { HudLog } from './hud/hud-log';
+import { HudMoveSummary } from './hud/hud-move-summary';
+import { summarize } from './hud/hud-text';
+import { HudTopBar } from './hud/hud-top-bar';
 import { Banner, MeridianStage } from './meridian-stage';
 
 const SOUND_KEY = 'axis.meridian.sound';
+const LOG_KEY = 'axis.meridian.log';
+
+const stored = (key: string): string | null => {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+};
+const store = (key: string, value: string): void => {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // Private mode or blocked storage: the choice just isn't remembered.
+    }
+};
 
 /**
  * Meridian in 3D: the same game flow as the 2D page (one `MeridianController`),
  * drawn by a three.js scene that animates the engine's events. The HUD is
- * plain DOM over the canvas.
+ * plain DOM over the canvas; `#slot` is the area it leaves free, which the
+ * camera frames the board into.
  */
 @Component({
     selector: 'app-meridian-3d-page',
     standalone: true,
-    imports: [RouterLink, MeridianStage, MeridianDialogs, MeridianDie, MeridianLog, MeridianPlayerPanel],
+    imports: [
+        RouterLink,
+        MeridianStage,
+        MeridianDialogs,
+        MeridianPlayerPanel,
+        HudTopBar,
+        HudActionBar,
+        HudContextPanel,
+        HudLog,
+        HudMoveSummary,
+    ],
     providers: [MeridianController],
     templateUrl: './meridian-3d.page.html',
     styleUrls: ['./meridian-3d.page.scss'],
@@ -32,63 +63,20 @@ export class Meridian3dPage {
     readonly touchArmed = signal(false);
     readonly fast = signal(false);
     /** Remembered across visits. */
-    readonly soundOn = signal(localStorage.getItem(SOUND_KEY) !== 'off');
-    readonly logOpen = signal(false);
+    readonly soundOn = signal(stored(SOUND_KEY) !== 'off');
+    readonly logOpen = signal(stored(LOG_KEY) === 'open');
     readonly failure = signal<string | null>(null);
     readonly narrow = signal(false);
 
-    /** While the scene animates, say what is happening; otherwise what to do next. */
-    readonly prompt = computed(() => {
-        if (this.game.busy() && this.narration()) return this.narration();
-        const hint = this.touchArmed() && this.game.hoveredAction() ? ' Tap again to confirm.' : '';
-        return this.game.prompt() + hint;
-    });
+    /**
+     * The cards follow the table: Light's rack is always on the near side and
+     * Dark's on the far side, so Light's card sits below and Dark's above.
+     */
+    readonly near = computed<PlayerSide>(() => 'light');
+    readonly far = computed<PlayerSide>(() => (this.near() === 'light' ? 'dark' : 'light'));
 
-    readonly draftChips = computed(() => (this.game.state()?.phase === 'draft' && this.game.canAct() ? this.game.pool() : []));
-
-    /** The side whose decision it is, which colors the action bar. Null while animating or once the game ends. */
-    readonly barSide = computed<PlayerSide | null>(() => {
-        const s = this.game.state();
-        return !s || s.phase === 'game-over' || this.game.busy() ? null : s.turn;
-    });
-
-    /** Who acts, as a tag in the bar: "Light · You", "Dark · Bot", or just the side in pass and play. */
-    readonly barTag = computed(() => {
-        const side = this.barSide();
-        if (!side) return null;
-        const { mode, humanSide } = this.game.setup();
-        const name = this.game.sideName(side);
-        return mode === 'bot' ? `${name} · ${side === humanSide ? 'You' : 'Bot'}` : name;
-    });
-
-    /** The prompt without its "You:" or "Light:" lead-in, since the tag already says who. */
-    readonly barText = computed(() => {
-        const text = this.prompt();
-        if (!this.barSide()) return text;
-        if (this.game.isBotTurn()) return 'Thinking…';
-        const rest = text.replace(/^(You|Light|Dark): /, '');
-        return rest.charAt(0).toUpperCase() + rest.slice(1);
-    });
-
-    /** Regions: a button per lane the selected Light/Dark die can push ("Fire ▸ Light"), for touch and keyboards. */
-    readonly laneButtons = computed(() => {
-        const die = this.game.selectedDie();
-        if (!die || Meridian.isElement(die.face)) return [];
-        const toward = this.game.sideName(die.face);
-        return this.game
-            .lanes()
-            .filter(l => l.action)
-            .map(l => ({ element: l.element, label: `${Meridian.faceName(l.element)} ▸ ${toward}` }));
-    });
-
-    readonly hasControls = computed(
-        () =>
-            this.draftChips().length > 0 ||
-            this.game.canOverride() ||
-            !!this.game.rally() ||
-            !!this.game.push() ||
-            this.laneButtons().length > 0
-    );
+    /** Portrait: the hovered move's consequences float above the action bar. */
+    readonly preview = computed(() => (this.narrow() ? summarize(this.game.preview()?.lastEvents) : null));
 
     private bannerTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -98,6 +86,8 @@ export class Meridian3dPage {
         const media = window.matchMedia('(max-width: 899px)');
         const update = () => this.narrow.set(media.matches);
         update();
+        // On a phone the open log covers the board, so it always starts closed there.
+        if (media.matches) this.logOpen.set(false);
         media.addEventListener('change', update);
         inject(DestroyRef).onDestroy(() => {
             media.removeEventListener('change', update);
@@ -108,7 +98,12 @@ export class Meridian3dPage {
     toggleSound(): void {
         const on = !this.soundOn();
         this.soundOn.set(on);
-        localStorage.setItem(SOUND_KEY, on ? 'on' : 'off');
+        store(SOUND_KEY, on ? 'on' : 'off');
+    }
+
+    setLog(open: boolean): void {
+        this.logOpen.set(open);
+        store(LOG_KEY, open ? 'open' : 'closed');
     }
 
     showBanner(banner: Banner): void {

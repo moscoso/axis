@@ -81,6 +81,8 @@ export class MeridianController {
     readonly hovered = signal<Position | null>(null);
     /** Regions: the Axis lane under the pointer, previewed like a hovered square. */
     readonly hoveredLane = signal<Meridian.Element | null>(null);
+    /** A move pointed at outside the board (Rally, Push the Rift), previewed like a hovered square. */
+    readonly hoveredMove = signal<Meridian.Action | null>(null);
 
     /** True while a view is still animating the latest change. */
     readonly busy = signal(false);
@@ -261,6 +263,8 @@ export class MeridianController {
 
     /** The move the hovered square (or, on the regions map, the hovered lane) would make, if it makes one. */
     readonly hoveredAction = computed<Meridian.Action | null>(() => {
+        const move = this.hoveredMove();
+        if (move && this.legal().some(a => JSON.stringify(a) === JSON.stringify(move))) return move;
         const lane = this.hoveredLane();
         const die = this.selectedDie();
         if (lane && die && !Meridian.isElement(die.face)) {
@@ -530,5 +534,6 @@ export class MeridianController {
         this.overrideFrom.set(null);
         this.hovered.set(null);
         this.hoveredLane.set(null);
+        this.hoveredMove.set(null);
     }
 }
