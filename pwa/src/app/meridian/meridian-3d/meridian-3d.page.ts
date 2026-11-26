@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { PlayerSide } from 'axis-models';
+import { Meridian, PlayerSide } from 'axis-models';
 import { MeridianController } from '../meridian.controller';
 import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
 import { MeridianDie } from '../meridian-die/meridian-die';
@@ -70,8 +70,24 @@ export class Meridian3dPage {
         return rest.charAt(0).toUpperCase() + rest.slice(1);
     });
 
+    /** Regions: a button per lane the selected Light/Dark die can push ("Fire ▸ Light"), for touch and keyboards. */
+    readonly laneButtons = computed(() => {
+        const die = this.game.selectedDie();
+        if (!die || Meridian.isElement(die.face)) return [];
+        const toward = this.game.sideName(die.face);
+        return this.game
+            .lanes()
+            .filter(l => l.action)
+            .map(l => ({ element: l.element, label: `${Meridian.faceName(l.element)} ▸ ${toward}` }));
+    });
+
     readonly hasControls = computed(
-        () => this.draftChips().length > 0 || this.game.canOverride() || !!this.game.rally() || !!this.game.push()
+        () =>
+            this.draftChips().length > 0 ||
+            this.game.canOverride() ||
+            !!this.game.rally() ||
+            !!this.game.push() ||
+            this.laneButtons().length > 0
     );
 
     private bannerTimer: ReturnType<typeof setTimeout> | undefined;

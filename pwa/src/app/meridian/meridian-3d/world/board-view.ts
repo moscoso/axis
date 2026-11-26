@@ -53,8 +53,21 @@ interface CruxView {
     dial: number;
 }
 
+/** A piece of a region's dressing (outline strip or glyph decal), brightened when its element is armed. */
+interface RegionPart {
+    element: Meridian.Element;
+    material: THREE.MeshBasicMaterial;
+    /** The material's color at intensity 1 (outlines) or its opacity at intensity 1 (decals). */
+    base: THREE.Color | number;
+    intensity: number;
+    target: number;
+}
+
 const HOLDER_COLOR = { light: '#ffe2b0', dark: PALETTE.dark } as const;
 const MAX_ORBS = 4;
+const TILE_COLOR = new THREE.Color('#141d42');
+/** How far a region's outline sits inside its squares' edges. */
+const OUTLINE_INSET = 0.075;
 
 /**
  * The 4×4 slab: tiles, the glowing element lines along every row and column,
@@ -69,11 +82,16 @@ export class BoardView {
     private readonly frames: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
     private lines: LineView[] = [];
     private cruxes: CruxView[] = [];
+    private regionParts: RegionPart[] = [];
+    private readonly decalTextures = new Map<Meridian.Element, THREE.Texture>();
     private readonly dynamic = new THREE.Group();
     private marks = new Map<number, CellMark>();
     private hovered: number | null = null;
     private armed: Meridian.Element | null = null;
     private markColor = new THREE.Color('#ffffff');
+    /** Regions: target squares where the armed die resonates, drawn in its element's color. */
+    private resonant: ReadonlySet<number> = new Set();
+    private readonly resonantColor = new THREE.Color('#ffffff');
     private readonly white = new THREE.Color('#ffffff');
     private time = 0;
 
@@ -160,15 +178,15 @@ export class BoardView {
         }
     }
 
-    /** Rebuilds the lines and Cruxes for a game's layout. */
-    setCruxes(cruxes: Meridian.Crux[]): void {
+    private clearDynamic(): void {
         for (const child of [...this.dynamic.children]) {
             this.dynamic.remove(child);
             child.traverse(o => {
                 if (o instanceof THREE.Mesh) {
                     o.geometry.dispose();
                     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-                        (m as THREE.MeshStandardMaterial).emissiveMap?.dispose();
+                        // Region decals share one texture per element, kept for the next game.
+                        if (!(m instanceof THREE.MeshBasicMaterial)) (m as THREE.MeshStandardMaterial).emissiveMap?.dispose();
                         m.dispose();
                     }
                 }
@@ -176,6 +194,13 @@ export class BoardView {
         }
         this.lines = [];
         this.cruxes = [];
+        this.regionParts = [];
+    }
+
+    /** Rebuilds the lines and Cruxes for a game's layout (lines map). */
+    setCruxes(cruxes: Meridian.Crux[]): void {
+        this.clearDynamic();
+        for (const mat of this.tileMats) mat.color.copy(TILE_COLOR);
 
         const length = CELL * 4;
         for (const crux of cruxes) {
@@ -202,6 +227,74 @@ export class BoardView {
             };
             this.lines.push(make(0), make(1));
             this.cruxes.push(this.buildCrux(crux));
+        }
+        this.refreshLines();
+    }
+
+    /**
+     * Regions map: tints every square toward its element, outlines each region
+     * just inside its edge in the element's color, and etches the element's
+     * glyph faintly on each square. No lines and no Cruxes.
+     */
+    setRegions(regions: Meridian.Element[][]): void {
+        this.clearDynamic();
+        const at = (row: number, col: number) => regions[row]?.[col] ?? null;
+        const decalGeo = new THREE.PlaneGeometry(0.62, 0.62);
+        for (let row = 0; row < 4; row++) {
+            for (let col = 0; col < 4; col++) {
+                const element = regions[row][col];
+                const color = faceColor(element);
+                this.tileMats[row * 4 + col].color.copy(TILE_COLOR).lerp(color, 0.2);
+
+                let tex = this.decalTextures.get(element);
+                if (!tex) {
+                    tex = cruxTopTexture(element);
+                    this.decalTextures.set(element, tex);
+                }
+                const decalMat = new THREE.MeshBasicMaterial({
+                    map: tex,
+                    transparent: true,
+                    opacity: 0.22,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                });
+                const decal = new THREE.Mesh(decalGeo, decalMat);
+                decal.rotation.x = -Math.PI / 2;
+                decal.position.set(cellX(col), TILE_TOP + 0.006, cellZ(row));
+                this.dynamic.add(decal);
+                this.regionParts.push({ element, material: decalMat, base: 0.22, intensity: 1, target: 1 });
+
+                // An outline strip on each side that borders another region (or the board's edge).
+                const border = {
+                    top: at(row - 1, col) !== element,
+                    bottom: at(row + 1, col) !== element,
+                    left: at(row, col - 1) !== element,
+                    right: at(row, col + 1) !== element,
+                };
+                const half = CELL / 2;
+                const x0 = cellX(col) - half;
+                const x1 = cellX(col) + half;
+                const z0 = cellZ(row) - half;
+                const z1 = cellZ(row) + half;
+                const strip = (ax: number, az: number, bx: number, bz: number) => {
+                    const material = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.9) });
+                    const along = Math.abs(bx - ax) > Math.abs(bz - az);
+                    const length = along ? Math.abs(bx - ax) : Math.abs(bz - az);
+                    const mesh = new THREE.Mesh(
+                        along ? new THREE.BoxGeometry(length, 0.012, 0.035) : new THREE.BoxGeometry(0.035, 0.012, length),
+                        material
+                    );
+                    mesh.position.set((ax + bx) / 2, TILE_TOP + 0.008, (az + bz) / 2);
+                    this.dynamic.add(mesh);
+                    this.regionParts.push({ element, material, base: material.color.clone(), intensity: 1, target: 1 });
+                };
+                const i = OUTLINE_INSET;
+                // Each strip stops at the inset where the side it meets also has an outline, so corners join cleanly.
+                if (border.top) strip(x0 + (border.left ? i : 0), z0 + i, x1 - (border.right ? i : 0), z0 + i);
+                if (border.bottom) strip(x0 + (border.left ? i : 0), z1 - i, x1 - (border.right ? i : 0), z1 - i);
+                if (border.left) strip(x0 + i, z0 + (border.top ? i : 0), x0 + i, z1 - (border.bottom ? i : 0));
+                if (border.right) strip(x1 - i, z0 + (border.top ? i : 0), x1 - i, z1 - (border.bottom ? i : 0));
+            }
         }
         this.refreshLines();
     }
@@ -300,11 +393,23 @@ export class BoardView {
         });
     }
 
-    /** Highlights squares for the current selection. `hovered` gets a brighter frame. */
-    setMarks(marks: Map<number, CellMark>, hovered: number | null, color: THREE.Color): void {
+    /**
+     * Highlights squares for the current selection. `hovered` gets a brighter
+     * frame. `resonant` (regions map) are the targets where the armed die
+     * resonates: they glow in `resonantColor` while the other targets dim.
+     */
+    setMarks(
+        marks: Map<number, CellMark>,
+        hovered: number | null,
+        color: THREE.Color,
+        resonant: ReadonlySet<number> = new Set(),
+        resonantColor: THREE.ColorRepresentation = '#ffffff'
+    ): void {
         this.marks = marks;
         this.hovered = hovered;
         this.markColor = color;
+        this.resonant = resonant;
+        this.resonantColor.set(resonantColor);
     }
 
     /** Brightens the armed element's lines and dims the rest. */
@@ -317,19 +422,25 @@ export class BoardView {
         for (const line of this.lines) {
             line.target = this.armed === null ? 1 : line.element === this.armed ? 2.6 : 0.3;
         }
+        for (const part of this.regionParts) {
+            part.target = this.armed === null ? 1 : part.element === this.armed ? 2.2 : 0.45;
+        }
     }
 
-    /** A Rally (or other element event) makes that element's lines and Crux surge. */
+    /** A Rally (or other element event) makes that element's lines and Crux, or its region, surge. */
     async flare(element: Meridian.Element, animator: Animator): Promise<void> {
         const lines = this.lines.filter(l => l.element === element);
+        const parts = this.regionParts.filter(p => p.element === element);
         const crux = this.cruxes.find(c => c.element === element);
         const done = await animator.tween(0.55, (_k, t) => {
             const boost = Math.sin(t * Math.PI);
             for (const line of lines) line.intensity = line.target + 3 * boost;
+            for (const part of parts) part.intensity = part.target + 2.5 * boost;
             if (crux) crux.flare = boost;
         }, ease.linear);
         if (!done) return;
         for (const line of lines) line.intensity = line.target;
+        for (const part of parts) part.intensity = part.target;
         if (crux) crux.flare = 0;
     }
 
@@ -356,17 +467,26 @@ export class BoardView {
                 orb.position.set(Math.cos(angle) * 0.42, 0.42 + (reducedMotion ? 0 : Math.sin(spin * 2 + i) * 0.04), Math.sin(angle) * 0.42);
             });
         }
+        for (const part of this.regionParts) {
+            part.intensity += (part.target - part.intensity) * Math.min(1, dt * 6);
+            if (typeof part.base === 'number') part.material.opacity = Math.min(1, part.base * part.intensity);
+            else part.material.color.copy(part.base).multiplyScalar(part.intensity);
+        }
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+        const resonating = this.resonant.size > 0;
         for (let k = 0; k < 16; k++) {
             const mark = this.marks.get(k);
             const frame = this.frames[k];
             const hovered = this.hovered === k;
-            const opacity = !mark ? (hovered ? 0.25 : 0) : hovered ? 1 : 0.45 + 0.3 * (reducedMotion ? 0.5 : pulse);
+            const resonant = !!mark && this.resonant.has(k);
+            // While some squares resonate, the plain targets step back so the resonant ones read first.
+            const idle = resonant ? 0.75 + 0.25 * (reducedMotion ? 0.5 : pulse) : resonating ? 0.22 : 0.45 + 0.3 * (reducedMotion ? 0.5 : pulse);
+            const opacity = !mark ? (hovered ? 0.25 : 0) : hovered ? 1 : idle;
             frame.material.opacity += (opacity - frame.material.opacity) * Math.min(1, dt * 12);
-            if (mark) frame.material.color.copy(this.markColor);
-            else frame.material.color.copy(this.white);
-            const emissive = mark ? (hovered ? 0.22 : 0.06) : 0;
-            this.tileMats[k].emissive.copy(mark ? this.markColor : this.white);
+            const color = resonant ? this.resonantColor : mark ? this.markColor : this.white;
+            frame.material.color.copy(color);
+            const emissive = mark ? (hovered ? 0.22 : resonant ? 0.14 : 0.06) : 0;
+            this.tileMats[k].emissive.copy(color);
             this.tileMats[k].emissiveIntensity += (emissive - this.tileMats[k].emissiveIntensity) * Math.min(1, dt * 12);
         }
     }

@@ -57,6 +57,19 @@
                     @if (game.push()) {
                         <button type="button" class="btn" (click)="game.onPush()">Push the Rift</button>
                     }
+                    @for (lane of laneButtons(); track lane.element) {
+                        <button
+                            type="button"
+                            class="btn lane"
+                            [style.--element]="'var(--color-' + lane.element + ')'"
+                            (click)="game.onLane(lane.element)"
+                            (mouseenter)="game.hoveredLane.set(lane.element)"
+                            (mouseleave)="game.hoveredLane.set(null)"
+                            (focus)="game.hoveredLane.set(lane.element)"
+                            (blur)="game.hoveredLane.set(null)">
+                            {{ lane.label }}
+                        </button>
+                    }
                 </div>
             }
         </div>

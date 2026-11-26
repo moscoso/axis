@@ -68,6 +68,11 @@
 .prompt { margin: 0; font-size: 1.1rem; font-weight: 600; text-align: center; }
 .bar:not(.live) .prompt { font-weight: 500; color: rgba(255, 255, 255, 0.85); }
 .controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; }
+// Regions: one button per Axis lane the selected Light/Dark die can push, edged in the element's color (--element, set inline).
+.lane {
+    border-color: color-mix(in srgb, var(--element) 70%, transparent);
+    &:hover, &:focus-visible { background: color-mix(in srgb, var(--element) 22%, transparent); }
+}
 
 .banner {
     position: fixed;

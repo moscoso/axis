@@ -79,21 +79,41 @@ export class MeridianStage {
         const clickableDice = new Set<number>();
         for (const d of s?.dice ?? []) if (g.isPoolDieClickable(d) || g.isHandDieClickable(d)) clickableDice.add(d.id);
 
+        // Regions: the lanes a Light/Dark die can push, lit in the color it pushes toward.
+        const lanes = g.lanes();
+        const pickableLanes = new Set(lanes.filter(l => l.action).map(l => l.element));
+        const laneColor = die && !Meridian.isElement(die.face) ? (die.face === 'light' ? '#ffe2b0' : '#b19cff') : '#ffffff';
+        const resonant = new Set([...g.resonantKeys()].filter(k => marks.has(k)));
+
         const action = g.hoveredAction();
         const preview = g.preview();
+        const changedLanes = lanes.filter(l => l.value !== l.current).map(l => ({ element: l.element, value: l.value }));
         return {
             marks,
             markColor,
             hovered: g.hovered(),
             armed: g.armedElement(),
+            resonant,
+            pickableLanes,
+            laneColor,
+            hoveredLane: g.hoveredLane(),
             clickableDice,
             selectedDie: die?.id ?? null,
             preview:
                 s && action && preview
                     ? {
-                          ghost: action.type === 'place' ? { position: action.target, owner: s.turn, state: s.options.runesEnter } : null,
+                          ghost:
+                              action.type === 'place'
+                                  ? {
+                                        position: action.target,
+                                        owner: s.turn,
+                                        // The entering state from the engine's own result, so Resonance previews correctly.
+                                        state: preview.board[action.target.row][action.target.col].rune?.state ?? s.options.runesEnter,
+                                    }
+                                  : null,
                           effects: preview.lastEffects,
                           rift: g.previewRift(),
+                          lanes: changedLanes.length ? changedLanes : null,
                       }
                     : null,
         };
@@ -117,6 +137,8 @@ export class MeridianStage {
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
                         touchPreview: armed => this.touchArmed.emit(armed),
+                        hoverLane: element => this.game.hoveredLane.set(element),
+                        tapLane: element => this.game.onLane(element),
                     });
                 } catch (e) {
                     console.error('Meridian 3D could not start', e);

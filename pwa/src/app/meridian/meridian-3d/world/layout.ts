@@ -19,6 +19,11 @@ export const cellCenter = (p: Position, y = TILE_TOP): THREE.Vector3 => new THRE
 export const RIFT_X = -3.55;
 export const RIFT_HALF = 2.6;
 
+/** The Axis (regions map) takes the Rift's place: four lanes side by side, Dark's end far, Light's end near. */
+export const AXIS_X = -3.95;
+export const AXIS_HALF = 2.4;
+export const LANE_GAP = 0.34;
+
 /**
  * Where the dice tray, racks and supplies sit. Landscape puts the tray beside
  * the board; portrait puts it below Light's rack. Either way the tray is at
@@ -35,10 +40,12 @@ export interface Layout {
     focus: THREE.Box3;
 }
 
-export function computeLayout(aspect: number): Layout {
+/** `axis`: frame the four Axis lanes (regions map), which reach further left than the Rift. */
+export function computeLayout(aspect: number, axis = false): Layout {
     const portrait = aspect < 1.05;
     const rackZ = 3.7;
-    const focus = new THREE.Box3(new THREE.Vector3(-4.0, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
+    const minX = axis ? -4.75 : -4.0;
+    const focus = new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
     const rack = { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) };
     const supply = { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, rackZ) };
     if (portrait) {
@@ -48,7 +55,7 @@ export function computeLayout(aspect: number): Layout {
             tray: { center: new THREE.Vector3(0.0, 0, trayZ), halfX: 2.5, halfZ: 0.95 },
             rack,
             supply,
-            bounds: new THREE.Box3(new THREE.Vector3(-4.0, 0, -4.25), new THREE.Vector3(3.0, 1.0, trayZ + 1.2)),
+            bounds: new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, trayZ + 1.2)),
             focus,
         };
     }
@@ -57,7 +64,7 @@ export function computeLayout(aspect: number): Layout {
         tray: { center: new THREE.Vector3(5.0, 0, 0), halfX: 1.45, halfZ: 2.5 },
         rack,
         supply,
-        bounds: new THREE.Box3(new THREE.Vector3(-4.0, 0, -4.25), new THREE.Vector3(6.6, 1.0, 4.25)),
+        bounds: new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(6.6, 1.0, 4.25)),
         focus,
     };
 }

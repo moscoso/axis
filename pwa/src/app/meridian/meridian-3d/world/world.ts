@@ -5,6 +5,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Meridian, PlayerSide, Position } from 'axis-models';
+import { AxisView } from './axis-view';
 import { BoardView, CellMark } from './board-view';
 import { DiceView } from './dice-view';
 import { Fx } from './fx';
@@ -29,6 +30,10 @@ export interface WorldCallbacks {
     banner(title: string, subtitle: string): void;
     /** On touch screens the first tap on a square previews it; this reports that state. */
     touchPreview(armed: boolean): void;
+    /** Regions: the Axis lane under the pointer (null when none). */
+    hoverLane(element: Meridian.Element | null): void;
+    /** Regions: push this lane with the selected Light/Dark die. */
+    tapLane(element: Meridian.Element): void;
 }
 
 /** A change for the world to play: the engine's events and the state they lead to. */
@@ -42,6 +47,8 @@ export interface Preview {
     ghost: { position: Position; owner: PlayerSide; state: Meridian.RuneState } | null;
     effects: Meridian.CellEffect[];
     rift: number | null;
+    /** Regions: lanes the move would change, and where they would end up. */
+    lanes: { element: Meridian.Element; value: number }[] | null;
 }
 
 export interface Interaction {
@@ -49,6 +56,12 @@ export interface Interaction {
     markColor: string;
     hovered: Position | null;
     armed: Meridian.Element | null;
+    /** Regions: target squares where the armed die resonates. */
+    resonant: ReadonlySet<number>;
+    /** Regions: lanes the selected Light/Dark die can push, lit in `laneColor`. */
+    pickableLanes: Set<Meridian.Element>;
+    laneColor: string;
+    hoveredLane: Meridian.Element | null;
     clickableDice: Set<number>;
     selectedDie: number | null;
     preview: Preview | null;
@@ -132,6 +145,10 @@ export class MeridianWorld {
     private readonly board = new BoardView();
     private readonly dice = new DiceView();
     private readonly rift = new RiftView();
+    /** Regions map: the four element lanes, shown in the Rift's place. */
+    private readonly axis = new AxisView();
+    /** Whether the shown game uses the regions map. */
+    private regionsMode = false;
     private readonly fx: Fx;
     private readonly kit = new RuneKit();
     private readonly sound = new SoundBank();
@@ -148,8 +165,11 @@ export class MeridianWorld {
     private readonly motes: THREE.Points;
 
     private layout: Layout = computeLayout(16 / 9);
+    /** The HUD area's aspect ratio, kept so a change of map can re-frame without a resize. */
+    private areaAspect = 16 / 9;
     private shown: Meridian.State | null = null;
-    private cruxSignature = '';
+    /** The board dressing on show: the Crux set (lines map) or the region map. */
+    private boardSignature = '';
     private queue: WorldChange[] = [];
     private running = false;
     private layoutPending = false;
@@ -182,7 +202,9 @@ export class MeridianWorld {
     private interaction: Interaction | null = null;
     private hoverKey: number | null = null;
     private hoverDie: number | null = null;
+    private hoverLaneEl: Meridian.Element | null = null;
     private touchArmedKey: number | null = null;
+    private touchArmedLane: Meridian.Element | null = null;
     private pointerDown: { x: number; y: number; t: number; type: string } | null = null;
 
     constructor(
@@ -237,6 +259,7 @@ export class MeridianWorld {
             this.board.group,
             this.dice.group,
             this.rift.group,
+            this.axis.group,
             this.runes,
             this.fx.group,
             this.supplies.light.group,
@@ -254,8 +277,9 @@ export class MeridianWorld {
         }
 
         this.board.setCruxes(Meridian.PINWHEEL);
-        this.cruxSignature = JSON.stringify(Meridian.PINWHEEL);
+        this.boardSignature = JSON.stringify(Meridian.PINWHEEL);
         this.rift.setTarget(Meridian.DEFAULT_OPTIONS.riftTarget);
+        this.axis.setLength(Meridian.DEFAULT_OPTIONS.laneLength);
 
         const media = window.matchMedia('(prefers-reduced-motion: reduce)');
         this.setReducedMotion(media.matches);
@@ -391,7 +415,8 @@ export class MeridianWorld {
         this.composer?.setPixelRatio(ratio);
         this.composer?.setSize(this.width, this.height);
         const area = this.slot ?? new DOMRect(0, 0, this.width, this.height);
-        const layout = computeLayout(area.width / Math.max(1, area.height));
+        this.areaAspect = area.width / Math.max(1, area.height);
+        const layout = computeLayout(this.areaAspect, this.regionsMode);
         if (layout.portrait !== this.layout.portrait) {
             this.layout = layout;
             if (this.running) this.layoutPending = true;
@@ -505,6 +530,7 @@ export class MeridianWorld {
         this.board.tick(dt, still);
         this.dice.tick(dt, still);
         this.rift.tick(dt, still);
+        this.axis.tick(dt, still);
         this.fx.tick(dt);
         for (const token of this.tokens.values()) token.tick(this.time, still);
         for (const ghost of this.ghosts.values()) {
@@ -579,12 +605,26 @@ export class MeridianWorld {
         return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     }
 
-    private pick(e: PointerEvent): { cell: Position | null; die: number | null } {
+    private pick(e: PointerEvent): { cell: Position | null; die: number | null; lane: Meridian.Element | null } {
         this.raycaster.setFromCamera(this.ndc(e), this.camera);
         const dieHit = this.raycaster.intersectObjects(this.dice.pickables(), false)[0];
-        if (dieHit) return { cell: null, die: dieHit.object.userData['dieId'] as number };
+        if (dieHit) return { cell: null, die: dieHit.object.userData['dieId'] as number, lane: null };
+        if (this.axis.group.visible) {
+            const laneHit = this.raycaster.intersectObjects(this.axis.pickables(), false)[0];
+            if (laneHit) return { cell: null, die: null, lane: laneHit.object.userData['element'] as Meridian.Element };
+        }
         const tileHit = this.raycaster.intersectObjects(this.board.tiles, false)[0];
-        return { cell: tileHit ? (tileHit.object.userData['position'] as Position) : null, die: null };
+        return { cell: tileHit ? (tileHit.object.userData['position'] as Position) : null, die: null, lane: null };
+    }
+
+    private canPickLane(lane: Meridian.Element | null): lane is Meridian.Element {
+        return lane !== null && !!this.interaction?.pickableLanes.has(lane);
+    }
+
+    private setHoverLane(lane: Meridian.Element | null): void {
+        if (lane === this.hoverLaneEl) return;
+        this.hoverLaneEl = lane;
+        this.callbacks.hoverLane(lane);
     }
 
     private readonly onWindowPointer = (e: PointerEvent) => {
@@ -594,14 +634,16 @@ export class MeridianWorld {
 
     private readonly onPointerMove = (e: PointerEvent) => {
         if (e.pointerType !== 'mouse') return;
-        const { cell, die } = this.pick(e);
+        const { cell, die, lane } = this.pick(e);
         this.setHoverDie(die);
+        this.setHoverLane(this.canPickLane(lane) ? lane : null);
         const k = cell ? key(cell) : null;
         if (k !== this.hoverKey) {
             this.hoverKey = k;
             this.callbacks.hoverCell(cell);
         }
-        const clickable = (die !== null && this.interaction?.clickableDice.has(die)) || (k !== null && this.interaction?.marks.has(k));
+        const clickable =
+            (die !== null && this.interaction?.clickableDice.has(die)) || (k !== null && this.interaction?.marks.has(k)) || this.canPickLane(lane);
         this.canvas.style.cursor = clickable ? 'pointer' : '';
     };
 
@@ -619,10 +661,27 @@ export class MeridianWorld {
         const down = this.pointerDown;
         this.pointerDown = null;
         if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || performance.now() - down.t > 800) return;
-        const { cell, die } = this.pick(e);
+        const { cell, die, lane } = this.pick(e);
         if (die !== null) {
             this.disarmTouch();
             this.callbacks.tapDie(die);
+            return;
+        }
+        if (lane !== null) {
+            if (!this.canPickLane(lane)) {
+                this.disarmTouch(true);
+                return;
+            }
+            // Mouse clicks push at once; on touch the first tap previews and a second tap on the same lane confirms.
+            if (e.pointerType === 'mouse' || this.touchArmedLane === lane) {
+                this.disarmTouch(true);
+                this.callbacks.tapLane(lane);
+                return;
+            }
+            this.disarmTouch(true);
+            this.touchArmedLane = lane;
+            this.setHoverLane(lane);
+            this.callbacks.touchPreview(true);
             return;
         }
         if (!cell) {
@@ -641,6 +700,8 @@ export class MeridianWorld {
             this.disarmTouch();
             this.callbacks.tapCell(cell);
         } else {
+            this.touchArmedLane = null;
+            this.setHoverLane(null);
             this.touchArmedKey = k;
             this.hoverKey = k;
             this.callbacks.hoverCell(cell);
@@ -649,19 +710,22 @@ export class MeridianWorld {
     };
 
     private disarmTouch(clearHover = false): void {
-        if (this.touchArmedKey !== null) {
+        if (this.touchArmedKey !== null || this.touchArmedLane !== null) {
             this.touchArmedKey = null;
+            this.touchArmedLane = null;
             this.callbacks.touchPreview(false);
         }
         if (clearHover && this.hoverKey !== null) {
             this.hoverKey = null;
             this.callbacks.hoverCell(null);
         }
+        if (clearHover) this.setHoverLane(null);
     }
 
     private readonly onPointerLeave = (e: PointerEvent) => {
         if (e.pointerType !== 'mouse') return;
         this.setHoverDie(null);
+        this.setHoverLane(null);
         if (this.hoverKey !== null) {
             this.hoverKey = null;
             this.callbacks.hoverCell(null);
@@ -674,8 +738,11 @@ export class MeridianWorld {
         this.interaction = interaction;
         const hovered = interaction.hovered ? key(interaction.hovered) : null;
         if (this.touchArmedKey !== null && !interaction.marks.has(this.touchArmedKey)) this.disarmTouch();
-        this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
+        if (this.touchArmedLane !== null && !interaction.pickableLanes.has(this.touchArmedLane)) this.disarmTouch();
+        const resonantColor = interaction.armed ? PALETTE[interaction.armed] : '#ffffff';
+        this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor), interaction.resonant, resonantColor);
         this.board.setArmed(interaction.armed);
+        this.axis.setPickable(interaction.pickableLanes, interaction.laneColor, interaction.hoveredLane);
         if (interaction.selectedDie !== null && interaction.selectedDie !== this.selectedDie) this.sound.play('die-select');
         this.selectedDie = interaction.selectedDie;
         this.pushDiceInteraction();
@@ -691,6 +758,7 @@ export class MeridianWorld {
         for (const ghost of this.ghosts.values()) ghost.group.visible = false;
         for (const m of this.markers) m.visible = false;
         this.rift.setPreview(preview?.rift ?? null);
+        this.axis.setPreview(preview?.lanes ?? null);
         if (!preview) return;
         if (preview.ghost) {
             const id = `${preview.ghost.owner}-${preview.ghost.state}`;
@@ -829,9 +897,10 @@ export class MeridianWorld {
                 return;
             }
             case 'Rune Placed': {
-                const { player, position, state, override, dieId, element } = e.payload;
+                const { player, position, state, override, dieId, element, resonant } = e.payload;
+                const tone = resonant === true ? ' It resonates!' : resonant === false ? ' Off its element, it enters Exhausted.' : '';
                 this.callbacks.narrate(
-                    `${side(player)} places at ${Meridian.coordName(position)} with ${Meridian.faceName(element)}${override ? ' (Override)' : ''}.`
+                    `${side(player)} places at ${Meridian.coordName(position)} with ${Meridian.faceName(element)}${override ? ' (Override)' : ''}.${tone}`
                 );
                 void this.dice.use(dieId, a);
                 const to = cellCenter(position, RUNE_Y);
@@ -856,6 +925,15 @@ export class MeridianWorld {
                 token.group.rotation.y = 0;
                 void this.fx.ringWave(to, '#ffffff', 0.6, a, 0.4);
                 this.fx.sparks(to, sideColor(player), 10, 1.4, 0.45);
+                if (resonant) {
+                    // Resonance: the square answers in its element's color, and its region hums.
+                    const color = PALETTE[element];
+                    void this.fx.ringWave(cellCenter(position), color, 1.1, a, 0.55);
+                    this.fx.sparks(to.clone().setY(RUNE_Y + 0.25), color, 16, 1.9, 0.6);
+                    this.fx.flash(to, color, 1.5, 0.5);
+                    this.sound.play('charge', { rate: 1.25, volume: 0.55 });
+                    void this.board.flare(element, a);
+                }
                 await a.tween(0.16, (_k, t) => token.group.scale.set(1 + 0.12 * Math.sin(t * Math.PI), 1 - 0.2 * Math.sin(t * Math.PI), 1 + 0.12 * Math.sin(t * Math.PI)), ease.linear);
                 token.group.scale.setScalar(1);
                 return;
@@ -925,9 +1003,50 @@ export class MeridianWorld {
                 this.fx.flash(at, FX_COLOR.overflow, 1.8);
                 sfx('overflow');
                 if (token) void token.burst(a, 2);
-                const crux = e.payload.element ? this.cruxPosition(e.payload.element) : null;
-                const to = crux ? cellCenter(crux, TILE_TOP + 0.8) : this.rift.orbPosition();
+                let to: THREE.Vector3;
+                if (this.regionsMode && e.payload.element) {
+                    // Regions: the energy runs to the lane of the square's element.
+                    to = this.axis.markerPosition(e.payload.element);
+                } else {
+                    const crux = e.payload.element ? this.cruxPosition(e.payload.element) : null;
+                    to = crux ? cellCenter(crux, TILE_TOP + 0.8) : this.rift.orbPosition();
+                }
                 await this.fx.mote(at, to, FX_COLOR.overflow, a, 0.6);
+                return;
+            }
+            case 'Lane Pushed': {
+                const { player, dieId, face, element } = e.payload;
+                this.callbacks.narrate(`${side(player)} moves ${Meridian.faceName(element)} toward ${side(face)} with ${Meridian.faceName(face)}.`);
+                void this.dice.use(dieId, a);
+                sfx('rift-push');
+                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                await this.fx.mote(from, this.axis.markerPosition(element), sideColor(face), a, 0.6);
+                return;
+            }
+            case 'Lane Moved': {
+                const { element, to } = e.payload;
+                const name = Meridian.faceName(element);
+                this.callbacks.narrate(to === 0 ? `${name} is back on the axis line.` : `${name}: ${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}.`);
+                sfx('rift-move', { rate: 1 + Math.min(0.4, Math.abs(to) * 0.1) });
+                const moved = this.axis.moveTo(element, to, a);
+                this.fx.flash(this.axis.markerPosition(element), to > 0 ? PALETTE.light : to < 0 ? PALETTE.dark : PALETTE[element], 1.3);
+                await moved;
+                return;
+            }
+            case 'Element Claimed': {
+                const { player, element } = e.payload;
+                const name = Meridian.faceName(element);
+                const claimed = this.axis.claimCount(player) + 1;
+                const needed = this.shown?.options.claimsToWin ?? Meridian.DEFAULT_OPTIONS.claimsToWin;
+                this.callbacks.narrate(`${side(player)} claims ${name}!`);
+                this.callbacks.banner(`${side(player)} claims ${name}`, `${claimed} of ${needed} elements`);
+                sfx('crux-charge');
+                const at = this.axis.markerPosition(element);
+                this.fx.flash(at, sideColor(player), 2.4, 0.7);
+                this.fx.sparks(at, PALETTE[element], 22, 2.4, 0.8);
+                void this.fx.ringWave(at.clone().setY(0.3), sideColor(player), 1.2, a, 0.6);
+                void this.board.flare(element, a);
+                await this.axis.claim(element, player, a);
                 return;
             }
             case 'Crux Charged': {
@@ -994,7 +1113,10 @@ export class MeridianWorld {
                     this.tokens.delete(k);
                 }
                 if (!(await a.wait(0.2))) return;
-                await this.fx.mote(at.clone().setY(RUNE_Y + 0.3), this.rift.orbPosition(), FX_COLOR.shatter, a, 0.55);
+                // Regions: the shatter feeds the lane of the square's element; lines: the Rift.
+                const region = this.regionsMode ? (this.shown?.board[position.row]?.[position.col]?.region ?? null) : null;
+                const target = region ? this.axis.markerPosition(region) : this.rift.orbPosition();
+                await this.fx.mote(at.clone().setY(RUNE_Y + 0.3), target, FX_COLOR.shatter, a, 0.55);
                 return;
             }
             case 'Die Skipped': {
@@ -1010,7 +1132,8 @@ export class MeridianWorld {
                 return;
             case 'Game Ended': {
                 const { winner, reason } = e.payload;
-                const how = reason === 'rift-break' ? 'Rift Break' : reason === 'crux-lock' ? 'Crux Lock' : 'Attrition';
+                const how =
+                    reason === 'rift-break' ? 'Rift Break' : reason === 'crux-lock' ? 'Crux Lock' : reason === 'dominion' ? 'Dominion' : 'Attrition';
                 this.callbacks.narrate(winner === 'draw' ? 'The game is a draw.' : `${side(winner)} wins by ${how}!`);
                 sfx(winner !== 'draw' && (this.humanSide === null || winner === this.humanSide) ? 'win' : 'lose');
                 if (winner !== 'draw') {
@@ -1021,7 +1144,7 @@ export class MeridianWorld {
                         this.fx.sparks(at, sideColor(winner), 16, 2.6, 0.9);
                         void token.burst(a, 2.5);
                     }
-                    this.fx.flash(this.rift.orbPosition(), sideColor(winner), 3, 0.9);
+                    this.fx.flash(this.regionsMode ? this.axis.centerPosition() : this.rift.orbPosition(), sideColor(winner), 3, 0.9);
                 }
                 await a.wait(1.4);
                 return;
@@ -1052,13 +1175,29 @@ export class MeridianWorld {
     }
 
     private snap(state: Meridian.State, withoutDice = false): void {
-        const signature = JSON.stringify(state.cruxes);
-        if (signature !== this.cruxSignature) {
-            this.board.setCruxes(state.cruxes);
-            this.cruxSignature = signature;
+        const regions = Meridian.isRegions(state);
+        const map = regions ? state.board.map(row => row.map(c => c.region!)) : null;
+        const signature = map ? `regions:${JSON.stringify(map)}` : JSON.stringify(state.cruxes);
+        if (signature !== this.boardSignature) {
+            if (map) this.board.setRegions(map);
+            else this.board.setCruxes(state.cruxes);
+            this.boardSignature = signature;
+        }
+        if (regions !== this.regionsMode) {
+            // The Axis takes the Rift's place and reaches further left, so re-frame around it.
+            this.regionsMode = regions;
+            this.rift.group.visible = !regions;
+            this.axis.group.visible = regions;
+            const { bounds, focus } = computeLayout(this.areaAspect, regions);
+            this.layout = { ...this.layout, bounds, focus };
+            this.fit();
         }
         this.rift.setTarget(state.options.riftTarget);
         this.rift.setValue(state.rift);
+        if (regions) {
+            this.axis.setLength(state.options.laneLength);
+            this.axis.setLanes(state.lanes, state.claims);
+        }
 
         for (const row of state.board) {
             for (const cell of row) {
