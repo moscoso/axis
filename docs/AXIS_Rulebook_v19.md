@@ -6,9 +6,9 @@
 > **v19 is a design draft for playtesting.** The online game in `server/` and
 > `pwa/` still runs [v18](./AXIS_Rulebook_v18.md). v19 has its own rules engine
 > in `models/src/Meridian/` and local playtest pages at `/meridian` (2D) and
-> `/meridian-3d` in the PWA. This file matches Meridian rules draft **v1.3**,
-> the engine's default; the previous draft (v1.2) is still available as a
-> preset on the setup screen.
+> `/meridian-3d` in the PWA. This file matches Meridian rules draft **v1.3**;
+> the previous draft (v1.2) is still available as a preset on the setup screen.
+> The engine's default is now **[v2.0 (regions and the Axis)](./AXIS_Rules_v2.0.md)**.
 
 ---
 
