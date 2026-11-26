@@ -124,16 +124,11 @@
 .badge[data-kind='override'] { background: #4b4f6b; }
 .preview .badge { outline: 2px dashed rgba(255, 255, 255, 0.7); }
 
-// Regions map (v2.0): each square takes its element's color.
+// Regions map (v2.0): each square takes its element's color (--reg, set inline).
 .cell[data-region] {
-    --reg: #fff;
     background: color-mix(in srgb, var(--reg) 14%, #0b1020);
     border-color: color-mix(in srgb, var(--reg) 40%, transparent);
 }
-.cell[data-region='fire'] { --reg: var(--color-fire); }
-.cell[data-region='water'] { --reg: var(--color-water); }
-.cell[data-region='earth'] { --reg: var(--color-earth); }
-.cell[data-region='air'] { --reg: var(--color-air); }
 .region-icon {
     position: absolute;
     left: 6px;

@@ -25,6 +25,7 @@
                     [attr.data-row-el]="cell.rowElement"
                     [attr.data-col-el]="cell.colElement"
                     [attr.data-region]="cell.region"
+                    [style.--reg]="cell.region ? 'var(--color-' + cell.region + ')' : null"
                     [class.target]="isTarget(cell)"
                     [class.resonant]="isResonant(cell)"
                     [class.lit-region]="!!cell.region && armedElement() === cell.region"
