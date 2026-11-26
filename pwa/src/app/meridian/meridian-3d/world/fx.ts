@@ -45,7 +45,7 @@ export class Fx {
     private additive(color: THREE.ColorRepresentation, map?: THREE.Texture, boost = 1): THREE.MeshBasicMaterial {
         return new THREE.MeshBasicMaterial({
             color: new THREE.Color(color).multiplyScalar(boost),
-            map,
+            ...(map ? { map } : {}),
             transparent: true,
             depthWrite: false,
             blending: THREE.AdditiveBlending,

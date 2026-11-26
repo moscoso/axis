@@ -8,12 +8,13 @@ import { Meridian, PlayerSide, Position } from 'axis-models';
 import { AxisView } from './axis-view';
 import { BoardView, CellMark } from './board-view';
 import { DiceView } from './dice-view';
+import { CelestialEnvironment } from './environment';
 import { Fx } from './fx';
 import { cellCenter, computeLayout, Layout, RUNE_Y, TILE_TOP } from './layout';
 import { RiftView } from './rift-view';
 import { RuneKit, RuneToken } from './rune-view';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
-import { FX_COLOR, glowTexture, markerTexture, MarkerKind, PALETTE, ringTexture, tableTexture } from './textures';
+import { FX_COLOR, glowTexture, markerTexture, MarkerKind, PALETTE, ringTexture } from './textures';
 import { Animator, ease } from './tween';
 
 export interface WorldCallbacks {
@@ -69,6 +70,25 @@ export interface Interaction {
 
 const key = (p: Position) => p.row * 4 + p.col;
 
+/**
+ * How close a match is to its end, 0…1, for the environment: the furthest of
+ * how full the board is, how near a side is to its claims (regions), and how
+ * far the Rift has gone (lines).
+ */
+function matchProgress(state: Meridian.State): number {
+    if (state.phase === 'game-over') return 1;
+    const open = state.board.flat().filter(c => c.crux === null);
+    const fill = open.filter(c => c.rune).length / Math.max(1, open.length);
+    if (Meridian.isRegions(state)) {
+        const { claims } = Meridian.axisTally(state);
+        const length = state.options.laneLength;
+        const lean = Math.max(...Meridian.ELEMENTS.map(el => (state.claims[el] ? 0 : Math.abs(state.lanes[el]) / length)));
+        const claimed = Math.max(claims.light, claims.dark) / state.options.claimsToWin;
+        return Math.min(1, Math.max(fill, claimed + lean / (2 * state.options.claimsToWin)));
+    }
+    return Math.min(1, Math.max(fill, Math.abs(state.rift) / state.options.riftTarget));
+}
+
 /** Render settings per quality level; the world steps down a level after sustained slow frames. */
 const QUALITY = [
     { dpr: 1.25, pixels: 2.0e6 }, // 0: no bloom
@@ -101,7 +121,7 @@ class SupplyStack {
             const coin = new THREE.Mesh(this.kit.geometry[this.side], this.kit.materials[this.side]);
             coin.scale.setScalar(0.72);
             coin.rotation.x = faceUp === 'active' ? 0 : Math.PI;
-            if (this.side === 'dark') coin.rotation.y = Math.PI / 6;
+            coin.rotation.y = this.kit.yaw[this.side];
             const column = Math.floor(i / 8);
             coin.position.set(column * 0.68 - 0.34, 0.06 + (i % 8) * 0.13, 0);
             coin.castShadow = true;
@@ -134,7 +154,12 @@ class SupplyStack {
 export class MeridianWorld {
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
-    private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
+    /** The far plane leaves room for the environment's distant layers. */
+    private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.1, 600);
+    /** Scratch vectors for the render loop, so it allocates nothing per frame. */
+    private readonly camRight = new THREE.Vector3();
+    private readonly camUp = new THREE.Vector3();
+    private readonly camOffset = new THREE.Vector3();
     private composer: EffectComposer | null = null;
     private bloom: UnrealBloomPass | null = null;
     private readonly key: THREE.DirectionalLight;
@@ -161,8 +186,8 @@ export class MeridianWorld {
     private readonly ghosts = new Map<string, RuneToken>();
     private readonly markers: THREE.Sprite[] = [];
     private readonly markerTextures = new Map<MarkerKind, THREE.Texture>();
-    private readonly stars: THREE.Points;
-    private readonly motes: THREE.Points;
+    /** Sky, platform, distant structures and ambient particles. */
+    private readonly environment = new CelestialEnvironment();
 
     private layout: Layout = computeLayout(16 / 9);
     /** The HUD area's aspect ratio, kept so a change of map can re-frame without a resize. */
@@ -214,21 +239,25 @@ export class MeridianWorld {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.05;
+        this.renderer.toneMappingExposure = 1.0;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         const mobile = Math.min(window.innerWidth, window.innerHeight) < 600;
         this.quality = mobile ? 1 : 2;
 
-        this.scene.background = new THREE.Color(PALETTE.bg0);
-        this.scene.fog = new THREE.Fog(PALETTE.bg0, 26, 60);
+        this.scene.background = this.environment.background;
+        this.scene.fog = this.environment.fog;
+        this.environment.setQuality(this.quality);
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        this.scene.environmentIntensity = 0.3;
+        this.scene.environmentIntensity = 0.45;
         pmrem.dispose();
 
-        this.scene.add(new THREE.HemisphereLight('#8ea2ff', '#05060c', 0.55));
-        this.key = new THREE.DirectionalLight('#fff1dc', 2.1);
+        // Lighting: cool navy-violet ambience, one warm golden key that casts the
+        // shadows, a cool violet rim from behind, and a faint warm back light from
+        // the monument behind Dark's side.
+        this.scene.add(new THREE.HemisphereLight('#8290e8', '#120c22', 0.5));
+        this.key = new THREE.DirectionalLight('#ffdcaa', 2.3);
         this.key.position.set(-5, 12, 7);
         this.key.target.position.set(1, 0, 0);
         this.key.castShadow = true;
@@ -237,23 +266,15 @@ export class MeridianWorld {
         this.key.shadow.bias = -0.0004;
         this.key.shadow.normalBias = 0.02;
         this.scene.add(this.key, this.key.target);
-        const rim = new THREE.DirectionalLight('#6a7dff', 0.7);
-        rim.position.set(6, 5, -9);
-        this.scene.add(rim);
-
-        const table = new THREE.Mesh(
-            new THREE.CircleGeometry(34, 72),
-            new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.95, metalness: 0.05 })
-        );
-        table.rotation.x = -Math.PI / 2;
-        table.receiveShadow = true;
-        this.scene.add(table);
+        const rim = new THREE.DirectionalLight('#8a7dff', 0.95);
+        rim.position.set(6, 6, -10);
+        const back = new THREE.DirectionalLight('#ffb867', 0.35);
+        back.position.set(0, 7, -20);
+        this.scene.add(rim, back);
 
         const glow = glowTexture();
         this.fx = new Fx(glow, ringTexture());
         this.dice.sound = this.sound;
-        this.stars = this.makeStars(glow);
-        this.motes = this.makeMotes(glow);
         this.supplies = { light: new SupplyStack(this.kit, 'light'), dark: new SupplyStack(this.kit, 'dark') };
         this.scene.add(
             this.board.group,
@@ -264,8 +285,7 @@ export class MeridianWorld {
             this.fx.group,
             this.supplies.light.group,
             this.supplies.dark.group,
-            this.stars,
-            this.motes
+            this.environment.group
         );
 
         for (let i = 0; i < 6; i++) {
@@ -310,60 +330,6 @@ export class MeridianWorld {
         composer.addPass(new OutputPass());
         this.composer = composer;
         this.bloom = bloom;
-    }
-
-    private makeStars(glow: THREE.Texture): THREE.Points {
-        const count = 900;
-        const positions = new Float32Array(count * 3);
-        const colors = new Float32Array(count * 3);
-        const palette = ['#ffffff', '#b19cff', '#6abeff', '#f5efe0', '#ffd9a0'].map(c => new THREE.Color(c));
-        for (let i = 0; i < count; i++) {
-            const r = 55 + Math.random() * 30;
-            const theta = Math.random() * Math.PI * 2;
-            const phi = Math.acos(Math.random() * 0.95);
-            positions.set([r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi) - 6, r * Math.sin(phi) * Math.sin(theta)], i * 3);
-            const c = palette[i % palette.length];
-            colors.set([c.r, c.g, c.b], i * 3);
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        return new THREE.Points(
-            geo,
-            new THREE.PointsMaterial({
-                size: 0.55,
-                map: glow,
-                vertexColors: true,
-                transparent: true,
-                depthWrite: false,
-                fog: false,
-                blending: THREE.AdditiveBlending,
-                opacity: 0.85,
-            })
-        );
-    }
-
-    /** Slow motes drifting up around the board. */
-    private makeMotes(glow: THREE.Texture): THREE.Points {
-        const count = 70;
-        const positions = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) {
-            positions.set([(Math.random() - 0.5) * 16, Math.random() * 4, (Math.random() - 0.5) * 12], i * 3);
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        return new THREE.Points(
-            geo,
-            new THREE.PointsMaterial({
-                size: 0.09,
-                map: glow,
-                color: new THREE.Color('#9fb4ff').multiplyScalar(1.4),
-                transparent: true,
-                depthWrite: false,
-                blending: THREE.AdditiveBlending,
-                opacity: 0.6,
-            })
-        );
     }
 
     setReducedMotion(reduced: boolean): void {
@@ -461,7 +427,8 @@ export class MeridianWorld {
         const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(
             i => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
         );
-        const elevation = THREE.MathUtils.degToRad(this.layout.portrait ? 60 : 54);
+        // A little more top-down than a tabletop view, so all 16 squares read clearly.
+        const elevation = THREE.MathUtils.degToRad(this.layout.portrait ? 63 : 57);
         const dir = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation));
         const ndcW = (area.width / W) * 2 * 0.94;
         const ndcH = (area.height / H) * 2 * 0.92;
@@ -539,15 +506,7 @@ export class MeridianWorld {
                 ghost.group.position.y = RUNE_Y + 0.12 + (still ? 0 : Math.sin(this.time * 3) * 0.05);
             }
         }
-        if (!still) {
-            this.stars.rotation.y += dt * 0.004;
-            const attr = this.motes.geometry.getAttribute('position') as THREE.BufferAttribute;
-            for (let i = 0; i < attr.count; i++) {
-                const y = attr.getY(i) + dt * 0.22;
-                attr.setY(i, y > 4 ? 0 : y);
-            }
-            attr.needsUpdate = true;
-        }
+        this.environment.tick(dt, still);
 
         // Pull in on the board while the tray is empty; back out for the next roll.
         const focusStep = still ? 1 : Math.min(1, dt * 2.2);
@@ -558,13 +517,13 @@ export class MeridianWorld {
 
         // Parallax: the camera eases toward the pointer, around a fixed target.
         this.parallax.lerp(this.parallaxGoal, Math.min(1, dt * 3));
-        const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-        const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+        const right = this.camRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
+        const up = this.camUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
         const drift = still ? 0 : 1;
         const introScale = 1 + 0.45 * this.intro;
         this.camera.position
             .copy(this.baseTarget)
-            .add(this.baseCamPos.clone().sub(this.baseTarget).multiplyScalar(introScale))
+            .add(this.camOffset.copy(this.baseCamPos).sub(this.baseTarget).multiplyScalar(introScale))
             .addScaledVector(right, drift * (this.parallax.x * 0.45 + Math.sin(this.time * 0.25) * 0.08))
             .addScaledVector(up, drift * (this.parallax.y * 0.3 + Math.cos(this.time * 0.2) * 0.05));
         this.camera.lookAt(this.baseTarget);
@@ -593,6 +552,7 @@ export class MeridianWorld {
         if (this.slowWindows >= 2) {
             this.slowWindows = 0;
             this.quality--;
+            this.environment.setQuality(this.quality);
             if (this.quality === 0) this.setupComposer();
             this.resize();
         }
@@ -1041,6 +1001,7 @@ export class MeridianWorld {
                 this.callbacks.narrate(`${side(player)} claims ${name}!`);
                 this.callbacks.banner(`${side(player)} claims ${name}`, `${claimed} of ${needed} elements`);
                 sfx('crux-charge');
+                this.environment.surge(PALETTE[element], 0.8);
                 const at = this.axis.markerPosition(element);
                 this.fx.flash(at, sideColor(player), 2.4, 0.7);
                 this.fx.sparks(at, PALETTE[element], 22, 2.4, 0.8);
@@ -1106,6 +1067,7 @@ export class MeridianWorld {
                 const at = cellCenter(position, RUNE_Y);
                 this.callbacks.narrate(`Shatter at ${Meridian.coordName(position)}!`);
                 sfx('shatter', { rate: 0.92 + Math.random() * 0.16 });
+                this.environment.surge(FX_COLOR.shatter, 0.35);
                 if (token) {
                     this.fx.shatter(at, [token.kit.materials[token.owner][0], token.kit.materials[token.owner][2]], FX_COLOR.shatter);
                     token.group.removeFromParent();
@@ -1136,7 +1098,9 @@ export class MeridianWorld {
                     reason === 'rift-break' ? 'Rift Break' : reason === 'crux-lock' ? 'Crux Lock' : reason === 'dominion' ? 'Dominion' : 'Attrition';
                 this.callbacks.narrate(winner === 'draw' ? 'The game is a draw.' : `${side(winner)} wins by ${how}!`);
                 sfx(winner !== 'draw' && (this.humanSide === null || winner === this.humanSide) ? 'win' : 'lose');
+                this.environment.setProgress(1);
                 if (winner !== 'draw') {
+                    this.environment.surge(sideColor(winner), 1);
                     this.callbacks.banner(`${side(winner)} wins`, `by ${how}`);
                     for (const [k, token] of this.tokens) {
                         if (token.owner !== winner) continue;
@@ -1231,6 +1195,7 @@ export class MeridianWorld {
         this.focusGoal = state.phase !== 'draft' && this.dice.trayCount === 0 ? 1 : 0;
         for (const c of state.cruxes) this.board.setDial(c.element, state.cruxDials?.[c.element] ?? 0);
         this.shown = state;
+        this.environment.setProgress(matchProgress(state));
         if (this.layoutPending && !this.running) this.applyLayout();
     }
 
@@ -1244,6 +1209,8 @@ export class MeridianWorld {
         this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
         window.removeEventListener('pointermove', this.onWindowPointer);
         window.matchMedia('(prefers-reduced-motion: reduce)').removeEventListener('change', this.onMotionPreference);
+        // First: the environment owns textures held only in shader uniforms and instancing buffers, which the sweep misses.
+        this.environment.dispose();
         this.scene.traverse(o => {
             if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
                 o.geometry?.dispose();
