@@ -15,9 +15,44 @@
 .dice { @include hud.dice-row; }
 .muted { color: rgba(255, 255, 255, 0.5); font-size: 0.85rem; }
 
-.compact {
-    padding: 8px 10px;
-    h2 { font-size: 0.75rem; margin-bottom: 4px; }
-    .stats { gap: 2px 8px; font-size: 0.72rem; margin-bottom: 4px; }
-    .dice { min-height: 0; gap: 6px; }
+// The 3D HUD's card: one big number that decides the game, everything else small.
+.card {
+    --side: #fff;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-left: 4px solid var(--side);
+    background: rgba(11, 16, 32, 0.9);
+    &[data-side='light'] { --side: var(--color-light); }
+    &[data-side='dark'] { --side: var(--color-dark); }
+    &.turn { box-shadow: 0 0 0 1px var(--side), 0 0 18px color-mix(in srgb, var(--side) 35%, transparent); }
+    h2 { margin: 0 0 4px; font-size: 0.95rem; color: var(--side); }
+    .dice { margin-top: 8px; min-height: 0; gap: 6px; }
+}
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag {
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--side) 60%, transparent);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.headline {
+    text-align: right;
+    line-height: 1;
+    b { display: block; font-family: var(--font-display); font-size: 1.9rem; }
+    span { font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+}
+.facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin: 8px 0 0;
+    font-size: 0.75rem;
+    div { display: flex; gap: 4px; }
+    dt { color: rgba(255, 255, 255, 0.6); }
+    dd { margin: 0; font-weight: 700; }
 }
