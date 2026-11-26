@@ -24,6 +24,9 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Rune Exhausted',
 	'Rune Shattered',
 	'Rift Moved',
+	'Lane Pushed',
+	'Lane Moved',
+	'Element Claimed',
 	'Die Skipped',
 	'Round Ended',
 	'Game Ended',
@@ -36,13 +39,16 @@ export type EffectCause = 'pulse' | 'aim' | 'rally';
 
 interface Payloads {
 	/**
-	 * `rngCursor`: draws already used to place the Cruxes (random layouts).
+	 * `rngCursor`: draws already used to lay out the board.
+	 * `regions`: each square's element on the regions map (`cruxes` is then
+	 * empty); absent on the lines map.
 	 * `players`: who plays each side at a hosted table; null in local play.
 	 */
 	'Game Started': {
 		seed: number;
 		options: Options;
 		cruxes: Crux[];
+		regions?: Element[][];
 		rngCursor: number;
 		players: Record<PlayerSide, string> | null;
 	};
@@ -53,7 +59,11 @@ interface Payloads {
 	'Turn Started': { player: PlayerSide; phase: 'draft' | 'inscribe'; step: number };
 	/** `forced`: the last die in the pool, handed to the player whose pick it was. */
 	'Die Drafted': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
-	/** `override` is the player's Rune exhausted to place off-line (see its Rune Exhausted). */
+	/**
+	 * `override` is the player's Rune exhausted to place off-line (see its Rune
+	 * Exhausted). `resonant` (regions map): the die matched the square's
+	 * element, so the Rune entered Active and its pulse can shatter.
+	 */
 	'Rune Placed': {
 		player: PlayerSide;
 		dieId: number;
@@ -61,6 +71,7 @@ interface Payloads {
 		position: Position;
 		state: RuneState;
 		override?: Position;
+		resonant?: boolean;
 	};
 	/** A new Rune pulses: `+` to orthogonal friends, `×` to diagonal enemies. Effects follow. */
 	'Pulse Fired': { player: PlayerSide; position: Position };
@@ -102,10 +113,35 @@ interface Payloads {
 		position?: Position;
 		cause: 'overflow' | 'shatter' | 'push';
 	};
+	/**
+	 * Regions: a Light or Dark die moves `element`'s lane one step toward the
+	 * die's color (`face`), whoever uses it. A Lane Moved follows.
+	 */
+	'Lane Pushed': { player: PlayerSide; dieId: number; face: PlayerSide; element: Element };
+	/**
+	 * Regions: one step of an element's lane toward `toward`, caused by
+	 * `player`. Positive is toward Light. `position` is the square of the
+	 * Overflow or Shatter that moved it; a push has none. Claimed lanes never move.
+	 */
+	'Lane Moved': {
+		player: PlayerSide;
+		toward: PlayerSide;
+		element: Element;
+		from: number;
+		to: number;
+		position?: Position;
+		cause: 'overflow' | 'shatter' | 'push';
+	};
+	/** Regions: a lane reached `player`'s end, so they claim its element and the lane locks. */
+	'Element Claimed': { player: PlayerSide; element: Element };
 	/** `auto`: the engine skipped it because the die had no legal use. */
 	'Die Skipped': { player: PlayerSide; dieId: number; face: Face; auto: boolean };
 	'Round Ended': { round: number };
-	/** `score` is set when the game ended by Attrition under points scoring. */
+	/**
+	 * `score` is set when the game ended by Attrition under points scoring.
+	 * `axis` (regions map): elements claimed, lanes leaning each way (claims
+	 * included) and their total lean (positive toward Light).
+	 */
 	'Game Ended': {
 		winner: PlayerSide | 'draw';
 		reason: WinReason;
@@ -113,6 +149,7 @@ interface Payloads {
 		active: Record<PlayerSide, number>;
 		cruxes: Record<PlayerSide, number>;
 		score?: Record<PlayerSide, number>;
+		axis?: { claims: Record<PlayerSide, number>; leaning: Record<PlayerSide, number>; lean: number };
 	};
 }
 

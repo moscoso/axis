@@ -12,13 +12,13 @@ import { DEFAULT_OPTIONS, State } from './types';
 export function applyEvent(s: State, e: MeridianEvent): void {
 	switch (e.type) {
 		case 'Game Started': {
-			const { seed, options, cruxes, rngCursor, players } = e.payload;
+			const { seed, options, cruxes, regions, rngCursor, players } = e.payload;
 			Object.assign(s, emptyState(), { lastEvents: s.lastEvents, lastEffects: s.lastEffects });
 			s.phase = 'draft';
 			s.players = players ? { ...players } : null;
 			s.options = { ...options };
 			s.cruxes = cruxes.map(c => ({ ...c, position: { ...c.position } }));
-			s.board = buildBoard(s.cruxes);
+			s.board = buildBoard(s.cruxes, regions ?? null);
 			s.supply = { light: options.supply, dark: options.supply };
 			s.rngSeed = seed;
 			s.rngCursor = rngCursor;
@@ -49,6 +49,7 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 		}
 		case 'Rune Aimed':
 		case 'Rift Pushed':
+		case 'Lane Pushed':
 		case 'Die Skipped':
 			die(s, e.payload.dieId).used = true;
 			return;
@@ -69,6 +70,12 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			return;
 		case 'Rift Moved':
 			s.rift = e.payload.to;
+			return;
+		case 'Lane Moved':
+			s.lanes[e.payload.element] = e.payload.to;
+			return;
+		case 'Element Claimed':
+			s.claims[e.payload.element] = e.payload.player;
 			return;
 		case 'Game Ended':
 			s.phase = 'game-over';
@@ -111,6 +118,8 @@ export function emptyState(): State {
 		supply: { light: 0, dark: 0 },
 		rift: 0,
 		cruxDials: { fire: 0, water: 0, earth: 0, air: 0 },
+		lanes: { fire: 0, water: 0, earth: 0, air: 0 },
+		claims: { fire: null, water: null, earth: null, air: null },
 		rngSeed: 0,
 		rngCursor: 0,
 		options: DEFAULT_OPTIONS,
@@ -129,6 +138,8 @@ export function cloneState(state: State): State {
 		dice: state.dice.map(d => ({ ...d })),
 		supply: { ...state.supply },
 		cruxDials: { ...state.cruxDials },
+		lanes: { ...state.lanes },
+		claims: { ...state.claims },
 		lastEvents: [],
 		lastEffects: [],
 	};

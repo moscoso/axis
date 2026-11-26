@@ -4,11 +4,14 @@ import type { MeridianEvent } from './events';
 
 export type { Position };
 
-/** The four Meridian elements. Each Crux owns one, along its row and column. */
+/**
+ * The four elements. On the lines map each Crux owns a row and a column; on
+ * the regions map each element owns a region of four squares.
+ */
 export type Element = 'fire' | 'water' | 'earth' | 'air';
 export const ELEMENTS: Element[] = ['fire', 'water', 'earth', 'air'];
 
-/** A die face: one of the four elements, or a side color used for Aim. */
+/** A die face: one of the four elements, or a side color (Aim on the lines map, the Axis on the regions map). */
 export type Face = Element | PlayerSide;
 export const FACES: Face[] = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
 
@@ -23,11 +26,13 @@ export interface Rune {
 
 export interface Cell {
 	position: Position;
-	/** Element of the Crux that owns this cell's row. */
+	/** Element of the Crux that owns this cell's row. On the regions map, the square's own element. */
 	rowElement: Element;
-	/** Element of the Crux that owns this cell's column. */
+	/** Element of the Crux that owns this cell's column. On the regions map, the square's own element. */
 	colElement: Element;
-	/** Set on the four Crux squares, which can never hold a Rune. */
+	/** The square's element on the regions map; null on the lines map. */
+	region: Element | null;
+	/** Set on the four Crux squares, which can never hold a Rune (lines map only). */
 	crux: Element | null;
 	rune: Rune | null;
 }
@@ -47,9 +52,16 @@ export interface Die {
 
 /** `setup`: no game dealt yet (a hosted table waiting for players). */
 export type Phase = 'setup' | 'draft' | 'inscribe' | 'game-over';
-export type Layout = 'pinwheel' | 'random';
+/**
+ * Lines map: where the Cruxes sit (`quadrants` falls back to `pinwheel`).
+ * Regions map: the shape of the four regions. Elements are shuffled onto the
+ * quadrants or pinwheel arms (and the arms spin either way); `random`
+ * scatters each element's four squares anywhere.
+ */
+export type Layout = 'pinwheel' | 'random' | 'quadrants';
 export type DraftOrder = 'alternate' | 'snake';
-export type WinReason = 'rift-break' | 'crux-lock' | 'attrition';
+export type WinReason = 'rift-break' | 'crux-lock' | 'dominion' | 'attrition';
+export type MapKind = 'lines' | 'regions';
 
 /** Playtest knobs from the rulebook's open decisions. */
 export interface Options {
@@ -83,10 +95,43 @@ export interface Options {
 	 * Runes + 2 per Crux held + Rift steps on your side (v1.3).
 	 */
 	scoring: 'active' | 'points';
+	/**
+	 * lines (v1.x): elements own rows and columns, each with a Crux square.
+	 * regions (v2.0): every square has one element, in four regions of four. A
+	 * Rune placed in its own region resonates, and the Axis (one lane per
+	 * element) replaces the Rift and the Cruxes. The lines-only options above
+	 * (Rift, Cruxes, Aim, runesEnter, scoring) do nothing on the regions map.
+	 */
+	map: MapKind;
+	/** Regions: steps from the axis line to either end of each element's lane. */
+	laneLength: number;
+	/** Regions: claimed elements needed to win by Dominion. */
+	claimsToWin: number;
 }
 
-/** Named rule sets. `v1.3` is the current design; `v1.2` is the previous playtest build. */
-export const PRESETS: Record<'v1.3' | 'v1.2', Options> = {
+const LINES = { map: 'lines', laneLength: 3, claimsToWin: 2 } as const;
+
+/**
+ * Named rule sets. `v2.0` is the regions design and the default; `v1.3` and
+ * `v1.2` are the earlier lines builds.
+ */
+export const PRESETS: Record<'v2.0' | 'v1.3' | 'v1.2', Options> = {
+	'v2.0': {
+		riftTarget: 6,
+		supply: 8,
+		runesEnter: 'active',
+		layout: 'pinwheel',
+		draftOrder: 'alternate',
+		overflowTo: 'crux',
+		cruxDial: 2,
+		cruxLock: false,
+		wildCrux: false,
+		riftPush: 'off',
+		scoring: 'active',
+		map: 'regions',
+		laneLength: 3,
+		claimsToWin: 2,
+	},
 	'v1.3': {
 		riftTarget: 6,
 		supply: 8,
@@ -99,6 +144,7 @@ export const PRESETS: Record<'v1.3' | 'v1.2', Options> = {
 		wildCrux: true,
 		riftPush: 'own',
 		scoring: 'points',
+		...LINES,
 	},
 	'v1.2': {
 		riftTarget: 6,
@@ -112,10 +158,11 @@ export const PRESETS: Record<'v1.3' | 'v1.2', Options> = {
 		wildCrux: false,
 		riftPush: 'off',
 		scoring: 'active',
+		...LINES,
 	},
 };
 
-export const DEFAULT_OPTIONS: Options = PRESETS['v1.3'];
+export const DEFAULT_OPTIONS: Options = PRESETS['v2.0'];
 
 export type EffectKind = 'placed' | 'charged' | 'overflow' | 'exhausted' | 'shattered' | 'override';
 
@@ -153,6 +200,13 @@ export interface State {
 	 * held by the side its dial leans toward; 0 is neutral.
 	 */
 	cruxDials: Record<Element, number>;
+	/**
+	 * Regions: each element's lane on the Axis, from −laneLength (Dark) to
+	 * +laneLength (Light), starting on the axis line at 0.
+	 */
+	lanes: Record<Element, number>;
+	/** Regions: who claimed each element (its lane reached their end and locked there). */
+	claims: Record<Element, PlayerSide | null>;
 	rngSeed: number;
 	rngCursor: number;
 	options: Options;
@@ -175,6 +229,7 @@ export type Action =
 	| { type: 'draft'; dieId: number }
 	| { type: 'place'; dieId: number; target: Position; override?: Position }
 	| { type: 'aim'; dieId: number; target: Position }
-	| { type: 'push'; dieId: number }
+	/** Lines: push the Rift. Regions: move `element`'s lane one step toward the die's color. */
+	| { type: 'push'; dieId: number; element?: Element }
 	| { type: 'rally'; dieIds: [number, number] }
 	| { type: 'pass'; dieId: number };

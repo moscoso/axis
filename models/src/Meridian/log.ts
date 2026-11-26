@@ -44,9 +44,10 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Rune Placed': {
-				const { player, position, element, override } = e.payload;
+				const { player, position, element, override, resonant } = e.payload;
 				const how = override ? ` with Override from ${coordName(override)}` : '';
-				line(player, `${sideName(player)} places at ${coordName(position)} with ${faceName(element)}${how}.`, true);
+				const tone = resonant === undefined ? '' : resonant ? ', resonant' : ', not resonant';
+				line(player, `${sideName(player)} places at ${coordName(position)} with ${faceName(element)}${how}${tone}.`, true);
 				break;
 			}
 			case 'Rune Aimed':
@@ -55,6 +56,11 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 			case 'Rift Pushed':
 				line(e.payload.player, `${sideName(e.payload.player)} pushes the Rift with ${faceName(e.payload.face)}.`, true);
 				break;
+			case 'Lane Pushed': {
+				const { player, face, element } = e.payload;
+				line(player, `${sideName(player)} moves ${faceName(element)} toward ${sideName(face)} with ${faceName(face)}.`, true);
+				break;
+			}
 			case 'Rallied': {
 				const { player, element, flipped } = e.payload;
 				line(player, `${sideName(player)} rallies ${faceName(element)}: ${flipped} Rune${flipped === 1 ? '' : 's'} flip to Active.`);
@@ -83,6 +89,12 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 			case 'Rift Moved':
 				if (e.payload.cause === 'push') effect(`Rift ${e.payload.to}`);
 				break;
+			case 'Lane Moved':
+				effect(`${faceName(e.payload.element)} ${laneText(e.payload.to)}`);
+				break;
+			case 'Element Claimed':
+				effect(`${sideName(e.payload.player)} claims ${faceName(e.payload.element)}`);
+				break;
 			case 'Game Ended':
 				line(e.payload.winner === 'draw' ? null : e.payload.winner, endText(e.payload));
 				break;
@@ -99,7 +111,18 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 	return out;
 }
 
+/** A lane position as players say it: "Light 2", "Dark 1" or "even". */
+export const laneText = (lane: number): string => (lane > 0 ? `Light ${lane}` : lane < 0 ? `Dark ${-lane}` : 'even');
+
 function endText(p: MeridianEventPayload<'Game Ended'>): string {
+	if (p.axis) {
+		const { claims, leaning, lean } = p.axis;
+		if (p.winner !== 'draw' && p.reason === 'dominion') {
+			return `${sideName(p.winner)} claims ${claims[p.winner]} elements and wins by Dominion.`;
+		}
+		const tally = `Lanes leaning: Light ${leaning.light}, Dark ${leaning.dark} (total lean ${laneText(lean)}).`;
+		return `${tally} ${p.winner === 'draw' ? 'The game is a draw.' : `${sideName(p.winner)} wins by Attrition.`}`;
+	}
 	if (p.winner !== 'draw' && p.reason === 'rift-break') {
 		return `The Rift reaches ${Math.abs(p.rift)} on ${sideName(p.winner)}'s side. ${sideName(p.winner)} wins by Rift Break.`;
 	}

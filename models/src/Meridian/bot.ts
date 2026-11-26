@@ -6,8 +6,10 @@ import {
 	heldCruxes,
 	heldDice,
 	inscriptionsFor,
+	isRegions,
 	legalActions,
 	opponent,
+	resonates,
 	riftSign,
 	simulateInscription,
 } from './rules';
@@ -23,20 +25,35 @@ export function evaluate(state: State, me: PlayerSide): number {
 	}
 	const them = opponent(me);
 	const runes = countRunes(state);
+	const board = 3 * (runes[me].active - runes[them].active) + 1.5 * (runes[me].exhausted - runes[them].exhausted) - risk(state, me) + risk(state, them);
+	if (isRegions(state)) return board + axisValue(state, me);
+
 	const dialLean = ELEMENTS.reduce((sum, el) => sum + state.cruxDials[el], 0) * riftSign(me);
 	const mine = heldCruxes(state, me).length;
 	const theirs = heldCruxes(state, them).length;
 	const lockThreat = state.options.cruxLock ? 8 * (Number(mine >= 3) - Number(theirs >= 3)) : 0;
-	return (
-		4 * state.rift * riftSign(me) +
-		3 * (runes[me].active - runes[them].active) +
-		1.5 * (runes[me].exhausted - runes[them].exhausted) -
-		risk(state, me) +
-		risk(state, them) +
-		dialLean +
-		3 * (mine - theirs) +
-		lockThreat
-	);
+	return 4 * state.rift * riftSign(me) + board + dialLean + 3 * (mine - theirs) + lockThreat;
+}
+
+/**
+ * Regions: the Axis from `me`'s side. A claim is worth a lot (two win), a lane
+ * one step from either end is a threat, and each step of lean counts a little.
+ */
+function axisValue(state: State, me: PlayerSide): number {
+	const limit = state.options.laneLength;
+	let value = 0;
+	for (const element of ELEMENTS) {
+		const claim = state.claims[element];
+		if (claim) {
+			value += claim === me ? 30 : -30;
+			continue;
+		}
+		const lean = state.lanes[element] * riftSign(me);
+		value += 5 * lean;
+		if (lean === limit - 1) value += 6;
+		if (lean === -(limit - 1)) value -= 6;
+	}
+	return value;
 }
 
 /**
@@ -47,9 +64,11 @@ export function evaluate(state: State, me: PlayerSide): number {
 function risk(state: State, side: PlayerSide): number {
 	const them = opponent(side);
 	const dice = state.phase === 'inscribe' ? heldDice(state, them) : [];
-	const canDrain = dice.some(d => d.face === side);
+	const regions = isRegions(state);
+	const canDrain = !regions && dice.some(d => d.face === side);
 	const elements = dice.map(d => d.face).filter(isElement);
 	const canOverride =
+		!regions &&
 		elements.length > 0 &&
 		state.supply[them] > 0 &&
 		openCells(state.board).some(c => c.rune?.owner === them && c.rune.state === 'active');
@@ -60,6 +79,8 @@ function risk(state: State, side: PlayerSide): number {
 		const empties = emptyDiagonals(state, cell.position);
 		const reachable = state.supply[them] > 0 && empties.some(p => {
 			const target = state.board[p.row][p.col];
+			// Regions: only a resonant Rune shatters, so the die must match the square.
+			if (regions) return elements.some(e => resonates(target, e));
 			return canOverride || elements.some(e => inElementLines(target, e));
 		});
 		if (canDrain || reachable) total += 2;
@@ -110,11 +131,17 @@ function draftValue(state: State, me: PlayerSide, action: Action): number {
 	return bestUse(state, me, die) + 0.6 * bestUse(state, opponent(me), die) + (pairs ? 1 : 0);
 }
 
+/**
+ * The most `player` could gain by using `die` now. On the regions map a Light
+ * or Dark die always moves a lane, possibly toward the opponent, so its best use
+ * can be negative: taking the other color is then about choosing the least harm.
+ */
 function bestUse(state: State, player: PlayerSide, die: Die): number {
 	const base = evaluate(state, player);
-	let best = 0;
-	for (const action of inscriptionsFor(state, player, [{ ...die, owner: player, used: false }])) {
+	const uses = inscriptionsFor(state, player, [{ ...die, owner: player, used: false }]);
+	let best = uses.length && isRegions(state) && !isElement(die.face) ? -Infinity : 0;
+	for (const action of uses) {
 		best = Math.max(best, evaluate(simulateInscription(state, player, die, action), player) - base);
 	}
-	return best;
+	return best === -Infinity ? 0 : best;
 }

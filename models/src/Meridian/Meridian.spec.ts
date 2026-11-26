@@ -6,7 +6,7 @@ import { effectsOf, MeridianEvent, MeridianEventOf, MeridianEventType } from './
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
 import { applyAction, createGame, inscribeOrder, legalActions, validateAction } from './rules';
-import { Action, ELEMENTS, Face, Options, Position, PRESETS, RuneState, State } from './types';
+import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, RuneState, State } from './types';
 import { mulberry32 } from '../Utility/rng';
 
 /** These suites pin the v1.2 rules; the v1.3 suite at the end uses the defaults. */
@@ -565,7 +565,7 @@ describe('Meridian', () => {
 		});
 	});
 
-	describe('v1.3 rules (the defaults)', () => {
+	describe('v1.3 rules', () => {
 		const V13 = PRESETS['v1.3'];
 		const only = <T extends MeridianEventType>(s: State, type: T) =>
 			s.lastEvents.filter((e): e is MeridianEventOf<T> => e.type === type).map(e => e.payload);
@@ -582,8 +582,8 @@ describe('Meridian', () => {
 			return s;
 		};
 
-		it('defaults to v1.3: Runes enter Active and Overflow feeds Cruxes', () => {
-			const s = createGame(1);
+		it('enters Runes Active and feeds Overflow to the Cruxes', () => {
+			const s = createGame(1, V13);
 			expect(s.options).to.deep.equal(V13);
 			expect(s.cruxDials).to.deep.equal({ fire: 0, water: 0, earth: 0, air: 0 });
 		});
@@ -715,7 +715,7 @@ describe('Meridian', () => {
 		it('carries enough in events to rebuild the Crux dials and Rift through whole games', () => {
 			for (let seed = 0; seed < 40; seed++) {
 				const rng = mulberry32(seed);
-				let s = createGame(seed, seed % 4 === 0 ? { layout: 'random', riftPush: 'either' } : {});
+				let s = createGame(seed, seed % 4 === 0 ? { ...V13, layout: 'random', riftPush: 'either' } : V13);
 				for (let i = 0; i < 500 && s.phase !== 'game-over'; i++) {
 					const actions = legalActions(s);
 					const action = seed % 2 ? chooseBotAction(s, rng) : actions[Math.floor(rng() * actions.length)];
@@ -739,13 +739,242 @@ describe('Meridian', () => {
 		});
 	});
 
+	describe('v2.0 regions (the defaults)', () => {
+		const V20 = PRESETS['v2.0'];
+		const only = <T extends MeridianEventType>(s: State, type: T) =>
+			s.lastEvents.filter((e): e is MeridianEventOf<T> => e.type === type).map(e => e.payload);
+
+		/**
+		 * A fixed map for these tests (games shuffle it):
+		 *   A1 B1 A2 B2 Fire · C1 D1 C2 D2 Water · A3 B3 A4 B4 Air · C3 D3 C4 D4 Earth
+		 */
+		const MAP: Element[][] = [
+			['fire', 'fire', 'water', 'water'],
+			['fire', 'fire', 'water', 'water'],
+			['air', 'air', 'earth', 'earth'],
+			['air', 'air', 'earth', 'earth'],
+		];
+		const regionsAt = (spec: Parameters<typeof inscribing>[0]): State => {
+			const s = inscribing({ ...spec, options: { ...V20, ...spec.options } });
+			for (const cell of s.board.flat()) {
+				const element = MAP[cell.position.row][cell.position.col];
+				Object.assign(cell, { region: element, rowElement: element, colElement: element });
+			}
+			return s;
+		};
+		/** Light to act (step 1) holding one die; Dark has nothing left this round. */
+		const lightWith = (face: Face, runes: RuneSpec[] = []) =>
+			regionsAt({ step: 1, dice: [{ face: 'water', owner: 'dark', used: true }, { face, owner: 'light' }], runes });
+		/** Dark to act (step 0) holding one die. */
+		const darkWith = (face: Face, runes: RuneSpec[] = []) => regionsAt({ step: 0, dice: [{ face, owner: 'dark' }], runes });
+
+		describe('the board', () => {
+			const squares = (s: State, element: Element) =>
+				s.board.flat().filter(c => c.region === element).map(c => c.position);
+
+			it('opens all 16 squares, four of each element, with no Cruxes', () => {
+				for (const layout of ['quadrants', 'pinwheel', 'random'] as const) {
+					const s = createGame(7, { layout });
+					expect(s.options).to.deep.equal({ ...V20, layout });
+					expect(s.cruxes).to.deep.equal([]);
+					expect(openCells(s.board)).to.have.length(16);
+					for (const el of ELEMENTS) expect(squares(s, el), `${layout} ${el}`).to.have.length(4);
+				}
+			});
+
+			it('makes each quadrant one element, shuffled from game to game', () => {
+				const corners = new Set<string>();
+				for (let seed = 0; seed < 20; seed++) {
+					const s = createGame(seed, { layout: 'quadrants' });
+					for (const el of ELEMENTS) {
+						const rows = new Set(squares(s, el).map(p => Math.floor(p.row / 2)));
+						const cols = new Set(squares(s, el).map(p => Math.floor(p.col / 2)));
+						expect(rows.size + cols.size, `seed ${seed} ${el}`).to.equal(2);
+					}
+					corners.add(s.board[0][0].region!);
+				}
+				expect(corners.size).to.be.greaterThan(1);
+			});
+
+			it('gives every pinwheel arm one centre square, spinning either way', () => {
+				const spins = new Set<string>();
+				for (let seed = 0; seed < 20; seed++) {
+					const s = createGame(seed, { layout: 'pinwheel' });
+					for (const el of ELEMENTS) {
+						const centre = squares(s, el).filter(p => p.row >= 1 && p.row <= 2 && p.col >= 1 && p.col <= 2);
+						expect(centre, `seed ${seed} ${el}`).to.have.length(1);
+					}
+					// The arm holding A1 runs along row 1 (one spin) or down column A (the other).
+					spins.add(s.board[0][1].region === s.board[0][0].region ? 'row' : 'column');
+				}
+				expect([...spins].sort()).to.deep.equal(['column', 'row']);
+			});
+
+			it('carries the map in Game Started, so replay rebuilds it', () => {
+				const s = createGame(5, { layout: 'random' });
+				const started = only(s, 'Game Started')[0];
+				expect(started.regions).to.deep.equal(s.board.map(row => row.map(c => c.region)));
+				expect(replay(s.lastEvents).board).to.deep.equal(s.board);
+			});
+		});
+
+		describe('Resonance', () => {
+			it('enters a Rune Active on its own element, Exhausted anywhere else', () => {
+				const home = applyAction(lightWith('fire'), { type: 'place', dieId: 1, target: at('B2') });
+				expect(rune(home, 'B2')).to.deep.equal({ owner: 'light', state: 'active' });
+				expect(only(home, 'Rune Placed')[0]).to.include({ resonant: true, state: 'active' });
+
+				const away = applyAction(lightWith('fire'), { type: 'place', dieId: 1, target: at('C2') });
+				expect(rune(away, 'C2')).to.deep.equal({ owner: 'light', state: 'exhausted' });
+				expect(only(away, 'Rune Placed')[0]).to.include({ resonant: false, state: 'exhausted' });
+			});
+
+			it('lets any element go on any empty square, with no Override', () => {
+				const s = lightWith('fire', [['A1', 'dark', 'active']]);
+				const places = legalActions(s).filter(a => a.type === 'place');
+				expect(places).to.have.length(15);
+				expect(places.some(a => a.type === 'place' && a.override)).to.equal(false);
+				expect(validateAction(s, { type: 'place', dieId: 1, target: at('C3'), override: at('A1') })).to.match(/no Override/);
+			});
+
+			it('only shatters from a resonant Rune; any Rune can exhaust', () => {
+				const target: RuneSpec[] = [['C3', 'dark', 'exhausted']];
+				const resonant = applyAction(lightWith('fire', target), { type: 'place', dieId: 1, target: at('B2') });
+				expect(rune(resonant, 'C3')).to.equal(null);
+				expect(only(resonant, 'Lane Moved')).to.deep.equal([
+					{ player: 'light', toward: 'light', element: 'earth', from: 0, to: 1, position: at('C3'), cause: 'shatter' },
+				]);
+
+				const flat = applyAction(lightWith('air', target), { type: 'place', dieId: 1, target: at('B2') });
+				expect(rune(flat, 'C3')).to.deep.equal({ owner: 'dark', state: 'exhausted' });
+				expect(only(flat, 'Rune Shattered')).to.deep.equal([]);
+
+				const worn = applyAction(lightWith('air', [['C3', 'dark', 'active']]), { type: 'place', dieId: 1, target: at('B2') });
+				expect(rune(worn, 'C3')).to.deep.equal({ owner: 'dark', state: 'exhausted' });
+			});
+		});
+
+		describe('the Axis', () => {
+			it('moves the lane of the overflowing square toward whoever charged it', () => {
+				// Earth on A3 (an Air square, so not resonant) still pulses: + reaches Light's Active Rune on A2, a Fire square.
+				const s = applyAction(lightWith('earth', [['A2', 'light', 'active']]), { type: 'place', dieId: 1, target: at('A3') });
+				expect(only(s, 'Overflow')[0]).to.include({ element: 'fire' });
+				expect(s.lanes).to.deep.equal({ fire: 1, water: 0, earth: 0, air: 0 });
+			});
+
+			it('lets a Light or Dark die move any unclaimed lane toward its own color', () => {
+				const s = darkWith('light');
+				expect(legalActions(s).map(a => (a.type === 'push' ? a.element : a.type)).sort()).to.deep.equal(['air', 'earth', 'fire', 'water']);
+				expect(validateAction(s, { type: 'aim', dieId: 0, target: at('A1') })).to.match(/move the Axis/);
+				expect(validateAction(s, { type: 'push', dieId: 0 })).to.match(/Choose which element/);
+
+				const next = applyAction(s, { type: 'push', dieId: 0, element: 'water' });
+				expect(next.lanes.water).to.equal(1);
+				expect(next.lastEvents.slice(0, 2)).to.deep.equal([
+					{ type: 'Lane Pushed', payload: { player: 'dark', dieId: 0, face: 'light', element: 'water' } },
+					{ type: 'Lane Moved', payload: { player: 'dark', toward: 'light', element: 'water', from: 0, to: 1, cause: 'push' } },
+				]);
+			});
+
+			it('claims an element at the end of its lane and locks it there', () => {
+				const s = lightWith('light', [['A2', 'light', 'active']]);
+				s.lanes.fire = 2;
+				const claimed = applyAction(s, { type: 'push', dieId: 1, element: 'fire' });
+				expect(only(claimed, 'Element Claimed')).to.deep.equal([{ player: 'light', element: 'fire' }]);
+				expect(claimed.claims.fire).to.equal('light');
+				expect(claimed.lanes.fire).to.equal(3);
+
+				const locked = darkWith('dark', [['A2', 'light', 'active']]);
+				Object.assign(locked.lanes, { fire: 3 });
+				locked.claims.fire = 'light';
+				expect(validateAction(locked, { type: 'push', dieId: 0, element: 'fire' })).to.match(/already claimed/);
+				expect(legalActions(locked)).to.have.length(3);
+
+				// An Overflow on a claimed element's square leaves its lane alone.
+				const overflow = lightWith('air', [['A2', 'light', 'active']]);
+				Object.assign(overflow.lanes, { fire: 3 });
+				overflow.claims.fire = 'light';
+				const after = applyAction(overflow, { type: 'place', dieId: 1, target: at('A3') });
+				expect(only(after, 'Overflow')).to.have.length(1);
+				expect(only(after, 'Lane Moved')).to.deep.equal([]);
+			});
+
+			it('wins by Dominion on the second claim, even one handed over by the other color', () => {
+				const s = lightWith('light');
+				s.claims.air = 'light';
+				Object.assign(s.lanes, { air: 3, fire: 2 });
+				const won = applyAction(s, { type: 'push', dieId: 1, element: 'fire' });
+				expect(won.phase).to.equal('game-over');
+				expect(won).to.include({ winner: 'light', winReason: 'dominion' });
+				expect(only(won, 'Game Ended')[0].axis).to.deep.equal({ claims: { light: 2, dark: 0 }, leaning: { light: 2, dark: 0 }, lean: 6 });
+
+				const forced = darkWith('light');
+				forced.claims.air = 'light';
+				Object.assign(forced.lanes, { air: 3, fire: 2 });
+				expect(applyAction(forced, { type: 'push', dieId: 0, element: 'fire' })).to.include({ winner: 'light', winReason: 'dominion' });
+			});
+
+			it('decides Attrition by lanes leaning, then total lean, then Active Runes', () => {
+				const ending = (lanes: Partial<State['lanes']>) => {
+					const s = regionsAt({ step: 3, dice: [{ face: 'water', owner: 'light' }], runes: [['A1', 'dark', 'active']] });
+					s.supply.light = 0;
+					Object.assign(s.lanes, lanes);
+					return applyAction(s, { type: 'pass', dieId: 0 });
+				};
+				const byLanes = ending({ fire: 1, water: 2, air: -1 });
+				expect(byLanes).to.include({ winner: 'light', winReason: 'attrition' });
+				expect(ending({ fire: 2, air: -1 })).to.include({ winner: 'light' });
+				expect(ending({ fire: 1, air: -2 })).to.include({ winner: 'dark' });
+				expect(ending({})).to.include({ winner: 'dark' });
+				expect(logOf(byLanes.lastEvents).at(-1)!.text).to.equal('Lanes leaning: Light 2, Dark 1 (total lean Light 2). Light wins by Attrition.');
+			});
+		});
+
+		it('rallies the Exhausted Runes in the element\'s region', () => {
+			const s = regionsAt({
+				step: 1,
+				dice: [{ face: 'water', owner: 'dark', used: true }, { face: 'fire', owner: 'light' }, { face: 'fire', owner: 'light' }],
+				runes: [['A1', 'light', 'exhausted'], ['C1', 'light', 'exhausted']],
+			});
+			const next = applyAction(s, { type: 'rally', dieIds: [1, 2] });
+			expect(rune(next, 'A1')!.state).to.equal('active');
+			expect(rune(next, 'C1')!.state).to.equal('exhausted');
+		});
+
+		it('logs Resonance and the lanes', () => {
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'exhausted']]), { type: 'place', dieId: 1, target: at('B2') });
+			expect(logOf(s.lastEvents)[0].text).to.equal('Light places at B2 with Fire, resonant. Shattered C3; Earth Light 1.');
+			const pushed = applyAction(darkWith('light'), { type: 'push', dieId: 0, element: 'water' });
+			expect(logOf(pushed.lastEvents)[0].text).to.equal('Dark moves Water toward Light with Light. Water Light 1.');
+		});
+
+		it('plays whole games to an end, on every layout', () => {
+			const reasons = new Set<string>();
+			for (let seed = 0; seed < 24; seed++) {
+				const rng = mulberry32(seed);
+				let s = createGame(seed, { layout: (['quadrants', 'pinwheel', 'random'] as const)[seed % 3] });
+				for (let i = 0; i < 500 && s.phase !== 'game-over'; i++) s = applyAction(s, chooseBotAction(s, rng));
+				expect(s.phase, `seed ${seed}`).to.equal('game-over');
+				reasons.add(s.winReason!);
+			}
+			expect([...reasons]).to.include('dominion');
+		});
+	});
+
 	describe('event sourcing', () => {
 		/** The state without the per-action fields, which describe a step rather than the position. */
 		const position = (s: State) => ({ ...s, lastEvents: [], lastEffects: [] });
 
 		it('rebuilds every state by folding its events, and whole games by replay', () => {
-			const variants: Partial<Options>[] = [{}, PRESETS['v1.2'], { layout: 'random', riftPush: 'either' }];
-			for (let seed = 0; seed < 30; seed++) {
+			const variants: Partial<Options>[] = [
+				{},
+				PRESETS['v1.2'],
+				{ ...PRESETS['v1.3'], layout: 'random', riftPush: 'either' },
+				{ layout: 'quadrants' },
+				{ layout: 'random', draftOrder: 'snake' },
+				PRESETS['v1.3'],
+			];
+			for (let seed = 0; seed < 36; seed++) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, variants[seed % variants.length]);
 				const stream = [...s.lastEvents];
