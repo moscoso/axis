@@ -24,7 +24,10 @@
                     class="cell"
                     [attr.data-row-el]="cell.rowElement"
                     [attr.data-col-el]="cell.colElement"
+                    [attr.data-region]="cell.region"
                     [class.target]="isTarget(cell)"
+                    [class.resonant]="isResonant(cell)"
+                    [class.lit-region]="!!cell.region && armedElement() === cell.region"
                     [class.lit-row]="armedElement() === cell.rowElement"
                     [class.lit-col]="armedElement() === cell.colElement"
                     [class.placed]="wasPlaced(cell)"
@@ -34,8 +37,12 @@
                     (click)="cellClick.emit(cell.position)"
                     (mouseenter)="cellHover.emit(cell.position)"
                     (focus)="cellHover.emit(cell.position)">
-                    <span class="line row" aria-hidden="true"></span>
-                    <span class="line col" aria-hidden="true"></span>
+                    @if (cell.region; as region) {
+                        <span class="region-icon material-symbols-outlined" aria-hidden="true">{{ icon[region] }}</span>
+                    } @else {
+                        <span class="line row" aria-hidden="true"></span>
+                        <span class="line col" aria-hidden="true"></span>
+                    }
                     @if (cell.rune; as rune) {
                         <span class="rune" [attr.data-owner]="rune.owner" [attr.data-state]="rune.state"></span>
                     } @else if (ghost()?.key === key(cell.position)) {

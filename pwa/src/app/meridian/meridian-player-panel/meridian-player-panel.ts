@@ -38,7 +38,9 @@ import { MeridianController } from '../meridian.controller';
                             }
                             <div><dt>Exhausted</dt><dd>{{ c[side()].exhausted }}</dd></div>
                             <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
-                            @if (s.options.overflowTo === 'crux') {
+                            @if (game.regions()) {
+                                <div><dt>Claimed</dt><dd>{{ game.claimCount(side()) }}/{{ s.options.claimsToWin }}</dd></div>
+                            } @else if (s.options.overflowTo === 'crux') {
                                 <div><dt>Cruxes</dt><dd>{{ game.heldCount(side()) }}</dd></div>
                             }
                         </dl>
@@ -77,7 +79,9 @@ import { MeridianController } from '../meridian.controller';
                         <span>Supply <b>{{ s.supply[side()] }}</b></span>
                         <span>Active <b>{{ c[side()].active }}</b></span>
                         <span>Exhausted <b>{{ c[side()].exhausted }}</b></span>
-                        @if (s.options.overflowTo === 'crux') {
+                        @if (game.regions()) {
+                            <span>Claimed <b>{{ game.claimCount(side()) }}/{{ s.options.claimsToWin }}</b></span>
+                        } @else if (s.options.overflowTo === 'crux') {
                             <span>Cruxes <b>{{ game.heldCount(side()) }}</b></span>
                         }
                         @if (game.score(side()) !== null) {

@@ -30,8 +30,10 @@ export class MeridianBoard {
     readonly board = input.required<Meridian.Cell[][]>();
     /** Squares the current selection can act on. */
     readonly targets = input<ReadonlySet<number>>(new Set());
-    /** Lights up this element's row and column while its die is armed. */
+    /** Lights up this element's row and column (or region) while its die is armed. */
     readonly armedElement = input<Meridian.Element | null>(null);
+    /** Regions: target squares where the armed die resonates. */
+    readonly resonant = input<ReadonlySet<number>>(new Set());
     /** What the latest action did, or what the hovered move would do. */
     readonly effects = input<Meridian.CellEffect[]>([]);
     /** True when `effects` is a preview of the hovered move rather than history. */
@@ -72,6 +74,10 @@ export class MeridianBoard {
         return this.targets().has(cellKey(cell.position));
     }
 
+    isResonant(cell: Meridian.Cell): boolean {
+        return this.resonant().has(cellKey(cell.position));
+    }
+
     /** Dial pips left to right: Dark's (−max … −1), then Light's (1 … max). */
     readonly dialSteps = computed(() => {
         const max = this.dialMax();
@@ -91,6 +97,7 @@ export class MeridianBoard {
             return `${coord}, ${cell.crux} Crux${held}`;
         }
         const rune = cell.rune ? `, ${cell.rune.owner} ${cell.rune.state} Rune` : ', empty';
+        if (cell.region) return `${coord}, ${cell.region} square${this.isResonant(cell) ? ', resonates' : ''}${rune}`;
         return `${coord}, ${cell.rowElement} row, ${cell.colElement} column${rune}`;
     }
 }

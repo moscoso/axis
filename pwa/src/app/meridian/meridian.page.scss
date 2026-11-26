@@ -58,3 +58,51 @@
 
 .panel { @include hud.panel; }
 .dice { @include hud.dice-row; }
+
+// The Axis (regions map): one lane per element, Dark's end on the left.
+.axis-track { display: flex; flex-direction: column; gap: 4px; width: min(92vw, 520px); }
+.ends {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 4.6rem 0 6.4rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.55);
+}
+.lane {
+    --el: #fff;
+    display: grid;
+    grid-template-columns: 6rem 1fr 4.2rem;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: default;
+    .track { justify-content: center; }
+    .slot.marker { background: var(--el); box-shadow: 0 0 12px var(--el); }
+    &.pickable { cursor: pointer; border-color: color-mix(in srgb, var(--el) 50%, transparent); }
+    &.pickable:hover, &.pickable:focus-visible { outline: none; background: color-mix(in srgb, var(--el) 14%, transparent); }
+    &:disabled { opacity: 1; }
+    &[data-claim] .track { opacity: 0.55; }
+}
+.lane[data-el='fire'] { --el: var(--color-fire); }
+.lane[data-el='water'] { --el: var(--color-water); }
+.lane[data-el='earth'] { --el: var(--color-earth); }
+.lane[data-el='air'] { --el: var(--color-air); }
+.lane-name {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--el);
+    font-size: 0.8rem;
+    text-transform: capitalize;
+    .material-symbols-outlined { font-size: 1.1rem; }
+}
+.claim { font-size: 0.7rem; color: rgba(255, 255, 255, 0.8); text-align: left; }
+.lane[data-claim='light'] .claim { color: var(--color-light); }
+.lane[data-claim='dark'] .claim { color: var(--color-dark); }

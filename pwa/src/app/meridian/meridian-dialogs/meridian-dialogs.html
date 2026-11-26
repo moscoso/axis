@@ -3,6 +3,26 @@
     <div class="overlay" (click)="game.rulesOpen.set(false)">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
             <h2 id="rules-title">How to play</h2>
+            @if (o.map === 'regions') {
+            <ul class="rules">
+                <li>
+                    <b>Each round</b> roll 4 dice.
+                    @if (o.draftOrder === 'snake') {
+                        Draft lead, other, other, lead; then act lead, other, lead, other.
+                    } @else {
+                        Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.
+                    }
+                </li>
+                <li><b>Element die:</b> place a Rune on any empty square. On a square of its own element it <b>resonates</b> and enters Active; anywhere else it enters Exhausted.</li>
+                <li><b>Pulse +</b> (orthogonal) charges your Runes: Exhausted → Active. An Active Rune overflows instead.</li>
+                <li><b>Pulse ×</b> (diagonal) hits enemy Runes: Active → Exhausted. Only a resonant Rune can shatter an Exhausted one.</li>
+                <li><b>The Axis</b> has one lane per element. An Overflow or a Shatter on a square moves that element's lane 1 toward whoever caused it.</li>
+                <li><b>Light / Dark die:</b> move any unclaimed lane 1 toward the die's color. Taking your opponent's color still helps them, but you choose the lane.</li>
+                <li><b>Claim</b> an element when its lane reaches your end ({{ o.laneLength }} steps); it locks there. Claim {{ o.claimsToWin }} to win by <b>Dominion</b>.</li>
+                <li><b>Rally:</b> two dice of the same element turn all your Exhausted Runes in its region Active. Uses both actions.</li>
+                <li><b>Attrition:</b> when the board fills or a supply runs out, the side with more lanes leaning its way wins; then the total lean; then Active Runes.</li>
+            </ul>
+            } @else {
             <ul class="rules">
                 <li><b>Each round</b> roll 4 dice. Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.</li>
                 <li><b>Element die:</b> place a Rune ({{ o.runesEnter === 'active' ? 'it enters Active' : 'it enters Exhausted' }}) in that element's row or column. It pulses.</li>
@@ -32,6 +52,7 @@
                     {{ o.scoring === 'points' ? 'the higher score wins: Active Runes + 2 per Crux held + Rift steps on your side.' : 'the most Active Runes wins; the Rift breaks ties.' }}
                 </li>
             </ul>
+            }
             <div class="row">
                 <button type="button" class="btn primary" (click)="game.rulesOpen.set(false)">Close</button>
             </div>
@@ -44,11 +65,12 @@
     <div class="overlay">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <h2 id="setup-title">New game</h2>
-            <p class="muted">AXIS v19 playtest build. v1.3 is the current rulebook; v1.2 is the previous build.</p>
+            <p class="muted">AXIS playtest build. v2.0 is the regions design; v1.3 and v1.2 are the earlier builds.</p>
 
             <div class="field">
                 <span class="label">Rules</span>
                 <div class="seg">
+                    <button type="button" [class.on]="game.preset() === 'v2.0'" (click)="game.applyPreset('v2.0')">v2.0</button>
                     <button type="button" [class.on]="game.preset() === 'v1.3'" (click)="game.applyPreset('v1.3')">v1.3</button>
                     <button type="button" [class.on]="game.preset() === 'v1.2'" (click)="game.applyPreset('v1.2')">v1.2</button>
                     @if (game.preset() === 'custom') {
@@ -74,6 +96,24 @@
             }
 
             <h3 class="group">Rules options</h3>
+            @if (o.map === 'regions') {
+                <div class="field">
+                    <span class="label">Lane length</span>
+                    <div class="stepper">
+                        <button type="button" aria-label="Shorter lanes" (click)="game.stepOption('laneLength', -1, 2, 5)">−</button>
+                        <b>{{ o.laneLength }}</b>
+                        <button type="button" aria-label="Longer lanes" (click)="game.stepOption('laneLength', 1, 2, 5)">+</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Claims to win</span>
+                    <div class="stepper">
+                        <button type="button" aria-label="Fewer claims to win" (click)="game.stepOption('claimsToWin', -1, 1, 4)">−</button>
+                        <b>{{ o.claimsToWin }}</b>
+                        <button type="button" aria-label="More claims to win" (click)="game.stepOption('claimsToWin', 1, 1, 4)">+</button>
+                    </div>
+                </div>
+            } @else {
             <div class="field">
                 <span class="label">New Runes enter</span>
                 <div class="seg">
@@ -135,6 +175,7 @@
                     <button type="button" aria-label="Raise Rift target" (click)="game.stepOption('riftTarget', 1, 3, 10)">+</button>
                 </div>
             </div>
+            }
 
             <h3 class="group">Table</h3>
             <div class="field">
@@ -145,9 +186,12 @@
                 </div>
             </div>
             <div class="field">
-                <span class="label">Crux layout</span>
+                <span class="label">{{ o.map === 'regions' ? 'Regions' : 'Crux layout' }}</span>
                 <div class="seg">
-                    <button type="button" [class.on]="o.layout === 'pinwheel'" (click)="game.setOption('layout', 'pinwheel')">Pinwheel</button>
+                    @if (o.map === 'regions') {
+                        <button type="button" [class.on]="o.layout === 'quadrants'" (click)="game.setOption('layout', 'quadrants')">Quadrants</button>
+                    }
+                    <button type="button" [class.on]="o.layout === 'pinwheel' || (o.map !== 'regions' && o.layout === 'quadrants')" (click)="game.setOption('layout', 'pinwheel')">Pinwheel</button>
                     <button type="button" [class.on]="o.layout === 'random'" (click)="game.setOption('layout', 'random')">Random</button>
                 </div>
             </div>

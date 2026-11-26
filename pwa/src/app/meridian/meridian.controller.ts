@@ -33,8 +33,21 @@ const rulesKey = (o: Meridian.Options): string => JSON.stringify({ ...o, layout:
 const WIN_REASON: Record<Meridian.WinReason, string> = {
     'rift-break': 'Rift Break',
     'crux-lock': 'Crux Lock',
+    dominion: 'Dominion',
     attrition: 'Attrition',
 };
+
+/** One element's lane on the Axis, as the views draw it. */
+export interface LaneView {
+    element: Meridian.Element;
+    /** −laneLength (Dark) … +laneLength (Light); the hovered move's result while previewing. */
+    value: number;
+    /** The value now, so a view can show where a preview would move it. */
+    current: number;
+    claim: PlayerSide | null;
+    /** The move that pushes this lane with the selected Light/Dark die, if it can. */
+    action: Meridian.Action | null;
+}
 
 const BOT_DELAY_MS = 700;
 
@@ -66,6 +79,8 @@ export class MeridianController {
     readonly overrideMode = signal(false);
     readonly overrideFrom = signal<Position | null>(null);
     readonly hovered = signal<Position | null>(null);
+    /** Regions: the Axis lane under the pointer, previewed like a hovered square. */
+    readonly hoveredLane = signal<Meridian.Element | null>(null);
 
     /** True while a view is still animating the latest change. */
     readonly busy = signal(false);
@@ -120,10 +135,52 @@ export class MeridianController {
 
     readonly rally = computed(() => this.legal().find(a => a.type === 'rally') ?? null);
 
-    /** Pushing the Rift with the selected Light/Dark die, when the rules allow it. */
+    /** The regions map (v2.0): Resonance, and the Axis instead of the Rift and Cruxes. */
+    readonly regions = computed(() => {
+        const s = this.state();
+        return s ? Meridian.isRegions(s) : this.setup().options.map === 'regions';
+    });
+
+    /** Pushing the Rift with the selected Light/Dark die, when the rules allow it (lines map). */
     readonly push = computed(() => {
         const die = this.selectedDie();
-        return die ? (this.legal().find(a => a.type === 'push' && a.dieId === die.id) ?? null) : null;
+        if (!die || this.regions()) return null;
+        return this.legal().find(a => a.type === 'push' && a.dieId === die.id) ?? null;
+    });
+
+    /** Regions: the Axis lanes, with the selected Light/Dark die's move on each it can push. */
+    readonly lanes = computed<LaneView[]>(() => {
+        const s = this.state();
+        if (!s || !Meridian.isRegions(s)) return [];
+        const shown = this.preview() ?? s;
+        const die = this.selectedDie();
+        return Meridian.ELEMENTS.map(element => ({
+            element,
+            value: shown.lanes[element],
+            current: s.lanes[element],
+            claim: shown.claims[element],
+            action:
+                die && !Meridian.isElement(die.face)
+                    ? (this.legal().find(a => a.type === 'push' && a.dieId === die.id && a.element === element) ?? null)
+                    : null,
+        }));
+    });
+
+    /** Regions: the positions along one lane, Dark's end (−laneLength) to Light's (+laneLength). */
+    readonly laneSlots = computed(() => {
+        const n = this.state()?.options.laneLength ?? 3;
+        return Array.from({ length: 2 * n + 1 }, (_, i) => i - n);
+    });
+
+    /** Regions: true while the selected die is a Light or Dark die waiting for a lane. */
+    readonly pickingLane = computed(() => this.lanes().some(l => l.action));
+
+    /** Regions: the selected element die's own squares, where it resonates. */
+    readonly resonantKeys = computed<ReadonlySet<number>>(() => {
+        const s = this.state();
+        const face = this.armedElement();
+        if (!s || !face || !Meridian.isRegions(s)) return new Set();
+        return new Set(s.board.flat().filter(c => c.region === face && !c.rune).map(c => cellKey(c.position)));
     });
 
     /** The selected element die can go anywhere because its Crux is held by the player. */
@@ -143,13 +200,19 @@ export class MeridianController {
     /** The dials to draw (the hovered move's result while previewing), or null when Overflow feeds the Rift. */
     readonly dialsShown = computed(() => {
         const s = this.state();
-        if (!s || s.options.overflowTo !== 'crux') return null;
+        if (!s || s.options.overflowTo !== 'crux' || Meridian.isRegions(s)) return null;
         return (this.preview() ?? s).cruxDials;
     });
 
     heldCount(side: PlayerSide): number {
         const s = this.state();
         return s ? Meridian.heldCruxes(s, side).length : 0;
+    }
+
+    /** Regions: elements `side` has claimed on the Axis. */
+    claimCount(side: PlayerSide): number {
+        const s = this.state();
+        return s ? Meridian.axisTally(s).claims[side] : 0;
     }
 
     /** End-of-game points so far, under points scoring. */
@@ -161,7 +224,7 @@ export class MeridianController {
     readonly canOverride = computed(() => {
         const s = this.state();
         const die = this.selectedDie();
-        if (!s || !die || !Meridian.isElement(die.face) || s.supply[s.turn] <= 0) return false;
+        if (!s || !die || !Meridian.isElement(die.face) || s.supply[s.turn] <= 0 || Meridian.isRegions(s)) return false;
         return s.board.flat().some(c => c.rune?.owner === s.turn && c.rune.state === 'active');
     });
 
@@ -196,8 +259,13 @@ export class MeridianController {
 
     readonly targetKeys = computed<ReadonlySet<number>>(() => new Set(this.targets().keys()));
 
-    /** The move the hovered square would make, if it makes one. */
-    readonly hoveredAction = computed(() => {
+    /** The move the hovered square (or, on the regions map, the hovered lane) would make, if it makes one. */
+    readonly hoveredAction = computed<Meridian.Action | null>(() => {
+        const lane = this.hoveredLane();
+        const die = this.selectedDie();
+        if (lane && die && !Meridian.isElement(die.face)) {
+            return this.legal().find(a => a.type === 'push' && a.dieId === die.id && a.element === lane) ?? null;
+        }
         const h = this.hovered();
         const target = h ? this.targets().get(cellKey(h)) : undefined;
         return target && target !== 'override-source' ? target : null;
@@ -255,6 +323,18 @@ export class MeridianController {
         if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
         const die = this.selectedDie();
         if (!die) return `${who}: choose one of your dice${this.rally() ? ', or Rally' : ''}.`;
+        if (Meridian.isRegions(s)) {
+            if (!Meridian.isElement(die.face)) {
+                const toward = Meridian.sideName(die.face);
+                return die.face === s.turn
+                    ? `${who}: move a lane one step toward ${toward}. Pick an element on the Axis.`
+                    : `${who}: this die moves a lane toward ${toward}. Pick the lane where it hurts least.`;
+            }
+            if (this.targets().size === 0) return `${who}: no empty square left. Use your other die.`;
+            const name = Meridian.faceName(die.face);
+            const article = /^[AEIOU]/.test(name) ? 'an' : 'a';
+            return `${who}: place anywhere. On ${article} ${name} square it resonates: enters Active and can shatter.`;
+        }
         const push = this.push() ? ', or push the Rift' : '';
         if (this.targets().size === 0 && !this.overrideMode()) {
             if (this.push()) return `${who}: no Rune to Aim at. Push the Rift, or use your other die.`;
@@ -290,6 +370,10 @@ export class MeridianController {
         const s = this.state();
         if (!s) return '';
         const c = Meridian.countRunes(s);
+        if (Meridian.isRegions(s)) {
+            const { claims, leaning } = Meridian.axisTally(s);
+            return `Claimed: Light ${claims.light}, Dark ${claims.dark} · Lanes leaning: Light ${leaning.light}, Dark ${leaning.dark} · Active Runes: Light ${c.light.active}, Dark ${c.dark.active}`;
+        }
         const cruxes = `Cruxes: Light ${this.heldCount('light')}, Dark ${this.heldCount('dark')}`;
         if (s.options.scoring === 'points') {
             return `Score: Light ${this.score('light')}, Dark ${this.score('dark')} · ${cruxes} · Rift ${s.rift}`;
@@ -351,6 +435,12 @@ export class MeridianController {
         if (action) this.commit(action);
     }
 
+    /** Regions: push `element`'s lane with the selected Light/Dark die. */
+    onLane(element: Meridian.Element): void {
+        const action = this.lanes().find(l => l.element === element)?.action;
+        if (action && this.canAct()) this.commit(action);
+    }
+
     undo(): void {
         const h = this.history();
         if (h.length <= 1) return;
@@ -377,7 +467,7 @@ export class MeridianController {
         this.setup.update(s => ({ ...s, options: { ...s.options, [key]: value } }));
     }
 
-    stepOption(key: 'riftTarget' | 'supply' | 'cruxDial', delta: number, min: number, max: number): void {
+    stepOption(key: 'riftTarget' | 'supply' | 'cruxDial' | 'laneLength' | 'claimsToWin', delta: number, min: number, max: number): void {
         const value = Math.min(max, Math.max(min, this.setup().options[key] + delta));
         this.setOption(key, value);
     }
@@ -439,5 +529,6 @@ export class MeridianController {
         this.overrideMode.set(false);
         this.overrideFrom.set(null);
         this.hovered.set(null);
+        this.hoveredLane.set(null);
     }
 }

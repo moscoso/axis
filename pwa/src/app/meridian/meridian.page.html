@@ -13,6 +13,43 @@
 @if (game.state(); as s) {
     <div class="layout">
         <main class="play">
+            @if (game.regions()) {
+                <div class="axis-track" role="group" aria-label="The Axis: one lane per element">
+                    <div class="ends" aria-hidden="true"><span>Dark</span><span>Light</span></div>
+                    @for (lane of game.lanes(); track lane.element) {
+                        <button
+                            type="button"
+                            class="lane"
+                            [attr.data-el]="lane.element"
+                            [attr.data-claim]="lane.claim"
+                            [class.pickable]="!!lane.action"
+                            [disabled]="!lane.action"
+                            [attr.aria-label]="laneLabel(lane)"
+                            (click)="game.onLane(lane.element)"
+                            (mouseenter)="game.hoveredLane.set(lane.element)"
+                            (mouseleave)="game.hoveredLane.set(null)"
+                            (focus)="game.hoveredLane.set(lane.element)"
+                            (blur)="game.hoveredLane.set(null)">
+                            <span class="lane-name">
+                                <span class="material-symbols-outlined" aria-hidden="true">{{ icon[lane.element] }}</span>
+                                {{ lane.element }}
+                            </span>
+                            <span class="track">
+                                @for (v of game.laneSlots(); track v) {
+                                    <span
+                                        class="slot"
+                                        [class.zero]="v === 0"
+                                        [class.dark-side]="v < 0"
+                                        [class.light-side]="v > 0"
+                                        [class.marker]="v === lane.value"
+                                        [class.ghost]="lane.value !== lane.current && v === lane.current"></span>
+                                }
+                            </span>
+                            <span class="claim">{{ lane.claim ? (lane.claim === 'light' ? 'Light' : 'Dark') + ' claimed' : '' }}</span>
+                        </button>
+                    }
+                </div>
+            } @else {
             <div class="rift" role="img" [attr.aria-label]="'Rift at ' + s.rift + ', target ' + s.options.riftTarget">
                 <span class="end">Dark {{ s.options.riftTarget }}</span>
                 <div class="track">
@@ -28,11 +65,13 @@
                 </div>
                 <span class="end">{{ s.options.riftTarget }} Light</span>
             </div>
+            }
 
             <app-meridian-board
                 [board]="s.board"
                 [targets]="game.targetKeys()"
                 [armedElement]="game.armedElement()"
+                [resonant]="game.resonantKeys()"
                 [effects]="game.boardEffects()"
                 [previewing]="!!game.preview()"
                 [ghost]="ghost()"
