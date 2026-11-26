@@ -13,7 +13,7 @@
 @if (game.state(); as s) {
     <div class="layout">
         <main class="play">
-            @if (game.regions()) {
+            @if (game.regions() && !game.crystals()) {
                 <div class="axis-track" role="group" aria-label="The Axis: one lane per element">
                     <div class="ends" aria-hidden="true"><span>Dark</span><span>Light</span></div>
                     @for (lane of game.lanes(); track lane.element) {
@@ -72,6 +72,7 @@
                 [targets]="game.targetKeys()"
                 [armedElement]="game.armedElement()"
                 [resonant]="game.resonantKeys()"
+                [kinds]="game.targetKinds()"
                 [effects]="game.boardEffects()"
                 [previewing]="!!game.preview()"
                 [ghost]="ghost()"

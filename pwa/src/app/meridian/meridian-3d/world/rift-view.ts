@@ -130,6 +130,11 @@ export class RiftView {
         this.ends = { light: end('light'), dark: end('dark') };
     }
 
+    /** The Rift's position as shown (after any move already animated). */
+    get current(): number {
+        return this.value;
+    }
+
     zFor(value: number): number {
         return this.target ? (value / this.target) * RIFT_HALF : 0;
     }

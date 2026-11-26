@@ -76,7 +76,7 @@ export class Meridian3dPage {
     readonly far = computed<PlayerSide>(() => (this.near() === 'light' ? 'dark' : 'light'));
 
     /** Portrait: the hovered move's consequences float above the action bar. */
-    readonly preview = computed(() => (this.narrow() ? summarize(this.game.preview()?.lastEvents) : null));
+    readonly preview = computed(() => (this.narrow() ? summarize(this.game.preview()?.lastEvents, this.game.crystals()) : null));
 
     private bannerTimer: ReturnType<typeof setTimeout> | undefined;
 

@@ -41,6 +41,9 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: hud.$dim;
+    // v3.5: this round's lead is solid; who would lead the next round, dashed.
+    &.lead { border-color: var(--side); color: var(--side); }
+    &.next { border-style: dashed; }
 }
 .headline {
     grid-area: head;
@@ -48,6 +51,7 @@
     line-height: 1;
     b { font: 700 1.9rem var(--font-display); }
     b span { font-size: 0.85rem; color: hud.$dim; }
+    em { margin-left: 3px; font: 700 0.8rem var(--font-body); color: #ffe08a; }
     small { display: block; margin-top: 3px; font-size: 0.56rem; letter-spacing: 0.16em; text-transform: uppercase; color: hud.$dim; }
 }
 .facts {
@@ -100,6 +104,7 @@
     border: 1px solid color-mix(in srgb, var(--el) 50%, transparent);
     background: rgba(10, 12, 26, 0.84);
     color: var(--el);
+    font-size: 24px;
     cursor: pointer;
     &:disabled { cursor: default; }
     &:hover:not(:disabled) { background: color-mix(in srgb, var(--el) 16%, #0a0c1a); }
@@ -120,6 +125,7 @@
     }
     .sigil { font-size: 22px; }
     .headline b { font-size: 1.4rem; }
-    .facts { justify-content: flex-start; padding: 0; border: 0; gap: 0 10px; div { flex-direction: row; gap: 4px; } dd { font-size: inherit; } }
+    .facts { justify-content: flex-start; min-width: 0; padding: 0; border: 0; gap: 0 8px; letter-spacing: 0.04em; div { flex-direction: row; gap: 3px; } dd { font-size: inherit; } }
+    .headline small { letter-spacing: 0.08em; }
     .pips { gap: 3px; li { width: 20px; height: 20px; border-radius: 5px; .material-symbols-outlined { font-size: 13px; } } }
 }

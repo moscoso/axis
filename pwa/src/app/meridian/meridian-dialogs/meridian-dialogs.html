@@ -3,7 +3,17 @@
     <div class="overlay" (click)="game.rulesOpen.set(false)">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
             <h2 id="rules-title">How to play</h2>
-            @if (o.map === 'regions') {
+            @if (o.map === 'regions' && o.crystals) {
+            <ul class="rules">
+                <li><b>Each round</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds). Draft lead, other, other, lead; then act lead, other, lead, other. {{ o.leadRule === 'rift' ? 'The side the Rift favors leads the next round (alternate while it is even).' : 'The lead alternates.' }}</li>
+                <li><b>Empty square:</b> Inscribe a Rune. An element die on its own element's square resonates: the Rune enters Charged and pulses. Anything else (and every Wild) enters Exhausted, without a pulse.</li>
+                <li><b>A Rune</b> (on the die's element, or any Rune with a Wild): your Exhausted one Activates (Charged, pulses); your Charged one Detonates (lost for good, pulses from its square); an enemy Charged one is Struck (Exhausted){{ o.directShatter ? '; an enemy Exhausted one is Shattered' : '' }}.</li>
+                <li><b>Pulse:</b> + rays charge your Runes (a Charged one crystallizes into your Crystal{{ o.crystalReturnsRune ? ' and returns to your supply' : '' }}); × rays exhaust enemy Runes and shatter Exhausted ones. {{ o.conduction ? 'Rays pass through your own Crystals; any other square stops them.' : 'Any Crystal stops a ray.' }}</li>
+                <li><b>Shatter</b> moves the Rift {{ o.shatterRift }} toward you; the Rune is lost for good.</li>
+                <li><b>Transmute:</b> both your dice as a pair (two of an element, or an element and a Wild) sacrifice your Crystal on that element's square: the Rift moves {{ o.transmuteRift }} toward you. It uses your whole turn.</li>
+                <li><b>Win</b> at once when the Rift reaches {{ o.riftTarget }} on your side. Otherwise the most Crystals wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.roundCap ? ' or round ' + o.roundCap + ' ends' : '' }}; equal Crystals is a draw.</li>
+            </ul>
+            } @else if (o.map === 'regions') {
             <ul class="rules">
                 <li>
                     <b>Each round</b> roll 4 dice.
@@ -65,11 +75,12 @@
     <div class="overlay">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <h2 id="setup-title">New game</h2>
-            <p class="muted">AXIS playtest build. v2.0 is the regions design; v1.3 and v1.2 are the earlier builds.</p>
+            <p class="muted">AXIS playtest build. v3.5 (Crystals and the Rift) is the current draft; v2.0 is the Axis design; v1.3 and v1.2 are the earlier builds.</p>
 
             <div class="field">
                 <span class="label">Rules</span>
                 <div class="seg">
+                    <button type="button" [class.on]="game.preset() === 'v3.5'" (click)="game.applyPreset('v3.5')">v3.5</button>
                     <button type="button" [class.on]="game.preset() === 'v2.0'" (click)="game.applyPreset('v2.0')">v2.0</button>
                     <button type="button" [class.on]="game.preset() === 'v1.3'" (click)="game.applyPreset('v1.3')">v1.3</button>
                     <button type="button" [class.on]="game.preset() === 'v1.2'" (click)="game.applyPreset('v1.2')">v1.2</button>
@@ -89,14 +100,97 @@
                 <div class="field">
                     <span class="label">You play</span>
                     <div class="seg">
-                        <button type="button" [class.on]="game.setup().humanSide === 'light'" (click)="game.setHumanSide('light')">Light (leads round 1)</button>
+                        <button type="button" [class.on]="game.setup().humanSide === 'light'" (click)="game.setHumanSide('light')">Light{{ o.map === 'regions' && o.crystals && o.firstLead === 'random' ? '' : ' (leads round 1)' }}</button>
                         <button type="button" [class.on]="game.setup().humanSide === 'dark'" (click)="game.setHumanSide('dark')">Dark</button>
                     </div>
                 </div>
             }
 
             <h3 class="group">Rules options</h3>
-            @if (o.map === 'regions') {
+            @if (o.map === 'regions' && o.crystals) {
+                <div class="field">
+                    <span class="label">Rift to win</span>
+                    <div class="stepper">
+                        <button type="button" aria-label="Less: Rift to win" (click)="game.stepOption('riftTarget', -1, 2, 8)">−</button>
+                        <b>{{ o.riftTarget }}</b>
+                        <button type="button" aria-label="More: Rift to win" (click)="game.stepOption('riftTarget', 1, 2, 8)">+</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Rift per Shatter</span>
+                    <div class="stepper">
+                        <button type="button" aria-label="Less: Rift per Shatter" (click)="game.stepOption('shatterRift', -1, 1, 3)">−</button>
+                        <b>{{ o.shatterRift }}</b>
+                        <button type="button" aria-label="More: Rift per Shatter" (click)="game.stepOption('shatterRift', 1, 1, 3)">+</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Rift per Transmute</span>
+                    <div class="stepper">
+                        <button type="button" aria-label="Less: Rift per Transmute" (click)="game.stepOption('transmuteRift', -1, 1, 4)">−</button>
+                        <b>{{ o.transmuteRift }}</b>
+                        <button type="button" aria-label="More: Rift per Transmute" (click)="game.stepOption('transmuteRift', 1, 1, 4)">+</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Pulses pass your Crystals</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="o.conduction" (click)="game.setOption('conduction', true)">On</button>
+                        <button type="button" [class.on]="!o.conduction" (click)="game.setOption('conduction', false)">Off</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Direct Shatter with a die</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="o.directShatter" (click)="game.setOption('directShatter', true)">On</button>
+                        <button type="button" [class.on]="!o.directShatter" (click)="game.setOption('directShatter', false)">Off</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Crystallized Rune returns to supply</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="o.crystalReturnsRune" (click)="game.setOption('crystalReturnsRune', true)">Yes</button>
+                        <button type="button" [class.on]="!o.crystalReturnsRune" (click)="game.setOption('crystalReturnsRune', false)">No</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Starting Crystals</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="o.startCrystals === 'random'" (click)="game.setOption('startCrystals', 'random')">Random</button>
+                        <button type="button" [class.on]="o.startCrystals === 'mirrored'" (click)="game.setOption('startCrystals', 'mirrored')">Mirrored</button>
+                        <button type="button" [class.on]="o.startCrystals === 'none'" (click)="game.setOption('startCrystals', 'none')">None</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Each round, lead goes to</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="o.leadRule === 'rift'" (click)="game.setOption('leadRule', 'rift')">The Rift</button>
+                        <button type="button" [class.on]="o.leadRule === 'alternate'" (click)="game.setOption('leadRule', 'alternate')">Alternate</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">First lead</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="o.firstLead === 'random'" (click)="game.setOption('firstLead', 'random')">Random</button>
+                        <button type="button" [class.on]="o.firstLead === 'light'" (click)="game.setOption('firstLead', 'light')">Light</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Round limit</span>
+                    <div class="stepper">
+                        <button type="button" aria-label="Less: Round limit" (click)="game.stepOption('roundCap', -1, 0, 30)">−</button>
+                        <b>{{ o.roundCap || 'None' }}</b>
+                        <button type="button" aria-label="More: Round limit" (click)="game.stepOption('roundCap', 1, 0, 30)">+</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">A full board ends the game</span>
+                    <div class="seg">
+                        <button type="button" [class.on]="o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', true)">On</button>
+                        <button type="button" [class.on]="!o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', false)">Off</button>
+                    </div>
+                </div>
+            } @else if (o.map === 'regions') {
                 <div class="field">
                     <span class="label">Lane length</span>
                     <div class="stepper">

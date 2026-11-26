@@ -32,8 +32,8 @@ h3 {
     gap: 10px;
     padding: 6px 10px;
     text-align: left;
-    .material-symbols-outlined { font-size: 26px; }
 }
+.glyph { flex: none; font-size: 26px; color: var(--el); }
 .text {
     display: flex;
     flex-direction: column;
@@ -64,6 +64,22 @@ h3 {
 .line { font-size: 0.76rem; line-height: 1.4; color: rgba(243, 236, 220, 0.82); & + .line { margin-top: 3px !important; } }
 .em { color: var(--el); font-weight: 600; }
 .swap { align-self: flex-start; padding: 0 10px; font-size: 0.7rem; font-weight: 500; }
+
+// v3.5: what the selected die's lit squares do, in the board marks' colors.
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.7rem;
+    color: hud.$dim;
+    li { display: flex; align-items: center; gap: 5px; }
+    i { width: 9px; height: 9px; border: 1.5px solid var(--el); border-radius: 2px; box-shadow: 0 0 6px var(--el); }
+    b { color: #fff; }
+}
+.targets { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .track-row {
     display: grid;

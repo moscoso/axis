@@ -5,13 +5,32 @@ import { baseStoneMaterial, diamondShape, floorMaterial, goldMaterial, roundedSh
 import { basaltMaps, glyphMask } from './board-textures';
 import { setTileMaps, tileMaterial, TileUniforms, tileUniforms } from './board-tiles';
 import { CELL, cellX, cellZ, SLAB_HALF, TILE_TOP } from './layout';
+import { ACTION_COLOR } from './mark-colors';
 import { cellLoops, rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
 import { prepareTerritories, territoryMaps, whenTerritory } from './territory-textures';
 import { cruxTopTexture, faceColor, PALETTE } from './textures';
 import { Animator, ease } from './tween';
 
-/** How a square is highlighted for the current selection. */
-export type CellMark = 'target' | 'override-source' | 'aim';
+/**
+ * How a square is highlighted for the current selection. v1.x and v2.0 use
+ * `target`, `aim` and `override-source` in the selection's color. v3.5 names
+ * what the square would do: Inscribe (or resonate) on an empty square;
+ * Activate, Detonate, Strike or Shatter a Rune; Transmute your Crystal.
+ */
+export type CellMark =
+    | 'target'
+    | 'override-source'
+    | 'aim'
+    | 'inscribe'
+    | 'resonate'
+    | 'activate'
+    | 'detonate'
+    | 'strike'
+    | 'shatter'
+    | 'transmute';
+
+/** v3.5: each Rune and Crystal action's own color, so a selection's targets read at a glance. */
+export const MARK_COLOR: Partial<Record<CellMark, string>> = ACTION_COLOR;
 
 /** The frame's top; the tiles sit lower, in a well, with their tops at TILE_TOP. */
 const FRAME_TOP = 0.42;
@@ -106,6 +125,7 @@ export class BoardView {
     private resonant: ReadonlySet<number> = new Set();
     private readonly resonantColor = new THREE.Color('#ffffff');
     private readonly white = new THREE.Color('#ffffff');
+    private readonly kindColor = Object.fromEntries(Object.entries(MARK_COLOR).map(([k, c]) => [k, new THREE.Color(c)])) as Partial<Record<CellMark, THREE.Color>>;
     /** Each element's line color at brightness 1 (lines map). */
     private readonly lineBase = Object.fromEntries(Meridian.ELEMENTS.map(e => [e, new THREE.Color(PALETTE[e])])) as Record<Meridian.Element, THREE.Color>;
 
@@ -558,18 +578,20 @@ export class BoardView {
             const mark = this.marks.get(k);
             const hovered = this.hovered === k;
             const resonant = !!mark && this.resonant.has(k);
+            // A Rune or Crystal action (v3.5) keeps its own color and never steps back for resonant squares.
+            const kind = mark ? this.kindColor[mark] : undefined;
             let markGoal = 0;
             let resGoal = 0;
             let hoverGoal = hovered ? 0.3 : 0;
             if (mark) {
-                markGoal = resonant ? 0.9 : resonating ? 0.2 : 0.7;
+                markGoal = resonant ? 0.9 : kind ? 0.85 : resonating ? 0.2 : 0.7;
                 resGoal = resonant ? (hovered ? 0.8 : 0.3) : 0;
                 hoverGoal = hovered ? 1 : 0;
             }
             u.uMark.value += (markGoal - u.uMark.value) * ease12;
             u.uRes.value += (resGoal - u.uRes.value) * ease12;
             u.uHover.value += (hoverGoal - u.uHover.value) * ease12;
-            u.uMarkColor.value.copy(resonant ? this.resonantColor : mark ? this.markColor : this.white);
+            u.uMarkColor.value.copy(resonant ? this.resonantColor : kind ? kind : mark ? this.markColor : this.white);
         }
 
         for (const c of this.cruxes) {

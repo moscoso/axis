@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { Meridian, PlayerSide } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
+import { ACTION_COLOR } from '../world/mark-colors';
+import { HudFace } from './hud-face';
 import { faceColor, ICON } from './hud-text';
 
 /**
@@ -11,6 +13,7 @@ import { faceColor, ICON } from './hud-text';
 @Component({
     selector: 'app-hud-action-bar',
     standalone: true,
+    imports: [HudFace],
     template: `
         <div class="bar" [attr.data-side]="barSide()" [class.live]="!!barSide()">
             <div class="head">
@@ -26,8 +29,23 @@ import { faceColor, ICON } from './hud-text';
                 <div class="controls">
                     @for (d of draftChips(); track d.id) {
                         <button type="button" class="btn" [style.--el]="faceColor(d.face)" [attr.aria-label]="'Draft the ' + faceName(d.face) + ' die'" (click)="game.onPoolDie(d)">
-                            <span class="material-symbols-outlined" aria-hidden="true">{{ icon[d.face] }}</span>
+                            <app-hud-face [face]="d.face"></app-hud-face>
                             {{ faceName(d.face) }}
+                        </button>
+                    }
+                    @for (t of transmutes(); track t.name) {
+                        <button
+                            type="button"
+                            class="btn"
+                            [style.--el]="transmuteColor"
+                            [attr.aria-label]="'Transmute the Crystal at ' + t.name + ' with both dice'"
+                            (click)="transmute(t.action)"
+                            (mouseenter)="game.hoveredMove.set(t.action)"
+                            (focus)="game.hoveredMove.set(t.action)"
+                            (mouseleave)="game.hoveredMove.set(null)"
+                            (blur)="game.hoveredMove.set(null)">
+                            <span class="material-symbols-outlined" aria-hidden="true">diamond</span>
+                            Transmute {{ t.name }}
                         </button>
                     }
                     @if (game.canOverride()) {
@@ -95,6 +113,7 @@ export class HudActionBar {
     readonly icon = ICON;
     readonly faceColor = faceColor;
     readonly faceName = Meridian.faceName;
+    readonly transmuteColor = ACTION_COLOR.transmute;
 
     /** While the scene animates, say what is happening; otherwise what to do next. */
     readonly prompt = computed(() => {
@@ -137,7 +156,7 @@ export class HudActionBar {
     /** Regions: a button per lane the selected Light/Dark die can push, for touch and keyboards. */
     readonly laneButtons = computed(() => {
         const die = this.game.selectedDie();
-        if (!die || Meridian.isElement(die.face)) return [];
+        if (!die || Meridian.isElement(die.face) || die.face === 'wild') return [];
         const toward = this.game.sideName(die.face);
         return this.game
             .lanes()
@@ -145,9 +164,40 @@ export class HudActionBar {
             .map(l => ({ element: l.element, toward, label: `Move ${Meridian.faceName(l.element)} toward ${toward}` }));
     });
 
+    /** Phones: the bar has one short row to spare, so a chosen die's long prompt keeps it to itself. */
+    private readonly narrow = signal(window.matchMedia?.('(max-width: 899px)').matches ?? false);
+
+    /**
+     * v3.5: a button per Crystal the dice in hand could Transmute, for touch
+     * and keyboards. On phones they show until a die is chosen; after that the
+     * marked Crystals on the board still Transmute when tapped.
+     */
+    readonly transmutes = computed(() => {
+        if (!this.game.canAct() || (this.narrow() && this.game.selectedDie())) return [];
+        return this.game.transmutes().map(action => ({ action, name: action.type === 'transmute' ? Meridian.coordName(action.target) : '' }));
+    });
+
+    constructor() {
+        const media = window.matchMedia?.('(max-width: 899px)');
+        const update = () => this.narrow.set(media.matches);
+        media?.addEventListener('change', update);
+        inject(DestroyRef).onDestroy(() => media?.removeEventListener('change', update));
+    }
+
+    /** Transmutes the Crystal: any die in hand stands in as the chosen one, since it spends both. */
+    transmute(action: Meridian.Action): void {
+        if (action.type !== 'transmute') return;
+        if (!this.game.selectedDie()) {
+            const held = this.game.heldNow()[0];
+            if (held) this.game.onHandDie(held);
+        }
+        this.game.onCell(action.target);
+    }
+
     readonly hasControls = computed(
         () =>
             this.draftChips().length > 0 ||
+            this.transmutes().length > 0 ||
             this.game.canOverride() ||
             !!this.game.rally() ||
             !!this.game.push() ||

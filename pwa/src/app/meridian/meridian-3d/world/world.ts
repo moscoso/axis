@@ -6,11 +6,14 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Meridian, PlayerSide, Position } from 'axis-models';
 import { AxisView } from './axis-view';
-import { BoardView, CellMark } from './board-view';
+import { BoardView, CellMark, MARK_COLOR } from './board-view';
+import { CRYSTAL_CORE_Y, CrystalView } from './crystal-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment } from './environment';
 import { Fx } from './fx';
-import { cellCenter, computeLayout, Layout, RUNE_Y, TILE_TOP } from './layout';
+import { CELL, cellCenter, computeLayout, Layout, RUNE_Y, SceneMode, TILE_TOP } from './layout';
+import { FACE_GLOW } from './piece-textures';
+import { RayLine, RayPreview } from './ray-preview';
 import { RiftView } from './rift-view';
 import { RuneKit, RuneToken } from './rune-view';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
@@ -50,6 +53,17 @@ export interface Preview {
     rift: number | null;
     /** Regions: lanes the move would change, and where they would end up. */
     lanes: { element: Meridian.Element; value: number }[] | null;
+    /** v3.5: the pulse the move would fire, ray by ray. */
+    pulse?: PulseShape | null;
+    /** v3.5: the Crystal a Transmute would sacrifice. */
+    consumed?: Position | null;
+}
+
+/** A v3.5 pulse: who fired it, from where, and each ray's path and end. */
+export interface PulseShape {
+    player: PlayerSide;
+    position: Position;
+    rays: Meridian.PulseRay[];
 }
 
 export interface Interaction {
@@ -66,19 +80,80 @@ export interface Interaction {
     clickableDice: Set<number>;
     selectedDie: number | null;
     preview: Preview | null;
+    /** v3.5: your Crystals a Transmute (both dice) could sacrifice. */
+    transmute?: ReadonlySet<number>;
 }
 
 const key = (p: Position) => p.row * 4 + p.col;
+const NO_KEYS: ReadonlySet<number> = new Set();
+
+/** The scene a game is dressed for (see `SceneMode`). */
+const sceneMode = (state: Meridian.State): SceneMode =>
+    Meridian.isCrystals(state) ? 'crystals' : Meridian.isRegions(state) ? 'regions' : 'lines';
+
+/** v3.5: what each Rune action looks like when a die lands on its Rune. */
+const TARGET_VERB: Record<Meridian.TargetEffect, string> = {
+    activate: 'activates',
+    detonate: 'detonates',
+    strike: 'strikes',
+    shatter: 'shatters',
+};
+
+/** v3.5: what ended a game decided by Crystals, as the banner says it. */
+const ENDING_TEXT: Record<Meridian.CrystalEnding, string> = {
+    supply: 'A supply ran out',
+    'full-board': 'The board is full',
+    'round-cap': 'The last round is over',
+    deadlock: 'No one can act',
+};
+
+/** v3.5: an event a pulse caused, which follows its Pulse Fired. */
+const isPulseEffect = (e: Meridian.MeridianEvent): boolean =>
+    e.type === 'Rune Crystallized' ||
+    ((e.type === 'Rune Charged' || e.type === 'Rune Exhausted' || e.type === 'Rune Shattered') && e.payload.cause === 'pulse') ||
+    (e.type === 'Rift Moved' && e.payload.cause === 'shatter');
+
+/** The ray's color: orthogonal rays charge, diagonal rays attack. */
+const rayColor = (ray: Meridian.PulseRay): string => (ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.charge : FX_COLOR.strike);
+
+/** How many of the pulser's Crystals a ray passed through (every square on its path but the one it stopped on). */
+const conducted = (ray: Meridian.PulseRay): number => (ray.end === 'edge' ? ray.path.length : Math.max(0, ray.path.length - 1));
+
+/**
+ * Where a ray's light should stop, in world (x, z): short of an enemy Crystal's
+ * face, on a Rune, at an empty square's centre, or at the board's edge.
+ */
+function rayEnd(source: Position, ray: Meridian.PulseRay, out = new THREE.Vector3()): THREE.Vector3 {
+    const last = ray.path.at(-1) ?? source;
+    out.copy(cellCenter(last));
+    const len = Math.hypot(ray.direction.row, ray.direction.col);
+    const dx = ray.direction.col / len;
+    const dz = ray.direction.row / len;
+    if (ray.end === 'edge') {
+        // Off the board: run on to the edge of the last square (a stub when nothing conducted it).
+        const reach = (CELL / 2) * Math.max(Math.abs(ray.direction.row), Math.abs(ray.direction.col)) * len;
+        return out.set(out.x + dx * reach, out.y, out.z + dz * reach);
+    }
+    const back = ray.end === 'blocked' ? 0.34 : ray.end === 'empty' ? 0 : 0.16;
+    return out.set(out.x - dx * back, out.y, out.z - dz * back);
+}
 
 /**
  * How close a match is to its end, 0…1, for the environment: the furthest of
  * how full the board is, how near a side is to its claims (regions), and how
- * far the Rift has gone (lines).
+ * far the Rift has gone (lines). v3.5: the Rift, the emptier supply and the
+ * round cap.
  */
 function matchProgress(state: Meridian.State): number {
     if (state.phase === 'game-over') return 1;
     const open = state.board.flat().filter(c => c.crux === null);
     const fill = open.filter(c => c.rune).length / Math.max(1, open.length);
+    if (Meridian.isCrystals(state)) {
+        const o = state.options;
+        const supply = 1 - Math.min(state.supply.light, state.supply.dark) / Math.max(1, o.supply);
+        const rounds = o.roundCap > 0 ? state.round / o.roundCap : 0;
+        return Math.min(1, Math.max(Math.abs(state.rift) / Math.max(1, o.riftTarget), supply, rounds));
+    }
     if (Meridian.isRegions(state)) {
         const { claims } = Meridian.axisTally(state);
         const length = state.options.laneLength;
@@ -131,6 +206,11 @@ class SupplyStack {
         }
     }
 
+    /** Adds a coin on top: a Rune back from the board. */
+    push(): void {
+        this.setCount(this.coins.length + 1, this.faceUp);
+    }
+
     /** Removes the top coin and returns where it was. */
     pop(): THREE.Vector3 {
         const coin = this.coins.pop();
@@ -172,10 +252,14 @@ export class MeridianWorld {
     private readonly rift = new RiftView();
     /** Regions map: the four element lanes, shown in the Rift's place. */
     private readonly axis = new AxisView();
-    /** Whether the shown game uses the regions map. */
-    private regionsMode = false;
+    /** What the board is dressed for: the shown game's map and rules. */
+    private mode: SceneMode = 'lines';
     private readonly fx: Fx;
     private readonly kit = new RuneKit();
+    /** v3.5: the Crystals on the board. */
+    private readonly crystals = new CrystalView(this.kit);
+    /** v3.5: the hovered move's pulse, as faint paths. */
+    private readonly rayPreview = new RayPreview();
     private readonly sound = new SoundBank();
     /** The human's side against the bot (for win/lose sounds); null in pass and play. */
     private humanSide: PlayerSide | null = null;
@@ -282,13 +366,16 @@ export class MeridianWorld {
             this.rift.group,
             this.axis.group,
             this.runes,
+            this.crystals.group,
+            this.rayPreview.group,
             this.fx.group,
             this.supplies.light.group,
             this.supplies.dark.group,
             this.environment.group
         );
 
-        for (let i = 0; i < 6; i++) {
+        // Enough chips for a v3.5 pulse that touches all eight neighbors, plus the square acted on.
+        for (let i = 0; i < 10; i++) {
             const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
             sprite.visible = false;
             sprite.renderOrder = 20;
@@ -382,7 +469,7 @@ export class MeridianWorld {
         this.composer?.setSize(this.width, this.height);
         const area = this.slot ?? new DOMRect(0, 0, this.width, this.height);
         this.areaAspect = area.width / Math.max(1, area.height);
-        const layout = computeLayout(this.areaAspect, this.regionsMode);
+        const layout = computeLayout(this.areaAspect, this.mode);
         if (layout.portrait !== this.layout.portrait) {
             this.layout = layout;
             if (this.running) this.layoutPending = true;
@@ -499,6 +586,8 @@ export class MeridianWorld {
         this.dice.tick(dt, still);
         this.rift.tick(dt, still);
         this.axis.tick(dt, still);
+        this.crystals.tick(dt, still);
+        this.rayPreview.tick(dt, still);
         this.fx.tick(dt);
         for (const token of this.tokens.values()) token.tick(this.time, still);
         for (const ghost of this.ghosts.values()) {
@@ -574,6 +663,8 @@ export class MeridianWorld {
             const laneHit = this.raycaster.intersectObjects(this.axis.pickables(), false)[0];
             if (laneHit) return { cell: null, die: null, lane: laneHit.object.userData['element'] as Meridian.Element };
         }
+        const crystal = this.crystals.pick(this.raycaster);
+        if (crystal) return { cell: crystal, die: null, lane: null };
         const tileHit = this.raycaster.intersectObjects(this.board.tiles, false)[0];
         return { cell: tileHit ? (tileHit.object.userData['position'] as Position) : null, die: null, lane: null };
     }
@@ -706,6 +797,8 @@ export class MeridianWorld {
         // Hovering a lane lights the territory it belongs to.
         this.board.setFocusRegion(interaction.hoveredLane);
         this.axis.setPickable(interaction.pickableLanes, interaction.laneColor, interaction.hoveredLane);
+        const consumed = interaction.preview?.consumed;
+        this.crystals.setTransmute(interaction.transmute ?? NO_KEYS, consumed ? key(consumed) : null);
         if (interaction.selectedDie !== null && interaction.selectedDie !== this.selectedDie) this.sound.play('die-select');
         this.selectedDie = interaction.selectedDie;
         this.pushDiceInteraction();
@@ -722,6 +815,7 @@ export class MeridianWorld {
         for (const m of this.markers) m.visible = false;
         this.rift.setPreview(preview?.rift ?? null);
         this.axis.setPreview(preview?.lanes ?? null);
+        this.showPulsePreview(preview?.pulse ?? null);
         if (!preview) return;
         if (preview.ghost) {
             const id = `${preview.ghost.owner}-${preview.ghost.state}`;
@@ -756,6 +850,33 @@ export class MeridianWorld {
         }
     }
 
+    /**
+     * v3.5: the hovered move's pulse as faint paths. Rays that act, pass
+     * through Crystals or are blocked are drawn; the rest would only add noise.
+     * The Crystals a ray would pass through glow.
+     */
+    private showPulsePreview(pulse: PulseShape | null): void {
+        const lines: RayLine[] = [];
+        const conduct = new Set<number>();
+        if (pulse) {
+            const from = cellCenter(pulse.position);
+            for (const ray of pulse.rays) {
+                const through = conducted(ray);
+                for (let i = 0; i < through; i++) conduct.add(key(ray.path[i]));
+                if (ray.end !== 'effect' && ray.end !== 'blocked' && through === 0) continue;
+                lines.push({
+                    from,
+                    to: rayEnd(pulse.position, ray),
+                    color: rayColor(ray),
+                    strength: ray.end === 'effect' ? 1 : ray.end === 'blocked' ? 0.6 : 0.45,
+                    wall: ray.end === 'blocked',
+                });
+            }
+        }
+        this.rayPreview.set(lines);
+        this.crystals.setConduct(conduct);
+    }
+
     // ─── Changes ────────────────────────────────────────────────────────────
 
     /** Queues a change. New games and undos cancel what is playing and snap first. */
@@ -766,6 +887,7 @@ export class MeridianWorld {
             if (change.kind === 'start') {
                 this.intro = this.reducedMotion ? 0 : 1;
                 if (this.intro) void this.animator.tween(1.6, k => (this.intro = 1 - k), ease.inOutCubic);
+                if (this.mode === 'crystals') void this.introCrystals();
                 this.queue.push({ ...change, events: change.events.filter(e => e.type !== 'Game Started') });
             }
         } else {
@@ -805,15 +927,44 @@ export class MeridianWorld {
         this.callbacks.busy(false);
     }
 
+    /** v3.5: a new game's starting Crystals rise out of the board as the camera settles. */
+    private async introCrystals(): Promise<void> {
+        const a = this.animator;
+        await this.crystals.appear(a, this.reducedMotion, 0.55, (k, owner) => {
+            const p = { row: Math.floor(k / 4), col: k % 4 };
+            const color = sideColor(owner);
+            this.fx.flash(cellCenter(p, CRYSTAL_CORE_Y), color, 1.6, 0.5);
+            this.fx.sparks(cellCenter(p, CRYSTAL_CORE_Y), color, 12, 1.6, 0.6);
+            void this.fx.ringWave(cellCenter(p), color, 0.8, a, 0.5);
+            this.sound.play('charge', { rate: 0.8, volume: 0.6 });
+        });
+    }
+
     private async play(events: Meridian.MeridianEvent[], generation: number): Promise<void> {
         let pending: Promise<unknown>[] = [];
-        for (const event of events) {
+        for (let i = 0; i < events.length; i++) {
+            const event = events[i];
             const parallel = event.type === 'Rune Charged' && event.payload.cause === 'rally';
             if (!parallel && pending.length) {
                 await Promise.all(pending);
                 pending = [];
             }
             if (generation !== this.animator.generation) return;
+            if (event.type === 'Pulse Fired' && event.payload.rays) {
+                // v3.5: the pulse's effects land together, each as its ray arrives; the Rift moves after.
+                const effects: Meridian.MeridianEvent[] = [];
+                const rifts: Meridian.MeridianEvent[] = [];
+                while (i + 1 < events.length && isPulseEffect(events[i + 1])) {
+                    const next = events[++i];
+                    (next.type === 'Rift Moved' ? rifts : effects).push(next);
+                }
+                await this.playPulse({ ...event.payload, rays: event.payload.rays }, effects);
+                for (const rift of rifts) {
+                    if (generation !== this.animator.generation) return;
+                    await this.playEvent(rift);
+                }
+                continue;
+            }
             const done = this.playEvent(event);
             if (parallel) {
                 pending.push(done);
@@ -826,6 +977,72 @@ export class MeridianWorld {
         await Promise.all(pending);
     }
 
+    /**
+     * v3.5: a pulse. A ring leaves the source and eight rays run out in
+     * straight lines, orthogonal ones in the charge color and diagonal ones in
+     * the strike color. Each passes through the pulser's own Crystals, which
+     * light up as it goes, and stops where the engine says: on a Rune it acts
+     * on (that effect plays as it arrives), against an enemy Crystal as against
+     * a wall, or fading quickly at an empty square, the edge or a Rune it
+     * leaves alone. No ray branches or carries on past its stop.
+     */
+    private async playPulse(pulse: PulseShape, effects: Meridian.MeridianEvent[]): Promise<void> {
+        const a = this.animator;
+        const { player, position, rays } = pulse;
+        const color = sideColor(player);
+        const origin = cellCenter(position);
+        this.sound.play('pulse');
+        this.fx.flash(origin.clone().setY(TILE_TOP + 0.3), color, 1.3, 0.35);
+        void this.fx.ringWave(origin, color, 0.9, a, 0.45);
+        const byKey = new Map<number, Meridian.MeridianEvent>();
+        for (const e of effects) if ('position' in e.payload && e.payload.position) byKey.set(key(e.payload.position), e);
+        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey)));
+        // Anything no ray reached (there shouldn't be any) still plays, so the scene stays honest.
+        for (const e of byKey.values()) await this.playEvent(e);
+    }
+
+    private async playRay(source: Position, ray: Meridian.PulseRay, effects: Map<number, Meridian.MeridianEvent>): Promise<void> {
+        const color = rayColor(ray);
+        const from = cellCenter(source);
+        const to = rayEnd(source, ray);
+        const through = conducted(ray);
+        const strong = ray.end === 'effect' || ray.end === 'blocked' || through > 0;
+        const distance = Math.max(0.001, from.distanceTo(to));
+        // Where the head reaches each Crystal it passes through, as a fraction of the way.
+        const marks = ray.path.slice(0, through).map(p => from.distanceTo(cellCenter(p)) / distance);
+        let next = 0;
+        const arrived = await this.fx.ray(from, to, color, this.animator, {
+            seconds: 0.06 + 0.13 * (distance / CELL),
+            width: strong ? 0.085 : 0.055,
+            strength: strong ? 1 : 0.55,
+            fade: strong ? 0.3 : 0.14,
+            onHead: k => {
+                while (next < marks.length && k >= marks[next]) {
+                    const p = ray.path[next++];
+                    this.crystals.energize(key(p), 1.8);
+                    this.fx.flash(cellCenter(p, CRYSTAL_CORE_Y), color, 0.9, 0.28);
+                }
+            },
+        });
+        if (!arrived) return;
+        const stop = ray.path.at(-1);
+        if (ray.end === 'effect' && stop) {
+            const effect = effects.get(key(stop));
+            effects.delete(key(stop));
+            if (effect) await this.playEvent(effect);
+        } else if (ray.end === 'blocked' && stop) {
+            // An enemy Crystal stops it dead, like a wall: sparks thrown back, the Crystal untouched.
+            const back = from.clone().sub(to).setY(0).normalize();
+            const at = to.clone().setY(TILE_TOP + 0.24);
+            this.crystals.energize(key(stop), 1.2);
+            this.fx.flash(at, color, 1.2, 0.25);
+            this.fx.sparks(at, color, 12, 1.8, 0.4, back);
+            this.sound.play('dice-hit', { volume: 0.55, rate: 0.7 });
+        } else if (ray.end === 'unaffected' && stop) {
+            this.fx.flash(cellCenter(stop, RUNE_Y + 0.15), color, 0.6, 0.2);
+        }
+    }
+
     /** Animates one engine event and updates the scene's model to match it. */
     private async playEvent(e: Meridian.MeridianEvent): Promise<void> {
         const a = this.animator;
@@ -836,7 +1053,15 @@ export class MeridianWorld {
                 return;
             case 'Round Started': {
                 const { round, lead } = e.payload;
-                this.callbacks.banner(`Round ${round}`, `${side(lead)} leads`);
+                // v3.5: the Rift decides who leads; say so, since it changes from round to round.
+                const rift = this.rift.current;
+                const why =
+                    this.mode !== 'crystals' || this.shown?.options.leadRule === 'alternate' || round === 1
+                        ? ''
+                        : rift !== 0
+                          ? ` · the Rift favors ${side(lead)}`
+                          : ' · the Rift is even';
+                this.callbacks.banner(`Round ${round}`, `${side(lead)} leads${why}`);
                 sfx('round-start');
                 this.callbacks.narrate(`Round ${round}: ${side(lead)} leads.`);
                 await a.wait(0.5);
@@ -860,10 +1085,21 @@ export class MeridianWorld {
                 return;
             }
             case 'Rune Placed': {
-                const { player, position, state, override, dieId, element, resonant } = e.payload;
-                const tone = resonant === true ? ' It resonates!' : resonant === false ? ' Off its element, it enters Exhausted.' : '';
+                const { player, position, state, override, dieId, element, resonant, wild } = e.payload;
+                const crystals = this.mode === 'crystals';
+                const tone = wild
+                    ? ' A Wild never resonates: it enters Exhausted, no pulse.'
+                    : resonant === true
+                      ? crystals
+                          ? ' It resonates: Charged, and it pulses!'
+                          : ' It resonates!'
+                      : resonant === false
+                        ? crystals
+                            ? ' Off its element, it enters Exhausted, no pulse.'
+                            : ' Off its element, it enters Exhausted.'
+                        : '';
                 this.callbacks.narrate(
-                    `${side(player)} places at ${Meridian.coordName(position)} with ${Meridian.faceName(element)}${override ? ' (Override)' : ''}.${tone}`
+                    `${side(player)} places at ${Meridian.coordName(position)} with ${wild ? 'a Wild' : Meridian.faceName(element)}${override ? ' (Override)' : ''}.${tone}`
                 );
                 void this.dice.use(dieId, a);
                 const to = cellCenter(position, RUNE_Y);
@@ -886,7 +1122,7 @@ export class MeridianWorld {
                 sfx('rune-place');
                 token.group.position.copy(to);
                 token.group.rotation.y = 0;
-                void this.fx.ringWave(to, '#ffffff', 0.6, a, 0.4);
+                void this.fx.ringWave(to, wild ? PALETTE.wild : '#ffffff', 0.6, a, 0.4);
                 this.fx.sparks(to, sideColor(player), 10, 1.4, 0.45);
                 if (resonant) {
                     // Resonance: the square answers in its element's color, and its region hums.
@@ -929,6 +1165,130 @@ export class MeridianWorld {
                 await Promise.all(waves);
                 return;
             }
+            case 'Rune Targeted': {
+                // v3.5: a die used on a Rune. Its light runs from the die to the Rune; the effect follows.
+                const { player, dieId, face, position, effect } = e.payload;
+                this.callbacks.narrate(`${side(player)} ${TARGET_VERB[effect]} ${Meridian.coordName(position)} with ${Meridian.faceName(face)}.`);
+                void this.dice.use(dieId, a);
+                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                sfx('pulse', { rate: 1.35, volume: 0.7 });
+                await this.fx.beam(from, cellCenter(position), FACE_GLOW[face], a, { width: 0.12, seconds: 0.42, y: TILE_TOP + 0.45 });
+                void this.fx.ringWave(cellCenter(position), MARK_COLOR[effect] ?? '#ffffff', 0.75, a, 0.4);
+                return;
+            }
+            case 'Rune Detonated': {
+                const { player, position } = e.payload;
+                const k = key(position);
+                const token = this.tokens.get(k);
+                const at = cellCenter(position, RUNE_Y);
+                const color = MARK_COLOR.detonate!;
+                this.callbacks.narrate(`${side(player)} detonates ${Meridian.coordName(position)}: the Rune is lost, and it pulses from the empty square.`);
+                if (token) {
+                    // Anticipation: the Rune trembles as its light swells.
+                    void token.burst(a, 3);
+                    const swelled = await a.tween(
+                        0.32,
+                        (_k, t) => {
+                            const shake = this.reducedMotion ? 0 : 0.05 * t;
+                            token.group.position.set(at.x + Math.sin(t * 70) * shake, RUNE_Y + 0.08 * t, at.z + Math.cos(t * 57) * shake);
+                            token.group.scale.setScalar(1 + 0.12 * t);
+                        },
+                        ease.inQuad
+                    );
+                    if (!swelled) return;
+                }
+                // Impact: it bursts and leaves the square empty.
+                sfx('shatter', { rate: 0.78 });
+                sfx('overflow', { rate: 1.25, volume: 0.7 });
+                this.environment.surge(color, 0.35);
+                this.fx.flash(at.clone().setY(RUNE_Y + 0.25), '#ffc06a', 2.2, 0.45);
+                void this.fx.ringWave(cellCenter(position), color, 1.15, a, 0.5);
+                if (token) {
+                    this.fx.shatter(at, [token.kit.materials[token.owner][0], token.kit.materials[token.owner][2]], color);
+                    token.group.removeFromParent();
+                    token.dispose();
+                    this.tokens.delete(k);
+                } else {
+                    this.fx.sparks(at, color, 24, 2.6, 0.7);
+                }
+                await a.wait(0.18);
+                return;
+            }
+            case 'Rune Crystallized': {
+                const { owner, position, returned } = e.payload;
+                const k = key(position);
+                const token = this.tokens.get(k);
+                const color = sideColor(owner);
+                const at = cellCenter(position, CRYSTAL_CORE_Y);
+                this.callbacks.narrate(`${Meridian.coordName(position)} crystallizes: a Crystal for ${side(owner)}!`);
+                // Anticipation: the Rune draws its light in and rises.
+                sfx('charge', { rate: 0.72 });
+                if (token) {
+                    void token.burst(a, 2.6);
+                    const rose = await a.tween(
+                        0.24,
+                        (_k, t) => {
+                            token.group.position.y = RUNE_Y + (this.reducedMotion ? 0 : 0.14 * ease.outQuad(t));
+                            token.group.scale.setScalar(1 - 0.25 * t);
+                        },
+                        ease.linear
+                    );
+                    if (!rose) return;
+                    token.group.removeFromParent();
+                    token.dispose();
+                    this.tokens.delete(k);
+                }
+                // Impact: the Crystal shoots up where the Rune stood, and the machinery answers.
+                this.crystals.add(k, owner, 0);
+                sfx('overflow', { rate: 0.9 });
+                this.environment.surge(color, 0.45);
+                this.fx.flash(at, color, 2.6, 0.55);
+                this.fx.sparks(at, color, 22, 2.3, 0.8);
+                void this.fx.ringWave(cellCenter(position), color, 1.2, a, 0.55);
+                const grown = await this.crystals.grow(k, a, this.reducedMotion);
+                // Resolution: with the option on, the Rune itself goes home to its supply.
+                if (grown && returned) {
+                    await this.fx.mote(at, this.layout.supply[owner].clone().setY(0.6), color, a, 0.5);
+                    this.supplies[owner].push();
+                }
+                return;
+            }
+            case 'Crystal Transmuted': {
+                const { player, dieIds, element, position } = e.payload;
+                const k = key(position);
+                const color = sideColor(player);
+                const at = cellCenter(position, CRYSTAL_CORE_Y);
+                this.callbacks.narrate(
+                    `${side(player)} transmutes the Crystal at ${Meridian.coordName(position)} with a ${Meridian.faceName(element)} pair: its energy goes to the Rift.`
+                );
+                sfx('crux-charge', { rate: 0.8 });
+                void this.board.flare(element, a);
+                // Both dice pour their light into the Crystal.
+                const faces = dieIds.map(id => this.shown?.dice.find(d => d.id === id)?.face ?? element);
+                const generation = a.generation;
+                await Promise.all(
+                    dieIds.map((id, i) => {
+                        const from = this.dice.positionOf(id) ?? this.layout.rack[player].clone();
+                        void this.dice.use(id, a);
+                        return this.fx.mote(from, at, FACE_GLOW[faces[i]], a, 0.5).then(() => this.crystals.energize(k, 1.5));
+                    })
+                );
+                if (generation !== a.generation) return;
+                // It trembles, swells with light and comes apart.
+                sfx('charge', { rate: 0.6 });
+                const broke = await this.crystals.dissolve(k, a, this.reducedMotion, () => {
+                    sfx('shatter', { rate: 0.68, volume: 0.75 });
+                    this.environment.surge(color, 0.5);
+                    this.fx.flash(at, color, 2.8, 0.55);
+                    this.fx.sparks(at, color, 26, 2.2, 0.9);
+                    void this.fx.ringWave(cellCenter(position), PALETTE[element], 1.2, a, 0.5);
+                });
+                if (!broke) return;
+                // Its energy runs to the Rift.
+                sfx('rift-push');
+                await this.fx.mote(at, this.rift.orbPosition(), color, a, 0.6);
+                return;
+            }
             case 'Rune Aimed': {
                 const { player, dieId, face, position } = e.payload;
                 this.callbacks.narrate(`${side(player)} aims ${Meridian.faceName(face)} at ${Meridian.coordName(position)}.`);
@@ -967,7 +1327,7 @@ export class MeridianWorld {
                 sfx('overflow');
                 if (token) void token.burst(a, 2);
                 let to: THREE.Vector3;
-                if (this.regionsMode && e.payload.element) {
+                if (this.mode === 'regions' && e.payload.element) {
                     // Regions: the energy runs to the lane of the square's element.
                     to = this.axis.markerPosition(e.payload.element);
                 } else {
@@ -1080,8 +1440,8 @@ export class MeridianWorld {
                     this.tokens.delete(k);
                 }
                 if (!(await a.wait(0.2))) return;
-                // Regions: the shatter feeds the lane of the square's element; lines: the Rift.
-                const region = this.regionsMode ? (this.shown?.board[position.row]?.[position.col]?.region ?? null) : null;
+                // Regions: the shatter feeds the lane of the square's element; lines and v3.5: the Rift.
+                const region = this.mode === 'regions' ? (this.shown?.board[position.row]?.[position.col]?.region ?? null) : null;
                 const target = region ? this.axis.markerPosition(region) : this.rift.orbPosition();
                 await this.fx.mote(at.clone().setY(RUNE_Y + 0.3), target, FX_COLOR.shatter, a, 0.55);
                 return;
@@ -1098,22 +1458,47 @@ export class MeridianWorld {
                 await this.dice.sinkAll(a);
                 return;
             case 'Game Ended': {
-                const { winner, reason } = e.payload;
+                const { winner, reason, crystals, ending } = e.payload;
                 const how =
-                    reason === 'rift-break' ? 'Rift Break' : reason === 'crux-lock' ? 'Crux Lock' : reason === 'dominion' ? 'Dominion' : 'Attrition';
-                this.callbacks.narrate(winner === 'draw' ? 'The game is a draw.' : `${side(winner)} wins by ${how}!`);
+                    reason === 'rift-break'
+                        ? 'Rift Break'
+                        : reason === 'crux-lock'
+                          ? 'Crux Lock'
+                          : reason === 'dominion'
+                            ? 'Dominion'
+                            : reason === 'crystals'
+                              ? 'Crystals'
+                              : 'Attrition';
+                // v3.5 by Crystals: what ended it, and the count.
+                const tally = crystals ? `${crystals.light}–${crystals.dark}` : '';
+                const why = reason === 'crystals' && ending ? ENDING_TEXT[ending] : '';
+                if (winner === 'draw') {
+                    this.callbacks.narrate(why ? `${why}. Crystals ${tally}: the game is a draw.` : 'The game is a draw.');
+                    if (why) this.callbacks.banner('Draw', `Crystals ${tally} · ${why}`);
+                } else {
+                    this.callbacks.narrate(why ? `${why}. ${side(winner)} wins by Crystals, ${tally}!` : `${side(winner)} wins by ${how}!`);
+                }
                 sfx(winner !== 'draw' && (this.humanSide === null || winner === this.humanSide) ? 'win' : 'lose');
                 this.environment.setProgress(1);
                 if (winner !== 'draw') {
                     this.environment.surge(sideColor(winner), 1);
-                    this.callbacks.banner(`${side(winner)} wins`, `by ${how}`);
+                    this.callbacks.banner(`${side(winner)} wins`, why ? `by Crystals · ${tally} · ${why}` : `by ${how}`);
                     for (const [k, token] of this.tokens) {
                         if (token.owner !== winner) continue;
                         const at = cellCenter({ row: Math.floor(k / 4), col: k % 4 }, RUNE_Y + 0.2);
                         this.fx.sparks(at, sideColor(winner), 16, 2.6, 0.9);
                         void token.burst(a, 2.5);
                     }
-                    this.fx.flash(this.regionsMode ? this.axis.centerPosition() : this.rift.orbPosition(), sideColor(winner), 3, 0.9);
+                    if (this.mode === 'crystals') {
+                        // The winner's Crystals blaze.
+                        this.crystals.celebrate(winner, reason === 'crystals' ? 3.2 : 2);
+                        for (const k of this.crystals.keysOf(winner)) {
+                            this.fx.sparks(cellCenter({ row: Math.floor(k / 4), col: k % 4 }, CRYSTAL_CORE_Y), sideColor(winner), 14, 2.2, 0.9);
+                        }
+                    }
+                    if (reason !== 'crystals') {
+                        this.fx.flash(this.mode === 'regions' ? this.axis.centerPosition() : this.rift.orbPosition(), sideColor(winner), 3, 0.9);
+                    }
                 }
                 await a.wait(1.4);
                 return;
@@ -1144,29 +1529,30 @@ export class MeridianWorld {
     }
 
     private snap(state: Meridian.State, withoutDice = false): void {
-        const regions = Meridian.isRegions(state);
-        const map = regions ? state.board.map(row => row.map(c => c.region!)) : null;
+        const mode = sceneMode(state);
+        const map = mode !== 'lines' ? state.board.map(row => row.map(c => c.region!)) : null;
         const signature = map ? `regions:${JSON.stringify(map)}` : JSON.stringify(state.cruxes);
         if (signature !== this.boardSignature) {
             if (map) this.board.setRegions(map);
             else this.board.setCruxes(state.cruxes);
             this.boardSignature = signature;
         }
-        if (regions !== this.regionsMode) {
-            // The Axis takes the Rift's place and reaches further left, so re-frame around it.
-            this.regionsMode = regions;
-            this.rift.group.visible = !regions;
-            this.axis.group.visible = regions;
-            const { bounds, focus } = computeLayout(this.areaAspect, regions);
+        if (mode !== this.mode) {
+            // The Axis (v2.0) takes the Rift's place and reaches further left, so re-frame around whichever shows.
+            this.mode = mode;
+            this.rift.group.visible = mode !== 'regions';
+            this.axis.group.visible = mode === 'regions';
+            const { bounds, focus } = computeLayout(this.areaAspect, mode);
             this.layout = { ...this.layout, bounds, focus };
             this.fit();
         }
         this.rift.setTarget(state.options.riftTarget);
         this.rift.setValue(state.rift);
-        if (regions) {
+        if (mode === 'regions') {
             this.axis.setLength(state.options.laneLength);
             this.axis.setLanes(state.lanes, state.claims);
         }
+        this.crystals.setBoard(mode === 'crystals' ? state.board : null);
 
         for (const row of state.board) {
             for (const cell of row) {
@@ -1216,6 +1602,8 @@ export class MeridianWorld {
         window.matchMedia('(prefers-reduced-motion: reduce)').removeEventListener('change', this.onMotionPreference);
         // First: the environment owns textures held only in shader uniforms and instancing buffers, which the sweep misses.
         this.environment.dispose();
+        this.crystals.dispose();
+        this.rayPreview.dispose();
         this.scene.traverse(o => {
             if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
                 o.geometry?.dispose();

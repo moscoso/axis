@@ -68,9 +68,11 @@ export class HudTopBar {
 
     readonly icon = ICON;
 
+    /** The phase as the rules name it: v3.5 rounds are Roll, Draft and Act. */
     readonly phase = computed(() => {
         const phase = this.game.state()?.phase;
-        return phase === 'draft' ? 'Draft' : phase === 'inscribe' ? 'Inscribe' : phase === 'game-over' ? 'Game over' : '';
+        const act = this.game.crystals() ? 'Act' : 'Inscribe';
+        return phase === 'draft' ? 'Draft' : phase === 'inscribe' ? act : phase === 'game-over' ? 'Game over' : '';
     });
 
     /** Against the bot: whether the side to move is you or the bot. */

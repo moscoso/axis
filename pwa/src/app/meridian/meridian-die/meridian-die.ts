@@ -8,6 +8,7 @@ export const FACE_ICON: Record<Meridian.Face, string> = {
     air: 'air',
     light: 'light_mode',
     dark: 'dark_mode',
+    wild: 'contrast',
 };
 
 @Component({

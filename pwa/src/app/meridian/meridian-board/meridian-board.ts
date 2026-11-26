@@ -17,13 +17,16 @@ const BADGE: Record<Meridian.EffectKind, string> = {
     exhausted: '×',
     shattered: 'Shatter',
     override: 'Override',
+    crystallized: 'Crystal',
+    detonated: 'Detonate',
+    transmuted: 'Transmute',
 };
 
 @Component({
     selector: 'app-meridian-board',
     standalone: true,
     templateUrl: './meridian-board.html',
-    styleUrls: ['./meridian-board.scss'],
+    styleUrls: ['./meridian-board.scss', './meridian-board-crystals.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MeridianBoard {
@@ -34,6 +37,8 @@ export class MeridianBoard {
     readonly armedElement = input<Meridian.Element | null>(null);
     /** Regions: target squares where the armed die resonates. */
     readonly resonant = input<ReadonlySet<number>>(new Set());
+    /** v3.5: what each target square would do (inscribe, resonate, activate, detonate, strike, shatter, transmute). */
+    readonly kinds = input<ReadonlyMap<number, string>>(new Map());
     /** What the latest action did, or what the hovered move would do. */
     readonly effects = input<Meridian.CellEffect[]>([]);
     /** True when `effects` is a preview of the hovered move rather than history. */
@@ -74,6 +79,10 @@ export class MeridianBoard {
         return this.targets().has(cellKey(cell.position));
     }
 
+    kind(cell: Meridian.Cell): string | null {
+        return this.kinds().get(cellKey(cell.position)) ?? null;
+    }
+
     isResonant(cell: Meridian.Cell): boolean {
         return this.resonant().has(cellKey(cell.position));
     }
@@ -97,7 +106,10 @@ export class MeridianBoard {
             return `${coord}, ${cell.crux} Crux${held}`;
         }
         const rune = cell.rune ? `, ${cell.rune.owner} ${cell.rune.state} Rune` : ', empty';
-        if (cell.region) return `${coord}, ${cell.region} square${this.isResonant(cell) ? ', resonates' : ''}${rune}`;
+        const act = this.kind(cell);
+        const does = act ? `: ${act}` : this.isResonant(cell) ? ', resonates' : '';
+        if (cell.crystal) return `${coord}, ${cell.region} square, ${cell.crystal} Crystal${does}`;
+        if (cell.region) return `${coord}, ${cell.region} square${does}${rune}`;
         return `${coord}, ${cell.rowElement} row, ${cell.colElement} column${rune}`;
     }
 }

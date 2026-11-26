@@ -35,6 +35,7 @@ const WIN_REASON: Record<Meridian.WinReason, string> = {
     'crux-lock': 'Crux Lock',
     dominion: 'Dominion',
     attrition: 'Attrition',
+    crystals: 'Crystals',
 };
 
 /** One element's lane on the Axis, as the views draw it. */
@@ -137,11 +138,33 @@ export class MeridianController {
 
     readonly rally = computed(() => this.legal().find(a => a.type === 'rally') ?? null);
 
-    /** The regions map (v2.0): Resonance, and the Axis instead of the Rift and Cruxes. */
+    /** The regions map (v2.0 and v3.5): one element per square and Resonance. */
     readonly regions = computed(() => {
         const s = this.state();
         return s ? Meridian.isRegions(s) : this.setup().options.map === 'regions';
     });
+
+    /** v3.5: Crystals and the Rift (on the regions map), instead of the Axis. */
+    readonly crystals = computed(() => {
+        const s = this.state();
+        const o = s?.options ?? this.setup().options;
+        return o.map === 'regions' && o.crystals;
+    });
+
+    /** v3.5: Crystals each side owns (the hovered move's result while previewing). */
+    readonly crystalCounts = computed(() => {
+        const s = this.preview() ?? this.state();
+        return s ? Meridian.crystalCount(s) : { light: 0, dark: 0 };
+    });
+
+    /** v3.5: who would lead the next round if it started now (the Rift decides). */
+    readonly nextLead = computed<PlayerSide | null>(() => {
+        const s = this.state();
+        return s && Meridian.isCrystals(s) && s.phase !== 'game-over' ? Meridian.nextLead(s) : null;
+    });
+
+    /** v3.5: the Transmutations both dice in hand could make now, one per eligible Crystal. */
+    readonly transmutes = computed(() => (this.crystals() ? this.legal().filter(a => a.type === 'transmute') : []));
 
     /** Pushing the Rift with the selected Light/Dark die, when the rules allow it (lines map). */
     readonly push = computed(() => {
@@ -153,7 +176,7 @@ export class MeridianController {
     /** Regions: the Axis lanes, with the selected Light/Dark die's move on each it can push. */
     readonly lanes = computed<LaneView[]>(() => {
         const s = this.state();
-        if (!s || !Meridian.isRegions(s)) return [];
+        if (!s || !Meridian.isRegions(s) || Meridian.isCrystals(s)) return [];
         const shown = this.preview() ?? s;
         const die = this.selectedDie();
         return Meridian.ELEMENTS.map(element => ({
@@ -182,7 +205,7 @@ export class MeridianController {
         const s = this.state();
         const face = this.armedElement();
         if (!s || !face || !Meridian.isRegions(s)) return new Set();
-        return new Set(s.board.flat().filter(c => c.region === face && !c.rune).map(c => cellKey(c.position)));
+        return new Set(s.board.flat().filter(c => c.region === face && !c.rune && !c.crystal).map(c => cellKey(c.position)));
     });
 
     /** The selected element die can go anywhere because its Crux is held by the player. */
@@ -239,6 +262,15 @@ export class MeridianController {
         if (!s || !die) return map;
         const cells = s.board.flat().filter(c => c.crux === null);
 
+        if (Meridian.isCrystals(s)) {
+            // The square decides the action: empty squares Inscribe, Runes are targeted, your Crystals Transmute (both dice).
+            for (const a of this.legal()) {
+                if ((a.type === 'place' || a.type === 'target') && a.dieId === die.id) map.set(cellKey(a.target), a);
+                else if (a.type === 'transmute') map.set(cellKey(a.target), a);
+            }
+            return map;
+        }
+
         if (!Meridian.isElement(die.face)) {
             for (const a of this.legal()) if (a.type === 'aim' && a.dieId === die.id) map.set(cellKey(a.target), a);
         } else if (!this.overrideMode()) {
@@ -260,6 +292,28 @@ export class MeridianController {
     });
 
     readonly targetKeys = computed<ReadonlySet<number>>(() => new Set(this.targets().keys()));
+
+    /**
+     * v3.5: what each target square would do with the selected die: 'inscribe' or
+     * 'resonate' on an empty square, a Rune's effect ('activate', 'detonate',
+     * 'strike', 'shatter'), or 'transmute' on your Crystal.
+     */
+    readonly targetKinds = computed<ReadonlyMap<number, string>>(() => {
+        const kinds = new Map<number, string>();
+        const s = this.state();
+        const die = this.selectedDie();
+        if (!s || !die || !Meridian.isCrystals(s)) return kinds;
+        for (const [key, action] of this.targets()) {
+            if (action === 'override-source') continue;
+            if (action.type === 'transmute') kinds.set(key, 'transmute');
+            else if (action.type === 'place') kinds.set(key, this.resonantKeys().has(key) ? 'resonate' : 'inscribe');
+            else if (action.type === 'target') {
+                const effect = Meridian.targetEffect(s, s.turn, die.face, s.board[action.target.row][action.target.col]);
+                if (effect) kinds.set(key, effect);
+            }
+        }
+        return kinds;
+    });
 
     /** The move the hovered square (or, on the regions map, the hovered lane) would make, if it makes one. */
     readonly hoveredAction = computed<Meridian.Action | null>(() => {
@@ -315,7 +369,8 @@ export class MeridianController {
         if (!s) return '';
         if (s.phase === 'game-over') return 'Game over';
         const phase = s.phase === 'draft' ? 'Draft' : 'Inscribe';
-        return `Round ${s.round} · ${Meridian.sideName(s.lead)} leads · ${phase}`;
+        const next = this.nextLead();
+        return `Round ${s.round} · ${Meridian.sideName(s.lead)} leads · ${phase}${next ? ` · next round: ${Meridian.sideName(next)}` : ''}`;
     });
 
     readonly prompt = computed(() => {
@@ -327,9 +382,18 @@ export class MeridianController {
         if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
         const die = this.selectedDie();
         if (!die) return `${who}: choose one of your dice${this.rally() ? ', or Rally' : ''}.`;
+        if (Meridian.isCrystals(s)) {
+            const pair = this.transmutes().length ? ' Or tap one of your Crystals to Transmute it with both dice.' : '';
+            if (die.face === 'wild') {
+                return `${who}: Wild. Place on any empty square (it enters Exhausted, no pulse), or use it on any Rune.${pair}`;
+            }
+            const name = Meridian.faceName(die.face);
+            const article = /^[AEIOU]/.test(name) ? 'an' : 'a';
+            return `${who}: place on ${article} ${name} square to resonate (Charged, and it pulses), anywhere else Exhausted; or use it on a Rune on ${article} ${name} square.${pair}`;
+        }
         if (Meridian.isRegions(s)) {
             if (!Meridian.isElement(die.face)) {
-                const toward = Meridian.sideName(die.face);
+                const toward = Meridian.sideName(die.face as PlayerSide);
                 return die.face === s.turn
                     ? `${who}: move a lane one step toward ${toward}. Pick an element on the Axis.`
                     : `${who}: this die moves a lane toward ${toward}. Pick the lane where it hurts least.`;
@@ -345,7 +409,7 @@ export class MeridianController {
             return `${who}: that die has no legal use right now. Use your other die${this.canOverride() ? ' or Override' : ''}.`;
         }
         if (!Meridian.isElement(die.face)) {
-            if (die.face !== s.turn) return `${who}: Aim — pick a ${Meridian.sideName(die.face)} Rune to drain${push}.`;
+            if (die.face !== s.turn) return `${who}: Aim — pick a ${Meridian.sideName(die.face as PlayerSide)} Rune to drain${push}.`;
             const which = s.options.overflowTo === 'crux' ? 'Exhausted Runes' : 'Runes';
             return `${who}: Aim — pick one of your ${which} to charge${push}.`;
         }
@@ -374,6 +438,10 @@ export class MeridianController {
         const s = this.state();
         if (!s) return '';
         const c = Meridian.countRunes(s);
+        if (Meridian.isCrystals(s)) {
+            const crystals = Meridian.crystalCount(s);
+            return `Crystals: Light ${crystals.light}, Dark ${crystals.dark} · Rift ${Meridian.laneText(s.rift)} · Runes lost: Light ${s.lost.light}, Dark ${s.lost.dark}`;
+        }
         if (Meridian.isRegions(s)) {
             const { claims, leaning } = Meridian.axisTally(s);
             return `Claimed: Light ${claims.light}, Dark ${claims.dark} · Lanes leaning: Light ${leaning.light}, Dark ${leaning.dark} · Active Runes: Light ${c.light.active}, Dark ${c.dark.active}`;
@@ -471,7 +539,12 @@ export class MeridianController {
         this.setup.update(s => ({ ...s, options: { ...s.options, [key]: value } }));
     }
 
-    stepOption(key: 'riftTarget' | 'supply' | 'cruxDial' | 'laneLength' | 'claimsToWin', delta: number, min: number, max: number): void {
+    stepOption(
+        key: 'riftTarget' | 'supply' | 'cruxDial' | 'laneLength' | 'claimsToWin' | 'shatterRift' | 'transmuteRift' | 'roundCap',
+        delta: number,
+        min: number,
+        max: number
+    ): void {
         const value = Math.min(max, Math.max(min, this.setup().options[key] + delta));
         this.setOption(key, value);
     }

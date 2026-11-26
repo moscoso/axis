@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Meridian, PlayerSide } from 'axis-models';
+import { HudFace } from '../meridian-3d/hud/hud-face';
+import { faceColor } from '../meridian-3d/hud/hud-text';
 import { FACE_ICON, MeridianDie } from '../meridian-die/meridian-die';
 import { MeridianController } from '../meridian.controller';
 
@@ -14,7 +16,7 @@ interface Pip {
 @Component({
     selector: 'app-meridian-player-panel',
     standalone: true,
-    imports: [MeridianDie],
+    imports: [MeridianDie, HudFace],
     template: `
         @if (game.state(); as s) {
             @if (compact()) {
@@ -30,22 +32,30 @@ interface Pip {
                             <span class="tag">{{ side() === game.setup().humanSide ? 'You' : 'Bot' }}</span>
                         }
                         @if (s.lead === side()) {
-                            <span class="tag">Lead</span>
+                            <span class="tag lead" [attr.title]="game.crystals() ? 'Leads this round' : null">Lead</span>
+                        }
+                        @if (game.nextLead() === side()) {
+                            <span class="tag next" title="Would lead the next round if it began now: the Rift decides">Next</span>
                         }
                     </div>
                     @if (headline(); as h) {
                         <div class="headline">
-                            <b>{{ h.value }}@if (h.of) {<span>/{{ h.of }}</span>}</b>
+                            <b>{{ h.value }}@if (h.of) {<span>/{{ h.of }}</span>}@if (h.delta) {<em [attr.aria-label]="'preview ' + h.delta">{{ h.delta > 0 ? '+' : '' }}{{ h.delta }}</em>}</b>
                             <small>{{ h.label }}</small>
                         </div>
                     }
                     @if (game.counts(); as c) {
                         <dl class="facts">
-                            @if (headline()?.label !== 'Active') {
+                            @if (game.crystals()) {
+                                <div><dt>Charged</dt><dd>{{ c[side()].active }}</dd></div>
+                            } @else if (headline()?.label !== 'Active') {
                                 <div><dt>Active</dt><dd>{{ c[side()].active }}</dd></div>
                             }
                             <div><dt>Exhausted</dt><dd>{{ c[side()].exhausted }}</dd></div>
                             <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
+                            @if (game.crystals()) {
+                                <div title="Runes shattered or detonated: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
+                            }
                         </dl>
                     }
                     @if (pips().length) {
@@ -63,14 +73,14 @@ interface Pip {
                                 <button
                                     type="button"
                                     class="die"
-                                    [style.--el]="'var(--color-' + d.face + ')'"
+                                    [style.--el]="faceColor(d.face)"
                                     [class.used]="d.used"
                                     [class.selected]="game.selectedDie()?.id === d.id"
                                     [disabled]="!game.isHandDieClickable(d)"
                                     [attr.aria-pressed]="game.isHandDieClickable(d) ? game.selectedDie()?.id === d.id : null"
                                     [attr.aria-label]="faceName(d.face) + ' die' + (d.used ? ', used' : '')"
                                     (click)="game.onHandDie(d)">
-                                    <span class="material-symbols-outlined" aria-hidden="true">{{ icon[d.face] }}</span>
+                                    <app-hud-face [face]="d.face"></app-hud-face>
                                 </button>
                             }
                         </div>
@@ -93,9 +103,12 @@ interface Pip {
                 @if (game.counts(); as c) {
                     <div class="stats">
                         <span>Supply <b>{{ s.supply[side()] }}</b></span>
-                        <span>Active <b>{{ c[side()].active }}</b></span>
+                        <span>{{ game.crystals() ? 'Charged' : 'Active' }} <b>{{ c[side()].active }}</b></span>
                         <span>Exhausted <b>{{ c[side()].exhausted }}</b></span>
-                        @if (game.regions()) {
+                        @if (game.crystals()) {
+                            <span>Crystals <b>{{ game.crystalCounts()[side()] }}</b></span>
+                            <span>Lost <b>{{ s.lost[side()] }}</b></span>
+                        } @else if (game.regions()) {
                             <span>Claimed <b>{{ game.claimCount(side()) }}/{{ s.options.claimsToWin }}</b></span>
                         } @else if (s.options.overflowTo === 'crux') {
                             <span>Cruxes <b>{{ game.heldCount(side()) }}</b></span>
@@ -137,22 +150,33 @@ export class MeridianPlayerPanel {
     readonly icon = FACE_ICON;
     readonly faceName = Meridian.faceName;
 
-    /** The number that decides the game: claims (regions), score (points scoring) or Active Runes. */
+    /** A face's color for the compact card's dice (the Wild has no side color). */
+    readonly faceColor = faceColor;
+
+    /**
+     * The number that decides the game: Crystals (v3.5, with the hovered
+     * move's change as `delta`), claims (regions), score (points scoring) or
+     * Active Runes.
+     */
     readonly headline = computed(() => {
         const s = this.game.state();
         const side = this.side();
         if (!s) return null;
-        if (Meridian.isRegions(s)) return { value: this.game.claimCount(side), of: s.options.claimsToWin, label: 'Claimed' };
+        if (Meridian.isCrystals(s)) {
+            const now = Meridian.crystalCount(s)[side];
+            return { value: now, of: 0, label: 'Crystals', delta: this.game.crystalCounts()[side] - now };
+        }
+        if (Meridian.isRegions(s)) return { value: this.game.claimCount(side), of: s.options.claimsToWin, label: 'Claimed', delta: 0 };
         const score = this.game.score(side);
-        if (score !== null) return { value: score, of: 0, label: 'Score' };
-        return { value: Meridian.countRunes(s)[side].active, of: 0, label: 'Active' };
+        if (score !== null) return { value: score, of: 0, label: 'Score', delta: 0 };
+        return { value: Meridian.countRunes(s)[side].active, of: 0, label: 'Active', delta: 0 };
     });
 
-    /** Regions: each element claimed by this side or leaning its way. Lines (v1.3): each Crux it holds. */
+    /** Regions: each element claimed by this side or leaning its way. Lines (v1.3): each Crux it holds. v3.5: none. */
     readonly pips = computed<Pip[]>(() => {
         const s = this.game.state();
         const side = this.side();
-        if (!s) return [];
+        if (!s || Meridian.isCrystals(s)) return [];
         const name = Meridian.faceName;
         if (Meridian.isRegions(s)) {
             return Meridian.ELEMENTS.map(element => {

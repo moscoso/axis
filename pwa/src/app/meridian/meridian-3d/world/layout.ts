@@ -40,12 +40,19 @@ export interface Layout {
     focus: THREE.Box3;
 }
 
-/** `axis`: frame the four Axis lanes (regions map), which reach further left than the Rift. */
-export function computeLayout(aspect: number, axis = false): Layout {
+/**
+ * What the board is dressed for: `lines` (v1.x: Cruxes and the Rift),
+ * `regions` (v2.0: territories and the Axis) or `crystals` (v3.5: territories,
+ * Crystals and the Rift).
+ */
+export type SceneMode = 'lines' | 'regions' | 'crystals';
+
+/** The Axis (regions) reaches further left than the Rift (lines and crystals), so it is framed wider. */
+export function computeLayout(aspect: number, mode: SceneMode = 'lines'): Layout {
     const portrait = aspect < 1.05;
     const rackZ = 3.7;
-    // Left edge of the track housing: the Axis (regions) or the Rift (lines).
-    const minX = axis ? -4.9 : -4.1;
+    // Left edge of the track housing: the Axis or the Rift.
+    const minX = mode === 'regions' ? -4.9 : -4.1;
     const focus = new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
     const rack = { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) };
     const supply = { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, rackZ) };

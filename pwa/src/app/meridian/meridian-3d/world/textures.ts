@@ -9,6 +9,8 @@ export const PALETTE = {
     air: '#f2e36a',
     light: '#f5efe0',
     dark: '#b19cff',
+    /** v3.5's Wild (yin-yang): pale gold, so it reads as neither side's color. */
+    wild: '#e9dcb8',
     bg0: '#050810',
     bg1: '#0b1020',
     bg2: '#141a33',
@@ -151,6 +153,21 @@ const GLYPHS: Record<Meridian.Face, GlyphPainter> = {
         ctx.arc(cx, cy, r2, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+    },
+    // Yin-yang: the outer circle, the S-curve and the two eyes.
+    wild: ctx => {
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.86, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -0.43, 0.43, Math.PI / 2, -Math.PI / 2, true);
+        ctx.arc(0, 0.43, 0.43, -Math.PI / 2, Math.PI / 2, false);
+        ctx.stroke();
+        for (const y of [-0.43, 0.43]) {
+            ctx.beginPath();
+            ctx.arc(0, y, 0.12, 0, Math.PI * 2);
+            ctx.stroke();
+        }
     },
 };
 
@@ -373,6 +390,9 @@ const MARKER: Record<MarkerKind, { text: string; color: string }> = {
     exhausted: { text: '× Exhaust', color: '#ff9a4d' },
     shattered: { text: 'Shatter', color: FX_COLOR.shatter },
     override: { text: 'Override', color: FX_COLOR.override },
+    crystallized: { text: '◆ Crystal', color: '#ffe08a' },
+    detonated: { text: 'Detonate', color: '#ffd25a' },
+    transmuted: { text: 'Transmute', color: '#8fe3ff' },
     rift: { text: 'Rift', color: FX_COLOR.overflow },
 };
 

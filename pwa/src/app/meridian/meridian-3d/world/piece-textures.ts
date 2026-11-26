@@ -468,6 +468,7 @@ export const FACE_GLOW: Record<Meridian.Face, string> = {
     air: PALETTE.air,
     light: '#ffd28a',
     dark: PALETTE.dark,
+    wild: PALETTE.wild,
 };
 
 /** Relative luminance of a color in linear light, for evening out glow across elements. */
@@ -501,10 +502,29 @@ export function dieFaceMaps(face: Meridian.Face): SurfaceMaps {
     ] as const) {
         sheet.paint(polygon(4, 0.075, 0, x, y), { albedo: '#c39a4a', height: 0.3, orm: [0, 0.28, 1] });
     }
+    if (face === 'wild') {
+        // The Wild: a yin-yang with one half inlaid in pale gold enamel (which carries the light)
+        // and the other left as polished stone, each holding an eye of the other.
+        const R = 0.5;
+        const enamelFill: Layers = { albedo: enamel, height: 0.16, orm: [0.4, 0.22, 0], emissive: 'rgba(255,255,255,0.85)' };
+        sheet.paint(circle(R), { albedo: '#c39a4a', height: 0.3, orm: [0, 0.28, 1], emissive: 'rgba(255,255,255,0.45)' }, { stroke: 0.05, blur: 6 });
+        sheet.paint(yinYang(R), enamelFill, { blur: 8 });
+        sheet.paint(circle(R * 0.13, 0, -R / 2), enamelFill, { blur: 6 });
+        sheet.paint(circle(R * 0.13, 0, R / 2), { albedo: '#111220', height: 0.5, orm: [0.9, 0.3, 0], emissive: '#000' });
+        return sheet.build({ normalStrength: 2.2, blur: 2, cavity: 0.4 });
+    }
     sheet.glyph(face, 1.0, 0.13, { albedo: enamel, height: 0.12, orm: [0.4, 0.22, 0] });
     sheet.glyph(face, 1.0, 0.08, { emissive: '#fff' }, 0, 0, 6);
     return sheet.build({ normalStrength: 2.2, blur: 2, cavity: 0.4 });
 }
+
+/** The yin half of a yin-yang of radius `r` (y down): the right half, bulging left below the centre and cut away above it. */
+const yinYang = (r: number) => (ctx: Ctx) => {
+    ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false);
+    ctx.arc(0, r / 2, r / 2, Math.PI / 2, -Math.PI / 2, false);
+    ctx.arc(0, -r / 2, r / 2, Math.PI / 2, -Math.PI / 2, true);
+    ctx.closePath();
+};
 
 function roundedRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
     ctx.moveTo(x + r, y);

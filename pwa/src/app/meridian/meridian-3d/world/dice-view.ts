@@ -9,10 +9,14 @@ import { Animator, ease } from './tween';
 
 /**
  * The canonical die: material slots 0–5 are the faces +X, −X, +Y, −Y, +Z, −Z
- * (slot 6 is the chamfered edges). Opposite faces pair up as on a real die
- * (Fire/Water, Earth/Air, Light/Dark).
+ * (slot 6 is the chamfered edges). Opposite faces pair up as on a real die:
+ * Fire/Water, Earth/Air, and Light/Dark (v1.x, v2.0) or the two Wilds (v3.5).
  */
-const SLOT_FACES: Meridian.Face[] = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
+const FACE_SETS = {
+    classic: ['fire', 'water', 'earth', 'air', 'light', 'dark'],
+    crystals: ['fire', 'water', 'earth', 'air', 'wild', 'wild'],
+} as const satisfies Record<string, readonly Meridian.Face[]>;
+type FaceSet = keyof typeof FACE_SETS;
 const NORMALS: THREE.Vector3[] = [
     new THREE.Vector3(1, 0, 0),
     new THREE.Vector3(-1, 0, 0),
@@ -21,7 +25,6 @@ const NORMALS: THREE.Vector3[] = [
     new THREE.Vector3(0, 0, 1),
     new THREE.Vector3(0, 0, -1),
 ];
-const faceNormal = (f: Meridian.Face) => NORMALS[SLOT_FACES.indexOf(f)];
 const UP = new THREE.Vector3(0, 1, 0);
 const AWAY = new THREE.Vector3(0, 0, -1);
 const TRAY_FLOOR = 0.04;
@@ -40,10 +43,9 @@ const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
 
 type Place = 'tray' | 'rack';
 
-/** Everything the dice share: geometry, base materials and decals, built once. */
+/** Everything the dice share: geometry, base materials (one per face, built on first use) and decals. */
 class DiceKit {
     readonly geometry = chamferedCube(DIE, CHAMFER);
-    readonly faces: THREE.MeshPhysicalMaterial[];
     readonly trim = new THREE.MeshStandardMaterial({ color: '#86683a', metalness: 1, roughness: 0.4 });
     readonly decal = flatPlane();
     readonly poolTexture = poolTexture();
@@ -57,35 +59,49 @@ class DiceKit {
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
     });
-    /** 1 / luminance of each slot's glow color, so every element shines equally bright. */
-    readonly gain = SLOT_FACES.map(f => 1 / luminance(FACE_GLOW[f]));
-    private readonly maps: SurfaceMaps[];
+    private readonly faces = new Map<Meridian.Face, { material: THREE.MeshPhysicalMaterial; maps: SurfaceMaps; gain: number }>();
 
-    constructor() {
-        this.maps = SLOT_FACES.map(face => dieFaceMaps(face));
-        this.faces = SLOT_FACES.map(
-            (face, i) =>
-                new THREE.MeshPhysicalMaterial({
-                    map: this.maps[i].map,
-                    normalMap: this.maps[i].normalMap,
-                    roughnessMap: this.maps[i].orm,
-                    metalnessMap: this.maps[i].orm,
-                    clearcoatMap: this.maps[i].orm,
-                    roughness: 1,
-                    metalness: 1,
-                    clearcoat: 1,
-                    clearcoatRoughness: 0.12,
-                    emissive: FACE_GLOW[face],
-                    emissiveMap: this.maps[i].emissiveMap,
-                    emissiveIntensity: LEVEL.side * this.gain[i],
-                })
-        );
+    /** 1 / luminance of a face's glow color, so every element shines equally bright. */
+    gain(face: Meridian.Face): number {
+        return this.face(face).gain;
+    }
+
+    material(face: Meridian.Face): THREE.MeshPhysicalMaterial {
+        return this.face(face).material;
+    }
+
+    private face(face: Meridian.Face) {
+        let entry = this.faces.get(face);
+        if (!entry) {
+            const maps = dieFaceMaps(face);
+            const gain = 1 / luminance(FACE_GLOW[face]);
+            const material = new THREE.MeshPhysicalMaterial({
+                map: maps.map,
+                normalMap: maps.normalMap,
+                roughnessMap: maps.orm,
+                metalnessMap: maps.orm,
+                clearcoatMap: maps.orm,
+                roughness: 1,
+                metalness: 1,
+                clearcoat: 1,
+                clearcoatRoughness: 0.12,
+                emissive: FACE_GLOW[face],
+                emissiveMap: maps.emissiveMap,
+                emissiveIntensity: LEVEL.side * gain,
+            });
+            entry = { material, maps, gain };
+            this.faces.set(face, entry);
+        }
+        return entry;
     }
 
     dispose(): void {
         this.geometry.dispose();
-        this.faces.forEach(m => m.dispose());
-        this.maps.forEach(disposeMaps);
+        for (const { material, maps } of this.faces.values()) {
+            material.dispose();
+            disposeMaps(maps);
+        }
+        this.faces.clear();
         this.trim.dispose();
         this.decal.dispose();
         this.poolTexture.dispose();
@@ -105,6 +121,7 @@ class DieMesh {
     readonly shade: THREE.Mesh;
     /** The material slot of the face the engine rolled (the one on top at rest). */
     readonly topSlot: number;
+    private readonly gain: number[];
     place: Place = 'tray';
     owner: PlayerSide | null = null;
     slot = 0;
@@ -131,16 +148,19 @@ class DieMesh {
     constructor(
         readonly id: number,
         readonly face: Meridian.Face,
-        private readonly kit: DiceKit
+        kit: DiceKit,
+        slots: readonly Meridian.Face[]
     ) {
-        this.faces = kit.faces.map(m => m.clone());
+        this.faces = slots.map(f => kit.material(f).clone());
+        this.gain = slots.map(f => kit.gain(f));
         this.trim = kit.trim.clone();
         this.trimColor = kit.trim.color.clone();
         this.mesh = new THREE.Mesh(kit.geometry, [...this.faces, this.trim]);
         this.mesh.castShadow = true;
         this.mesh.receiveShadow = true;
         this.mesh.userData = { dieId: id };
-        this.topSlot = SLOT_FACES.indexOf(face);
+        // A face the set lacks can't happen with engine dice; fall back to the first slot rather than break.
+        this.topSlot = Math.max(0, slots.indexOf(face));
         this.pool = new THREE.Mesh(
             kit.decal,
             new THREE.MeshBasicMaterial({
@@ -172,7 +192,7 @@ class DieMesh {
      * faces that didn't come up also darken a little, so the rolled face leads.
      */
     applyLight(): void {
-        const gain = this.kit.gain;
+        const gain = this.gain;
         const c = 1 - 0.62 * this.dim;
         const aside = c * (1 - 0.35 * this.reveal);
         for (let s = 0; s < 6; s++) {
@@ -206,7 +226,10 @@ export class DiceView {
     /** The tray's walls and inlay, which fold down while the tray is empty. */
     private readonly trayWalls = new THREE.Group();
     private readonly kit = new DiceKit();
-    private readonly faceQ = new Map<Meridian.Face, THREE.Quaternion>();
+    /** For each material slot, the orientation that shows it on top, upright from the camera. */
+    private readonly faceQ: THREE.Quaternion[] = [];
+    /** The faces the dice carry: the elements with Light and Dark, or with two Wilds (v3.5). */
+    private faceSet: FaceSet = 'classic';
     private dice = new Map<number, DieMesh>();
     /** The same dice as `dice`, for allocation-free iteration in `tick`. */
     private readonly list: DieMesh[] = [];
@@ -306,7 +329,7 @@ export class DiceView {
             const q1 = new THREE.Quaternion().setFromUnitVectors(normal, UP);
             const d1 = texUp.applyQuaternion(q1).setY(0).normalize();
             const q2 = new THREE.Quaternion().setFromUnitVectors(d1, AWAY);
-            this.faceQ.set(SLOT_FACES[slot], q2.multiply(q1));
+            this.faceQ[slot] = q2.multiply(q1);
         });
     }
 
@@ -395,8 +418,21 @@ export class DiceView {
         if (state) this.snap(state);
     }
 
+    /**
+     * Chooses the faces the dice carry for a rule set. Dice already on the
+     * table were made with the other set, so they go (the next snap or roll
+     * brings them back).
+     */
+    setFaceSet(crystals: boolean): void {
+        const set: FaceSet = crystals ? 'crystals' : 'classic';
+        if (set === this.faceSet) return;
+        this.faceSet = set;
+        this.clear();
+    }
+
     /** Places every die where `state` says, with no animation. */
     snap(state: Meridian.State): void {
+        this.setFaceSet(state.options.map === 'regions' && state.options.crystals);
         const ids = new Set(state.dice.map(d => d.id));
         for (const [id, die] of this.dice) {
             if (!ids.has(id) || die.face !== state.dice.find(d => d.id === id)!.face) {
@@ -420,7 +456,7 @@ export class DiceView {
                 die.owner = d.owner;
                 if (!keepSlot) die.slot = this.freeSlot(d.owner, die);
                 die.home.copy(rackSlot(this.layout, d.owner, die.slot));
-                die.homeQ.copy(this.faceQ.get(d.face)!);
+                die.homeQ.copy(this.faceQ[die.topSlot]);
                 die.floorY = RACK_TOP;
             }
             die.used = d.used;
@@ -442,7 +478,7 @@ export class DiceView {
         const alongX = halfX > halfZ;
         const spread = ((index + 0.5) / Math.max(1, count) - 0.5) * 2 * ((alongX ? halfX : halfZ) - 0.6);
         die.home.set(center.x + (alongX ? spread : 0), TRAY_FLOOR + DIE / 2, center.z + (alongX ? 0 : spread));
-        die.homeQ.copy(this.faceQ.get(die.face)!);
+        die.homeQ.copy(this.faceQ[die.topSlot]);
     }
 
     private freeSlot(side: PlayerSide, except?: DieMesh): number {
@@ -451,7 +487,7 @@ export class DiceView {
     }
 
     private add(id: number, face: Meridian.Face): DieMesh {
-        const die = new DieMesh(id, face, this.kit);
+        const die = new DieMesh(id, face, this.kit, FACE_SETS[this.faceSet]);
         this.dice.set(id, die);
         this.list.push(die);
         this.group.add(die.mesh, die.pool, die.shade);
@@ -486,6 +522,9 @@ export class DiceView {
      * they tumble every face glows dimly; as each settles, its rolled face lights.
      */
     async roll(faces: Meridian.Face[], animator: Animator, reducedMotion: boolean): Promise<void> {
+        // The faces rolled tell the rule sets apart even before a snap has.
+        if (faces.includes('wild')) this.setFaceSet(true);
+        else if (faces.includes('light') || faces.includes('dark')) this.setFaceSet(false);
         this.clear();
         this.relaid = false;
         this.rolling = true;
@@ -512,7 +551,7 @@ export class DiceView {
                 rate: 0.85 + Math.random() * 0.35,
             });
         }
-        const remaps = dice.map((die, i) => faceRemap(faceNormal(die.face), paths[i].upAxis));
+        const remaps = dice.map((die, i) => faceRemap(NORMALS[die.topSlot], paths[i].upAxis));
         const frames = Math.max(...paths.map(p => p.positions.length));
         const q = new THREE.Quaternion();
         const apply = (f: number) => {
@@ -563,7 +602,7 @@ export class DiceView {
         const fromP = die.mesh.position.clone();
         const fromQ = die.mesh.quaternion.clone();
         const toP = rackSlot(this.layout, side, die.slot);
-        const toQ = this.faceQ.get(die.face)!.clone();
+        const toQ = this.faceQ[die.topSlot].clone();
         die.home.copy(toP);
         die.homeQ.copy(toQ);
         const spin = new THREE.Quaternion();

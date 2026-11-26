@@ -1,0 +1,35 @@
+// v3.5: Crystals on the board, and what a die would do to each target square.
+
+.crystal {
+    --side: #fff;
+    position: absolute;
+    inset: 24%;
+    z-index: 1;
+    clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%);
+    background: linear-gradient(160deg, #fff 0%, var(--side) 45%, color-mix(in srgb, var(--side) 45%, #000) 100%);
+    filter: drop-shadow(0 0 8px var(--side));
+}
+.crystal[data-owner='light'] { --side: var(--color-light); }
+.crystal[data-owner='dark'] { --side: var(--color-dark); }
+
+// A target square's action, as a coloured ring and a corner tag.
+.target[data-act] { box-shadow: inset 0 0 0 2px var(--act, #fff), inset 0 0 16px color-mix(in srgb, var(--act, #fff) 40%, transparent); }
+.target[data-act]::after {
+    content: attr(data-act);
+    position: absolute;
+    left: 4px;
+    top: 3px;
+    z-index: 2;
+    font-size: 0.58rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--act, #fff);
+}
+[data-act='inscribe'] { --act: rgba(255, 255, 255, 0.55); }
+[data-act='inscribe']::after { content: none; }
+[data-act='resonate'] { --act: var(--reg); }
+[data-act='activate'] { --act: #7dffb0; }
+[data-act='detonate'] { --act: #ffb15a; }
+[data-act='strike'] { --act: #ff9a4d; }
+[data-act='shatter'] { --act: #ff3355; }
+[data-act='transmute'] { --act: #ffe08a; }

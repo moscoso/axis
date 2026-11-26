@@ -5,7 +5,7 @@
             <div class="list">
                 @for (c of choices(); track c.die.id) {
                     <button type="button" class="choice" [style.--el]="faceColor(c.die.face)" [attr.aria-label]="'Draft the ' + c.name + ' die: ' + c.brief" (click)="pick(c.die)">
-                        <span class="material-symbols-outlined" aria-hidden="true">{{ icon[c.die.face] }}</span>
+                        <app-hud-face class="glyph" [face]="c.die.face"></app-hud-face>
                         <span class="text"><b>{{ c.name }}</b><small>{{ c.brief }}</small></span>
                     </button>
                 }
@@ -19,13 +19,19 @@
             <div class="list">
                 @for (c of choices(); track c.die.id) {
                     <button type="button" class="choice" [style.--el]="faceColor(c.die.face)" [attr.aria-label]="'Use the ' + c.name + ' die: ' + c.brief" (click)="pick(c.die)">
-                        <span class="material-symbols-outlined" aria-hidden="true">{{ icon[c.die.face] }}</span>
+                        <app-hud-face class="glyph" [face]="c.die.face"></app-hud-face>
                         <span class="text"><b>{{ c.name }}</b><small>{{ c.brief }}</small></span>
                     </button>
                 }
             </div>
             @if (rallyText()) {
                 <p class="note">{{ rallyText() }}</p>
+            }
+            <ng-container *ngTemplateOutlet="transmuteBlock"></ng-container>
+            @if (transmute() && preview(); as p) {
+                <h3>Preview</h3>
+                <app-hud-move-summary [summary]="p"></app-hud-move-summary>
+                <ng-container *ngTemplateOutlet="tracks"></ng-container>
             }
         </section>
     }
@@ -34,7 +40,7 @@
             <section class="panel" aria-label="Selected die">
                 <h3>Selected die</h3>
                 <div class="die" [style.--el]="faceColor(d.face)">
-                    <span class="tile material-symbols-outlined" aria-hidden="true">{{ icon[d.face] }}</span>
+                    <app-hud-face class="tile" [face]="d.face"></app-hud-face>
                     <div>
                         <p class="title">{{ d.title }}</p>
                         @for (line of d.lines; track $index) {
@@ -45,6 +51,13 @@
                         }
                     </div>
                 </div>
+                @if (legend().length) {
+                    <ul class="legend" aria-label="Where this die can go">
+                        @for (l of legend(); track l.kind) {
+                            <li [style.--el]="l.color"><i aria-hidden="true"></i>{{ l.label }} <b>{{ l.count }}</b></li>
+                        }
+                    </ul>
+                }
                 @if (d.other; as other) {
                     <button type="button" class="swap" (click)="game.onHandDie(other)">
                         <span class="material-symbols-outlined" aria-hidden="true">swap_horiz</span>
@@ -57,16 +70,12 @@
                     <app-hud-lane-picker [toward]="side" role="group" aria-label="Axis lanes"></app-hud-lane-picker>
                 }
 
+                <ng-container *ngTemplateOutlet="transmuteBlock"></ng-container>
+
                 <h3>Preview</h3>
                 @if (preview(); as p) {
                     <app-hud-move-summary [summary]="p"></app-hud-move-summary>
-                    @for (t of previewTracks(); track t.key) {
-                        <div class="track-row" [style.--el]="t.color">
-                            <span class="name">{{ t.name }}</span>
-                            <app-hud-lane-track [slots]="t.slots" [value]="t.value" [current]="t.current"></app-hud-lane-track>
-                            <span class="at">{{ laneText(t.current) }} → {{ laneText(t.value) }}</span>
-                        </div>
-                    }
+                    <ng-container *ngTemplateOutlet="tracks"></ng-container>
                     @if (touchArmed()) {
                         <p class="note">Tap it again to confirm.</p>
                     }
@@ -83,3 +92,37 @@
         </section>
     }
 }
+
+<ng-template #tracks>
+    @for (t of previewTracks(); track t.key) {
+        <div class="track-row" [style.--el]="t.color">
+            <span class="name">{{ t.name }}</span>
+            <app-hud-lane-track [slots]="t.slots" [value]="t.value" [current]="t.current"></app-hud-lane-track>
+            <span class="at">{{ laneText(t.current) }} → {{ laneText(t.value) }}</span>
+        </div>
+    }
+</ng-template>
+
+<ng-template #transmuteBlock>
+    @if (transmute(); as t) {
+        <h3>Transmute · both dice</h3>
+        <p class="note">{{ t.text }}</p>
+        <div class="targets" role="group" aria-label="Crystals to Transmute">
+            @for (x of t.targets; track x.name) {
+                <button
+                    type="button"
+                    class="swap"
+                    [style.--el]="faceColor(t.element)"
+                    [attr.aria-label]="'Transmute the Crystal at ' + x.name"
+                    (mouseenter)="game.hoveredMove.set(x.action)"
+                    (focus)="game.hoveredMove.set(x.action)"
+                    (mouseleave)="game.hoveredMove.set(null)"
+                    (blur)="game.hoveredMove.set(null)"
+                    (click)="doTransmute(x.action)">
+                    <span class="material-symbols-outlined" aria-hidden="true">diamond</span>
+                    Crystal at {{ x.name }}
+                </button>
+            }
+        </div>
+    }
+</ng-template>

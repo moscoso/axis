@@ -106,6 +106,82 @@ export class Fx {
         }
     }
 
+    /**
+     * A pulse ray (v3.5): a bright head with a short comet tail that travels
+     * from `from` to `to` at a steady speed, then fades where it stopped.
+     * Resolves when the head arrives (true) or the animation is cancelled
+     * (false); `onHead` gets the head's progress, 0…1, every frame.
+     */
+    async ray(
+        from: THREE.Vector3,
+        to: THREE.Vector3,
+        color: THREE.ColorRepresentation,
+        animator: Animator,
+        opts: { seconds: number; width?: number; y?: number; strength?: number; fade?: number; trail?: number; onHead?: (k: number) => void }
+    ): Promise<boolean> {
+        const width = opts.width ?? 0.08;
+        const strength = opts.strength ?? 1;
+        const a = from.clone().setY(opts.y ?? TILE_TOP + 0.24);
+        const dir = to.clone().setY(a.y).sub(a);
+        const length = Math.max(0.001, dir.length());
+        const trail = Math.min(1, (opts.trail ?? 0.9) / length);
+        const mat = this.additive(color, undefined, 2.6 * strength);
+        const bar = new THREE.Mesh(this.boxGeo, mat);
+        bar.rotation.y = Math.atan2(-dir.z, dir.x);
+        bar.renderOrder = 3;
+        const headMat = new THREE.SpriteMaterial({
+            map: this.glow,
+            color: new THREE.Color(color).multiplyScalar(2.4 * strength),
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+        });
+        const head = new THREE.Sprite(headMat);
+        const headSize = 0.42 * Math.max(0.6, strength);
+        head.scale.setScalar(headSize);
+        head.renderOrder = 4;
+        this.group.add(bar, head);
+        const span = (tail: number, front: number) => {
+            bar.scale.set(Math.max(0.001, (front - tail) * length), width, width);
+            bar.position.copy(a).addScaledVector(dir, (front + tail) / 2);
+        };
+        const remove = () => {
+            this.group.remove(bar, head);
+            mat.dispose();
+            headMat.dispose();
+        };
+        const arrived = await animator.tween(
+            opts.seconds,
+            k => {
+                span(Math.max(0, k - trail), k);
+                head.position.copy(a).addScaledVector(dir, k);
+                opts.onHead?.(k);
+            },
+            ease.linear
+        );
+        if (!arrived) {
+            remove();
+            return false;
+        }
+        // Where it stopped, the tail catches up and the light fades.
+        const fade = opts.fade ?? 0.25;
+        const tail0 = Math.max(0, 1 - trail);
+        let age = 0;
+        this.items.push({
+            update: dt => {
+                age += dt;
+                const t = Math.min(1, age / fade);
+                span(tail0 + (1 - tail0) * t, 1);
+                mat.opacity = 1 - t;
+                headMat.opacity = 1 - t;
+                head.scale.setScalar(headSize * (1 + 0.6 * t));
+                return t < 1;
+            },
+            dispose: remove,
+        });
+        return true;
+    }
+
     /** An × slash at `at`: the mark of a diagonal hit. */
     async cross(at: THREE.Vector3, color: THREE.ColorRepresentation, animator: Animator, size = 0.7): Promise<void> {
         const mat = this.additive(color, undefined, 3);
@@ -189,15 +265,15 @@ export class Fx {
         });
     }
 
-    /** A burst of glowing particles. */
-    sparks(at: THREE.Vector3, color: THREE.ColorRepresentation, count = 18, speed = 2.2, life = 0.7): void {
+    /** A burst of glowing particles; with `toward`, they spray mostly that way (a ray glancing off a wall). */
+    sparks(at: THREE.Vector3, color: THREE.ColorRepresentation, count = 18, speed = 2.2, life = 0.7, toward?: THREE.Vector3): void {
         const positions = new Float32Array(count * 3);
         const velocity: THREE.Vector3[] = [];
         for (let i = 0; i < count; i++) {
             positions.set([at.x, at.y, at.z], i * 3);
-            const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5)
-                .normalize()
-                .multiplyScalar(speed * (0.4 + Math.random() * 0.8));
+            const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).normalize();
+            if (toward) v.addScaledVector(toward, 1.6).normalize();
+            v.multiplyScalar(speed * (0.4 + Math.random() * 0.8));
             velocity.push(v);
         }
         const geo = new THREE.BufferGeometry();
