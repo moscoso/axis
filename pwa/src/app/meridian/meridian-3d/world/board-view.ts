@@ -1,51 +1,65 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { Meridian, Position } from 'axis-models';
-import { CELL, cellX, cellZ, SLAB_HALF, SLAB_TOP, TILE_TOP } from './layout';
-import { cruxTopTexture, faceColor, frameTexture, labelTexture, PALETTE } from './textures';
+import { Meridian, Position } from 'axis-models';
+import { baseStoneMaterial, diamondShape, floorMaterial, goldMaterial, roundedShape, slab, solid, stoneMaterial } from './board-kit';
+import { basaltMaps, glyphMask } from './board-textures';
+import { setTileMaps, tileMaterial, TileUniforms, tileUniforms } from './board-tiles';
+import { CELL, cellX, cellZ, SLAB_HALF, TILE_TOP } from './layout';
+import { cellLoops, rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
+import { prepareTerritories, territoryMaps, whenTerritory } from './territory-textures';
+import { cruxTopTexture, faceColor, PALETTE } from './textures';
 import { Animator, ease } from './tween';
 
 /** How a square is highlighted for the current selection. */
 export type CellMark = 'target' | 'override-source' | 'aim';
 
-const LINE_VERT = /* glsl */ `
-    varying float vAlong;
-    uniform float uAxis;
-    void main() {
-        vAlong = uAxis < 0.5 ? position.x : position.z;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-`;
+/** The frame's top; the tiles sit lower, in a well, with their tops at TILE_TOP. */
+const FRAME_TOP = 0.42;
+const FRAME_BASE = 0.14;
+const WELL_FLOOR = 0.3;
+/** Half the well's width: the tiles' 4×4 area plus a margin. */
+const WELL_HALF = CELL * 2 + 0.04;
+const TILE_GAP = 0.05;
+const TILE_H = 0.1;
+const OUTLINE_Y = TILE_TOP + 0.004;
 
-const LINE_FRAG = /* glsl */ `
-    varying float vAlong;
-    uniform vec3 uColor;
-    uniform float uIntensity;
-    uniform float uTime;
-    uniform float uOrigin;
-    void main() {
-        float d = abs(vAlong - uOrigin);
-        float wave = 0.5 + 0.5 * sin(d * 5.0 - uTime * 3.2);
-        float b = uIntensity * (0.6 + 0.4 * wave * wave);
-        gl_FragColor = vec4(uColor * b, 1.0);
-    }
-`;
+/** Each territory's glow color, idle glow and motion (see board-tiles.ts). */
+const LOOK: Record<Meridian.Element, { glow: string; base: number; flow: number }> = {
+    fire: { glow: '#ff5a24', base: 0.4, flow: 0 },
+    water: { glow: '#3d9dff', base: 0.22, flow: 1 },
+    earth: { glow: '#57d98a', base: 0.3, flow: 2 },
+    air: { glow: '#f2c45e', base: 0.32, flow: 3 },
+};
 
-interface LineView {
-    mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
+type Ribbon = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial & { uniforms: RibbonUniforms }>;
+
+/** One element's territory (regions) or its row and column (lines), and what is happening to it. */
+interface Territory {
     element: Meridian.Element;
-    intensity: number;
-    target: number;
+    glow: THREE.Color;
+    /** 0–1, eased: armed or focused. */
+    focus: number;
+    /** Eased toward 0.45 while another territory has focus. */
+    dim: number;
+    /** Flare front: radius from `origin` and strength. */
+    sweep: number;
+    sweepAmp: number;
+    /** 0–1 envelope of the current flare. */
+    flare: number;
+    origin: THREE.Vector2;
+    /** How far the flare front must travel to cross every square of the territory. */
+    reach: number;
+    outline: Ribbon | null;
+    /** Lines map: the row and column lines' eased brightness. */
+    line: number;
 }
 
 interface CruxView {
     element: Meridian.Element;
     group: THREE.Group;
-    crystal: THREE.Mesh;
-    core: THREE.Mesh;
+    crystal: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
     light: THREE.PointLight;
     phase: number;
-    flare: number;
     /** A ring around the pedestal in the holder's color; hidden while neutral. */
     halo: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
     /** One orbiting charge per dial step toward the holder. */
@@ -53,250 +67,309 @@ interface CruxView {
     dial: number;
 }
 
-/** A piece of a region's dressing (outline strip or glyph decal), brightened when its element is armed. */
-interface RegionPart {
-    element: Meridian.Element;
-    material: THREE.MeshBasicMaterial;
-    /** The material's color at intensity 1 (outlines) or its opacity at intensity 1 (decals). */
-    base: THREE.Color | number;
-    intensity: number;
-    target: number;
-}
-
 const HOLDER_COLOR = { light: '#ffe2b0', dark: PALETTE.dark } as const;
 const MAX_ORBS = 4;
-const TILE_COLOR = new THREE.Color('#141d42');
-/** How far a region's outline sits inside its squares' edges. */
-const OUTLINE_INSET = 0.075;
 
 /**
- * The 4×4 slab: tiles, the glowing element lines along every row and column,
- * the four Crux crystals and the A–D / 1–4 edge labels. Tiles are the raycast
- * targets for squares.
+ * The board: a beveled obsidian foundation with a gold-inlaid frame and lit
+ * trim around a recessed well of 16 beveled stone tiles. On the regions map
+ * each tile wears its territory's material and every connected territory has
+ * one continuous lit outline; on the lines map the tiles are plain basalt with
+ * the element lines inlaid along every row and column, and the four Crux
+ * pedestals. Tiles are the raycast targets for squares.
  */
 export class BoardView {
     readonly group = new THREE.Group();
     /** One per square, `userData.position` set; Crux squares included (never targets). */
     readonly tiles: THREE.Mesh[] = [];
+    private readonly tileU: TileUniforms[] = [];
     private readonly tileMats: THREE.MeshStandardMaterial[] = [];
-    private readonly frames: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
-    private lines: LineView[] = [];
-    private cruxes: CruxView[] = [];
-    private regionParts: RegionPart[] = [];
-    private readonly decalTextures = new Map<Meridian.Element, THREE.Texture>();
+    /** The element of each square: its territory (regions) or null (lines). */
+    private readonly tileElement: (Meridian.Element | null)[] = new Array(16).fill(null);
+    private readonly time = { value: 0 };
+    private readonly territories: Record<Meridian.Element, Territory>;
     private readonly dynamic = new THREE.Group();
+    /** GPU resources owned by the current map's dressing, freed when it changes. */
+    private disposables: { dispose(): void }[] = [];
+    private mode: 'regions' | 'lines' = 'lines';
+    private rowElement: (Meridian.Element | null)[] = [null, null, null, null];
+    private colElement: (Meridian.Element | null)[] = [null, null, null, null];
+    private cruxes: CruxView[] = [];
+    private crystalGeo: THREE.OctahedronGeometry | null = null;
+
     private marks = new Map<number, CellMark>();
     private hovered: number | null = null;
     private armed: Meridian.Element | null = null;
-    private markColor = new THREE.Color('#ffffff');
+    private focusRegion: Meridian.Element | null = null;
+    private readonly markColor = new THREE.Color('#ffffff');
     /** Regions: target squares where the armed die resonates, drawn in its element's color. */
     private resonant: ReadonlySet<number> = new Set();
     private readonly resonantColor = new THREE.Color('#ffffff');
     private readonly white = new THREE.Color('#ffffff');
-    private time = 0;
+    /** Each element's line color at brightness 1 (lines map). */
+    private readonly lineBase = Object.fromEntries(Meridian.ELEMENTS.map(e => [e, new THREE.Color(PALETTE[e])])) as Record<Meridian.Element, THREE.Color>;
 
     constructor() {
-        this.buildSlab();
+        this.territories = Object.fromEntries(
+            Meridian.ELEMENTS.map(element => [
+                element,
+                {
+                    element,
+                    glow: new THREE.Color(LOOK[element].glow),
+                    focus: 0,
+                    dim: 1,
+                    sweep: 0,
+                    sweepAmp: 0,
+                    flare: 0,
+                    origin: new THREE.Vector2(),
+                    reach: 3,
+                    outline: null,
+                    line: 1,
+                } satisfies Territory,
+            ])
+        ) as Record<Meridian.Element, Territory>;
+        // The territories' textures bake in the background, ready well before most games start.
+        prepareTerritories();
+        this.buildFoundation();
+        this.buildTiles();
+        this.buildLabels();
         this.group.add(this.dynamic);
     }
 
-    private buildSlab(): void {
-        const slab = new THREE.Mesh(
-            new RoundedBoxGeometry(SLAB_HALF * 2, SLAB_TOP, SLAB_HALF * 2, 4, 0.12),
-            new THREE.MeshStandardMaterial({ color: '#0c1230', metalness: 0.55, roughness: 0.42 })
+    // ─── Construction ───────────────────────────────────────────────────────
+
+    private buildFoundation(): void {
+        const stone = stoneMaterial();
+        const gold = goldMaterial();
+        const b = 0.03;
+        // A wider, rougher plinth under everything, with a gold belt where the frame sits on it.
+        const plinth = solid(slab(roundedShape(0, 0, SLAB_HALF + 0.12 - b, SLAB_HALF + 0.12 - b, 0.3), 0, FRAME_BASE - 0.02, b), baseStoneMaterial());
+        const belt = solid(
+            slab(roundedShape(0, 0, SLAB_HALF + 0.03, SLAB_HALF + 0.03, 0.24, [{ cx: 0, cz: 0, halfX: SLAB_HALF - 0.1, halfZ: SLAB_HALF - 0.1, r: 0.2 }]), FRAME_BASE - 0.025, FRAME_BASE + 0.012, 0),
+            gold
         );
-        slab.position.y = SLAB_TOP / 2;
-        slab.receiveShadow = true;
-        slab.castShadow = true;
-        this.group.add(slab);
+        // The frame around the well.
+        const frame = solid(
+            slab(
+                roundedShape(0, 0, SLAB_HALF - b, SLAB_HALF - b, 0.22, [{ cx: 0, cz: 0, halfX: WELL_HALF + b, halfZ: WELL_HALF + b, r: 0.1 }]),
+                FRAME_BASE,
+                FRAME_TOP,
+                b
+            ),
+            stone
+        );
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(WELL_HALF * 2 + 0.04, WELL_HALF * 2 + 0.04), floorMaterial());
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = WELL_FLOOR;
+        floor.receiveShadow = true;
 
-        // A thin rim of light around the top edge.
-        const rimMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#5b7cff').multiplyScalar(1.6) });
-        const edge = SLAB_HALF - 0.08;
-        for (const [w, d, x, z] of [
-            [edge * 2, 0.03, 0, -edge],
-            [edge * 2, 0.03, 0, edge],
-            [0.03, edge * 2, -edge, 0],
-            [0.03, edge * 2, edge, 0],
+        // Gold inlay on the frame's top, with diamond fittings at the corners and the middle of each side.
+        const inlayHalf = SLAB_HALF - 0.085;
+        const inlay = solid(
+            slab(roundedShape(0, 0, inlayHalf, inlayHalf, 0.16, [{ cx: 0, cz: 0, halfX: inlayHalf - 0.022, halfZ: inlayHalf - 0.022, r: 0.14 }]), FRAME_TOP - 0.004, FRAME_TOP + 0.003, 0),
+            gold
+        );
+        const fittings: THREE.Shape[] = [];
+        const mid = WELL_HALF + 0.2;
+        for (const [x, z] of [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
         ]) {
-            const rim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), rimMat);
-            rim.position.set(x, SLAB_TOP + 0.005, z);
-            this.group.add(rim);
+            fittings.push(diamondShape(x * (mid + 0.02), z * (mid + 0.02), 0.07, 0.07));
         }
+        fittings.push(diamondShape(0, -mid, 0.13, 0.07), diamondShape(0, mid, 0.2, 0.09), diamondShape(-mid, 0, 0.07, 0.13), diamondShape(mid, 0, 0.07, 0.13));
+        const fitting = solid(slab(fittings, FRAME_TOP - 0.004, FRAME_TOP + 0.008, 0), gold);
+        this.group.add(plinth, belt, frame, floor, inlay, fitting);
 
-        const tileGeo = new RoundedBoxGeometry(CELL - 0.1, 0.06, CELL - 0.1, 2, 0.03);
-        const frameGeo = new THREE.PlaneGeometry(CELL - 0.02, CELL - 0.02);
-        const frameTex = frameTexture();
+        // Lit trim: a fine warm line around the well's lip, and the near emblem's core.
+        const trim = new THREE.Mesh(
+            ribbonGeometry([rectLoop(0, 0, WELL_HALF, WELL_HALF)], { inset: -0.04, radius: 0.12, halfWidth: 0.035, y: FRAME_TOP + 0.002 }),
+            ribbonMaterial('#ffc46e', 0.42, 0.26, 0.3)
+        );
+        trim.renderOrder = 3;
+        const emblem = new THREE.Mesh(
+            ribbonGeometry([[new THREE.Vector2(-0.11, mid), new THREE.Vector2(0, mid - 0.05), new THREE.Vector2(0.11, mid), new THREE.Vector2(0, mid + 0.05)]], {
+                inset: 0.012,
+                radius: 0,
+                halfWidth: 0.02,
+                y: FRAME_TOP + 0.01,
+                segments: 1,
+            }),
+            ribbonMaterial('#ffd38a', 1.1, 0.4, 0.5)
+        );
+        emblem.renderOrder = 3;
+        this.group.add(trim, emblem);
+    }
+
+    private buildTiles(): void {
+        const geo = new RoundedBoxGeometry(CELL - TILE_GAP, TILE_H, CELL - TILE_GAP, 3, 0.035);
+        const basalt = basaltMaps();
         for (let row = 0; row < 4; row++) {
             for (let col = 0; col < 4; col++) {
-                const mat = new THREE.MeshStandardMaterial({
-                    color: '#141d42',
-                    metalness: 0.3,
-                    roughness: 0.5,
-                    emissive: '#ffffff',
-                    emissiveIntensity: 0,
-                });
-                const tile = new THREE.Mesh(tileGeo, mat);
-                tile.position.set(cellX(col), TILE_TOP - 0.03, cellZ(row));
+                const u = tileUniforms(this.time, new THREE.Vector2(cellX(col), cellZ(row)));
+                const mat = tileMaterial(u, basalt);
+                const tile = new THREE.Mesh(geo, mat);
+                tile.position.set(cellX(col), TILE_TOP - TILE_H / 2, cellZ(row));
+                tile.castShadow = true;
                 tile.receiveShadow = true;
                 tile.userData = { position: { row, col } satisfies Position };
                 this.tiles.push(tile);
+                this.tileU.push(u);
                 this.tileMats.push(mat);
                 this.group.add(tile);
-
-                const frame = new THREE.Mesh(
-                    frameGeo,
-                    new THREE.MeshBasicMaterial({
-                        map: frameTex,
-                        transparent: true,
-                        opacity: 0,
-                        depthWrite: false,
-                        blending: THREE.AdditiveBlending,
-                    })
-                );
-                frame.rotation.x = -Math.PI / 2;
-                frame.position.set(cellX(col), TILE_TOP + 0.012, cellZ(row));
-                frame.renderOrder = 2;
-                this.frames.push(frame);
-                this.group.add(frame);
             }
         }
+    }
 
-        const letterMat = (text: string) => {
-            const map = labelTexture(text, '#9fb0ff', 96);
-            return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: 0.8 });
-        };
-        for (let i = 0; i < 4; i++) {
-            const letter = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42 / 1.15), letterMat('ABCD'[i]));
-            letter.rotation.x = -Math.PI / 2;
-            letter.position.set(cellX(i), SLAB_TOP + 0.004, -SLAB_HALF + 0.24);
-            this.group.add(letter);
-            const number = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42 / 1.15), letterMat(String(i + 1)));
-            number.rotation.x = -Math.PI / 2;
-            number.position.set(-SLAB_HALF + 0.24, SLAB_TOP + 0.004, cellZ(i));
-            this.group.add(number);
-        }
+    /** A–D along Dark's edge and 1–4 along the left, engraved in gold on the frame: one mesh over one atlas. */
+    private buildLabels(): void {
+        const texts = ['A', 'B', 'C', 'D', '1', '2', '3', '4'];
+        const cellW = 128;
+        const cellH = 112;
+        const atlas = document.createElement('canvas');
+        atlas.width = cellW * texts.length;
+        atlas.height = cellH;
+        const ctx = atlas.getContext('2d')!;
+        ctx.font = '700 84px Orbitron, Oxanium, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#d9b46c';
+        ctx.shadowColor = '#d9b46c';
+        ctx.shadowBlur = 14;
+        texts.forEach((t, i) => ctx.fillText(t, cellW * (i + 0.5), cellH / 2 + 4));
+        const map = new THREE.CanvasTexture(atlas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = 4;
+
+        const at = WELL_HALF + 0.19;
+        const w = 0.3;
+        const h = (w * cellH) / cellW;
+        const y = FRAME_TOP + 0.004;
+        const positions: number[] = [];
+        const uvs: number[] = [];
+        const index: number[] = [];
+        texts.forEach((_, i) => {
+            const cx = i < 4 ? cellX(i) : -at;
+            const cz = i < 4 ? -at : cellZ(i - 4);
+            const u0 = i / texts.length;
+            const u1 = (i + 1) / texts.length;
+            const base = positions.length / 3;
+            // Flat on the frame, reading upright from Light's side.
+            positions.push(cx - w / 2, y, cz + h / 2, cx + w / 2, y, cz + h / 2, cx + w / 2, y, cz - h / 2, cx - w / 2, y, cz - h / 2);
+            uvs.push(u0, 0, u1, 0, u1, 1, u0, 1);
+            index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(index);
+        geo.computeVertexNormals();
+        const labels = new THREE.Mesh(
+            geo,
+            new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.85, 0.85, 0.85), transparent: true, depthWrite: false, opacity: 0.85 })
+        );
+        this.group.add(labels);
     }
 
     private clearDynamic(): void {
-        for (const child of [...this.dynamic.children]) {
-            this.dynamic.remove(child);
-            child.traverse(o => {
-                if (o instanceof THREE.Mesh) {
-                    o.geometry.dispose();
-                    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-                        // Region decals share one texture per element, kept for the next game.
-                        if (!(m instanceof THREE.MeshBasicMaterial)) (m as THREE.MeshStandardMaterial).emissiveMap?.dispose();
-                        m.dispose();
-                    }
-                }
-            });
-        }
-        this.lines = [];
+        for (const child of [...this.dynamic.children]) this.dynamic.remove(child);
+        for (const d of this.disposables) d.dispose();
+        this.disposables = [];
         this.cruxes = [];
-        this.regionParts = [];
+        for (const t of Object.values(this.territories)) t.outline = null;
     }
 
-    /** Rebuilds the lines and Cruxes for a game's layout (lines map). */
+    private addRibbon(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, intensity: number): Ribbon {
+        const mesh = new THREE.Mesh(geometry, ribbonMaterial(color, intensity, 0.26, 0.16));
+        mesh.renderOrder = 3;
+        this.disposables.push(geometry, mesh.material);
+        this.dynamic.add(mesh);
+        return mesh;
+    }
+
+    // ─── Maps ───────────────────────────────────────────────────────────────
+
+    /** Lines map: plain basalt tiles with the element lines inlaid, and the four Cruxes. */
     setCruxes(cruxes: Meridian.Crux[]): void {
         this.clearDynamic();
-        for (const mat of this.tileMats) mat.color.copy(TILE_COLOR);
-
-        const length = CELL * 4;
+        this.mode = 'lines';
+        this.rowElement = [null, null, null, null];
+        this.colElement = [null, null, null, null];
+        const rowCrux: (Meridian.Crux | null)[] = [null, null, null, null];
+        const colCrux: (Meridian.Crux | null)[] = [null, null, null, null];
         for (const crux of cruxes) {
-            const { row, col } = crux.position;
-            const color = faceColor(crux.element);
-            const make = (axis: 0 | 1): LineView => {
-                const geo = axis === 0 ? new THREE.BoxGeometry(length, 0.014, 0.075) : new THREE.BoxGeometry(0.075, 0.014, length);
-                const mat = new THREE.ShaderMaterial({
-                    vertexShader: LINE_VERT,
-                    fragmentShader: LINE_FRAG,
-                    uniforms: {
-                        uColor: { value: color },
-                        uIntensity: { value: 1 },
-                        uTime: { value: 0 },
-                        uAxis: { value: axis },
-                        uOrigin: { value: axis === 0 ? cellX(col) : cellZ(row) },
-                    },
-                });
-                const mesh = new THREE.Mesh(geo, mat);
-                if (axis === 0) mesh.position.set(0, TILE_TOP + 0.007, cellZ(row));
-                else mesh.position.set(cellX(col), TILE_TOP + 0.009, 0);
-                this.dynamic.add(mesh);
-                return { mesh, element: crux.element, intensity: 1, target: 1 };
-            };
-            this.lines.push(make(0), make(1));
+            this.rowElement[crux.position.row] = crux.element;
+            this.colElement[crux.position.col] = crux.element;
+            rowCrux[crux.position.row] = crux;
+            colCrux[crux.position.col] = crux;
+        }
+        const basalt = basaltMaps();
+        for (let k = 0; k < 16; k++) {
+            const row = Math.floor(k / 4);
+            const col = k % 4;
+            this.tileElement[k] = null;
+            setTileMaps(this.tileMats[k], basalt);
+            const u = this.tileU[k];
+            u.uMode.value = 1;
+            u.uGlyphAmt.value = 0;
+            u.uGlyph.value = null;
+            const rc = rowCrux[row];
+            const cc = colCrux[col];
+            u.uLineOrigin.value.set(rc ? cellX(rc.position.col) : 0, cc ? cellZ(cc.position.row) : 0);
+        }
+        for (const crux of cruxes) {
+            const t = this.territories[crux.element];
+            t.origin.set(cellX(crux.position.col), cellZ(crux.position.row));
+            t.reach = 5;
+            const ring = rectLoop(cellX(crux.position.col), cellZ(crux.position.row), CELL / 2, CELL / 2);
+            t.outline = this.addRibbon(ribbonGeometry([ring], { inset: 0.075, radius: 0.13, halfWidth: 0.05, y: OUTLINE_Y }), LOOK[crux.element].glow, 0.8);
             this.cruxes.push(this.buildCrux(crux));
         }
-        this.refreshLines();
     }
 
     /**
-     * Regions map: tints every square toward its element, outlines each region
-     * just inside its edge in the element's color, and etches the element's
-     * glyph faintly on each square. No lines and no Cruxes.
+     * Regions map: every tile takes its territory's material and glyph, and
+     * each connected part of a territory gets one continuous lit outline. No
+     * lines and no Cruxes.
      */
     setRegions(regions: Meridian.Element[][]): void {
         this.clearDynamic();
-        const at = (row: number, col: number) => regions[row]?.[col] ?? null;
-        const decalGeo = new THREE.PlaneGeometry(0.62, 0.62);
-        for (let row = 0; row < 4; row++) {
-            for (let col = 0; col < 4; col++) {
-                const element = regions[row][col];
-                const color = faceColor(element);
-                this.tileMats[row * 4 + col].color.copy(TILE_COLOR).lerp(color, 0.2);
-
-                let tex = this.decalTextures.get(element);
-                if (!tex) {
-                    tex = cruxTopTexture(element);
-                    this.decalTextures.set(element, tex);
-                }
-                const decalMat = new THREE.MeshBasicMaterial({
-                    map: tex,
-                    transparent: true,
-                    opacity: 0.22,
-                    depthWrite: false,
-                    blending: THREE.AdditiveBlending,
-                });
-                const decal = new THREE.Mesh(decalGeo, decalMat);
-                decal.rotation.x = -Math.PI / 2;
-                decal.position.set(cellX(col), TILE_TOP + 0.006, cellZ(row));
-                this.dynamic.add(decal);
-                this.regionParts.push({ element, material: decalMat, base: 0.22, intensity: 1, target: 1 });
-
-                // An outline strip on each side that borders another region (or the board's edge).
-                const border = {
-                    top: at(row - 1, col) !== element,
-                    bottom: at(row + 1, col) !== element,
-                    left: at(row, col - 1) !== element,
-                    right: at(row, col + 1) !== element,
-                };
-                const half = CELL / 2;
-                const x0 = cellX(col) - half;
-                const x1 = cellX(col) + half;
-                const z0 = cellZ(row) - half;
-                const z1 = cellZ(row) + half;
-                const strip = (ax: number, az: number, bx: number, bz: number) => {
-                    const material = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.9) });
-                    const along = Math.abs(bx - ax) > Math.abs(bz - az);
-                    const length = along ? Math.abs(bx - ax) : Math.abs(bz - az);
-                    const mesh = new THREE.Mesh(
-                        along ? new THREE.BoxGeometry(length, 0.012, 0.035) : new THREE.BoxGeometry(0.035, 0.012, length),
-                        material
-                    );
-                    mesh.position.set((ax + bx) / 2, TILE_TOP + 0.008, (az + bz) / 2);
-                    this.dynamic.add(mesh);
-                    this.regionParts.push({ element, material, base: material.color.clone(), intensity: 1, target: 1 });
-                };
-                const i = OUTLINE_INSET;
-                // Each strip stops at the inset where the side it meets also has an outline, so corners join cleanly.
-                if (border.top) strip(x0 + (border.left ? i : 0), z0 + i, x1 - (border.right ? i : 0), z0 + i);
-                if (border.bottom) strip(x0 + (border.left ? i : 0), z1 - i, x1 - (border.right ? i : 0), z1 - i);
-                if (border.left) strip(x0 + i, z0 + (border.top ? i : 0), x0 + i, z1 - (border.bottom ? i : 0));
-                if (border.right) strip(x1 - i, z0 + (border.top ? i : 0), x1 - i, z1 - (border.bottom ? i : 0));
-            }
+        this.mode = 'regions';
+        for (let k = 0; k < 16; k++) {
+            const element = regions[Math.floor(k / 4)]?.[k % 4] ?? 'fire';
+            this.tileElement[k] = element;
+            setTileMaps(this.tileMats[k], territoryMaps(element) ?? basaltMaps());
+            const u = this.tileU[k];
+            const look = LOOK[element];
+            u.uMode.value = 0;
+            u.uGlowColor.value.copy(this.territories[element].glow);
+            u.uGlowBase.value = look.base;
+            u.uFlow.value = look.flow;
+            u.uGlyph.value = glyphMask(element);
+            u.uGlyphAmt.value = 1;
         }
-        this.refreshLines();
+        for (const element of Meridian.ELEMENTS) {
+            if (territoryMaps(element)) continue;
+            // Not baked yet: show basalt for now and swap the territory in when it is ready.
+            whenTerritory(element)
+                .then(maps => {
+                    if (this.mode !== 'regions') return;
+                    for (let k = 0; k < 16; k++) if (this.tileElement[k] === element) setTileMaps(this.tileMats[k], maps);
+                })
+                .catch(() => undefined);
+        }
+        for (const element of Meridian.ELEMENTS) {
+            const t = this.territories[element];
+            const cells: [number, number][] = [];
+            for (let k = 0; k < 16; k++) if (this.tileElement[k] === element) cells.push([Math.floor(k / 4), k % 4]);
+            if (!cells.length) continue;
+            t.origin.set(cells.reduce((s, [, c]) => s + cellX(c), 0) / cells.length, cells.reduce((s, [r]) => s + cellZ(r), 0) / cells.length);
+            t.reach = Math.max(...cells.map(([r, c]) => Math.hypot(cellX(c) - t.origin.x, cellZ(r) - t.origin.y))) + CELL * 0.75;
+            const loops = cellLoops((r, c) => regions[r]?.[c] === element);
+            t.outline = this.addRibbon(ribbonGeometry(loops, { inset: 0.07, radius: 0.13, halfWidth: 0.05, y: OUTLINE_Y }), LOOK[element].glow, 0.9);
+        }
     }
 
     private buildCrux(crux: Meridian.Crux): CruxView {
@@ -304,80 +377,81 @@ export class BoardView {
         const group = new THREE.Group();
         group.position.set(cellX(crux.position.col), TILE_TOP, cellZ(crux.position.row));
 
-        const side = new THREE.MeshStandardMaterial({ color: '#1a2147', metalness: 0.7, roughness: 0.3 });
-        const top = new THREE.MeshStandardMaterial({
+        const hex = (r: number, path: THREE.Path) => {
+            for (let i = 0; i <= 6; i++) {
+                const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+                if (i === 0) path.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+                else path.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            }
+            return path;
+        };
+        const pedestalGeo = slab(hex(0.43, new THREE.Shape()) as THREE.Shape, 0, 0.17, 0.025, 1);
+        const pedestal = solid(pedestalGeo, stoneMaterial());
+        const bandShape = hex(0.47, new THREE.Shape()) as THREE.Shape;
+        bandShape.holes.push(hex(0.42, new THREE.Path()));
+        const bandGeo = slab(bandShape, 0.03, 0.06, 0, 1);
+        const band = solid(bandGeo, goldMaterial());
+        const topGeo = new THREE.CircleGeometry(0.33, 40);
+        const topMat = new THREE.MeshStandardMaterial({
             color: '#05070f',
             emissive: '#ffffff',
             emissiveMap: cruxTopTexture(crux.element),
-            emissiveIntensity: 1.3,
-            metalness: 0.2,
-            roughness: 0.6,
+            emissiveIntensity: 1.1,
+            metalness: 0.3,
+            roughness: 0.4,
         });
-        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.53, 0.16, 6), [side, top, side]);
-        pedestal.position.y = 0.08;
-        pedestal.rotation.y = Math.PI / 6;
-        pedestal.castShadow = true;
-        pedestal.receiveShadow = true;
-        group.add(pedestal);
+        const top = new THREE.Mesh(topGeo, topMat);
+        top.rotation.x = -Math.PI / 2;
+        top.position.y = 0.172;
+        group.add(pedestal, band, top);
 
-        const crystal = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.27, 0),
-            new THREE.MeshStandardMaterial({
-                color,
-                emissive: color,
-                emissiveIntensity: 1.1,
-                metalness: 0.1,
-                roughness: 0.15,
-                flatShading: true,
-                transparent: true,
-                opacity: 0.88,
-            })
-        );
+        this.crystalGeo ??= new THREE.OctahedronGeometry(0.27, 0);
+        const crystalMat = new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: 1.1,
+            metalness: 0.1,
+            roughness: 0.12,
+            flatShading: true,
+            transparent: true,
+            opacity: 0.9,
+        });
+        const crystal = new THREE.Mesh(this.crystalGeo, crystalMat);
         crystal.scale.set(1, 1.75, 1);
-        crystal.position.y = 0.78;
+        crystal.position.y = 0.8;
         crystal.castShadow = true;
         group.add(crystal);
-
-        const core = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.12, 0),
-            new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.5) })
-        );
-        core.scale.set(1, 1.6, 1);
+        const coreMat = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.5) });
+        const core = new THREE.Mesh(this.crystalGeo, coreMat);
+        core.scale.setScalar(0.44);
         crystal.add(core);
 
         const light = new THREE.PointLight(color, 5, 3.4, 1.6);
         light.position.y = 0.7;
         group.add(light);
 
-        const halo = new THREE.Mesh(
-            new THREE.TorusGeometry(0.52, 0.03, 8, 48),
-            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 })
-        );
+        const haloGeo = new THREE.TorusGeometry(0.5, 0.025, 8, 48);
+        const haloMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0 });
+        const halo = new THREE.Mesh(haloGeo, haloMat);
         halo.rotation.x = -Math.PI / 2;
-        halo.position.y = 0.17;
+        halo.position.y = 0.19;
         group.add(halo);
 
+        const orbGeo = new THREE.SphereGeometry(0.06, 12, 8);
         const orbs = Array.from({ length: MAX_ORBS }, () => {
-            const orb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+            const material = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+            this.disposables.push(material);
+            const orb = new THREE.Mesh(orbGeo, material);
             orb.visible = false;
             group.add(orb);
             return orb;
         });
-
+        this.disposables.push(pedestalGeo, bandGeo, topGeo, topMat, topMat.emissiveMap!, crystalMat, coreMat, haloGeo, haloMat, orbGeo);
         this.dynamic.add(group);
-        return {
-            element: crux.element,
-            group,
-            crystal,
-            core,
-            light,
-            phase: Math.random() * Math.PI * 2,
-            flare: 0,
-            halo,
-            orbs,
-            dial: 0,
-        };
+        return { element: crux.element, group, crystal, light, phase: Math.random() * Math.PI * 2, halo, orbs, dial: 0 };
     }
+
+    // ─── State from the world ───────────────────────────────────────────────
 
     /** Shows a Crux's dial: the holder's halo, plus one orbiting charge per step. */
     setDial(element: Meridian.Element, dial: number): void {
@@ -407,87 +481,114 @@ export class BoardView {
     ): void {
         this.marks = marks;
         this.hovered = hovered;
-        this.markColor = color;
+        this.markColor.copy(color);
         this.resonant = resonant;
         this.resonantColor.set(resonantColor);
     }
 
-    /** Brightens the armed element's lines and dims the rest. */
+    /** The armed element (its die is selected): its territory or lines come alive and the others step back. */
     setArmed(element: Meridian.Element | null): void {
         this.armed = element;
-        this.refreshLines();
     }
 
-    private refreshLines(): void {
-        for (const line of this.lines) {
-            line.target = this.armed === null ? 1 : line.element === this.armed ? 2.6 : 0.3;
-        }
-        for (const part of this.regionParts) {
-            part.target = this.armed === null ? 1 : part.element === this.armed ? 2.2 : 0.45;
-        }
+    /** A lane is hovered or picked: light its territory the same way, so the link between them reads. */
+    setFocusRegion(element: Meridian.Element | null): void {
+        this.focusRegion = element;
     }
 
-    /** A Rally (or other element event) makes that element's lines and Crux, or its region, surge. */
+    /** An element event (Rally, a claim, a Crux change): energy sweeps across its territory, or its lines and Crux surge. */
     async flare(element: Meridian.Element, animator: Animator): Promise<void> {
-        const lines = this.lines.filter(l => l.element === element);
-        const parts = this.regionParts.filter(p => p.element === element);
-        const crux = this.cruxes.find(c => c.element === element);
-        const done = await animator.tween(0.55, (_k, t) => {
-            const boost = Math.sin(t * Math.PI);
-            for (const line of lines) line.intensity = line.target + 3 * boost;
-            for (const part of parts) part.intensity = part.target + 2.5 * boost;
-            if (crux) crux.flare = boost;
-        }, ease.linear);
-        if (!done) return;
-        for (const line of lines) line.intensity = line.target;
-        for (const part of parts) part.intensity = part.target;
-        if (crux) crux.flare = 0;
+        const t = this.territories[element];
+        await animator.tween(
+            0.8,
+            (_k, s) => {
+                t.sweep = -0.4 + (t.reach + 0.8) * ease.outQuad(s);
+                t.sweepAmp = Math.sin(Math.min(1, s * 1.15) * Math.PI) * (s < 0.15 ? 1 : 1 - (s - 0.15) * 0.4);
+                t.flare = Math.sin(s * Math.PI);
+            },
+            ease.linear
+        );
+        t.sweepAmp = 0;
+        t.flare = 0;
     }
 
     tick(dt: number, reducedMotion: boolean): void {
-        this.time += dt;
-        for (const line of this.lines) {
-            line.intensity += (line.target - line.intensity) * Math.min(1, dt * 6);
-            line.mesh.material.uniforms['uIntensity'].value = line.intensity;
-            line.mesh.material.uniforms['uTime'].value = reducedMotion ? 0 : this.time;
-        }
-        for (const c of this.cruxes) {
-            if (!reducedMotion) {
-                c.crystal.rotation.y += dt * 0.7;
-                c.crystal.position.y = 0.78 + Math.sin(this.time * 1.6 + c.phase) * 0.05;
+        if (!reducedMotion) this.time.value += dt;
+        const ease6 = Math.min(1, dt * 6);
+        const ease12 = Math.min(1, dt * 12);
+        const regions = this.mode === 'regions';
+        const focused = this.focusRegion ?? this.armed;
+
+        for (const element of Meridian.ELEMENTS) {
+            const t = this.territories[element];
+            const isFocus = element === this.armed || element === this.focusRegion;
+            t.focus += ((isFocus ? 1 : 0) - t.focus) * ease6;
+            t.dim += ((focused && !isFocus ? 0.45 : 1) - t.dim) * ease6;
+            const lineTarget = this.armed === null ? 1 : this.armed === element ? 2.4 : 0.3;
+            t.line += (lineTarget + (this.focusRegion === element ? 1 : 0) - t.line) * ease6;
+            if (t.outline) {
+                const u = t.outline.material.uniforms;
+                u.uTime.value = this.time.value;
+                u.uIntensity.value = regions ? 0.28 + 0.32 * t.dim + 0.75 * t.focus + t.flare * 0.8 : 0.4 + 0.3 * t.line + t.flare;
+                u.uEnergy.value = t.focus * 0.5 + t.flare * 2;
             }
-            const armed = this.armed === c.element ? 1 : 0;
-            c.light.intensity = 4 + armed * 4 + c.flare * 14;
-            (c.crystal.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 + armed * 0.8 + c.flare * 2.5;
-            const count = Math.abs(c.dial);
-            const spin = reducedMotion ? 0 : this.time * 1.3 + c.phase;
-            c.orbs.forEach((orb, i) => {
-                if (!orb.visible) return;
-                const angle = spin + (i / Math.max(1, count)) * Math.PI * 2;
-                orb.position.set(Math.cos(angle) * 0.42, 0.42 + (reducedMotion ? 0 : Math.sin(spin * 2 + i) * 0.04), Math.sin(angle) * 0.42);
-            });
         }
-        for (const part of this.regionParts) {
-            part.intensity += (part.target - part.intensity) * Math.min(1, dt * 6);
-            if (typeof part.base === 'number') part.material.opacity = Math.min(1, part.base * part.intensity);
-            else part.material.color.copy(part.base).multiplyScalar(part.intensity);
-        }
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+
         const resonating = this.resonant.size > 0;
         for (let k = 0; k < 16; k++) {
+            const u = this.tileU[k];
+            const element = this.tileElement[k];
+            if (regions && element) {
+                const t = this.territories[element];
+                u.uFocus.value = t.focus;
+                u.uDim.value = t.dim;
+                u.uSweep.value.set(t.sweep, t.sweepAmp, 0.75);
+                u.uOrigin.value.copy(t.origin);
+            } else {
+                const rowEl = this.rowElement[Math.floor(k / 4)];
+                const colEl = this.colElement[k % 4];
+                const row = rowEl ? this.territories[rowEl] : null;
+                const col = colEl ? this.territories[colEl] : null;
+                if (row) u.uRowColor.value.copy(this.lineBase[row.element]).multiplyScalar(row.line + row.flare * 3);
+                else u.uRowColor.value.setScalar(0);
+                if (col) u.uColColor.value.copy(this.lineBase[col.element]).multiplyScalar(col.line + col.flare * 3);
+                else u.uColColor.value.setScalar(0);
+            }
+
             const mark = this.marks.get(k);
-            const frame = this.frames[k];
             const hovered = this.hovered === k;
             const resonant = !!mark && this.resonant.has(k);
-            // While some squares resonate, the plain targets step back so the resonant ones read first.
-            const idle = resonant ? 0.75 + 0.25 * (reducedMotion ? 0.5 : pulse) : resonating ? 0.22 : 0.45 + 0.3 * (reducedMotion ? 0.5 : pulse);
-            const opacity = !mark ? (hovered ? 0.25 : 0) : hovered ? 1 : idle;
-            frame.material.opacity += (opacity - frame.material.opacity) * Math.min(1, dt * 12);
-            const color = resonant ? this.resonantColor : mark ? this.markColor : this.white;
-            frame.material.color.copy(color);
-            const emissive = mark ? (hovered ? 0.22 : resonant ? 0.14 : 0.06) : 0;
-            this.tileMats[k].emissive.copy(color);
-            this.tileMats[k].emissiveIntensity += (emissive - this.tileMats[k].emissiveIntensity) * Math.min(1, dt * 12);
+            let markGoal = 0;
+            let resGoal = 0;
+            let hoverGoal = hovered ? 0.3 : 0;
+            if (mark) {
+                markGoal = resonant ? 0.9 : resonating ? 0.2 : 0.7;
+                resGoal = resonant ? (hovered ? 0.8 : 0.3) : 0;
+                hoverGoal = hovered ? 1 : 0;
+            }
+            u.uMark.value += (markGoal - u.uMark.value) * ease12;
+            u.uRes.value += (resGoal - u.uRes.value) * ease12;
+            u.uHover.value += (hoverGoal - u.uHover.value) * ease12;
+            u.uMarkColor.value.copy(resonant ? this.resonantColor : mark ? this.markColor : this.white);
+        }
+
+        for (const c of this.cruxes) {
+            const t = this.territories[c.element];
+            if (!reducedMotion) {
+                c.crystal.rotation.y += dt * 0.7;
+                c.crystal.position.y = 0.8 + Math.sin(this.time.value * 1.6 + c.phase) * 0.05;
+            }
+            const armed = this.armed === c.element || this.focusRegion === c.element ? 1 : 0;
+            c.light.intensity = 4 + armed * 4 + t.flare * 14;
+            c.crystal.material.emissiveIntensity = 0.7 + armed * 0.8 + t.flare * 2.5;
+            const count = Math.abs(c.dial);
+            const spin = reducedMotion ? 0 : this.time.value * 1.3 + c.phase;
+            for (let i = 0; i < c.orbs.length; i++) {
+                const orb = c.orbs[i];
+                if (!orb.visible) continue;
+                const angle = spin + (i / Math.max(1, count)) * Math.PI * 2;
+                orb.position.set(Math.cos(angle) * 0.42, 0.45 + (reducedMotion ? 0 : Math.sin(spin * 2 + i) * 0.04), Math.sin(angle) * 0.42);
+            }
         }
     }
 }

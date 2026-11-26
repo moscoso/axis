@@ -430,8 +430,9 @@ export class MeridianWorld {
         // A little more top-down than a tabletop view, so all 16 squares read clearly.
         const elevation = THREE.MathUtils.degToRad(this.layout.portrait ? 63 : 57);
         const dir = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation));
-        const ndcW = (area.width / W) * 2 * 0.94;
-        const ndcH = (area.height / H) * 2 * 0.92;
+        // Tight margins: the HUD already frames the free area, so the board can fill it.
+        const ndcW = (area.width / W) * 2 * 0.97;
+        const ndcH = (area.height / H) * 2 * 0.96;
         const slotCx = ((area.left + area.width / 2) / W) * 2 - 1;
         const slotCy = 1 - ((area.top + area.height / 2) / H) * 2;
         const pan = new THREE.Vector3();
@@ -702,6 +703,8 @@ export class MeridianWorld {
         const resonantColor = interaction.armed ? PALETTE[interaction.armed] : '#ffffff';
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor), interaction.resonant, resonantColor);
         this.board.setArmed(interaction.armed);
+        // Hovering a lane lights the territory it belongs to.
+        this.board.setFocusRegion(interaction.hoveredLane);
         this.axis.setPickable(interaction.pickableLanes, interaction.laneColor, interaction.hoveredLane);
         if (interaction.selectedDie !== null && interaction.selectedDie !== this.selectedDie) this.sound.play('die-select');
         this.selectedDie = interaction.selectedDie;
@@ -988,6 +991,8 @@ export class MeridianWorld {
                 const name = Meridian.faceName(element);
                 this.callbacks.narrate(to === 0 ? `${name} is back on the axis line.` : `${name}: ${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}.`);
                 sfx('rift-move', { rate: 1 + Math.min(0.4, Math.abs(to) * 0.1) });
+                // The territory answers as its lane moves, tying the slider back to the board.
+                void this.board.flare(element, a);
                 const moved = this.axis.moveTo(element, to, a);
                 this.fx.flash(this.axis.markerPosition(element), to > 0 ? PALETTE.light : to < 0 ? PALETTE.dark : PALETTE[element], 1.3);
                 await moved;

@@ -1,89 +1,129 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { buildHousing, CoreUniforms, endPlate, gateMaterial, laneCore, SIDE_GLOW, sideLabel, TRACK_TOP } from './axis-parts';
+import { channelMaterial, goldMaterial, roundedShape, slab } from './board-kit';
 import { RIFT_HALF, RIFT_X } from './layout';
-import { glowTexture, labelTexture, PALETTE } from './textures';
+import { glowTexture } from './textures';
 import { Animator, ease } from './tween';
 
-const ORB_Y = 0.52;
-const LIGHT = new THREE.Color(PALETTE.light);
-const DARK = new THREE.Color(PALETTE.dark);
-const NEUTRAL = new THREE.Color('#ffffff');
+const ORB_Y = TRACK_TOP + 0.24;
+const SLOT_HW = 0.11;
+const SLOT_HL = RIFT_HALF + 0.17;
+const HOUSING_HALF_X = 0.42;
+const HOUSING_HALF_Z = RIFT_HALF + 1.02;
+const PLATE_Z0 = SLOT_HL + 0.09;
+const PLATE_Z1 = HOUSING_HALF_Z - 0.1;
+const NEUTRAL = new THREE.Color('#aab3e0');
+const SIDES = ['light', 'dark'] as const;
 
 /**
- * The Rift: a channel along the board's left edge from Dark's end (far) to
- * Light's end (near), with an orb that slides one notch per Overflow or
- * Shatter and an energy trail back to the centre.
+ * The Rift (lines map): one recessed channel in an obsidian housing along the
+ * board's left edge, from Dark's end (far, violet plate) to Light's end (near,
+ * pale gold plate), built from the same parts as the Axis. A crystal orb
+ * slides one notch per Overflow or Shatter, with the lean glowing behind it.
  */
 export class RiftView {
     readonly group = new THREE.Group();
-    private readonly notches = new THREE.Group();
-    private readonly orb: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+    private readonly ticks = new THREE.Group();
+    private readonly labels = new THREE.Group();
+    private readonly time = { value: 0 };
+    private readonly carriage = new THREE.Group();
+    private readonly orb: THREE.Mesh<THREE.IcosahedronGeometry, THREE.MeshStandardMaterial>;
+    private readonly orbCore: THREE.Mesh<THREE.IcosahedronGeometry, THREE.MeshBasicMaterial>;
     private readonly orbGlow: THREE.Sprite;
     private readonly orbLight: THREE.PointLight;
-    private readonly ghost: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
-    private readonly fill: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
+    private readonly ghost: THREE.Mesh<THREE.IcosahedronGeometry, THREE.MeshBasicMaterial>;
+    private readonly core: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial & { uniforms: CoreUniforms }>;
+    private readonly gates: Record<'light' | 'dark', THREE.MeshStandardMaterial>;
     private readonly ends: Record<'light' | 'dark', { crystal: THREE.Mesh; mat: THREE.MeshStandardMaterial; light: THREE.PointLight }>;
     private target = 0;
     private value = 0;
-    private time = 0;
+    private z = 0;
+    private lift = 0;
+    private preview: number | null = null;
     private flash = 0;
+    private readonly color = new THREE.Color();
 
     constructor() {
-        const channel = new THREE.Mesh(
-            new RoundedBoxGeometry(0.56, 0.26, RIFT_HALF * 2 + 0.7, 3, 0.08),
-            new THREE.MeshStandardMaterial({ color: '#0b1029', metalness: 0.6, roughness: 0.4 })
-        );
-        channel.position.set(RIFT_X, 0.13, 0);
-        channel.receiveShadow = true;
-        channel.castShadow = true;
-        this.group.add(channel, this.notches);
+        this.group.add(buildHousing(RIFT_X, HOUSING_HALF_X, HOUSING_HALF_Z, [{ x: RIFT_X, halfW: SLOT_HW, halfL: SLOT_HL }]));
+        const plateHalfX = HOUSING_HALF_X - 0.1;
+        this.group.add(endPlate(RIFT_X, plateHalfX, 'light', PLATE_Z0, PLATE_Z1), endPlate(RIFT_X, plateHalfX, 'dark', -PLATE_Z0, -PLATE_Z1));
+        this.core = laneCore(RIFT_X, SLOT_HL - 0.05, NEUTRAL, this.time);
+        this.core.scale.x = 1.4;
+        this.group.add(this.core, this.ticks, this.labels);
 
-        this.fill = new THREE.Mesh(
-            new THREE.BoxGeometry(0.12, 0.03, 1),
-            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 })
+        // The axis line across the channel.
+        const zero = new THREE.Mesh(
+            new THREE.BoxGeometry(HOUSING_HALF_X * 2 - 0.14, 0.012, 0.03),
+            new THREE.MeshStandardMaterial({ color: '#d9b26a', metalness: 1, roughness: 0.35, emissive: '#ffcf87', emissiveIntensity: 0.45 })
         );
-        this.fill.position.set(RIFT_X, 0.275, 0);
-        this.group.add(this.fill);
+        zero.position.set(RIFT_X, TRACK_TOP + 0.006, 0);
+        this.group.add(zero);
 
+        // Gates at the Rift Break thresholds.
+        const gateGeo = new THREE.BoxGeometry(SLOT_HW * 2 + 0.08, 0.016, 0.035);
+        this.gates = { light: gateMaterial('light'), dark: gateMaterial('dark') };
+        for (const side of ['light', 'dark'] as const) {
+            const gate = new THREE.Mesh(gateGeo, this.gates[side]);
+            gate.position.set(RIFT_X, TRACK_TOP + 0.008, (side === 'light' ? 1 : -1) * RIFT_HALF);
+            this.group.add(gate);
+        }
+
+        // The orb rides a gunmetal carriage across the slot.
+        const carriage = new THREE.Mesh(slab(roundedShape(0, 0, SLOT_HW + 0.05, 0.08, 0.04), -0.012, 0.03, 0.01), channelMaterial());
+        carriage.castShadow = true;
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 8, 28), goldMaterial());
+        collar.rotation.x = -Math.PI / 2;
+        collar.position.y = 0.038;
+        const orbGeo = new THREE.IcosahedronGeometry(0.15, 1);
         this.orb = new THREE.Mesh(
-            new THREE.SphereGeometry(0.19, 32, 16),
-            new THREE.MeshStandardMaterial({ color: '#8a8fa8', emissive: '#ffffff', emissiveIntensity: 0.75, roughness: 0.2 })
+            orbGeo,
+            new THREE.MeshStandardMaterial({
+                color: '#3a3f5c',
+                emissive: '#ffffff',
+                emissiveIntensity: 0.5,
+                metalness: 0.3,
+                roughness: 0.1,
+                flatShading: true,
+                transparent: true,
+                opacity: 0.94,
+            })
         );
-        this.orbGlow = new THREE.Sprite(
-            new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-        );
-        this.orbGlow.scale.setScalar(0.8);
-        this.orbLight = new THREE.PointLight('#ffffff', 2, 2.6, 1.6);
-        this.orb.add(this.orbGlow, this.orbLight);
-        this.orb.position.set(RIFT_X, ORB_Y, 0);
-        this.group.add(this.orb);
+        this.orb.castShadow = true;
+        this.orbCore = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+        this.orbCore.scale.setScalar(0.45);
+        this.orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        this.orbGlow.scale.setScalar(0.75);
+        this.orbLight = new THREE.PointLight('#ffffff', 1.6, 2.4, 1.6);
+        this.orb.add(this.orbCore, this.orbGlow, this.orbLight);
+        this.orb.position.y = ORB_Y - TRACK_TOP;
+        this.carriage.add(carriage, collar, this.orb);
+        this.carriage.position.set(RIFT_X, TRACK_TOP, 0);
+        this.group.add(this.carriage);
 
         this.ghost = new THREE.Mesh(
-            new THREE.SphereGeometry(0.2, 20, 10),
-            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3, wireframe: true, depthWrite: false })
+            orbGeo,
+            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, wireframe: true, depthWrite: false, blending: THREE.AdditiveBlending })
         );
         this.ghost.visible = false;
         this.group.add(this.ghost);
 
+        // Light's sun crystal and Dark's moon crystal stand on their plates.
         const end = (side: 'light' | 'dark') => {
-            const color = side === 'light' ? LIGHT : DARK;
+            const color = SIDE_GLOW[side];
             const mat = new THREE.MeshStandardMaterial({
-                color: side === 'light' ? '#a89e88' : '#2a1a5c',
+                color: side === 'light' ? '#8f8468' : '#2a1a5c',
                 emissive: color,
                 emissiveIntensity: 0.4,
-                metalness: side === 'dark' ? 0.7 : 0.2,
+                metalness: side === 'dark' ? 0.7 : 0.3,
                 roughness: 0.2,
                 flatShading: true,
             });
-            const crystal = new THREE.Mesh(
-                side === 'light' ? new THREE.IcosahedronGeometry(0.24, 0) : new THREE.OctahedronGeometry(0.26, 0),
-                mat
-            );
-            const z = (side === 'light' ? 1 : -1) * (RIFT_HALF + 0.55);
-            crystal.position.set(RIFT_X, 0.55, z);
+            const crystal = new THREE.Mesh(side === 'light' ? new THREE.IcosahedronGeometry(0.14, 0) : new THREE.OctahedronGeometry(0.16, 0), mat);
+            const z = (side === 'light' ? 1 : -1) * (PLATE_Z1 - 0.17);
+            crystal.position.set(RIFT_X, TRACK_TOP + 0.2, z);
             crystal.castShadow = true;
             const light = new THREE.PointLight(color, 1, 2.5, 1.6);
-            light.position.set(RIFT_X, 0.7, z);
+            light.position.set(RIFT_X, TRACK_TOP + 0.4, z);
             this.group.add(crystal, light);
             return { crystal, mat, light };
         };
@@ -91,99 +131,116 @@ export class RiftView {
     }
 
     zFor(value: number): number {
-        return (value / this.target) * RIFT_HALF;
+        return this.target ? (value / this.target) * RIFT_HALF : 0;
     }
 
     /** Where energy should fly to reach the orb. */
     orbPosition(): THREE.Vector3 {
-        return this.orb.position.clone();
+        return new THREE.Vector3(RIFT_X, ORB_Y + this.lift, this.z);
     }
 
     setTarget(target: number): void {
         if (target === this.target) return;
         this.target = target;
-        for (const child of [...this.notches.children]) {
-            this.notches.remove(child);
-            if (child instanceof THREE.Mesh) {
-                child.geometry.dispose();
-                const material = child.material as THREE.MeshBasicMaterial;
-                material.map?.dispose();
-                material.dispose();
+        for (const group of [this.ticks, this.labels]) {
+            for (const child of [...group.children]) {
+                group.remove(child);
+                if (child instanceof THREE.Mesh) {
+                    child.geometry.dispose();
+                    const material = child.material as THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+                    if (material !== goldMaterial()) {
+                        material.map?.dispose();
+                        material.dispose();
+                    }
+                }
             }
         }
-        const geo = new THREE.BoxGeometry(0.34, 0.03, 0.05);
-        for (let v = -target; v <= target; v++) {
-            const color = v === 0 ? NEUTRAL : v > 0 ? LIGHT : DARK;
-            const mat = new THREE.MeshBasicMaterial({
-                color: color.clone().multiplyScalar(v === 0 ? 1.2 : 0.55),
-            });
-            const notch = new THREE.Mesh(geo, mat);
-            notch.position.set(RIFT_X, 0.265, this.zFor(v));
-            if (Math.abs(v) === target) notch.scale.set(1.4, 1, 1.6);
-            this.notches.add(notch);
+        const tickGeo = new THREE.BoxGeometry(0.04, 0.01, 0.018);
+        for (let v = -target + 1; v < target; v++) {
+            if (v === 0) continue;
+            for (const s of [-1, 1]) {
+                const tick = new THREE.Mesh(tickGeo, goldMaterial());
+                tick.position.set(RIFT_X + s * (SLOT_HW + 0.045), TRACK_TOP + 0.004, this.zFor(v));
+                this.ticks.add(tick);
+            }
         }
-        const label = (text: string, side: 'light' | 'dark', z: number) => {
-            const map = labelTexture(text, side === 'light' ? PALETTE.light : PALETTE.dark, 80);
-            const aspect = (map.userData as { aspect: number }).aspect;
-            const mesh = new THREE.Mesh(
-                new THREE.PlaneGeometry(0.34 * aspect, 0.34),
-                new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
-            );
-            mesh.rotation.x = -Math.PI / 2;
-            mesh.position.set(RIFT_X, 0.02, z);
-            this.notches.add(mesh);
+        const label = (side: 'light' | 'dark', z: number) => {
+            const mesh = sideLabel(side, `${side === 'light' ? 'LIGHT' : 'DARK'} ${target}`, 0.7);
+            mesh.position.set(RIFT_X, TRACK_TOP + 0.014, z);
+            this.labels.add(mesh);
         };
-        label(`DARK ${target}`, 'dark', -(RIFT_HALF + 1.5));
-        label(`LIGHT ${target}`, 'light', RIFT_HALF + 1.05);
+        label('dark', -(PLATE_Z0 + 0.13));
+        label('light', PLATE_Z0 + 0.13);
         this.setValue(this.value);
     }
 
     setValue(value: number): void {
         this.value = value;
-        this.orb.position.z = this.zFor(value);
-        this.updateFill();
+        this.z = this.zFor(value);
+        this.lift = 0;
     }
 
     async moveTo(value: number, animator: Animator): Promise<void> {
-        const from = this.value;
+        const from = this.z;
+        const to = this.zFor(value);
         this.value = value;
-        const done = await animator.tween(0.45, k => {
-            this.orb.position.z = this.zFor(from + (value - from) * k);
-            this.updateFill();
-        }, ease.outBack);
-        if (done) this.flash = 1;
+        const done = await animator.tween(
+            0.5,
+            (k, t) => {
+                this.z = from + (to - from) * k;
+                this.lift = Math.sin(t * Math.PI) * 0.08;
+            },
+            ease.inOutCubic
+        );
+        this.lift = 0;
+        if (done) {
+            this.z = to;
+            this.flash = 1;
+        }
     }
 
     setPreview(value: number | null): void {
-        this.ghost.visible = value !== null;
-        if (value !== null) this.ghost.position.set(RIFT_X, ORB_Y, this.zFor(value));
-    }
-
-    private updateFill(): void {
-        const z = this.orb.position.z;
-        const len = Math.abs(z);
-        this.fill.visible = len > 0.01;
-        this.fill.scale.z = Math.max(0.001, len);
-        this.fill.position.z = z / 2;
-        this.fill.material.color.copy(z > 0 ? LIGHT : DARK).multiplyScalar(1.8);
+        this.preview = value;
     }
 
     tick(dt: number, reducedMotion: boolean): void {
-        this.time += dt;
+        if (!reducedMotion) this.time.value += dt;
         this.flash = Math.max(0, this.flash - dt * 2);
-        const lean = this.orb.position.z / RIFT_HALF;
-        const color = NEUTRAL.clone().lerp(lean > 0 ? LIGHT : DARK, Math.min(1, Math.abs(lean) * 1.5));
-        this.orb.material.emissive.copy(color);
-        this.orb.material.emissiveIntensity = 0.55 + this.flash * 2.5;
-        this.orbGlow.material.color.copy(color).multiplyScalar(0.25 + this.flash * 1.5);
-        this.orbLight.color.copy(color);
-        if (!reducedMotion) this.orb.position.y = ORB_Y + Math.sin(this.time * 2.2) * 0.04;
-        for (const side of ['light', 'dark'] as const) {
-            const toward = side === 'light' ? Math.max(0, lean) : Math.max(0, -lean);
-            const e = this.ends[side];
+        const lean = this.z / RIFT_HALF;
+        const side = lean >= 0 ? 'light' : 'dark';
+        this.color.copy(NEUTRAL).lerp(SIDE_GLOW[side], Math.min(1, Math.abs(lean) * 1.5));
+        const bob = reducedMotion ? 0 : Math.sin(this.time.value * 2.2) * 0.03;
+        this.carriage.position.set(RIFT_X, TRACK_TOP, this.z);
+        this.orb.position.y = ORB_Y - TRACK_TOP + this.lift + bob;
+        if (!reducedMotion) this.orb.rotation.y += dt * 0.5;
+        this.orb.material.emissive.copy(this.color);
+        this.orb.material.emissiveIntensity = 0.45 + this.flash * 2;
+        this.orbCore.material.color.copy(this.color).multiplyScalar(1.2 + this.flash * 1.5);
+        this.orbGlow.material.color.copy(this.color).multiplyScalar(0.25 + this.flash * 1.2);
+        this.orbLight.color.copy(this.color);
+
+        const u = this.core.material.uniforms;
+        u.uValueZ.value = this.z;
+        u.uLean.value.copy(SIDE_GLOW[side]);
+        u.uFlash.value = this.flash;
+        u.uPreview.value = this.preview === null ? 0 : 1;
+        u.uPreviewZ.value = this.preview === null ? this.z : this.zFor(this.preview);
+        u.uPickColor.value.copy(this.preview !== null && this.preview < this.value ? SIDE_GLOW.dark : SIDE_GLOW.light);
+
+        this.ghost.visible = this.preview !== null;
+        if (this.preview !== null) {
+            this.ghost.position.set(RIFT_X, ORB_Y, this.zFor(this.preview));
+            this.ghost.material.opacity = 0.3 + (reducedMotion ? 0.1 : 0.15 * Math.sin(this.time.value * 4));
+        }
+
+        for (const s of SIDES) {
+            const toward = s === 'light' ? Math.max(0, lean) : Math.max(0, -lean);
+            const e = this.ends[s];
             e.mat.emissiveIntensity = 0.12 + toward * 2;
             e.light.intensity = 0.6 + toward * 6;
+            this.gates[s].emissiveIntensity = 0.3 + toward * toward * 1.2;
             if (!reducedMotion) e.crystal.rotation.y += dt * (0.4 + toward * 2);
         }
     }
 }
+

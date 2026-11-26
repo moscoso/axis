@@ -44,7 +44,8 @@ export interface Layout {
 export function computeLayout(aspect: number, axis = false): Layout {
     const portrait = aspect < 1.05;
     const rackZ = 3.7;
-    const minX = axis ? -4.75 : -4.0;
+    // Left edge of the track housing: the Axis (regions) or the Rift (lines).
+    const minX = axis ? -4.9 : -4.1;
     const focus = new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
     const rack = { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) };
     const supply = { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, rackZ) };
