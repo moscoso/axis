@@ -11,6 +11,7 @@ import { Fx } from './fx';
 import { cellCenter, computeLayout, Layout, RUNE_Y, TILE_TOP } from './layout';
 import { RiftView } from './rift-view';
 import { RuneKit, RuneToken } from './rune-view';
+import { PlayOptions, SoundBank, SoundCue } from './sound';
 import { FX_COLOR, glowTexture, markerTexture, MarkerKind, PALETTE, ringTexture, tableTexture } from './textures';
 import { Animator, ease } from './tween';
 
@@ -133,6 +134,10 @@ export class MeridianWorld {
     private readonly rift = new RiftView();
     private readonly fx: Fx;
     private readonly kit = new RuneKit();
+    private readonly sound = new SoundBank();
+    /** The human's side against the bot (for win/lose sounds); null in pass and play. */
+    private humanSide: PlayerSide | null = null;
+    private selectedDie: number | null = null;
     private readonly runes = new THREE.Group();
     private readonly tokens = new Map<number, RuneToken>();
     private readonly supplies: Record<PlayerSide, SupplyStack>;
@@ -154,6 +159,14 @@ export class MeridianWorld {
     private slot: DOMRect | null = null;
     private readonly baseCamPos = new THREE.Vector3();
     private readonly baseTarget = new THREE.Vector3();
+    /** Camera framings: everything (dice in the tray) and just the board and racks (tray empty). */
+    private readonly framing = {
+        full: { pos: new THREE.Vector3(), target: new THREE.Vector3() },
+        focus: { pos: new THREE.Vector3(), target: new THREE.Vector3() },
+    };
+    /** 0 = full framing, 1 = focused on the board; eases toward `focusGoal`. */
+    private focusMix = 0;
+    private focusGoal = 0;
     private readonly parallax = new THREE.Vector2();
     private readonly parallaxGoal = new THREE.Vector2();
     private intro = 0;
@@ -216,6 +229,7 @@ export class MeridianWorld {
 
         const glow = glowTexture();
         this.fx = new Fx(glow, ringTexture());
+        this.dice.sound = this.sound;
         this.stars = this.makeStars(glow);
         this.motes = this.makeMotes(glow);
         this.supplies = { light: new SupplyStack(this.kit, 'light'), dark: new SupplyStack(this.kit, 'dark') };
@@ -334,6 +348,20 @@ export class MeridianWorld {
     }
 
     /** Plays animations at double speed. */
+    /** Marks whose decision it is on the table (their rack glows). */
+    setActiveSide(side: PlayerSide | null): void {
+        this.dice.setActiveSide(side);
+    }
+
+    setMuted(muted: boolean): void {
+        this.sound.setMuted(muted);
+    }
+
+    /** Whose win the win sound celebrates; null when both players are human. */
+    setPerspective(humanSide: PlayerSide | null): void {
+        this.humanSide = humanSide;
+    }
+
     setFast(fast: boolean): void {
         this.fast = fast;
         this.applyTimeScale();
@@ -383,15 +411,27 @@ export class MeridianWorld {
         this.fit();
     }
 
-    /** Frames the layout's bounds inside the HUD's free area, from a fixed tilt. */
+    /** Computes both camera framings for the current layout and HUD area. */
     private fit(): void {
+        this.frame(this.layout.bounds, this.framing.full);
+        this.frame(this.layout.focus, this.framing.focus);
+        this.applyFraming();
+    }
+
+    private applyFraming(): void {
+        const k = this.focusMix * this.focusMix * (3 - 2 * this.focusMix);
+        this.baseCamPos.lerpVectors(this.framing.full.pos, this.framing.focus.pos, k);
+        this.baseTarget.lerpVectors(this.framing.full.target, this.framing.focus.target, k);
+    }
+
+    /** Frames `box` inside the HUD's free area, from a fixed tilt. */
+    private frame(box: THREE.Box3, out: { pos: THREE.Vector3; target: THREE.Vector3 }): void {
         const W = this.width;
         const H = this.height;
         const area = this.slot && this.slot.width > 40 && this.slot.height > 40 ? this.slot : new DOMRect(0, 0, W, H);
         this.camera.aspect = W / H;
         this.camera.updateProjectionMatrix();
 
-        const box = this.layout.bounds;
         const center = box.getCenter(new THREE.Vector3());
         const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(
             i => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
@@ -448,8 +488,8 @@ export class MeridianWorld {
             pan.addScaledVector(up, -(slotCy - (e.minY + e.maxY) / 2) * halfH);
         }
         place(distance);
-        this.baseCamPos.copy(this.camera.position);
-        this.baseTarget.copy(center).add(pan);
+        out.pos.copy(this.camera.position);
+        out.target.copy(center).add(pan);
     }
 
     // ─── Render loop ────────────────────────────────────────────────────────
@@ -481,6 +521,13 @@ export class MeridianWorld {
                 attr.setY(i, y > 4 ? 0 : y);
             }
             attr.needsUpdate = true;
+        }
+
+        // Pull in on the board while the tray is empty; back out for the next roll.
+        const focusStep = still ? 1 : Math.min(1, dt * 2.2);
+        if (Math.abs(this.focusGoal - this.focusMix) > 0.0005) {
+            this.focusMix += (this.focusGoal - this.focusMix) * focusStep;
+            this.applyFraming();
         }
 
         // Parallax: the camera eases toward the pointer, around a fixed target.
@@ -629,6 +676,8 @@ export class MeridianWorld {
         if (this.touchArmedKey !== null && !interaction.marks.has(this.touchArmedKey)) this.disarmTouch();
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
         this.board.setArmed(interaction.armed);
+        if (interaction.selectedDie !== null && interaction.selectedDie !== this.selectedDie) this.sound.play('die-select');
+        this.selectedDie = interaction.selectedDie;
         this.pushDiceInteraction();
         this.showPreview(interaction.preview);
     }
@@ -682,7 +731,7 @@ export class MeridianWorld {
     enqueue(change: WorldChange): void {
         if (change.kind !== 'action') {
             this.cancel();
-            this.snap(change.to, change.kind === 'start');
+            this.safeSnap(change.to, change.kind === 'start');
             if (change.kind === 'start') {
                 this.intro = this.reducedMotion ? 0 : 1;
                 if (this.intro) void this.animator.tween(1.6, k => (this.intro = 1 - k), ease.inOutCubic);
@@ -697,6 +746,7 @@ export class MeridianWorld {
 
     private cancel(): void {
         this.animator.cancelAll();
+        this.sound.stopAll();
         this.fx.clear();
         this.queue = [];
         this.running = false;
@@ -709,9 +759,14 @@ export class MeridianWorld {
         const generation = this.animator.generation;
         while (this.queue.length) {
             const change = this.queue.shift()!;
-            await this.play(change.events, generation);
+            try {
+                await this.play(change.events, generation);
+            } catch (e) {
+                // A failed effect must never strand the game: log it and fall through to the reconcile.
+                console.error('Meridian 3D: an animation failed; snapping to the engine state.', e);
+            }
             if (generation !== this.animator.generation) return;
-            this.snap(change.to);
+            this.safeSnap(change.to);
         }
         this.running = false;
         if (this.layoutPending) this.applyLayout();
@@ -744,12 +799,14 @@ export class MeridianWorld {
     private async playEvent(e: Meridian.MeridianEvent): Promise<void> {
         const a = this.animator;
         const side = (s: PlayerSide) => Meridian.sideName(s);
+        const sfx = (cue: SoundCue, options?: PlayOptions) => this.sound.play(cue, options);
         switch (e.type) {
             case 'Game Started':
                 return;
             case 'Round Started': {
                 const { round, lead } = e.payload;
                 this.callbacks.banner(`Round ${round}`, `${side(lead)} leads`);
+                sfx('round-start');
                 this.callbacks.narrate(`Round ${round}: ${side(lead)} leads.`);
                 await a.wait(0.5);
                 return;
@@ -766,7 +823,9 @@ export class MeridianWorld {
                 this.callbacks.narrate(
                     forced ? `${side(player)} takes the last die, ${Meridian.faceName(face)}.` : `${side(player)} drafts ${Meridian.faceName(face)}.`
                 );
+                sfx('die-draft');
                 await this.dice.draft(dieId, player, a, this.reducedMotion);
+                if (this.dice.trayCount === 0) this.focusGoal = 1;
                 return;
             }
             case 'Rune Placed': {
@@ -792,6 +851,7 @@ export class MeridianWorld {
                     }
                 }, ease.inOutCubic);
                 if (!flew) return;
+                sfx('rune-place');
                 token.group.position.copy(to);
                 token.group.rotation.y = 0;
                 void this.fx.ringWave(to, '#ffffff', 0.6, a, 0.4);
@@ -804,6 +864,7 @@ export class MeridianWorld {
                 const { player, position } = e.payload;
                 const center = cellCenter(position);
                 const generation = a.generation;
+                sfx('pulse');
                 const waves: Promise<unknown>[] = [this.fx.ringWave(center, sideColor(player), 1.9, a, 0.6)];
                 for (let dr = -1; dr <= 1; dr++) {
                     for (let dc = -1; dc <= 1; dc++) {
@@ -832,6 +893,7 @@ export class MeridianWorld {
                 this.callbacks.narrate(`${side(player)} aims ${Meridian.faceName(face)} at ${Meridian.coordName(position)}.`);
                 void this.dice.use(dieId, a);
                 const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                sfx('pulse', { rate: 1.35, volume: 0.7 });
                 await this.fx.beam(from, cellCenter(position), face === player ? FX_COLOR.charge : FX_COLOR.strike, a, {
                     width: 0.12,
                     seconds: 0.45,
@@ -843,6 +905,7 @@ export class MeridianWorld {
                 const { player, dieIds, element, flipped } = e.payload;
                 this.callbacks.narrate(`${side(player)} rallies ${Meridian.faceName(element)}: ${flipped} Rune${flipped === 1 ? '' : 's'} flip to Active.`);
                 dieIds.forEach(id => void this.dice.use(id, a));
+                sfx('crux-charge', { rate: 0.75 });
                 await this.board.flare(element, a);
                 return;
             }
@@ -852,6 +915,7 @@ export class MeridianWorld {
                 const at = cellCenter(e.payload.position, RUNE_Y + 0.2);
                 this.fx.sparks(at, FX_COLOR.charge, 14, 1.8, 0.6);
                 this.fx.flash(at, FX_COLOR.charge, 1.4);
+                sfx('charge', { rate: 0.95 + Math.random() * 0.1 });
                 await token.flipTo('active', a);
                 return;
             }
@@ -859,6 +923,7 @@ export class MeridianWorld {
                 const token = this.tokens.get(key(e.payload.position));
                 const at = cellCenter(e.payload.position, RUNE_Y + 0.25);
                 this.fx.flash(at, FX_COLOR.overflow, 1.8);
+                sfx('overflow');
                 if (token) void token.burst(a, 2);
                 const crux = e.payload.element ? this.cruxPosition(e.payload.element) : null;
                 const to = crux ? cellCenter(crux, TILE_TOP + 0.8) : this.rift.orbPosition();
@@ -877,6 +942,7 @@ export class MeridianWorld {
                           : `The ${name} Crux is neutral again.`
                 );
                 this.board.setDial(element, to);
+                sfx('crux-charge');
                 await this.board.flare(element, a);
                 return;
             }
@@ -884,6 +950,7 @@ export class MeridianWorld {
                 const { player, dieId, face } = e.payload;
                 this.callbacks.narrate(`${side(player)} pushes the Rift with ${Meridian.faceName(face)}.`);
                 void this.dice.use(dieId, a);
+                sfx('rift-push');
                 const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
                 await this.fx.mote(from, this.rift.orbPosition(), sideColor(player), a, 0.6);
                 return;
@@ -891,6 +958,7 @@ export class MeridianWorld {
             case 'Rift Moved': {
                 const { to } = e.payload;
                 this.callbacks.narrate(`Rift ${to === 0 ? 'back to 0' : `${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}`}.`);
+                sfx('rift-move', { rate: 1 + Math.min(0.4, Math.abs(to) * 0.06) });
                 const moved = this.rift.moveTo(to, a);
                 this.fx.flash(this.rift.orbPosition(), to > 0 ? PALETTE.light : PALETTE.dark, 1.8);
                 await moved;
@@ -908,6 +976,7 @@ export class MeridianWorld {
                     void this.fx.cross(cellCenter(position), FX_COLOR.strike, a, 0.8);
                     this.fx.flash(at, '#ff9a4d', 1.3);
                 }
+                sfx('exhaust', { rate: cause === 'override' ? 0.8 : 1 });
                 if (token) await token.flipTo('exhausted', a);
                 return;
             }
@@ -917,6 +986,7 @@ export class MeridianWorld {
                 const token = this.tokens.get(k);
                 const at = cellCenter(position, RUNE_Y);
                 this.callbacks.narrate(`Shatter at ${Meridian.coordName(position)}!`);
+                sfx('shatter', { rate: 0.92 + Math.random() * 0.16 });
                 if (token) {
                     this.fx.shatter(at, [token.kit.materials[token.owner][0], token.kit.materials[token.owner][2]], FX_COLOR.shatter);
                     token.group.removeFromParent();
@@ -930,16 +1000,19 @@ export class MeridianWorld {
             case 'Die Skipped': {
                 const { player, dieId, face } = e.payload;
                 this.callbacks.narrate(`${side(player)}'s ${Meridian.faceName(face)} die has no legal use and is skipped.`);
+                sfx('skip');
                 await this.dice.skip(dieId, a);
                 return;
             }
             case 'Round Ended':
+                this.focusGoal = 0;
                 await this.dice.sinkAll(a);
                 return;
             case 'Game Ended': {
                 const { winner, reason } = e.payload;
                 const how = reason === 'rift-break' ? 'Rift Break' : reason === 'crux-lock' ? 'Crux Lock' : 'Attrition';
                 this.callbacks.narrate(winner === 'draw' ? 'The game is a draw.' : `${side(winner)} wins by ${how}!`);
+                sfx(winner !== 'draw' && (this.humanSide === null || winner === this.humanSide) ? 'win' : 'lose');
                 if (winner !== 'draw') {
                     this.callbacks.banner(`${side(winner)} wins`, `by ${how}`);
                     for (const [k, token] of this.tokens) {
@@ -969,6 +1042,15 @@ export class MeridianWorld {
     // ─── Snapping ───────────────────────────────────────────────────────────
 
     /** Makes the scene match `state` with no animation. `withoutDice` leaves the tray empty for a roll. */
+    /** Snaps, logging instead of throwing so one bad frame can't leave the board half drawn or the game locked. */
+    private safeSnap(state: Meridian.State, withoutDice = false): void {
+        try {
+            this.snap(state, withoutDice);
+        } catch (e) {
+            console.error('Meridian 3D: could not draw this position.', e);
+        }
+    }
+
     private snap(state: Meridian.State, withoutDice = false): void {
         const signature = JSON.stringify(state.cruxes);
         if (signature !== this.cruxSignature) {
@@ -977,7 +1059,6 @@ export class MeridianWorld {
         }
         this.rift.setTarget(state.options.riftTarget);
         this.rift.setValue(state.rift);
-        for (const c of state.cruxes) this.board.setDial(c.element, state.cruxDials[c.element]);
 
         for (const row of state.board) {
             for (const cell of row) {
@@ -1008,6 +1089,8 @@ export class MeridianWorld {
         const sunk = state.phase === 'game-over' && this.dice.count === 0;
         if (withoutDice) this.dice.clear();
         else if (!sunk) this.dice.snap(state);
+        this.focusGoal = state.phase !== 'draft' && this.dice.trayCount === 0 ? 1 : 0;
+        for (const c of state.cruxes) this.board.setDial(c.element, state.cruxDials?.[c.element] ?? 0);
         this.shown = state;
         if (this.layoutPending && !this.running) this.applyLayout();
     }
@@ -1033,6 +1116,7 @@ export class MeridianWorld {
             }
         });
         this.composer?.dispose();
+        this.sound.dispose();
         this.renderer.dispose();
     }
 }

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Meridian, PlayerSide } from 'axis-models';
-import { faceRemap, simulateThrow, Trajectory, TrayBox } from './dice-physics';
+import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
 import { DIE, Layout, RACK_TOP, rackSlot } from './layout';
+import type { SoundBank } from './sound';
 import { dieFaceTextures, glowTexture, PALETTE } from './textures';
 import { Animator, ease } from './tween';
 
@@ -97,6 +98,12 @@ export class DiceView {
     private selected: number | null = null;
     private hovered: number | null = null;
     private time = 0;
+    /** Plays the throw and the clatter, timed to the physics. */
+    sound: SoundBank | null = null;
+    private activeSide: PlayerSide | null = null;
+    private turnGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
+    private readonly rackGlow: Partial<Record<PlayerSide, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>> = {};
+    private readonly rackTrim: Partial<Record<PlayerSide, THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>>> = {};
     /** Set by a layout change so the next snap re-tidies the tray. */
     private relaid = false;
 
@@ -203,7 +210,24 @@ export class DiceView {
                 new THREE.MeshBasicMaterial({ color: new THREE.Color(PALETTE[side]).multiplyScalar(side === 'dark' ? 1.3 : 0.7) })
             );
             trim.position.set(base.x, RACK_TOP + 0.006, base.z + (side === 'light' ? 0.47 : -0.47));
-            this.furniture.add(plinth, trim);
+            // A pool of light under the rack of the player whose turn it is.
+            const glow = new THREE.Mesh(
+                new THREE.PlaneGeometry(1, 1),
+                new THREE.MeshBasicMaterial({
+                    map: this.haloTex,
+                    color: new THREE.Color(PALETTE[side]).multiplyScalar(side === 'dark' ? 1.4 : 0.9),
+                    transparent: true,
+                    opacity: 0,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                })
+            );
+            glow.rotation.x = -Math.PI / 2;
+            glow.scale.set(4.2, 2.2, 1);
+            glow.position.set(base.x, 0.015, base.z);
+            this.rackGlow[side] = glow;
+            this.rackTrim[side] = trim;
+            this.furniture.add(plinth, trim, glow);
         }
         this.relaid = true;
         if (state) this.snap(state);
@@ -276,6 +300,13 @@ export class DiceView {
         return this.dice.size;
     }
 
+    /** Dice still waiting in the tray. */
+    get trayCount(): number {
+        let n = 0;
+        for (const die of this.dice.values()) if (die.place === 'tray') n++;
+        return n;
+    }
+
     clear(): void {
         for (const die of [...this.dice.values()]) this.remove(die);
     }
@@ -295,7 +326,16 @@ export class DiceView {
             dice.forEach(d => d.mesh.scale.setScalar(1));
             return;
         }
-        const paths: Trajectory[] = simulateThrow(dice.length, this.tray(), DIE / 2);
+        const { trajectories: paths, hits } = simulateThrow(dice.length, this.tray(), DIE / 2);
+        // Schedule the clatter now, on the audio clock, at the moments the physics recorded.
+        this.sound?.play('dice-throw');
+        for (const hit of hits) {
+            this.sound?.play('dice-hit', {
+                delay: hit.time * animator.timeScale,
+                volume: 0.25 + 0.75 * hit.strength,
+                rate: 0.85 + Math.random() * 0.35,
+            });
+        }
         const remaps = dice.map((die, i) => faceRemap(faceNormal(die.face), paths[i].upAxis));
         const frames = Math.max(...paths.map(p => p.positions.length));
         const q = new THREE.Quaternion();
@@ -403,7 +443,21 @@ export class DiceView {
         this.hovered = hovered;
     }
 
+    /** Lights the rack of the player whose decision it is (null: nobody). */
+    setActiveSide(side: PlayerSide | null): void {
+        this.activeSide = side;
+    }
+
     tick(dt: number, reducedMotion: boolean): void {
+        for (const side of ['light', 'dark'] as const) {
+            const goal = this.activeSide === side ? 1 : 0;
+            this.turnGlow[side] += (goal - this.turnGlow[side]) * Math.min(1, dt * 5);
+            const breathe = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(this.time * 2.6);
+            const glow = this.rackGlow[side];
+            if (glow) glow.material.opacity = 0.55 * this.turnGlow[side] * breathe;
+            const trim = this.rackTrim[side];
+            if (trim) trim.scale.set(1, 1, 1 + 2.5 * this.turnGlow[side]);
+        }
         this.time += dt;
         for (const die of this.dice.values()) {
             const selected = this.selected === die.id;

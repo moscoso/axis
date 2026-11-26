@@ -56,6 +56,7 @@ export class MeridianStage {
     /** The HUD's free area; the camera frames the table inside it. */
     readonly slot = input<HTMLElement | null>(null);
     readonly fast = input(false);
+    readonly muted = input(false);
 
     readonly narration = output<string>();
     readonly banner = output<Banner>();
@@ -141,6 +142,20 @@ export class MeridianStage {
         effect(() => {
             const fast = this.fast();
             if (this.ready()) this.world?.setFast(fast);
+        });
+        effect(() => {
+            // While a change animates, keep lighting whoever was acting; switch once it lands.
+            const s = this.game.state();
+            const busy = this.game.busy();
+            if (!this.ready() || busy) return;
+            this.world?.setActiveSide(s && s.phase !== 'game-over' ? s.turn : null);
+        });
+        effect(() => {
+            const muted = this.muted();
+            const { mode, humanSide } = this.game.setup();
+            if (!this.ready()) return;
+            this.world?.setMuted(muted);
+            this.world?.setPerspective(mode === 'bot' ? humanSide : null);
         });
 
         destroyRef.onDestroy(() => {

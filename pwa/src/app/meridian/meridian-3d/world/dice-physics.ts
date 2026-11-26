@@ -9,6 +9,20 @@ export interface Trajectory {
     upAxis: THREE.Vector3;
 }
 
+/** A die striking the floor, a wall or another die, for the clatter. */
+export interface DiceHit {
+    /** Seconds into the throw. */
+    time: number;
+    die: number;
+    /** 0..1 by impact speed. */
+    strength: number;
+}
+
+export interface Throw {
+    trajectories: Trajectory[];
+    hits: DiceHit[];
+}
+
 export interface TrayBox {
     center: THREE.Vector3;
     halfX: number;
@@ -27,7 +41,7 @@ const AXES = [
 const UP = new THREE.Vector3(0, 1, 0);
 const STEP = 1 / 120;
 const RECORD_EVERY = 2;
-const MAX_SECONDS = 4.5;
+const MAX_SECONDS = 3.6;
 
 /** The local axis of `q` closest to world up, and how close (1 = flat). */
 export function upAxisOf(q: THREE.Quaternion): { axis: THREE.Vector3; dot: number } {
@@ -52,17 +66,17 @@ export function upAxisOf(q: THREE.Quaternion): { axis: THREE.Vector3; dot: numbe
  * Retries a few throws if a die lands cocked or stacked, then flattens any
  * leftover tilt over a few settle frames, so every die rests flat.
  */
-export function simulateThrow(count: number, tray: TrayBox, half: number, random: () => number = Math.random): Trajectory[] {
-    let best: { trajectories: Trajectory[]; score: number } | null = null;
+export function simulateThrow(count: number, tray: TrayBox, half: number, random: () => number = Math.random): Throw {
+    let best: (Throw & { score: number }) | null = null;
     for (let attempt = 0; attempt < 6; attempt++) {
         const result = runOnce(count, tray, half, random);
         if (!best || result.score > best.score) best = result;
         if (result.score >= count) break;
     }
-    return best!.trajectories;
+    return { trajectories: best!.trajectories, hits: best!.hits };
 }
 
-function runOnce(count: number, tray: TrayBox, half: number, random: () => number): { trajectories: Trajectory[]; score: number } {
+function runOnce(count: number, tray: TrayBox, half: number, random: () => number): Throw & { score: number } {
     const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -34, 0) });
     world.allowSleep = true;
     (world.solver as CANNON.GSSolver).iterations = 14;
@@ -108,11 +122,18 @@ function runOnce(count: number, tray: TrayBox, half: number, random: () => numbe
             linearDamping: 0.08,
             angularDamping: 0.12,
         });
-        const across = ((i + 0.5) / count - 0.5) * 2 * (shortHalf - half * 1.3) + (random() - 0.5) * 0.2;
-        const along = longHalf * 0.62 + (random() - 0.5) * 0.4;
-        const y = tray.floorY + 1.4 + i * 0.35 + random() * 0.4;
-        if (alongX) body.position.set(center.x - along, y, center.z + across);
-        else body.position.set(center.x + across, y, center.z + along);
+        // Spread along the long axis from the near end, and only as far across as a
+        // spinning die (reaching half * sqrt(3)) can go without touching a wall.
+        const reach = half * Math.sqrt(3) + 0.03;
+        const maxAcross = Math.max(0, shortHalf - reach);
+        const across = (i % 2 ? 1 : -1) * maxAcross * (0.3 + 0.7 * random());
+        const along = Math.min(longHalf - reach, longHalf * (0.78 - (0.55 * i) / Math.max(1, count - 1)) + (random() - 0.5) * 0.15);
+        if (alongX) body.position.set(center.x - along, tray.floorY + 1.3 + random() * 0.3, center.z + across);
+        else body.position.set(center.x + across, tray.floorY + 1.3 + random() * 0.3, center.z + along);
+        // Raise it until it clears every die already placed, whatever their rotations
+        // (a spinning cube reaches half * sqrt(3) from its centre).
+        const clearance = half * 2 * Math.sqrt(3) + 0.05;
+        while (bodies.some(b => b.position.distanceTo(body.position) < clearance)) body.position.y += 0.2;
         const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * 6.3, random() * 6.3, random() * 6.3));
         body.quaternion.set(q.x, q.y, q.z, q.w);
         const speed = 6 + random() * 3.5;
@@ -123,6 +144,19 @@ function runOnce(count: number, tray: TrayBox, half: number, random: () => numbe
         world.addBody(body);
         bodies.push(body);
     }
+
+    // Record impacts for the clatter, at most one per die every 40 ms.
+    const hits: DiceHit[] = [];
+    let now = 0;
+    const lastHit = new Array(count).fill(-1);
+    bodies.forEach((body, die) => {
+        body.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
+            const speed = Math.abs(e.contact.getImpactVelocityAlongNormal());
+            if (speed < 0.8 || now - lastHit[die] < 0.04) return;
+            lastHit[die] = now;
+            hits.push({ time: now, die, strength: Math.min(1, speed / 9) });
+        });
+    });
 
     const positions: THREE.Vector3[][] = bodies.map(() => []);
     const quaternions: THREE.Quaternion[][] = bodies.map(() => []);
@@ -135,6 +169,7 @@ function runOnce(count: number, tray: TrayBox, half: number, random: () => numbe
     const maxSteps = Math.round(MAX_SECONDS / STEP);
     let calm = 0;
     for (let step = 1; step <= maxSteps; step++) {
+        now = step * STEP;
         world.step(STEP);
         if (step % RECORD_EVERY === 0) record();
         const asleep = bodies.every(b => b.sleepState === CANNON.Body.SLEEPING || (b.velocity.length() < 0.05 && b.angularVelocity.length() < 0.08));
@@ -170,7 +205,7 @@ function runOnce(count: number, tray: TrayBox, half: number, random: () => numbe
         }
         return { positions: pos, quaternions: quat, upAxis: axis };
     });
-    return { trajectories, score };
+    return { trajectories, hits, score };
 }
 
 /**

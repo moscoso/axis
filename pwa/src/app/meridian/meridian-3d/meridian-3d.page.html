@@ -1,6 +1,7 @@
 <app-meridian-stage
     [slot]="slot"
     [fast]="fast()"
+    [muted]="!soundOn()"
     (narration)="narration.set($event)"
     (banner)="showBanner($event)"
     (touchArmed)="touchArmed.set($event)"
@@ -14,6 +15,7 @@
         <nav class="actions">
             <a class="btn" routerLink="/meridian" title="Open the 2D board">2D</a>
             <button type="button" class="btn" [class.on]="fast()" [attr.aria-pressed]="fast()" (click)="fast.set(!fast())">Fast</button>
+            <button type="button" class="btn" [class.on]="soundOn()" [attr.aria-pressed]="soundOn()" (click)="toggleSound()">Sound</button>
             <button type="button" class="btn log-toggle" [class.on]="logOpen()" [attr.aria-pressed]="logOpen()" (click)="logOpen.set(!logOpen())">Log</button>
             <button type="button" class="btn" [disabled]="game.history().length <= 1" (click)="game.undo()">Undo</button>
             <button type="button" class="btn" (click)="game.rulesOpen.set(true)">Rules</button>
@@ -36,19 +38,26 @@
     <div class="slot" #slot></div>
 
     <footer class="bottom">
-        <p class="prompt" aria-live="polite">{{ prompt() }}</p>
-        <div class="controls">
-            @for (d of draftChips(); track d.id) {
-                <app-meridian-die [face]="d.face" [compact]="true" [clickable]="true" (picked)="game.onPoolDie(d)"></app-meridian-die>
+        <div class="bar" [attr.data-side]="barSide()" [class.live]="!!barSide()">
+            @if (barTag(); as tag) {
+                <span class="tag">{{ tag }}</span>
             }
-            @if (game.canOverride()) {
-                <button type="button" class="btn" [class.on]="game.overrideMode()" (click)="game.toggleOverride()">Override</button>
-            }
-            @if (game.rally()) {
-                <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
-            }
-            @if (game.push()) {
-                <button type="button" class="btn" (click)="game.onPush()">Push the Rift</button>
+            <p class="prompt" aria-live="polite">{{ barText() }}</p>
+            @if (hasControls()) {
+                <div class="controls">
+                    @for (d of draftChips(); track d.id) {
+                        <app-meridian-die [face]="d.face" [compact]="true" [clickable]="true" (picked)="game.onPoolDie(d)"></app-meridian-die>
+                    }
+                    @if (game.canOverride()) {
+                        <button type="button" class="btn" [class.on]="game.overrideMode()" (click)="game.toggleOverride()">Override</button>
+                    }
+                    @if (game.rally()) {
+                        <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
+                    }
+                    @if (game.push()) {
+                        <button type="button" class="btn" (click)="game.onPush()">Push the Rift</button>
+                    }
+                </div>
             }
         </div>
     </footer>

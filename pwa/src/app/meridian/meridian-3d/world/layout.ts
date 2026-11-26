@@ -21,37 +21,44 @@ export const RIFT_HALF = 2.6;
 
 /**
  * Where the dice tray, racks and supplies sit. Landscape puts the tray beside
- * the board; portrait tucks it between the board and Light's rack.
+ * the board; portrait puts it below Light's rack. Either way the tray is at
+ * the edge, so while it is empty the camera can frame just `focus`.
  */
 export interface Layout {
     portrait: boolean;
     tray: { center: THREE.Vector3; halfX: number; halfZ: number };
     rack: Record<PlayerSide, THREE.Vector3>;
     supply: Record<PlayerSide, THREE.Vector3>;
-    /** Everything that must stay on screen. */
+    /** Everything that must stay on screen while dice are in the tray. */
     bounds: THREE.Box3;
+    /** The board, Rift and both racks: what to frame while the tray is empty. */
+    focus: THREE.Box3;
 }
 
 export function computeLayout(aspect: number): Layout {
     const portrait = aspect < 1.05;
     const rackZ = 3.7;
+    const focus = new THREE.Box3(new THREE.Vector3(-4.0, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
+    const rack = { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) };
+    const supply = { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, rackZ) };
     if (portrait) {
-        const trayZ = 4.55;
-        const lightZ = trayZ + 1.85;
+        const trayZ = rackZ + 0.5 + 0.4 + 0.95;
         return {
             portrait,
             tray: { center: new THREE.Vector3(0.0, 0, trayZ), halfX: 2.5, halfZ: 0.95 },
-            rack: { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, lightZ) },
-            supply: { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, lightZ) },
-            bounds: new THREE.Box3(new THREE.Vector3(-4.0, 0, -4.25), new THREE.Vector3(3.0, 1.0, lightZ + 0.55)),
+            rack,
+            supply,
+            bounds: new THREE.Box3(new THREE.Vector3(-4.0, 0, -4.25), new THREE.Vector3(3.0, 1.0, trayZ + 1.2)),
+            focus,
         };
     }
     return {
         portrait,
         tray: { center: new THREE.Vector3(5.0, 0, 0), halfX: 1.45, halfZ: 2.5 },
-        rack: { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) },
-        supply: { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, rackZ) },
+        rack,
+        supply,
         bounds: new THREE.Box3(new THREE.Vector3(-4.0, 0, -4.25), new THREE.Vector3(6.6, 1.0, 4.25)),
+        focus,
     };
 }
 
