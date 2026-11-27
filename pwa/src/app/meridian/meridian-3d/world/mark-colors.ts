@@ -8,23 +8,23 @@
  * | Key                          | Action  | Color                                    |
  * | ---------------------------- | ------- | ---------------------------------------- |
  * | `inscribe`, `resonate`       | Cast    | pearl `#eef0fb` (resonant: brighter)     |
- * | `activate`                   | Charge  | mint `#7dffb0` (the + charge rays)       |
- * | `forge`                      | Evolve  | amethyst `#c9a6ff`                       |
- * | `strike`, `shatter`, `crack` | Strike  | crimson `#ff3d5a` (the × attack rays)    |
+ * | `activate`, `forge`          | Evolve  | mint `#7dffb0` (the + rays that evolve)  |
+ * | `strike`, `shatter`, `crack` | Attack  | crimson `#ff3d5a` (the × attack rays)    |
  * | `build`                      | Build   | gem pink `#ff9de2`                       |
  * | `transmute`                  | Warp    | ice blue `#8fe3ff`                       |
- * | `push`                       | Push    | Rift gold `#ffd25a`                      |
+ * | `push`                       | Push    | Force gold `#ffd25a`                     |
  * | `detonate`                   | Burst   | ember orange `#ff9a4d` (v3.5/3.6 option) |
  *
- * Strike is one crimson for every knock-down (Gem → Rune, a Rune broken, an
- * Atom → Gem), kept redder than Fire's orange so the two never read alike.
- * Push shares the Rift's own gold, since all it does is move the Rift.
+ * Evolve is one mint for every climb (Rune → Gem, Gem → Atom), as the + rays
+ * that evolve. Attack is one crimson for every knock-down (Gem → Rune, a Rune
+ * broken, an Atom → Gem), kept redder than Fire's orange so the two never
+ * read alike. Push shares the Force track's own gold (the engine's Rift).
  */
 export const ACTION_COLOR = {
     inscribe: '#eef0fb',
     resonate: '#eef0fb',
     activate: '#7dffb0',
-    forge: '#c9a6ff',
+    forge: '#7dffb0',
     strike: '#ff3d5a',
     shatter: '#ff3d5a',
     crack: '#ff3d5a',
@@ -40,17 +40,18 @@ export type ActionKind = keyof typeof ACTION_COLOR;
 export const actionColor = (kind: string): string | undefined => ACTION_COLOR[kind as ActionKind];
 
 /**
- * Each action's one short name, for buttons, legends and tags. Strike covers
- * every knock-down; the result (Gem → Rune and so on) is said where it helps.
+ * Each action's one short name, for buttons, legends and tags. Evolve covers
+ * every climb and Attack every knock-down; the result (Gem → Rune and so on)
+ * is said where it helps.
  */
 export const ACTION_NAME: Record<ActionKind, string> = {
     inscribe: 'Cast',
     resonate: 'Cast',
-    activate: 'Charge',
+    activate: 'Evolve',
     forge: 'Evolve',
-    strike: 'Strike',
-    shatter: 'Strike',
-    crack: 'Strike',
+    strike: 'Attack',
+    shatter: 'Attack',
+    crack: 'Attack',
     build: 'Build',
     transmute: 'Warp',
     push: 'Push',
@@ -64,14 +65,14 @@ export const ACTION_RESULT: Partial<Record<ActionKind, string>> = {
     activate: 'Rune → Gem',
     forge: 'Gem → Atom',
     strike: 'Gem → Rune',
-    shatter: 'breaks the Rune',
+    shatter: 'Rune breaks',
     crack: 'Atom → Gem',
     detonate: 'Gem lost, pulses',
 };
 
 /**
  * The engine's per-square effects (`CellEffect.kind`) by the action color
- * they show in: a charge is a Charge, any knock-down a Strike, and so on.
+ * they show in: a climb is an Evolve, any knock-down an Attack, and so on.
  * Overflow and Override (v1.x) keep their own colors.
  */
 export const EFFECT_ACTION: Partial<Record<string, ActionKind>> = {

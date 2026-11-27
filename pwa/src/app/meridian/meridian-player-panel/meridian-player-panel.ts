@@ -35,7 +35,7 @@ interface Pip {
                             <span class="tag lead" [attr.title]="game.crystals() ? 'Leads this cycle' : null">Lead</span>
                         }
                         @if (game.nextLead() === side()) {
-                            <span class="tag next" title="Would lead the next cycle if it began now: the Rift decides">Next</span>
+                            <span class="tag next" title="Would lead the next cycle if it began now: the Force decides">Next</span>
                         }
                     </div>
                     @if (headline(); as h) {

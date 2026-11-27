@@ -44,12 +44,12 @@ export type PresetName = keyof typeof Meridian.PRESETS;
 const rulesKey = (o: Meridian.Options): string => JSON.stringify({ ...o, layout: null, draftOrder: null });
 
 const WIN_REASON: Record<Meridian.WinReason, string> = {
-    'rift-break': 'Rift Break',
+    'rift-break': 'Forcebreak',
     'crux-lock': 'Crux Lock',
     dominion: 'Dominion',
     attrition: 'Attrition',
     crystals: 'Atoms',
-    alignment: 'Alignment',
+    alignment: 'Atommate',
 };
 
 /** One element's lane on the Axis, as the views draw it. */
@@ -319,6 +319,11 @@ export class MeridianController {
         const s = this.state();
         const held = this.heldNow();
         if (!s || !Meridian.isCrystals(s) || held.length !== 2 || this.transmutes().length || this.builds().length) return null;
+        // v3.8: no Warp; two dice that don't pair can't Cast a Gem.
+        if (s.options.tiers) {
+            const open = s.supply[s.turn] > 0 && s.board.flat().some(c => !c.rune && !c.crystal);
+            return open && !Meridian.pairOf(s, held[0].face, held[1].face) ? 'A Gem needs a pair: two of an element, or one with a Wild.' : null;
+        }
         if (!s.board.flat().some(c => c.crystal === s.turn)) return null;
         const pair = Meridian.pairOf(s, held[0].face, held[1].face);
         if (!pair) return `Warp needs a pair: two of an element, or an element and a Wild${s.options.wildAny ? ', or two Wilds' : ''}.`;
@@ -358,6 +363,8 @@ export class MeridianController {
     readonly resonantKeys = computed<ReadonlySet<number>>(() => {
         const s = this.state();
         const face = this.armedElement();
+        // v3.8: one die always Casts a Rune, so nothing resonates.
+        if (s?.options.tiers && Meridian.isCrystals(s)) return new Set();
         // v3.6: a Wild that counts as any element resonates on every empty square.
         if (s && this.selectedDie()?.face === 'wild' && Meridian.isCrystals(s) && s.options.wildAny) {
             return new Set(s.board.flat().filter(c => !c.rune && !c.crystal).map(c => cellKey(c.position)));
@@ -469,7 +476,8 @@ export class MeridianController {
         for (const [key, action] of this.targets()) {
             if (action === 'override-source') continue;
             if (action.type === 'transmute') kinds.set(key, 'transmute');
-            else if (action.type === 'build') kinds.set(key, 'build');
+            // v3.8: a pair Casts a Gem.
+            else if (action.type === 'build') kinds.set(key, s.options.tiers ? 'resonate' : 'build');
             else if (!die) continue;
             else if (action.type === 'place') kinds.set(key, this.resonantKeys().has(key) ? 'resonate' : 'inscribe');
             else if (action.type === 'target') {
@@ -546,12 +554,13 @@ export class MeridianController {
         if (this.isBotTurn()) return `${Meridian.sideName(s.turn)} (bot) is thinking…`;
         if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
         const die = this.selectedDie();
+        if (Meridian.isCrystals(s) && s.options.tiers) return this.tiersPrompt(s, who, die);
         if (Meridian.isCrystals(s)) {
             const o = s.options;
             const warp = this.transmutes().length ? ' Or tap a marked Atom to Warp it (both dice).' : '';
-            const push = this.push() ? ' Or Push the Rift with your Wild.' : '';
+            const push = this.push() ? ' Or Push the Force with your Wild.' : '';
             const hint = this.warpHint() ? ` (${this.warpHint()})` : '';
-            const acts = `Charge, ${o.forge || o.ladder ? 'Evolve' : 'Burst'} or Strike`;
+            const acts = o.forge || o.ladder ? 'Evolve or Attack' : 'Evolve, Burst or Attack';
             const pair = this.selectedPair();
             if (pair) {
                 const fits = Meridian.pairOf(s, pair[0].face, pair[1].face)!;
@@ -575,7 +584,7 @@ export class MeridianController {
             }
             if (die.face === 'wild') {
                 const cast = o.wildAny ? 'Cast a Gem on any empty square' : 'Cast a Rune on any empty square';
-                const orPush = this.push() ? `, or Push the Rift ${o.wildPush} toward you` : '';
+                const orPush = this.push() ? `, or Push the Force ${o.wildPush} toward you` : '';
                 return `${who}: Wild: ${cast}, or ${acts} any piece${orPush}.${choosePair}${warp}`;
             }
             const name = Meridian.faceName(die.face);
@@ -614,6 +623,33 @@ export class MeridianController {
         return `${who}: cast in the ${Meridian.faceName(die.face)} row or column.`;
     });
 
+    /**
+     * v3.8's prompt: one die Casts a Rune, Evolves your piece or Attacks
+     * theirs (on its element's squares; a Wild anywhere); a pair Casts a Gem.
+     */
+    private tiersPrompt(s: Meridian.State, who: string, die: Meridian.Die | null): string {
+        const pair = this.selectedPair();
+        if (pair) {
+            const fits = Meridian.pairOf(s, pair[0].face, pair[1].face)!;
+            const name = fits === 'any' ? 'Wild' : Meridian.faceName(fits);
+            const where = fits === 'any' || !s.options.castOnElement ? 'an empty square' : `an empty ${name} square`;
+            const what = this.builds().length ? `tap ${where} to Cast a Gem.` : `no ${where.replace(/^an /, '')} or Rune left for a Gem.`;
+            return `${who}: ${name} pair: ${what} Tap a die to use it alone.`;
+        }
+        const held = this.heldNow();
+        const pairable = held.length === 2 && !!Meridian.pairOf(s, held[0].face, held[1].face);
+        if (!die) {
+            const gem = this.builds().length ? ' One die Casts a Rune; tap a marked square to Cast a Gem with both.' : '';
+            const hint = this.warpHint() ? ` ${this.warpHint()}` : '';
+            return `${who}: choose a die.${gem}${hint}`;
+        }
+        const choosePair = pairable ? ' Tap your other die to Cast a Gem with the pair.' : '';
+        if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere.${choosePair}`;
+        const name = Meridian.faceName(die.face);
+        if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Evolve yours or Attack theirs on ${name}.${choosePair}`;
+        return `${who}: ${name}: Cast a Rune, Evolve yours or Attack theirs, on ${name} squares.${choosePair}`;
+    }
+
     readonly showVictory = computed(
         () => this.state()?.phase === 'game-over' && !this.victoryDismissed() && !this.busy()
     );
@@ -632,7 +668,7 @@ export class MeridianController {
         const c = Meridian.countRunes(s);
         if (Meridian.isCrystals(s)) {
             const crystals = Meridian.crystalCount(s);
-            return `Atoms: Light ${crystals.light}, Dark ${crystals.dark} · Rift ${Meridian.laneText(s.rift)} · Lost: Light ${s.lost.light}, Dark ${s.lost.dark}`;
+            return `Atoms: Light ${crystals.light}, Dark ${crystals.dark} · Force ${Meridian.laneText(s.rift)} · Lost: Light ${s.lost.light}, Dark ${s.lost.dark}`;
         }
         if (Meridian.isRegions(s)) {
             const { claims, leaning } = Meridian.axisTally(s);
@@ -640,9 +676,9 @@ export class MeridianController {
         }
         const cruxes = `Cruxes: Light ${this.heldCount('light')}, Dark ${this.heldCount('dark')}`;
         if (s.options.scoring === 'points') {
-            return `Score: Light ${this.score('light')}, Dark ${this.score('dark')} · ${cruxes} · Rift ${s.rift}`;
+            return `Score: Light ${this.score('light')}, Dark ${this.score('dark')} · ${cruxes} · Force ${s.rift}`;
         }
-        return `Gems: Light ${c.light.active}, Dark ${c.dark.active} · ${cruxes} · Rift ${s.rift}`;
+        return `Gems: Light ${c.light.active}, Dark ${c.dark.active} · ${cruxes} · Force ${s.rift}`;
     }
 
     // ─── Bot ────────────────────────────────────────────────────────────────
@@ -763,6 +799,7 @@ export class MeridianController {
             | 'crystalRiftCap'
             | 'strikeRift'
             | 'transmuteRift'
+            | 'passForce'
             | 'roundCap',
         delta: number,
         min: number,

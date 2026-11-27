@@ -7,17 +7,18 @@ import { faceColor, ICON } from './hud-text';
 
 /**
  * v3.5+: the chosen die's moves that get a button, by target kind, in the
- * order they're listed. One short name per action (every knock-down is a
- * Strike); the aria label says the result. Colors come from `mark-colors.ts`.
+ * order they're listed. One short name per action (every climb is an Evolve,
+ * every knock-down an Attack); the aria label says the result. Colors come
+ * from `mark-colors.ts`.
  */
 const DIE_MOVE: Record<string, { label: string; aria: string; icon: string; order: number } | undefined> = {
     resonate: { label: 'Cast', aria: 'Cast a Gem on', icon: '', order: 0 },
-    activate: { label: 'Charge', aria: 'Charge your Rune into a Gem on', icon: 'bolt', order: 1 },
-    forge: { label: 'Evolve', aria: 'Evolve your Gem into an Atom on', icon: 'diamond', order: 2 },
+    activate: { label: 'Evolve', aria: 'Evolve your Rune into a Gem on', icon: 'arrow_upward', order: 1 },
+    forge: { label: 'Evolve', aria: 'Evolve your Gem into an Atom on', icon: 'arrow_upward', order: 2 },
     detonate: { label: 'Burst', aria: 'Burst your Gem on', icon: 'flare', order: 3 },
-    strike: { label: 'Strike', aria: 'Strike the enemy Gem down to a Rune on', icon: 'south', order: 4 },
-    shatter: { label: 'Strike', aria: 'Strike and break the enemy Rune on', icon: 'heart_broken', order: 5 },
-    crack: { label: 'Strike', aria: 'Strike the enemy Atom down to a Gem on', icon: 'south', order: 6 },
+    strike: { label: 'Attack', aria: 'Attack the enemy Gem down to a Rune on', icon: 'south', order: 4 },
+    shatter: { label: 'Attack', aria: 'Attack and break the enemy Rune on', icon: 'heart_broken', order: 5 },
+    crack: { label: 'Attack', aria: 'Attack the enemy Atom down to a Gem on', icon: 'south', order: 6 },
 };
 
 /**
@@ -171,7 +172,7 @@ export class HudActionBar {
     readonly pushLabel = computed(() => {
         const s = this.game.state();
         const steps = s && Meridian.isCrystals(s) ? s.options.wildPush : 1;
-        return `Push the Rift ${steps} toward you`;
+        return `Push the Force ${steps} toward you`;
     });
 
     /** While the scene animates, say what is happening; otherwise what to do next. */
@@ -273,6 +274,8 @@ export class HudActionBar {
      * board the marked squares Build when tapped with no die chosen.
      */
     readonly builds = computed(() => {
+        // v3.8: a pair's Gem can go on any empty square, too many for buttons: the board marks them.
+        if (this.game.state()?.options.tiers) return [];
         if (!this.game.canAct() || (this.narrow() && this.game.selectedDie())) return [];
         return this.game.builds().map(action => ({ action, name: action.type === 'build' ? Meridian.coordName(action.target) : '' }));
     });

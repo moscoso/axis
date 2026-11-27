@@ -406,7 +406,7 @@ const MARKER: Record<MarkerKind, { text: string; color: string }> = {
     cracked: { text: '× Strike', color: ACTION_COLOR.crack },
     detonated: { text: 'Burst', color: ACTION_COLOR.detonate },
     transmuted: { text: 'Warp', color: ACTION_COLOR.transmute },
-    rift: { text: 'Rift', color: ACTION_COLOR.push },
+    rift: { text: 'Force', color: ACTION_COLOR.push },
 };
 
 /** A pill-shaped chip floating over a square in the move preview. */

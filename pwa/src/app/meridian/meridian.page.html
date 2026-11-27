@@ -50,7 +50,7 @@
                     }
                 </div>
             } @else {
-            <div class="rift" role="img" [attr.aria-label]="'Rift at ' + s.rift + ', target ' + s.options.riftTarget">
+            <div class="rift" role="img" [attr.aria-label]="'Force at ' + s.rift + ', target ' + s.options.riftTarget">
                 <span class="end">Dark {{ s.options.riftTarget }}</span>
                 <div class="track">
                     @for (v of game.riftSlots(); track v) {
@@ -93,7 +93,7 @@
                     <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
                 }
                 @if (game.push()) {
-                    <button type="button" class="btn" [style.border-color]="pushColor" [style.color]="pushColor" aria-label="Push the Rift toward you" (click)="game.onPush()">Push</button>
+                    <button type="button" class="btn" [style.border-color]="pushColor" [style.color]="pushColor" aria-label="Push the Force toward you" (click)="game.onPush()">Push</button>
                 }
             </div>
         </main>

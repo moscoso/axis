@@ -11,19 +11,19 @@ export interface GhostRune {
     state: Meridian.RuneState;
 }
 
-/** Each effect's corner badge, in its action's name (every knock-down is a Strike; a Rune it breaks says so). */
+/** Each effect's corner badge, in its action's name (every climb is an Evolve and every knock-down an Attack; a Rune it breaks says so). */
 const BADGE: Record<Meridian.EffectKind, string> = {
     placed: '',
-    charged: 'Charge',
+    charged: 'Evolve',
     overflow: 'Overflow',
-    exhausted: 'Strike',
+    exhausted: 'Attack',
     shattered: 'Breaks',
     override: 'Override',
     crystallized: 'Evolve',
     detonated: 'Burst',
     forged: 'Evolve',
     built: 'Build',
-    cracked: 'Strike',
+    cracked: 'Attack',
     transmuted: 'Warp',
 };
 
@@ -51,7 +51,7 @@ const KIND_RESULT: Record<string, string> = {
     strike: 'Gem to Rune',
     shatter: 'the Rune breaks',
     crack: 'Atom to Gem',
-    transmute: 'the Atom moves the Rift',
+    transmute: 'the Atom moves the Force',
     build: 'an Atom',
 };
 

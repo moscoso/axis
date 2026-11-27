@@ -98,12 +98,12 @@ const sceneMode = (state: Meridian.State): SceneMode =>
 
 /** v3.5+: what a die does to the piece it lands on, as the narration says it: the action, then its result. */
 const TARGET_VERB: Record<Meridian.TargetEffect, string> = {
-    activate: 'charges',
+    activate: 'evolves',
     detonate: 'bursts',
     forge: 'evolves',
-    crack: 'strikes',
-    strike: 'strikes',
-    shatter: 'strikes',
+    crack: 'attacks',
+    strike: 'attacks',
+    shatter: 'attacks',
 };
 const TARGET_RESULT: Record<Meridian.TargetEffect, string> = {
     activate: 'Rune → Gem',
@@ -1127,8 +1127,8 @@ export class MeridianWorld {
                     this.mode !== 'crystals' || this.shown?.options.leadRule === 'alternate' || round === 1
                         ? ''
                         : rift !== 0
-                          ? ` · the Rift favors ${side(lead)}`
-                          : ' · the Rift is even';
+                          ? ` · the Force favors ${side(lead)}`
+                          : ' · the Force is even';
                 this.callbacks.banner(`Cycle ${round}`, `${side(lead)} leads${why}`);
                 sfx('round-start');
                 this.callbacks.narrate(`Cycle ${round}: ${side(lead)} leads.`);
@@ -1153,12 +1153,18 @@ export class MeridianWorld {
                 return;
             }
             case 'Rune Placed': {
-                const { player, position, state, override, dieId, element, resonant, wild } = e.payload;
+                const { player, position, state, override, dieId, pairDieId, element, resonant, wild } = e.payload;
                 const crystals = this.mode === 'crystals';
                 const o = this.shown?.options;
                 // v3.7: a Rune Cast still pulses, charging along + only.
                 const runePulse = !!o?.ladder && !!o.runePulse;
-                const tone = resonant
+                // v3.8: one die Casts a Rune, a pair a Gem; either pulses as its tier.
+                const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Meridian.faceName(element)) ? 'an' : 'a'} ${Meridian.faceName(element)} pair`;
+                const tone = o?.tiers && crystals
+                    ? state === 'active'
+                        ? ' It pulses: + evolves, × attacks Runes.'
+                        : ' It pulses: + evolves.'
+                    : resonant
                     ? crystals
                         ? ' It resonates, and it pulses!'
                         : ' It resonates!'
@@ -1168,9 +1174,10 @@ export class MeridianWorld {
                           : ' No pulse.'
                       : '';
                 this.callbacks.narrate(
-                    `${side(player)} casts a ${state === 'active' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} with ${wild ? 'a Wild' : Meridian.faceName(element)}${override ? ' (Override)' : ''}.${tone}`
+                    `${side(player)} casts a ${state === 'active' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Meridian.faceName(element)}${override ? ' (Override)' : ''}.${tone}`
                 );
                 void this.dice.use(dieId, a);
+                if (pairDieId !== undefined) void this.dice.use(pairDieId, a);
                 const to = cellCenter(position, RUNE_Y);
                 if (override) await this.fx.beam(cellCenter(override), to, FX_COLOR.override, a, { seconds: 0.4, y: TILE_TOP + 0.35 });
                 const from = this.supplies[player].pop();
@@ -1365,7 +1372,7 @@ export class MeridianWorld {
                 const at = cellCenter(position, CRYSTAL_CORE_Y);
                 const to = cellCenter(position, RUNE_Y);
                 this.callbacks.narrate(
-                    `${side(player)} strikes ${side(owner)}'s Atom on ${Meridian.coordName(position)}: Atom → ${state === 'active' ? 'Gem' : 'Rune'}.`
+                    `${side(player)} attacks ${side(owner)}'s Atom on ${Meridian.coordName(position)}: Atom → ${state === 'active' ? 'Gem' : 'Rune'}.`
                 );
                 sfx('shatter', { rate: 1.18, volume: 0.8 });
                 this.environment.surge(FX_COLOR.strike, 0.3);
@@ -1392,7 +1399,7 @@ export class MeridianWorld {
                 const color = sideColor(player);
                 const at = cellCenter(position, CRYSTAL_CORE_Y);
                 this.callbacks.narrate(
-                    `${side(player)} warps the Atom at ${Meridian.coordName(position)} with ${/^[AEIOU]/.test(Meridian.faceName(element)) ? 'an' : 'a'} ${Meridian.faceName(element)} pair: its energy goes to the Rift.`
+                    `${side(player)} warps the Atom at ${Meridian.coordName(position)} with ${/^[AEIOU]/.test(Meridian.faceName(element)) ? 'an' : 'a'} ${Meridian.faceName(element)} pair: its energy goes to the Force.`
                 );
                 sfx('crux-charge', { rate: 0.8 });
                 void this.board.flare(element, a);
@@ -1528,7 +1535,7 @@ export class MeridianWorld {
             }
             case 'Rift Pushed': {
                 const { player, dieId, face } = e.payload;
-                this.callbacks.narrate(`${side(player)} pushes the Rift with ${face === 'wild' ? 'a Wild' : Meridian.faceName(face)}.`);
+                this.callbacks.narrate(`${side(player)} pushes the Force with ${face === 'wild' ? 'a Wild' : Meridian.faceName(face)}.`);
                 void this.dice.use(dieId, a);
                 sfx('rift-push');
                 const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
@@ -1537,7 +1544,7 @@ export class MeridianWorld {
             }
             case 'Rift Moved': {
                 const { to } = e.payload;
-                this.callbacks.narrate(`Rift ${to === 0 ? 'back to 0' : `${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}`}.`);
+                this.callbacks.narrate(`Force ${to === 0 ? 'back to 0' : `${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}`}.`);
                 sfx('rift-move', { rate: 1 + Math.min(0.4, Math.abs(to) * 0.06) });
                 const moved = this.rift.moveTo(to, a);
                 this.fx.flash(this.rift.orbPosition(), to > 0 ? PALETTE.light : PALETTE.dark, 1.8);
@@ -1565,7 +1572,7 @@ export class MeridianWorld {
                 const k = key(position);
                 const token = this.tokens.get(k);
                 const at = cellCenter(position, RUNE_Y);
-                this.callbacks.narrate(`Strike at ${Meridian.coordName(position)}: the Rune breaks!`);
+                this.callbacks.narrate(`Attack at ${Meridian.coordName(position)}: the Rune breaks!`);
                 sfx('shatter', { rate: 0.92 + Math.random() * 0.16 });
                 this.environment.surge(FX_COLOR.shatter, 0.35);
                 if (token) {
@@ -1584,6 +1591,23 @@ export class MeridianWorld {
                 await this.fx.mote(at.clone().setY(RUNE_Y + 0.3), target, FX_COLOR.shatter, a, 0.55);
                 return;
             }
+            case 'Dice Passed': {
+                // v3.8: no move at all, so every die held goes to the Force.
+                const { player, dieIds, faces } = e.payload;
+                const n = dieIds.length;
+                const dice = n === 1 ? `its ${Meridian.faceName(faces[0])} die` : `its ${n} dice`;
+                const force = (this.shown?.options.passForce ?? 1) * n;
+                this.callbacks.narrate(`${side(player)} has no move and passes ${dice}: ${force} Force toward ${side(player)}.`);
+                sfx('rift-push');
+                await Promise.all(
+                    dieIds.map(id => {
+                        const from = this.dice.positionOf(id) ?? this.layout.rack[player].clone();
+                        void this.dice.use(id, a);
+                        return this.fx.mote(from, this.rift.orbPosition(), sideColor(player), a, 0.6);
+                    })
+                );
+                return;
+            }
             case 'Die Skipped': {
                 const { player, dieId, face } = e.payload;
                 this.callbacks.narrate(`${side(player)}'s ${Meridian.faceName(face)} die has no legal use and is skipped.`);
@@ -1599,9 +1623,9 @@ export class MeridianWorld {
                 const { winner, reason, crystals, ending, line } = e.payload;
                 const how =
                     reason === 'alignment'
-                        ? 'Alignment'
+                        ? 'Atommate'
                         : reason === 'rift-break'
-                        ? 'Rift Break'
+                        ? 'Forcebreak'
                         : reason === 'crux-lock'
                           ? 'Crux Lock'
                           : reason === 'dominion'

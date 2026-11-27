@@ -4,12 +4,12 @@ import { MeridianController } from '../meridian.controller';
 import { PlaytestRecord } from '../meridian-playtests';
 
 const REASON: Record<Meridian.WinReason, string> = {
-    'rift-break': 'Rift Break',
+    'rift-break': 'Forcebreak',
     'crux-lock': 'Crux Lock',
     dominion: 'Dominion',
     attrition: 'Attrition',
     crystals: 'Atoms',
-    alignment: 'Alignment',
+    alignment: 'Atommate',
 };
 
 /** The rules, new-game, playtests and result dialogs, shared by the 2D and 3D pages. */

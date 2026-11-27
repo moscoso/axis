@@ -13,18 +13,19 @@ type Mode = 'draft' | 'hand' | 'die' | 'last';
 
 /**
  * v3.5+: the board's target kinds, in the order the legend lists them, each
- * in its action's color (`mark-colors.ts`). Every knock-down is a Strike, with
- * its result; a plain Cast's swatch is dimmed, as its squares are on the board.
+ * in its action's color (`mark-colors.ts`). Every climb is an Evolve and every
+ * knock-down an Attack, with its result; a plain Cast's swatch is dimmed, as
+ * its squares are on the board.
  */
 const LEGEND: { kind: string; label: string; color: string; dim?: boolean }[] = [
     { kind: 'resonate', label: 'Cast · Gem', color: ACTION_COLOR.resonate },
     { kind: 'inscribe', label: 'Cast · Rune', color: ACTION_COLOR.inscribe, dim: true },
-    { kind: 'activate', label: 'Charge', color: ACTION_COLOR.activate },
-    { kind: 'forge', label: 'Evolve', color: ACTION_COLOR.forge },
+    { kind: 'activate', label: 'Evolve · Rune → Gem', color: ACTION_COLOR.activate },
+    { kind: 'forge', label: 'Evolve · Gem → Atom', color: ACTION_COLOR.forge },
     { kind: 'detonate', label: 'Burst', color: ACTION_COLOR.detonate },
-    { kind: 'strike', label: 'Strike · Gem → Rune', color: ACTION_COLOR.strike },
-    { kind: 'shatter', label: 'Strike · breaks', color: ACTION_COLOR.shatter },
-    { kind: 'crack', label: 'Strike · Atom → Gem', color: ACTION_COLOR.crack },
+    { kind: 'strike', label: 'Attack · Gem → Rune', color: ACTION_COLOR.strike },
+    { kind: 'shatter', label: 'Attack · breaks', color: ACTION_COLOR.shatter },
+    { kind: 'crack', label: 'Attack · Atom → Gem', color: ACTION_COLOR.crack },
     { kind: 'transmute', label: 'Warp', color: ACTION_COLOR.transmute },
     { kind: 'build', label: 'Build', color: ACTION_COLOR.build },
 ];
@@ -150,14 +151,19 @@ export class HudContextPanel {
         const s = this.game.state();
         const list = this.game.canAct() ? this.game.builds() : [];
         if (!s || !list.length || (this.mode() !== 'hand' && this.mode() !== 'die')) return null;
+        // v3.8: with one die chosen the marked squares Cast Runes; the die's own lines say how to Cast a Gem.
+        if (s.options.tiers && this.mode() === 'die') return null;
         const first = list[0];
         const held = this.game.heldNow();
         const fits = held.length === 2 ? Meridian.pairOf(s, held[0].face, held[1].face) : null;
         const element = s.board[first.target.row][first.target.col].region!;
+        // v3.8: the pair Casts a Gem on any empty square: the board marks them all, so no buttons.
+        const tiers = s.options.tiers;
         return {
             element,
+            title: tiers ? 'Cast a Gem · both dice' : 'Build · both dice',
             text: buildText(s, fits ?? element),
-            targets: list.map(action => ({ action, name: Meridian.coordName(action.target) })),
+            targets: tiers ? [] : list.map(action => ({ action, name: Meridian.coordName(action.target) })),
         };
     });
 
@@ -174,7 +180,7 @@ export class HudContextPanel {
         const rift = this.game.previewRift();
         return rift === null
             ? []
-            : [{ key: 'rift', name: 'Rift', color: 'var(--color-light)', slots: this.game.riftSlots(), value: rift, current: s.rift }];
+            : [{ key: 'rift', name: 'Force', color: 'var(--color-light)', slots: this.game.riftSlots(), value: rift, current: s.rift }];
     });
 
     readonly hint = computed(() => {
@@ -182,7 +188,7 @@ export class HudContextPanel {
         if (!d) return '';
         if (this.game.overrideMode() && !this.game.overrideFrom()) return 'Pick one of your Gems to drop to a Rune.';
         if (!d.pickLane && this.game.targets().size === 0) {
-            return d.face === 'wild' && this.game.push() ? 'No square for this die: Push the Rift with it instead.' : 'No square for this die.';
+            return d.face === 'wild' && this.game.push() ? 'No square for this die: Push the Force with it instead.' : 'No square for this die.';
         }
         if (!this.canHover) return `Tap a ${d.pickLane ? 'lane' : 'lit square'} to preview, again to confirm.`;
         return d.pickLane ? 'Hover a lane to preview it.' : 'Hover a lit square to preview it.';

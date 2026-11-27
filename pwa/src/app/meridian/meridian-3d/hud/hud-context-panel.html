@@ -136,7 +136,7 @@
 
 <ng-template #buildBlock>
     @if (build(); as b) {
-        <h3>Build · both dice</h3>
+        <h3>{{ b.title }}</h3>
         <p class="note">{{ b.text }}</p>
         <div class="targets" role="group" aria-label="Squares to Build on">
             @for (x of b.targets; track x.name) {

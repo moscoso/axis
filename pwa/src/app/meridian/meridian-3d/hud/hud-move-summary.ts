@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { Meridian } from 'axis-models';
 import { MoveSummary } from './hud-text';
 
-/** A move and its consequences as a line of chips: "Casts Fire on B2 · Resonates · Gem · pulses · Strikes D4 · Gem → Rune · Rift → Light 1". */
+/** A move and its consequences as a line of chips: "Casts a Gem on B2 · Fire pair · both dice · pulses · Attacks C3 · the Rune breaks · Force → Light 1". */
 @Component({
     selector: 'app-hud-move-summary',
     standalone: true,

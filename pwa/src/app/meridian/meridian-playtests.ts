@@ -19,6 +19,8 @@ export interface RuleSet {
 export interface PlaytestCounts {
     casts: number;
     resonantCasts: number;
+    /** v3.8: Gems Cast with a pair (also counted in `casts`). */
+    gemCasts: number;
     charges: number;
     evolvesByDie: number;
     evolvesByRay: number;
@@ -32,6 +34,8 @@ export interface PlaytestCounts {
     cracks: number;
     connectSteps: number;
     skipped: number;
+    /** v3.8: dice spent by Passing with no move (each is Force). */
+    passedDice: number;
 }
 
 /** One finished game. */
@@ -107,10 +111,24 @@ export function writeJson(key: string, value: unknown): void {
     }
 }
 
-/** Saved options brought up to date: any option added since they were saved takes the current default. */
+/**
+ * Saved options brought up to date: any option added since they were saved
+ * takes the current default, except v3.8's rules (`tiers`, `castOnElement`,
+ * `passForce`), which take their "off" values so custom rules saved before
+ * they existed keep meaning what they did. Options that match a preset are
+ * that preset.
+ */
 export function withDefaults(options: Partial<Meridian.Options> | undefined): Meridian.Options {
-    return { ...Meridian.DEFAULT_OPTIONS, ...(options ?? {}) };
+    if (!options) return { ...Meridian.DEFAULT_OPTIONS };
+    // Options saved as a preset (whatever its layout and draft order) stay that preset, with any rule it has gained since.
+    const keys = (Object.keys(options) as (keyof Meridian.Options)[]).filter(k => k !== 'layout' && k !== 'draftOrder');
+    const preset = Object.values(Meridian.PRESETS).find(p => keys.every(k => p[k] === options[k]));
+    if (preset) return { ...preset, ...options };
+    return { ...Meridian.DEFAULT_OPTIONS, ...BEFORE_V38, ...options };
 }
+
+/** v3.8's rules, off: what custom options saved before they existed meant. */
+const BEFORE_V38: Partial<Meridian.Options> = { tiers: false, castOnElement: false, passForce: 0 };
 
 export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
     return records.length > MAX_RECORDS ? records.slice(records.length - MAX_RECORDS) : records;
@@ -121,6 +139,7 @@ export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
     const c: PlaytestCounts = {
         casts: 0,
         resonantCasts: 0,
+        gemCasts: 0,
         charges: 0,
         evolvesByDie: 0,
         evolvesByRay: 0,
@@ -134,12 +153,14 @@ export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
         cracks: 0,
         connectSteps: 0,
         skipped: 0,
+        passedDice: 0,
     };
     for (const e of events) {
         switch (e.type) {
             case 'Rune Placed':
                 c.casts++;
                 if (e.payload.resonant) c.resonantCasts++;
+                if (e.payload.pairDieId !== undefined) c.gemCasts++;
                 break;
             case 'Rune Targeted': {
                 const effect = e.payload.effect;
@@ -173,6 +194,9 @@ export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
                 break;
             case 'Die Skipped':
                 c.skipped++;
+                break;
+            case 'Dice Passed':
+                c.passedDice += e.payload.dieIds.length;
                 break;
         }
     }
