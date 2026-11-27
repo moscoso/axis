@@ -167,8 +167,27 @@ export interface Options {
 	strikeRift: number;
 	/** v3.7: a Cast that doesn't resonate (a Rune) still pulses, charging along +. */
 	runePulse: boolean;
-	/** v3.7: four of your Atoms (Crystals) in a full row, column or long diagonal win at once ("Alignment"). */
+	/** v3.7: four of your Atoms (Crystals) in a full row, column or long diagonal win at once ("Alignment"; v3.8 "Atommate"). */
 	alignmentWin: boolean;
+	/**
+	 * v3.8 (on the ladder): every piece pulses alike, charging along + and
+	 * attacking along ×, and an attack only reaches a lower tier (a Rune's ×
+	 * does nothing, a Gem's knocks Runes, an Atom's knocks Gems and Runes). A
+	 * Cast with one die is always a Rune; a pair (with `build`) Casts a Gem on
+	 * any empty square, so Atoms only come by evolving. There is no Warp. A die
+	 * on your own piece evolves it a tier and it pulses from its new tier; a die
+	 * on an enemy piece knocks it down a tier. Only knock-downs move the Rift
+	 * (the Force), `strikeRift` each.
+	 */
+	tiers: boolean;
+	/** v3.8: a die Casts only on a square of its own element (a Wild anywhere), and a pair's Gem only on its element's squares (two Wilds anywhere). */
+	castOnElement: boolean;
+	/**
+	 * v3.8: Force per die when a player with no move at all Passes: every die
+	 * they still hold is spent, each moving the Force this many steps toward
+	 * them (0: off, dice with no use are just skipped one at a time).
+	 */
+	passForce: number;
 	/** v3.5: Rift steps toward the actor per Transmutation. */
 	transmuteRift: number;
 	/** v3.5: each side's starting Crystal: two random squares, a random square and its mirror, or none. */
@@ -207,6 +226,9 @@ const NO_CRYSTALS = {
 	strikeRift: 1,
 	runePulse: false,
 	alignmentWin: false,
+	tiers: false,
+	castOnElement: false,
+	passForce: 0,
 	transmuteRift: 2,
 	startCrystals: 'none',
 	conduction: true,
@@ -252,6 +274,9 @@ const V35: Options = {
 	strikeRift: 1,
 	runePulse: false,
 	alignmentWin: false,
+	tiers: false,
+	castOnElement: false,
+	passForce: 0,
 	transmuteRift: 2,
 	startCrystals: 'random',
 	conduction: true,
@@ -277,15 +302,21 @@ const V36: Options = {
 	wildAny: true,
 };
 
+/** v3.7: v3.6 on the tier ladder (Rune → Gem → Atom; every knock-down moves the Rift; Connect off). */
+const V37: Options = { ...V36, ladder: true, strikeRift: 1, runePulse: true, crystalRift: 0, riftTarget: 8, supply: 9, roundCap: 12, firstLead: 'light', alignmentWin: true };
+
 /**
- * Named rule sets. `v3.7` is the current draft and the default: v3.6 on the
- * tier ladder (Rune → Gem → Atom; every knock-down moves the Rift; Connect
- * off). `v3.6` adds Evolve, Build, Crystal pulses, cracking, Connect and the
+ * Named rule sets. `v3.8` is the current draft and the default: the tiers
+ * (every piece pulses + and ×, attacks only reach a lower tier, one die
+ * Casts a Rune and a pair a Gem, every die plays on its own element's squares,
+ * only attacks and Passes move the Force; no Warp and no Wild push). `v3.7` is v3.6 on the tier ladder (every knock-down moves the
+ * Rift; Connect off). `v3.6` adds Evolve, Build, Crystal pulses, cracking, Connect and the
  * Wild push to `v3.5`, Crystals and the Rift as first drafted; `v2.0` is the
  * Axis design; `v1.3` and `v1.2` the earlier lines builds.
  */
-export const PRESETS: Record<'v3.7' | 'v3.6' | 'v3.5' | 'v2.0' | 'v1.3' | 'v1.2', Options> = {
-	'v3.7': { ...V36, ladder: true, strikeRift: 1, runePulse: true, crystalRift: 0, riftTarget: 8, supply: 9, roundCap: 12, firstLead: 'light', alignmentWin: true },
+export const PRESETS: Record<'v3.8' | 'v3.7' | 'v3.6' | 'v3.5' | 'v2.0' | 'v1.3' | 'v1.2', Options> = {
+	'v3.8': { ...V37, tiers: true, wildPush: 0, queenPulse: false, castOnElement: true, passForce: 1 },
+	'v3.7': V37,
 	'v3.6': {
 		...V35,
 		directShatterRift: 0,
@@ -346,7 +377,7 @@ export const PRESETS: Record<'v3.7' | 'v3.6' | 'v3.5' | 'v2.0' | 'v1.3' | 'v1.2'
 	},
 };
 
-export const DEFAULT_OPTIONS: Options = PRESETS['v3.7'];
+export const DEFAULT_OPTIONS: Options = PRESETS['v3.8'];
 
 export type EffectKind =
 	| 'placed'

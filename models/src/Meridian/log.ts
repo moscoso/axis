@@ -8,11 +8,13 @@ import { CrystalEnding, LogEntry } from './types';
  * the effects it caused summarized on the same line. Pass every event since Game
  * Started (or any later suffix) to get the lines for those events.
  *
- * It speaks the v3.7 terms in every rule set: the pieces are Runes, Gems and
- * Atoms (the engine's Exhausted Runes, Charged Runes and Crystals). A Rune is
- * Cast, Charged into a Gem, Evolved into an Atom; attacks strike pieces down
- * (a Rune is broken, an Atom cracked to a Gem); Atoms are Built and Warped; a
- * pulse reaching your Atoms Connects them to the Rift.
+ * It speaks the v3.8 terms in every rule set: the pieces are Runes, Gems and
+ * Atoms (the engine's Exhausted Runes, Charged Runes and Crystals). Pieces
+ * are Cast and Evolve up a tier; attacks Devolve them a tier (a Rune is
+ * broken); every knock-down is Force on the tug-of-war track (the engine's
+ * Rift). The wins are Forcebreak (the Force reaching its end) and Atommate
+ * (four Atoms in a line). Older rules' moves keep their names: Atoms are Built
+ * and Warped, a pulse reaching your Atoms Connects them to the Force.
  */
 export function logOf(events: MeridianEvent[]): LogEntry[] {
 	const out: LogEntry[] = [];
@@ -52,10 +54,12 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Rune Placed': {
-				const { player, position, element, override, resonant, wild, state } = e.payload;
+				const { player, position, element, override, resonant, wild, state, pairDieId } = e.payload;
 				const how = override ? ` with Override from ${coordName(override)}` : '';
 				const tone = resonant === undefined ? '' : resonant ? ', resonant' : wild ? '' : ', not resonant';
-				line(player, `${sideName(player)} casts a ${state === 'active' ? 'Gem' : 'Rune'} on ${coordName(position)} with ${wild ? 'Wild' : faceName(element)}${how}${tone}.`, true);
+				// v3.8: a pair Casts a Gem.
+				const dice = pairDieId === undefined ? (wild ? 'Wild' : faceName(element)) : wild ? 'two Wilds' : `${/^[aeiou]/i.test(element) ? 'an' : 'a'} ${faceName(element)} pair`;
+				line(player, `${sideName(player)} casts a ${state === 'active' ? 'Gem' : 'Rune'} on ${coordName(position)} with ${dice}${how}${tone}.`, true);
 				break;
 			}
 			case 'Rune Aimed':
@@ -63,7 +67,7 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			case 'Rift Pushed':
 				wildPush = e.payload.face === 'wild';
-				line(e.payload.player, `${sideName(e.payload.player)} pushes the Rift with ${faceName(e.payload.face)}.`, true);
+				line(e.payload.player, `${sideName(e.payload.player)} pushes the Force with ${faceName(e.payload.face)}.`, true);
 				break;
 			case 'Lane Pushed': {
 				const { player, face, element } = e.payload;
@@ -91,7 +95,7 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Crystal Cracked':
-				effect(`Struck ${coordName(e.payload.position)}`);
+				effect(`Devolved ${coordName(e.payload.position)}`);
 				break;
 			case 'Rune Detonated':
 			case 'Rune Crystallized':
@@ -101,8 +105,14 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 			case 'Die Skipped':
 				line(e.payload.player, `${sideName(e.payload.player)}'s ${faceName(e.payload.face)} die has no legal use and is skipped.`);
 				break;
+			case 'Dice Passed': {
+				const { player, faces } = e.payload;
+				const dice = faces.length === 1 ? `the ${faceName(faces[0])} die` : `${faces.length} dice (${faces.map(faceName).join(', ')})`;
+				line(player, `${sideName(player)} has no move and passes ${dice}.`, true);
+				break;
+			}
 			case 'Rune Charged':
-				if (e.payload.cause !== 'direct') effect(`Charged ${coordName(e.payload.position)}`);
+				if (e.payload.cause !== 'direct') effect(`Evolved ${coordName(e.payload.position)}`);
 				break;
 			case 'Overflow':
 				effect(`Overflow ${coordName(e.payload.position)}`);
@@ -113,15 +123,15 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Rune Exhausted':
-				if (e.payload.cause !== 'override' && e.payload.cause !== 'direct') effect(`Struck ${coordName(e.payload.position)}`);
+				if (e.payload.cause !== 'override') effect(`Devolved ${coordName(e.payload.position)}`);
 				break;
 			case 'Rune Shattered':
-				if (e.payload.cause !== 'direct') effect(`Broke ${coordName(e.payload.position)}`);
+				effect(`Broke ${coordName(e.payload.position)}`);
 				break;
 			case 'Rift Moved':
-				if (e.payload.cause === 'push' && !wildPush) effect(`Rift ${e.payload.to}`);
-				else if (e.payload.cause === 'crystal') effect(`Connect: Rift ${laneText(e.payload.to)}`);
-				else if (e.payload.cause !== 'overflow') effect(`Rift ${laneText(e.payload.to)}`);
+				if (e.payload.cause === 'push' && !wildPush) effect(`Force ${e.payload.to}`);
+				else if (e.payload.cause === 'crystal') effect(`Connect: Force ${laneText(e.payload.to)}`);
+				else if (e.payload.cause !== 'overflow') effect(`Force ${laneText(e.payload.to)}`);
 				break;
 			case 'Lane Moved':
 				effect(`${faceName(e.payload.element)} ${laneText(e.payload.to)}`);
@@ -146,12 +156,12 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 }
 
 const TARGET_VERB: Record<TargetEffect, string> = {
-	activate: 'charges',
+	activate: 'evolves',
 	detonate: 'bursts',
 	forge: 'evolves',
-	crack: 'strikes',
-	strike: 'strikes',
-	shatter: 'breaks',
+	crack: 'attacks',
+	strike: 'attacks',
+	shatter: 'attacks',
 };
 
 const ENDING_TEXT: Record<CrystalEnding, string> = {
@@ -166,7 +176,7 @@ export const laneText = (lane: number): string => (lane > 0 ? `Light ${lane}` : 
 
 function endText(p: MeridianEventPayload<'Game Ended'>): string {
 	if (p.winner !== 'draw' && p.reason === 'alignment' && p.line) {
-		return `${sideName(p.winner)} lines up four Atoms, ${coordName(p.line[0])} to ${coordName(p.line[3])}, and wins by Alignment.`;
+		return `${sideName(p.winner)} lines up four Atoms, ${coordName(p.line[0])} to ${coordName(p.line[3])}, and wins by Atommate.`;
 	}
 	if (p.crystals && p.reason === 'crystals') {
 		const why = p.ending ? ` (${ENDING_TEXT[p.ending]})` : '';
@@ -182,7 +192,7 @@ function endText(p: MeridianEventPayload<'Game Ended'>): string {
 		return `${tally} ${p.winner === 'draw' ? 'The game is a draw.' : `${sideName(p.winner)} wins by Attrition.`}`;
 	}
 	if (p.winner !== 'draw' && p.reason === 'rift-break') {
-		return `The Rift reaches ${Math.abs(p.rift)} on ${sideName(p.winner)}'s side. ${sideName(p.winner)} wins by Rift Break.`;
+		return `The Force reaches ${Math.abs(p.rift)} on ${sideName(p.winner)}'s side. ${sideName(p.winner)} wins by Forcebreak.`;
 	}
 	if (p.winner !== 'draw' && p.reason === 'crux-lock') {
 		return `${sideName(p.winner)} still holds ${p.cruxes[p.winner]} Cruxes and wins by Crux Lock.`;

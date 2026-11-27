@@ -42,8 +42,9 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			die(s, e.payload.dieId).owner = e.payload.player;
 			return;
 		case 'Rune Placed': {
-			const { player, dieId, position, state } = e.payload;
+			const { player, dieId, pairDieId, position, state } = e.payload;
 			die(s, dieId).used = true;
+			if (pairDieId !== undefined) die(s, pairDieId).used = true;
 			s.board[position.row][position.col].rune = { owner: player, state };
 			s.supply[player]--;
 			return;
@@ -54,6 +55,9 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 		case 'Rune Targeted':
 		case 'Die Skipped':
 			die(s, e.payload.dieId).used = true;
+			return;
+		case 'Dice Passed':
+			for (const id of e.payload.dieIds) die(s, id).used = true;
 			return;
 		case 'Rallied':
 			for (const id of e.payload.dieIds) die(s, id).used = true;

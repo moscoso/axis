@@ -10,6 +10,7 @@ import {
 	crystalSetup,
 	isCrystals,
 	nextLead,
+	passDice,
 	resolveCrystalAction,
 	validateCrystalAction,
 } from './crystals';
@@ -295,7 +296,9 @@ export function validateAction(state: State, action: Action): string | null {
 			return 'That action is only part of v3.5 and later.';
 		case 'pass': {
 			if (!own(action.dieId)) return 'You do not hold that die.';
-			if (inscriptionsFor(state, player, held).length > 0) return 'You can only skip a die with no legal use.';
+			if (inscriptionsFor(state, player, held).length > 0) {
+				return isCrystals(state) && state.options.passForce > 0 ? 'You can only Pass with no move at all.' : 'You can only skip a die with no legal use.';
+			}
 			return null;
 		}
 	}
@@ -372,7 +375,8 @@ function advanceInscribe(s: State, step: number): void {
 		if (held.length === 0) continue;
 		if (inscriptionsFor(s, player, held).length === 0) {
 			resolveInscription(s, player, { type: 'pass', dieId: held[0].id }, true);
-			if (checkCruxLock(s, player)) return;
+			// v3.8: a Pass can move the Force to its end.
+			if (checkCruxLock(s, player) || checkRiftBreak(s, player)) return;
 			continue;
 		}
 		emit(s, 'Turn Started', { player, phase: 'inscribe', step });
@@ -554,6 +558,11 @@ function resolveInscription(s: State, player: PlayerSide, action: InscribeAction
 			return;
 		}
 		case 'pass': {
+			// v3.8: with no move at all, every die held is passed for Force.
+			if (isCrystals(s) && s.options.passForce > 0) {
+				passDice(s, player, heldDice(s, player), auto);
+				return;
+			}
 			const die = dieById(s, action.dieId);
 			emit(s, 'Die Skipped', { player, dieId: die.id, face: die.face, auto });
 			return;

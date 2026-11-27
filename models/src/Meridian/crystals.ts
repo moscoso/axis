@@ -40,6 +40,20 @@ import { Action, Cell, CrystalEnding, Die, Element, ELEMENTS, Face, isElement, O
  *   Gem's charges along + and attacks along ×; an Atom's does both everywhere.
  * - With `alignmentWin` (v3.7), four of a side's Atoms in a full row, column
  *   or long diagonal win at once ("Alignment"), checked after every action.
+ * - With `tiers` (v3.8, on the ladder), every piece pulses alike: + rays
+ *   charge your pieces a tier, × rays attack enemy pieces of a lower tier
+ *   only (a Rune's × does nothing; a Gem's knocks Runes; an Atom's knocks
+ *   Gems and Runes). One die Casts a Rune (it pulses as a Rune) and a pair
+ *   Casts a Gem on any empty square (it pulses as a Gem); there is no Build of
+ *   Atoms and no Warp. A die on your own Rune or Gem evolves it a tier and it
+ *   pulses from there; your Atom is top tier. A die on any enemy piece knocks
+ *   it down a tier. Pieces a pulse changes never pulse in turn.
+ * - With `castOnElement` (v3.8), a die Casts only on its own element's
+ *   squares (a Wild anywhere), and a pair's Gem only on the pair's element's
+ *   squares (two Wilds anywhere).
+ * - With `passForce` (v3.8), a player with no move at all Passes: every die
+ *   they hold is spent, and the Force (the Rift) moves `passForce` a die
+ *   toward them.
  * - With `crystalRift` (v3.6, "Connect"), a pulse fired from a Crystal (or,
  *   with `connectRunes`, any pulse): every one of the pulser's own Crystals that a
  *   pulse's rays reach (passing through it, or stopping on it without
@@ -94,6 +108,9 @@ export function alignmentOf(state: State, side: PlayerSide): Position[] | null {
 	return line ? line.map(p => ({ ...p })) : null;
 }
 
+/** A square's piece tier: 0 empty, 1 a Rune (Exhausted), 2 a Gem (Charged), 3 an Atom (Crystal). */
+export const tierOf = (cell: Cell): number => (cell.crystal ? 3 : !cell.rune ? 0 : cell.rune.state === 'active' ? 2 : 1);
+
 /** Crystals each side owns on the board. */
 export function crystalCount(state: State): Record<PlayerSide, number> {
 	const count = { light: 0, dark: 0 };
@@ -139,13 +156,18 @@ export const pairFits = (pair: Element | 'any' | null, cell: Cell): boolean => p
 export const resonatesOn = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolean =>
 	face === 'wild' ? state.options.wildAny : face === cell.region;
 
+/** Whether a die showing `face` may Cast on `cell`: anywhere, or (v3.8 `castOnElement`) only on its own element's squares (a Wild anywhere). */
+const castFits = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolean => !state.options.castOnElement || matchesSquare(face, cell);
+
 /** Every v3.5 action `player` could take with `dice` (Transmute needs both of their dice). */
 export function crystalActions(state: State, player: PlayerSide, dice: Die[]): CrystalAction[] {
 	const out: CrystalAction[] = [];
 	const cells = state.board.flat();
 	for (const die of dice) {
 		if (state.supply[player] > 0) {
-			for (const cell of cells) if (isEmptySquare(cell)) out.push({ type: 'place', dieId: die.id, target: cell.position });
+			for (const cell of cells) {
+				if (isEmptySquare(cell) && castFits(state, die.face, cell)) out.push({ type: 'place', dieId: die.id, target: cell.position });
+			}
 		}
 		for (const cell of cells) {
 			if (targetEffect(state, player, die.face, cell)) out.push({ type: 'target', dieId: die.id, target: cell.position });
@@ -156,6 +178,13 @@ export function crystalActions(state: State, player: PlayerSide, dice: Die[]): C
 		const pair = pairOf(state, dice[0].face, dice[1].face);
 		const dieIds: [number, number] = [dice[0].id, dice[1].id];
 		for (const cell of cells) {
+			// v3.8: a pair Casts a Gem on any empty square, and nothing Warps.
+			if (state.options.tiers) {
+				if (pair && state.options.build && state.supply[player] > 0 && isEmptySquare(cell) && (!state.options.castOnElement || pairFits(pair, cell))) {
+					out.push({ type: 'build', dieIds, target: cell.position });
+				}
+				continue;
+			}
 			if (!pairFits(pair, cell)) continue;
 			if (cell.crystal === player) out.push({ type: 'transmute', dieIds, target: cell.position });
 			else if (state.options.build && state.supply[player] > 0 && isEmptySquare(cell)) out.push({ type: 'build', dieIds, target: cell.position });
@@ -173,6 +202,8 @@ export function validateCrystalAction(state: State, player: PlayerSide, held: Di
 			if (state.supply[player] <= 0) return 'Your supply is empty.';
 			const cell = cellAt(state, action.target);
 			if (!cell || !isEmptySquare(cell)) return 'That square is not empty.';
+			const face = held.find(d => d.id === action.dieId)!.face;
+			if (!castFits(state, face, cell)) return `A ${faceName(face)} die can only Cast on ${faceName(face)} squares.`;
 			return action.override ? 'There is no Override in v3.5.' : null;
 		}
 		case 'target': {
@@ -181,6 +212,7 @@ export function validateCrystalAction(state: State, player: PlayerSide, held: Di
 			const cell = cellAt(state, action.target);
 			if (!cell?.rune && !(state.options.ladder && cell?.crystal && cell.crystal !== player)) {
 				if (!cell?.crystal) return 'There is no Rune there.';
+				if (state.options.tiers) return 'Your Atom is already the top tier.';
 				return state.options.ladder ? 'Your Atom is already top tier: Warp it with a pair.' : 'A single die cannot be used on a Crystal.';
 			}
 			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only be used on ${faceName(die.face)} squares.`;
@@ -188,6 +220,7 @@ export function validateCrystalAction(state: State, player: PlayerSide, held: Di
 		}
 		case 'transmute': {
 			const [a, b] = action.dieIds.map(own);
+			if (state.options.tiers) return 'There is no Warp in these rules.';
 			if (!a || !b || a.id === b.id) return 'Transmutation needs both of your dice.';
 			const pair = pairOf(state, a.face, b.face);
 			if (!pair) return state.options.wildAny ? 'Transmutation needs a pair: two of an element, or Wilds.' : 'Transmutation needs two of an element, or an element and a Wild.';
@@ -203,7 +236,9 @@ export function validateCrystalAction(state: State, player: PlayerSide, held: Di
 			if (!pair) return state.options.wildAny ? 'Building needs a pair: two of an element, or Wilds.' : 'Building needs two of an element, or an element and a Wild.';
 			if (state.supply[player] <= 0) return 'Your supply is empty.';
 			const cell = cellAt(state, action.target);
-			if (!cell || !isEmptySquare(cell)) return 'Build on an empty square.';
+			if (!cell || !isEmptySquare(cell)) return state.options.tiers ? 'Cast a Gem on an empty square.' : 'Build on an empty square.';
+			// v3.8: the pair Casts a Gem, on any empty square (with `castOnElement`, one of its element).
+			if (state.options.tiers && !state.options.castOnElement) return null;
 			return pairFits(pair, cell) ? null : `That square is not ${faceName(pair as Element)}.`;
 		}
 		case 'push': {
@@ -224,14 +259,16 @@ export function resolveCrystalAction(s: State, player: PlayerSide, action: Cryst
 		case 'place': {
 			const die = dieById(s, action.dieId);
 			const cell = cellAt(s, action.target)!;
-			const resonant = resonatesOn(s, die.face, cell);
+			// v3.8: one die always Casts a Rune; resonance no longer decides the tier.
+			const tiers = s.options.tiers;
+			const resonant = !tiers && resonatesOn(s, die.face, cell);
 			emit(s, 'Rune Placed', {
 				player,
 				dieId: die.id,
 				element: isElement(die.face) ? die.face : cell.region!,
 				position: { ...action.target },
 				state: resonant ? 'active' : 'exhausted',
-				resonant,
+				...(tiers ? {} : { resonant }),
 				...(die.face === 'wild' ? { wild: true } : {}),
 			});
 			// A resonant Cast pulses (a Gem's pulse); on the ladder a Rune Cast pulses too, charging only.
@@ -271,6 +308,22 @@ export function resolveCrystalAction(s: State, player: PlayerSide, action: Cryst
 		case 'build': {
 			const cell = cellAt(s, action.target)!;
 			const position = { ...action.target };
+			if (s.options.tiers) {
+				// v3.8: a pair Casts a Gem, and it pulses as a Gem.
+				const [a, b] = action.dieIds.map(id => dieById(s, id));
+				const pair = pairOf(s, a.face, b.face);
+				emit(s, 'Rune Placed', {
+					player,
+					dieId: a.id,
+					pairDieId: b.id,
+					element: pair && pair !== 'any' ? pair : cell.region!,
+					position,
+					state: 'active',
+					...(pair === 'any' ? { wild: true } : {}),
+				});
+				crystalPulse(s, player, position);
+				return;
+			}
 			emit(s, 'Crystal Built', { player, dieIds: [...action.dieIds], element: cell.region!, position });
 			crystalPulse(s, player, position);
 			return;
@@ -305,9 +358,13 @@ export function crystalPulse(s: State, player: PlayerSide, source: Position): vo
 	const here = cellAt(s, source);
 	const fromCrystal = here?.crystal === player;
 	const ladder = s.options.ladder;
-	// v3.7: the tier that fires decides the pulse: a Rune only charges, along +.
+	const tiers = ladder && s.options.tiers;
+	// v3.7: the tier that fires decides the pulse: a Rune only charges, along +
+	// (v3.8: its × has no lower tier to reach).
 	const fromRune = ladder && !fromCrystal && here?.rune?.owner === player && here.rune.state === 'exhausted';
-	const queen = (s.options.queenPulse || ladder) && fromCrystal;
+	/** v3.8: the pulser's tier; its × rays only knock pieces of a lower tier. */
+	const tier = here ? tierOf(here) : 0;
+	const queen = !tiers && (s.options.queenPulse || ladder) && fromCrystal;
 	const shape = !ladder ? undefined : fromCrystal ? 'atom' : fromRune ? 'rune' : 'gem';
 	/** The pulser's own Crystals the rays reach, for `crystalRift`. */
 	let reached = 0;
@@ -334,12 +391,12 @@ export function crystalPulse(s: State, player: PlayerSide, source: Position): vo
 		const attacks = !fromRune && (queen || !orthogonal);
 		let end: PulseRay['end'];
 		if (cell.crystal) {
-			if (cell.crystal !== player && attacks && (s.options.crackCrystals || ladder)) {
+			if (cell.crystal !== player && attacks && (s.options.crackCrystals || ladder) && (!tiers || tier > 3)) {
 				end = 'effect';
 				hits.push({ cell, kind: 'crack', owner: cell.crystal, charged: false });
 			} else end = 'blocked';
 		} else if (!cell.rune) end = 'empty';
-		else if (cell.rune.owner === player ? charges : attacks) {
+		else if (cell.rune.owner === player ? charges : attacks && (!tiers || tierOf(cell) < tier)) {
 			end = 'effect';
 			hits.push({ cell, kind: cell.rune.owner === player ? 'charge' : 'attack', owner: cell.rune.owner, charged: cell.rune.state === 'active' });
 		} else end = 'unaffected';
@@ -370,8 +427,17 @@ export function crystalPulse(s: State, player: PlayerSide, source: Position): vo
 	}
 }
 
+/**
+ * v3.8: `player` has no move at all and Passes, spending every die in `held`;
+ * the Force (the Rift) moves `passForce` a die toward them.
+ */
+export function passDice(s: State, player: PlayerSide, held: Die[], auto: boolean): void {
+	emit(s, 'Dice Passed', { player, dieIds: held.map(d => d.id), faces: held.map(d => d.face), auto });
+	moveRiftBy(s, player, held.length * s.options.passForce, undefined, 'pass');
+}
+
 /** Moves the Rift `steps` toward `player`, held at the endpoints. */
-function moveRiftBy(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'shatter' | 'transmute' | 'push' | 'crystal' | 'strike'): void {
+function moveRiftBy(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'shatter' | 'transmute' | 'push' | 'crystal' | 'strike' | 'pass'): void {
 	if (steps <= 0) return;
 	const limit = s.options.riftTarget;
 	const from = s.rift;
@@ -385,7 +451,8 @@ export function canEverAct(state: State, side: PlayerSide): boolean {
 	for (const face of ANY_FACE) {
 		if (crystalActions(state, side, [{ id: -1, face, owner: side, used: false }]).length > 0) return true;
 	}
-	return state.board.flat().some(c => c.crystal === side && c.region !== null && ELEMENTS.includes(c.region));
+	// A pair on one of their Atoms could Warp it (not in v3.8, which has no Warp).
+	return !state.options.tiers && state.board.flat().some(c => c.crystal === side && c.region !== null && ELEMENTS.includes(c.region));
 }
 
 /** Why the game ends at the end of this round, or null to play on. */

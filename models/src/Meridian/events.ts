@@ -34,6 +34,7 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Crystal Built',
 	'Crystal Cracked',
 	'Die Skipped',
+	'Dice Passed',
 	'Round Ended',
 	'Game Ended',
 ] as const;
@@ -92,6 +93,8 @@ interface Payloads {
 	'Rune Placed': {
 		player: PlayerSide;
 		dieId: number;
+		/** v3.8: the second die of a pair that Cast a Gem. */
+		pairDieId?: number;
 		element: Element;
 		position: Position;
 		state: RuneState;
@@ -144,7 +147,7 @@ interface Payloads {
 		to: number;
 		position?: Position;
 		/** `crystal`: a pulse reached the pulser's own Crystals (v3.6), one step per Crystal by default. */
-		cause: 'overflow' | 'shatter' | 'push' | 'transmute' | 'crystal' | 'strike';
+		cause: 'overflow' | 'shatter' | 'push' | 'transmute' | 'crystal' | 'strike' | 'pass';
 	};
 	/**
 	 * Regions: a Light or Dark die moves `element`'s lane one step toward the
@@ -189,6 +192,8 @@ interface Payloads {
 	'Crystal Cracked': { player: PlayerSide; owner: PlayerSide; position: Position; to?: RuneState };
 	/** `auto`: the engine skipped it because the die had no legal use. */
 	'Die Skipped': { player: PlayerSide; dieId: number; face: Face; auto: boolean };
+	/** v3.8: a player with no move at all spends every die they hold. A Rift Moved (cause `pass`) follows: `passForce` steps a die. */
+	'Dice Passed': { player: PlayerSide; dieIds: number[]; faces: Face[]; auto: boolean };
 	'Round Ended': { round: number };
 	/**
 	 * `score` is set when the game ended by Attrition under points scoring.

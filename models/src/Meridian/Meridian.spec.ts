@@ -967,7 +967,7 @@ describe('Meridian', () => {
 		});
 	});
 
-	describe('v3.5 to v3.7: Crystals and the Rift (v3.7 is the default)', () => {
+	describe('v3.5 to v3.8: Crystals and the Rift (v3.8 is the default)', () => {
 		const V35 = PRESETS['v3.5'];
 		const only = <T extends MeridianEventType>(s: State, type: T) =>
 			s.lastEvents.filter((e): e is MeridianEventOf<T> => e.type === type).map(e => e.payload);
@@ -1017,7 +1017,8 @@ describe('Meridian', () => {
 		describe('setup', () => {
 			it('deals random regions, 9 Runes and an Atom each, Light leading cycle 1 (random with the option), and Wild dice', () => {
 				const s = createGame(1);
-				expect(s.options).to.deep.equal(PRESETS['v3.7']);
+				expect(s.options).to.deep.equal(PRESETS['v3.8']);
+				expect(PRESETS['v3.8']).to.deep.equal({ ...PRESETS['v3.7'], tiers: true, wildPush: 0, queenPulse: false, castOnElement: true, passForce: 1 });
 				expect(PRESETS['v3.7']).to.deep.equal({ ...PRESETS['v3.6'], ladder: true, strikeRift: 1, runePulse: true, crystalRift: 0, riftTarget: 8, supply: 9, roundCap: 12, firstLead: 'light', alignmentWin: true });
 				expect(PRESETS['v3.6']).to.deep.equal({
 					...V35,
@@ -1302,7 +1303,7 @@ describe('Meridian', () => {
 				expect(only(s, 'Pulse Fired')[0].position).to.deep.equal(at('A1'));
 				expect(rune(s, 'B1')!.state).to.equal('active');
 				expect(s.lastEffects.find(e => e.kind === 'forged')?.position).to.deep.equal(at('A1'));
-				expect(logOf(s.lastEvents)[0].text).to.equal(`Light evolves ${sq('A1')} with Fire. Charged ${sq('B1')}.`);
+				expect(logOf(s.lastEvents)[0].text).to.equal(`Light evolves ${sq('A1')} with Fire. Evolved ${sq('B1')}.`);
 				// v3.5 still Detonates.
 				const burst = applyAction(lightWith('fire', [['A1', 'light', 'active']]), { type: 'target', dieId: 0, target: at('A1') });
 				expect(only(burst, 'Rune Targeted')[0].effect).to.equal('detonate');
@@ -1314,7 +1315,7 @@ describe('Meridian', () => {
 				const s = applyAction(lightWith('fire', pieces, { crystalRift: 1, connectRunes: true }), { type: 'place', dieId: 0, target: at('A1') });
 				expect(s.rift).to.equal(3);
 				expect(only(s, 'Rift Moved')).to.deep.equal([{ player: 'light', from: 0, to: 3, position: at('A1'), cause: 'crystal' }]);
-				expect(logOf(s.lastEvents)[0].text).to.equal(`Light casts a Gem on ${sq('A1')} with Fire, resonant. Connect: Rift Light 3.`);
+				expect(logOf(s.lastEvents)[0].text).to.equal(`Light casts a Gem on ${sq('A1')} with Fire, resonant. Connect: Force Light 3.`);
 				// Without conduction a ray stops on the first Crystal, which still counts if it is yours.
 				expect(applyAction(lightWith('fire', pieces, { crystalRift: 1, connectRunes: true, conduction: false }), { type: 'place', dieId: 0, target: at('A1') }).rift).to.equal(2);
 				// v3.6 default: a Rune's pulse doesn't Connect; only a Crystal's does.
@@ -1484,7 +1485,7 @@ describe('Meridian', () => {
 				const next = applyAction(s, { type: 'build', dieIds: [0, 2], target: at('D1') });
 				expect(next).to.include({ phase: 'game-over', winner: 'light', winReason: 'alignment' });
 				expect(only(next, 'Game Ended')[0].line).to.deep.equal(['A1', 'B1', 'C1', 'D1'].map(at));
-				expect(logOf(next.lastEvents).at(-1)!.text).to.equal(`Light lines up four Atoms, ${sq('A1')} to ${sq('D1')}, and wins by Alignment.`);
+				expect(logOf(next.lastEvents).at(-1)!.text).to.equal(`Light lines up four Atoms, ${sq('A1')} to ${sq('D1')}, and wins by Atommate.`);
 			});
 
 			it('counts the long diagonals too, completed by an Evolve', () => {
@@ -1500,6 +1501,142 @@ describe('Meridian', () => {
 				const mixed: Piece[] = [['A1', 'light', 'crystal'], ['B2', 'dark', 'crystal'], ['C3', 'light', 'crystal'], ['D4', 'light', 'active']];
 				const none = applyAction(lightWith('earth', mixed, A), { type: 'target', dieId: 0, target: at('D4') });
 				expect(none.winReason).to.not.equal('alignment');
+			});
+		});
+
+		describe('v3.8: the tiers (everything pulses + and ×; attacks only reach a lower tier)', () => {
+			const V8: Partial<Options> = { ...PRESETS['v3.8'], startCrystals: 'none' };
+			/** Light to act with a pair: dice 0 and 2. */
+			const lightPair = (a: Face, b: Face, pieces: Piece[] = []) =>
+				crystalsAt({ step: 0, dice: [{ face: a, owner: 'light' }, SPENT, { face: b, owner: 'light' }, SPENT], pieces, options: V8 });
+
+			it("Casts a Rune with one die, even a matching one, and a Rune's pulse only charges along +", () => {
+				const pieces: Piece[] = [['B1', 'light', 'exhausted'], ['A2', 'light', 'active'], ['B2', 'dark', 'exhausted']];
+				const s = applyAction(lightWith('fire', pieces, V8), { type: 'place', dieId: 0, target: at('A1') });
+				expect(rune(s, 'A1')).to.deep.equal({ owner: 'light', state: 'exhausted' });
+				expect(only(s, 'Rune Placed')[0].resonant).to.equal(undefined);
+				const pulses = only(s, 'Pulse Fired');
+				expect(pulses).to.have.length(1, 'pieces a pulse changes never pulse in turn');
+				expect(pulses[0].shape).to.equal('rune');
+				expect(rune(s, 'B1')!.state).to.equal('active', 'Rune → Gem');
+				expect(crystalAt(s, 'A2')).to.equal('light', 'Gem → Atom');
+				expect(rune(s, 'B2')).to.deep.equal({ owner: 'dark', state: 'exhausted' }, 'a Rune attacks nothing');
+				expect(s.rift).to.equal(0);
+				expect(logOf(s.lastEvents)[0].text).to.equal(`Light casts a Rune on ${sq('A1')} with Fire. Evolved ${sq('B1')}; Evolved ${sq('A2')}.`);
+			});
+
+			it("Casts a Gem with a pair on its element's squares; a Gem's × breaks Runes but not Gems", () => {
+				// B2 is a Fire square, for a Fire pair (a Fire and a Wild): C2 is beside it, A1 and C3 on its diagonals.
+				const pieces: Piece[] = [['C2', 'light', 'exhausted'], ['C3', 'dark', 'exhausted'], ['A1', 'dark', 'active']];
+				const s = applyAction(lightPair('fire', 'wild', pieces), { type: 'build', dieIds: [0, 2], target: at('B2') });
+				expect(rune(s, 'B2')).to.deep.equal({ owner: 'light', state: 'active' });
+				expect(crystalAt(s, 'B2')).to.equal(null);
+				expect(only(s, 'Rune Placed')[0]).to.include({ dieId: 0, pairDieId: 2, element: 'fire', state: 'active' });
+				expect(s.supply.light).to.equal(8);
+				expect(only(s, 'Pulse Fired')[0].shape).to.equal('gem');
+				expect(rune(s, 'C2')!.state).to.equal('active', '+ evolves your Rune');
+				expect(rune(s, 'C3')).to.equal(null, '× breaks their Rune');
+				expect(s.lost.dark).to.equal(1);
+				expect(rune(s, 'A1')).to.deep.equal({ owner: 'dark', state: 'active' }, 'a Gem cannot attack a Gem');
+				expect(s.rift).to.equal(1);
+				expect(logOf(s.lastEvents)[0].text).to.equal(`Light casts a Gem on ${sq('B2')} with a Fire pair. Evolved ${sq('C2')}; Broke ${sq('C3')}; Force Light 1.`);
+				expect(validateAction(lightPair('fire', 'water'), { type: 'build', dieIds: [0, 2], target: at('C3') })).to.match(/pair/);
+				expect(validateAction(lightPair('fire', 'wild'), { type: 'build', dieIds: [0, 2], target: at('C3') })).to.match(/not Fire/);
+				const wilds = applyAction(lightPair('wild', 'wild'), { type: 'build', dieIds: [0, 2], target: at('A1') });
+				expect(logOf(wilds.lastEvents)[0].text).to.equal(`Light casts a Gem on ${sq('A1')} with two Wilds.`);
+			});
+
+			it('Evolves your piece a tier with a die, then it pulses from its new tier', () => {
+				// B2 (Fire) is in the middle: A1, C1, A3 and C3 are its diagonals; B1, A2, C2 and B3 its sides.
+				const pieces: Piece[] = [
+					['B2', 'light', 'active'],
+					['A1', 'dark', 'active'],
+					['C1', 'dark', 'crystal'],
+					['C3', 'dark', 'exhausted'],
+					['B1', 'light', 'exhausted'],
+					['A2', 'dark', 'active'],
+				];
+				const s = applyAction(lightWith('fire', pieces, V8), { type: 'target', dieId: 0, target: at('B2') });
+				expect(crystalAt(s, 'B2')).to.equal('light', 'Gem → Atom');
+				const pulse = only(s, 'Pulse Fired')[0];
+				expect(pulse.shape).to.equal('atom');
+				expect(pulse.queen).to.equal(undefined, 'an Atom follows + and × like everything else');
+				expect(rune(s, 'A1')).to.deep.equal({ owner: 'dark', state: 'exhausted' }, 'an Atom knocks a Gem down');
+				expect(crystalAt(s, 'C1')).to.equal('dark', 'but never an Atom');
+				expect(rune(s, 'C3')).to.equal(null, 'and breaks a Rune');
+				expect(rune(s, 'B1')!.state).to.equal('active', '+ evolves your Rune');
+				expect(rune(s, 'A2')).to.deep.equal({ owner: 'dark', state: 'active' }, '+ never attacks');
+				expect(s.rift).to.equal(2);
+				expect(logOf(s.lastEvents)[0].text).to.match(new RegExp(`^Light evolves ${sq('B2')} with Fire\\. `));
+				// A Rune evolved to a Gem attacks as a Gem: their Rune, not their Gem.
+				const gem = applyAction(lightWith('fire', [['B2', 'light', 'exhausted'], ['A1', 'dark', 'active'], ['C3', 'dark', 'exhausted']], V8), { type: 'target', dieId: 0, target: at('B2') });
+				expect(rune(gem, 'B2')).to.deep.equal({ owner: 'light', state: 'active' });
+				expect(rune(gem, 'A1')!.state).to.equal('active');
+				expect(rune(gem, 'C3')).to.equal(null);
+				expect(gem.rift).to.equal(1);
+			});
+
+			it('Attacks any enemy piece with one matching die, for 1 Force and no pulse', () => {
+				const atom = applyAction(lightWith('water', [['C1', 'dark', 'crystal']], V8), { type: 'target', dieId: 0, target: at('C1') });
+				expect(rune(atom, 'C1')).to.deep.equal({ owner: 'dark', state: 'active' }, 'Atom → Gem');
+				expect(atom.rift).to.equal(1);
+				expect(only(atom, 'Pulse Fired')).to.have.length(0);
+				expect(logOf(atom.lastEvents)[0].text).to.equal(`Light attacks ${sq('C1')} with Water. Devolved ${sq('C1')}; Force Light 1.`);
+				const broke = applyAction(lightWith('wild', [['A1', 'dark', 'exhausted']], V8), { type: 'target', dieId: 0, target: at('A1') });
+				expect(rune(broke, 'A1')).to.equal(null);
+				expect(broke.lost.dark).to.equal(1);
+				expect(logOf(broke.lastEvents)[0].text).to.equal(`Light attacks ${sq('A1')} with Wild. Broke ${sq('A1')}; Force Light 1.`);
+				expect(validateAction(lightWith('fire', [['C1', 'dark', 'crystal']], V8), { type: 'target', dieId: 0, target: at('C1') })).to.match(/Water squares|Fire squares/);
+			});
+
+			it('has no Warp, no Atoms by Build, no Wild push, and your Atom is top tier', () => {
+				const s = lightPair('wild', 'fire', [['A1', 'light', 'crystal']]);
+				const actions = legalActions(s);
+				expect(actions.some(a => a.type === 'transmute' || a.type === 'push')).to.equal(false);
+				expect(actions.filter(a => a.type === 'build')).to.have.length(3, 'a Gem Cast on every empty Fire square');
+				expect(validateAction(s, { type: 'transmute', dieIds: [0, 2], target: at('A1') })).to.match(/no Warp/);
+				expect(validateAction(s, { type: 'target', dieId: 0, target: at('A1') })).to.match(/top tier/);
+				const built = applyAction(s, { type: 'build', dieIds: [0, 2], target: at('B1') });
+				expect(crystalAt(built, 'B1')).to.equal(null);
+				expect(rune(built, 'B1')!.state).to.equal('active');
+			});
+		});
+
+		describe('v3.8: every die plays on its own element, and a player with no move Passes for Force', () => {
+			const V8: Partial<Options> = { ...PRESETS['v3.8'], startCrystals: 'none' };
+			/** Water: C1, D1, C2 and D2. */
+			const WATER_ATOMS: Piece[] = [['C1', 'light', 'crystal'], ['D1', 'light', 'crystal'], ['C2', 'light', 'crystal'], ['D2', 'light', 'crystal']];
+
+			it("Casts only on the die's own element's squares, and a Wild anywhere", () => {
+				const water = lightWith('water', [], V8);
+				const casts = legalActions(water).filter(a => a.type === 'place');
+				expect(casts.map(a => (a.type === 'place' ? coordName(a.target) : ''))).to.have.members(['C1', 'D1', 'C2', 'D2'].map(sq));
+				expect(validateAction(water, { type: 'place', dieId: 0, target: at('A1') })).to.match(/only Cast on Water squares/);
+				expect(legalActions(lightWith('wild', [], V8)).filter(a => a.type === 'place')).to.have.length(16);
+				expect(validateAction(lightWith('water', [], { ...V8, castOnElement: false }), { type: 'place', dieId: 0, target: at('A1') })).to.equal(null);
+			});
+
+			it('Passes every die held when there is no move at all, for 1 Force each', () => {
+				// Every Water square holds Light's own Atom: no Cast, no Evolve, no Attack, no Gem for two Waters.
+				const s = crystalsAt({ step: 0, dice: [{ face: 'water', owner: 'light' }, SPENT, { face: 'water', owner: 'light' }, SPENT], pieces: WATER_ATOMS, options: V8 });
+				expect(legalActions(s)).to.deep.equal([{ type: 'pass', dieId: 0 }]);
+				const next = applyAction(s, { type: 'pass', dieId: 0 });
+				expect(only(next, 'Dice Passed')[0]).to.deep.equal({ player: 'light', dieIds: [0, 2], faces: ['water', 'water'], auto: false });
+				expect(only(next, 'Rift Moved')[0]).to.include({ cause: 'pass', from: 0, to: 2 });
+				expect(next.rift).to.equal(2);
+				expect(logOf(next.lastEvents)[0].text).to.equal('Light has no move and passes 2 dice (Water, Water). Force Light 2.');
+				// With a move left there is no Pass.
+				expect(validateAction(lightWith('fire', [], V8), { type: 'pass', dieId: 0 })).to.match(/no move at all/);
+			});
+
+			it("Passes by itself when a player's turn comes with no move, and can win by Forcebreak", () => {
+				// Dark Casts; then Light's only die, a Water, has nowhere to go.
+				const dice: DieSpec[] = [{ ...SPENT, owner: 'light' }, { face: 'fire', owner: 'dark' }, { face: 'water', owner: 'light' }, SPENT];
+				const next = applyAction(crystalsAt({ step: 1, dice, pieces: WATER_ATOMS, options: V8 }), { type: 'place', dieId: 1, target: at('A1') });
+				expect(only(next, 'Dice Passed')[0]).to.include({ player: 'light', auto: true });
+				expect(next.rift).to.equal(1);
+				const win = applyAction(crystalsAt({ step: 1, dice, pieces: WATER_ATOMS, options: V8, rift: 7 }), { type: 'place', dieId: 1, target: at('A1') });
+				expect(win).to.include({ phase: 'game-over', winner: 'light', winReason: 'rift-break' });
 			});
 		});
 
@@ -1592,10 +1729,10 @@ describe('Meridian', () => {
 		it('logs the new actions', () => {
 			const pieces: Piece[] = [['A1', 'light', 'exhausted'], ['B1', 'light', 'active'], ['B2', 'dark', 'exhausted']];
 			const s = applyAction(lightWith('fire', pieces), { type: 'target', dieId: 0, target: at('A1') });
-			expect(logOf(s.lastEvents)[0].text).to.equal(`Light charges ${sq('A1')} with Fire. Evolved ${sq('B1')}; Broke ${sq('B2')}; Rift Light 1.`);
+			expect(logOf(s.lastEvents)[0].text).to.equal(`Light evolves ${sq('A1')} with Fire. Evolved ${sq('B1')}; Broke ${sq('B2')}; Force Light 1.`);
 			const t = crystalsAt({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, { face: 'fire', owner: 'light' }, SPENT], pieces: [['A2', 'light', 'crystal']] });
 			const done = applyAction(t, { type: 'transmute', dieIds: [0, 2], target: at('A2') });
-			expect(logOf(done.lastEvents)[0].text).to.equal(`Light warps the Atom at ${sq('A2')} with a Fire pair. Rift Light 2.`);
+			expect(logOf(done.lastEvents)[0].text).to.equal(`Light warps the Atom at ${sq('A2')} with a Fire pair. Force Light 2.`);
 		});
 
 		it('plays whole games to an end under each option', () => {
@@ -1666,7 +1803,7 @@ describe('Meridian', () => {
 			});
 			const next = applyAction(s, { type: 'place', dieId: 1, target: at('B2') });
 			const lines = logOf(next.lastEvents).map(l => l.text);
-			expect(lines[0]).to.equal(`Light casts a Rune on ${sq('B2')} with Fire. Struck ${sq('A1')}; Broke ${sq('C1')}; Rift Light 1; Charged ${sq('A2')}.`);
+			expect(lines[0]).to.equal(`Light casts a Rune on ${sq('B2')} with Fire. Devolved ${sq('A1')}; Broke ${sq('C1')}; Force Light 1; Evolved ${sq('A2')}.`);
 			expect(lines[1]).to.match(/^Cycle 2: Dark leads\. Rolled \w+, \w+, \w+, \w+\.$/);
 			expect(logOf(createGame(1, PRESETS['v2.0']).lastEvents)[0].text).to.match(/^Cycle 1: Light leads\. Rolled/);
 		});
