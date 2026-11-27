@@ -2,6 +2,7 @@ import { PlayerSide } from '../Player/Player';
 import { inElementLines, openCells, PINWHEEL, randomCruxes, regionDraws, regionMap } from './board';
 import { cellAt, dieById, draws, emit, faceName, heldDice, opponent, riftSign } from './core';
 import {
+	alignmentOf,
 	CrystalAction,
 	crystalActions,
 	crystalCount,
@@ -290,7 +291,8 @@ export function validateAction(state: State, action: Action): string | null {
 		}
 		case 'target':
 		case 'transmute':
-			return 'That action is only part of v3.5.';
+		case 'build':
+			return 'That action is only part of v3.5 and later.';
 		case 'pass': {
 			if (!own(action.dieId)) return 'You do not hold that die.';
 			if (inscriptionsFor(state, player, held).length > 0) return 'You can only skip a die with no legal use.';
@@ -313,7 +315,9 @@ export function applyAction(state: State, action: Action): State {
 		draft(s, player, action.dieId);
 	} else {
 		resolveInscription(s, player, action);
-		if (!checkRiftBreak(s, player) && !checkDominion(s, player) && !checkCruxLock(s, player)) advanceInscribe(s, s.step + 1);
+		if (!checkRiftBreak(s, player) && !checkAlignment(s, player) && !checkDominion(s, player) && !checkCruxLock(s, player)) {
+			advanceInscribe(s, s.step + 1);
+		}
 	}
 	s.lastEffects = effectsOf(s.lastEvents);
 	return s;
@@ -327,7 +331,7 @@ export function simulateInscription(state: State, player: PlayerSide, die: Die, 
 	const s = cloneState(state);
 	s.dice = s.dice.map(d => (d.id === die.id ? { ...die, owner: player, used: false } : d));
 	resolveInscription(s, player, action);
-	if (!checkRiftBreak(s, player)) checkDominion(s, player);
+	if (!checkRiftBreak(s, player) && !checkAlignment(s, player)) checkDominion(s, player);
 	s.lastEffects = effectsOf(s.lastEvents);
 	return s;
 }
@@ -424,6 +428,23 @@ function checkRiftBreak(s: State, player: PlayerSide): boolean {
 }
 
 /**
+ * v3.7 Alignment: four of a side's Atoms in a line win at once. Only the
+ * actor's own move can complete one (an opponent's move never adds your
+ * Atoms), but both sides are checked in case setup dealt one.
+ */
+function checkAlignment(s: State, player: PlayerSide): boolean {
+	if (!isCrystals(s) || !s.options.alignmentWin) return false;
+	for (const side of [player, opponent(player)]) {
+		const line = alignmentOf(s, side);
+		if (line) {
+			endGame(s, side, 'alignment', undefined, undefined, line);
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * Crux Lock is checked right after `actor` acts: if their opponent still holds
  * 3 Cruxes, the opponent wins. So a new hold always gets one answer first.
  */
@@ -448,7 +469,14 @@ function checkDominion(s: State, actor: PlayerSide): boolean {
 	return false;
 }
 
-function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score?: Record<PlayerSide, number>, ending?: CrystalEnding): void {
+function endGame(
+	s: State,
+	winner: PlayerSide | 'draw',
+	reason: WinReason,
+	score?: Record<PlayerSide, number>,
+	ending?: CrystalEnding,
+	line?: Position[]
+): void {
 	const counts = countRunes(s);
 	const crystals = isCrystals(s);
 	emit(s, 'Game Ended', {
@@ -461,6 +489,7 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, score
 		...(isRegions(s) && !crystals ? { axis: axisTally(s) } : {}),
 		...(crystals ? { crystals: crystalCount(s) } : {}),
 		...(ending ? { ending } : {}),
+		...(line ? { line } : {}),
 	});
 }
 
@@ -531,6 +560,7 @@ function resolveInscription(s: State, player: PlayerSide, action: InscribeAction
 		}
 		case 'target':
 		case 'transmute':
+		case 'build':
 			return;
 	}
 }

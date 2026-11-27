@@ -1,6 +1,6 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds, inElementLines, openCells } from './board';
-import { crystalCount, isCrystals, targetEffect } from './crystals';
+import { crystalCount, isCrystals, LINES, targetEffect } from './crystals';
 import {
 	applyAction,
 	countRunes,
@@ -58,8 +58,30 @@ function crystalsValue(state: State, me: PlayerSide): number {
 		0.4 * (state.supply[me] - state.supply[them]) -
 		exposure(state, me) +
 		exposure(state, them) +
-		1.5 * (crystalSetups(state, me) - crystalSetups(state, them))
+		1.5 * (crystalSetups(state, me) - crystalSetups(state, them)) +
+		(state.options.alignmentWin ? lineThreat(state, me) - 1.3 * lineThreat(state, them) : 0)
 	);
+}
+
+/**
+ * v3.7 Alignment: how close `side` is to four Atoms in a line. A line counts
+ * only while no enemy piece sits in it; three Atoms with the fourth square
+ * open (empty, or `side`'s own Rune or Gem to evolve) is a real threat.
+ */
+function lineThreat(state: State, side: PlayerSide): number {
+	let total = 0;
+	for (const line of LINES) {
+		let atoms = 0;
+		let blocked = false;
+		for (const p of line) {
+			const cell = state.board[p.row][p.col];
+			if (cell.crystal === side) atoms++;
+			else if (cell.crystal || (cell.rune && cell.rune.owner !== side)) blocked = true;
+		}
+		if (blocked) continue;
+		total += atoms === 3 ? 9 : atoms === 2 ? 1.5 : 0;
+	}
+	return total;
 }
 
 /**

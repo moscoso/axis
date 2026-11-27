@@ -31,6 +31,8 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Rune Detonated',
 	'Rune Crystallized',
 	'Crystal Transmuted',
+	'Crystal Built',
+	'Crystal Cracked',
 	'Die Skipped',
 	'Round Ended',
 	'Game Ended',
@@ -42,7 +44,8 @@ export type MeridianEventType = (typeof MERIDIAN_EVENT_TYPES)[number];
 export type EffectCause = 'pulse' | 'aim' | 'rally' | 'direct';
 
 /** v3.5: what a die does to the Rune it is used on, decided by the Rune. */
-export type TargetEffect = 'activate' | 'detonate' | 'strike' | 'shatter';
+/** `crack` (v3.7): a die on an enemy Atom knocks it down to a Gem. */
+export type TargetEffect = 'activate' | 'detonate' | 'forge' | 'strike' | 'shatter' | 'crack';
 
 /**
  * v3.5: one ray of a pulse. `path` runs outward from the source: any of the
@@ -100,11 +103,14 @@ interface Payloads {
 	 * A pulse: `+` to orthogonal friends, `×` to diagonal enemies. Effects follow.
 	 * `rays` (v3.5): each ray's path through the pulser's Crystals and why it stopped.
 	 */
-	'Pulse Fired': { player: PlayerSide; position: Position; rays?: PulseRay[] };
+	/** `queen` (v3.6): fired from a Crystal, so every ray both charges and attacks. */
+	/** `shape` (v3.7): the tier that fired it: a Rune (+ charges only), a Gem (+ charges, × attacks) or an Atom (`queen`: both, all rays). */
+	'Pulse Fired': { player: PlayerSide; position: Position; rays?: PulseRay[]; queen?: boolean; shape?: 'rune' | 'gem' | 'atom' };
 	/** A Light or Dark die used on one Rune. Its single effect follows. */
 	'Rune Aimed': { player: PlayerSide; dieId: number; face: PlayerSide; position: Position };
 	/** A Light or Dark die spent on the Rift instead of a Rune. A Rift Moved follows. */
-	'Rift Pushed': { player: PlayerSide; dieId: number; face: PlayerSide };
+	/** A Light/Dark die (lines) or a Wild (v3.6) spent to push the Rift. A Rift Moved follows. */
+	'Rift Pushed': { player: PlayerSide; dieId: number; face: PlayerSide | 'wild' };
 	/** Two same-element dice. A Rune Charged follows for each flipped Rune. */
 	'Rallied': { player: PlayerSide; dieIds: [number, number]; element: Element; flipped: number };
 	'Rune Charged': { player: PlayerSide; position: Position; cause: EffectCause };
@@ -137,7 +143,8 @@ interface Payloads {
 		from: number;
 		to: number;
 		position?: Position;
-		cause: 'overflow' | 'shatter' | 'push' | 'transmute';
+		/** `crystal`: a pulse reached the pulser's own Crystals (v3.6), one step per Crystal by default. */
+		cause: 'overflow' | 'shatter' | 'push' | 'transmute' | 'crystal' | 'strike';
 	};
 	/**
 	 * Regions: a Light or Dark die moves `element`'s lane one step toward the
@@ -172,9 +179,14 @@ interface Payloads {
 	 * v3.5: a Charged Rune charged again by its own side's pulse became a Crystal
 	 * owned by `owner`. `returned`: the Rune went back to its owner's supply.
 	 */
-	'Rune Crystallized': { player: PlayerSide; owner: PlayerSide; position: Position; returned: boolean };
+	/** A Charged Rune becomes its owner's Crystal: charged again by a pulse (Fuse) or, with `forged`, by a die (Forge, v3.6). */
+	'Rune Crystallized': { player: PlayerSide; owner: PlayerSide; position: Position; returned: boolean; forged?: boolean };
 	/** v3.5: a pair of dice sacrificed `player`'s Crystal on an `element` square. A Rift Moved follows. */
 	'Crystal Transmuted': { player: PlayerSide; dieIds: [number, number]; element: Element; position: Position };
+	/** v3.6: a matching pair Builds `player`'s Crystal on an empty square of `element`, using a Rune. A Pulse Fired follows. */
+	'Crystal Built': { player: PlayerSide; dieIds: [number, number]; element: Element; position: Position };
+	/** v3.6: an attacking ray cracks `owner`'s Crystal back into a Drained Rune of theirs. */
+	'Crystal Cracked': { player: PlayerSide; owner: PlayerSide; position: Position; to?: RuneState };
 	/** `auto`: the engine skipped it because the die had no legal use. */
 	'Die Skipped': { player: PlayerSide; dieId: number; face: Face; auto: boolean };
 	'Round Ended': { round: number };
@@ -194,6 +206,8 @@ interface Payloads {
 		/** v3.5: Crystals each side owned, and what ended a game decided by them. */
 		crystals?: Record<PlayerSide, number>;
 		ending?: CrystalEnding;
+		/** An Alignment win: the winner's four Atoms in a line, in order. */
+		line?: Position[];
 	};
 }
 
@@ -212,6 +226,8 @@ const EFFECT_KIND: Partial<Record<MeridianEventType, CellEffect['kind']>> = {
 	'Rune Crystallized': 'crystallized',
 	'Rune Detonated': 'detonated',
 	'Crystal Transmuted': 'transmuted',
+	'Crystal Built': 'built',
+	'Crystal Cracked': 'cracked',
 };
 
 /** The per-square highlights (`State.lastEffects`) that a run of events adds up to. */
@@ -222,7 +238,7 @@ export function effectsOf(events: MeridianEvent[]): CellEffect[] {
 			out.push({ position: { ...e.payload.position }, kind: e.payload.cause === 'override' ? 'override' : 'exhausted' });
 			continue;
 		}
-		const kind = EFFECT_KIND[e.type];
+		const kind = e.type === 'Rune Crystallized' && e.payload.forged ? 'forged' : EFFECT_KIND[e.type];
 		const position = 'position' in e.payload ? e.payload.position : undefined;
 		if (kind && position) out.push({ position: { ...position }, kind });
 	}

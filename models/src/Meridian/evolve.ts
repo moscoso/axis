@@ -79,6 +79,20 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			if (e.payload.returned) s.supply[e.payload.owner]++;
 			return;
 		}
+		case 'Crystal Built': {
+			for (const id of e.payload.dieIds) die(s, id).used = true;
+			const cell = s.board[e.payload.position.row][e.payload.position.col];
+			cell.crystal = e.payload.player;
+			s.supply[e.payload.player]--;
+			return;
+		}
+		case 'Crystal Cracked': {
+			const cell = s.board[e.payload.position.row][e.payload.position.col];
+			cell.crystal = null;
+			// v3.7 knocks an Atom down one tier, to a Gem; v3.6 all the way to a Rune.
+			cell.rune = { owner: e.payload.owner, state: e.payload.to ?? 'exhausted' };
+			return;
+		}
 		case 'Crystal Transmuted':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].crystal = null;

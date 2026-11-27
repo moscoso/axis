@@ -18,15 +18,48 @@ import { Action, Cell, CrystalEnding, Die, Element, ELEMENTS, Face, isElement, O
  *   Crystals (with `conduction`) and stop at anything else.
  * - A pair of dice (same element, or one element and a Wild) Transmutes your
  *   Crystal on that element's square to move the Rift.
+ * - Shatters move the Rift: by `shatterRift` from a pulse, by
+ *   `directShatterRift` with a die (v3.6: 0, so only a pulse moves it). With
+ *   `wildPush`, a Wild die can instead push the Rift toward its user.
+ * - With `wildAny` (v3.6), a Wild counts as any element: it resonates wherever
+ *   it is Cast, and two Wilds pair for any square (Build or Warp).
+ * - With `forge` (v3.6), a die on your own Charged Rune Evolves it: it becomes
+ *   your Crystal at once and pulses from there, instead of Detonating.
+ * - With `build` (v3.6), a matching pair on an empty square of its element
+ *   Builds your Crystal there at once (it uses a Rune) and it pulses.
+ * - With `queenPulse` (v3.6), a pulse fired from a Crystal (Build, or a
+ *   Rune Evolved by a die) acts on every ray: + and × both charge your Runes
+ *   and attack theirs. With `crackCrystals`, an attacking ray (a Rune's ×, or
+ *   any ray of a Crystal's pulse) that reaches an enemy Crystal cracks it back
+ *   into a Drained Rune of theirs and stops there.
+ * - With `ladder` (v3.7), pieces climb a tier ladder: a Rune (Exhausted)
+ *   charged becomes a Gem (Charged), a Gem charged becomes an Atom (Crystal).
+ *   Attacks knock a piece down a tier (a Rune is destroyed; a die can strike an
+ *   enemy Atom too), each moving the Rift `strikeRift` toward the attacker. A
+ *   Rune's pulse (with `runePulse`, any Cast pulses) only charges along +; a
+ *   Gem's charges along + and attacks along ×; an Atom's does both everywhere.
+ * - With `alignmentWin` (v3.7), four of a side's Atoms in a full row, column
+ *   or long diagonal win at once ("Alignment"), checked after every action.
+ * - With `crystalRift` (v3.6, "Connect"), a pulse fired from a Crystal (or,
+ *   with `connectRunes`, any pulse): every one of the pulser's own Crystals that a
+ *   pulse's rays reach (passing through it, or stopping on it without
+ *   conduction) moves the Rift that many steps toward the pulser, after the
+ *   pulse's other effects (at most `crystalRiftCap` steps a pulse, when set).
+ *   Crystals the pulse itself makes don't count.
  * - The Rift ends the game at once at ±`riftTarget`; otherwise the most
  *   Crystals wins when a supply runs out (or the board fills, or the round cap
  *   is reached, or nobody could ever act again).
  *
- * The engine's internal Rune state 'active' is what v3.5 calls Charged.
+ * Internal names keep the v3.5 draft's words; v3.6 renames them for players:
+ * Inscribe → Cast, Activate → Charge, Detonate → Burst, Strike → Drain,
+ * Shatter → Break, Crystallize → Evolve (by a pulse, or by a die: the
+ * 'forge' effect), Transmute → Warp; orthogonal rays are Charges and diagonal
+ * rays Spikes; the Rune state 'active' is Charged and 'exhausted' Drained; a
+ * pulse reaching your Crystals to move the Rift is a Connect.
  */
 
 /** A v3.5 action that uses dice. */
-export type CrystalAction = Extract<Action, { type: 'place' | 'target' | 'transmute' }>;
+export type CrystalAction = Extract<Action, { type: 'place' | 'target' | 'transmute' | 'build' | 'push' }>;
 
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
 	{ row: -1, col: 0 },
@@ -47,6 +80,20 @@ export const isCrystals = (state: Pick<State, 'options'>): boolean => state.opti
 
 export const isEmptySquare = (cell: Cell): boolean => !cell.rune && !cell.crystal;
 
+/** The ten lines of four on the board: four rows, four columns and the two long diagonals. */
+export const LINES: ReadonlyArray<ReadonlyArray<Position>> = [
+	...[0, 1, 2, 3].map(row => [0, 1, 2, 3].map(col => ({ row, col }))),
+	...[0, 1, 2, 3].map(col => [0, 1, 2, 3].map(row => ({ row, col }))),
+	[0, 1, 2, 3].map(i => ({ row: i, col: i })),
+	[0, 1, 2, 3].map(i => ({ row: i, col: 3 - i })),
+];
+
+/** v3.7: a line of four of `side`'s Atoms (Crystals), if they have one ("Alignment"). */
+export function alignmentOf(state: State, side: PlayerSide): Position[] | null {
+	const line = LINES.find(l => l.every(p => state.board[p.row][p.col].crystal === side));
+	return line ? line.map(p => ({ ...p })) : null;
+}
+
 /** Crystals each side owns on the board. */
 export function crystalCount(state: State): Record<PlayerSide, number> {
 	const count = { light: 0, dark: 0 };
@@ -60,8 +107,11 @@ export const matchesSquare = (face: Face, cell: Cell): boolean => face === 'wild
 /** What `player` using a die showing `face` on `cell`'s Rune would do, or null when it can't be used there. */
 export function targetEffect(state: State, player: PlayerSide, face: Face, cell: Cell): TargetEffect | null {
 	const rune = cell.rune;
-	if (!rune || !matchesSquare(face, cell)) return null;
-	if (rune.owner === player) return rune.state === 'exhausted' ? 'activate' : 'detonate';
+	if (!matchesSquare(face, cell)) return null;
+	// v3.7: a die knocks an enemy Atom down to a Gem; your own Atom is already top tier.
+	if (state.options.ladder && cell.crystal && cell.crystal !== player) return 'crack';
+	if (!rune) return null;
+	if (rune.owner === player) return rune.state === 'exhausted' ? 'activate' : state.options.forge || state.options.ladder ? 'forge' : 'detonate';
 	if (rune.state === 'active') return 'strike';
 	return state.options.directShatter ? 'shatter' : null;
 }
@@ -72,6 +122,22 @@ export function pairElement(a: Face, b: Face): Element | null {
 	if (isElement(b) && a === 'wild') return b;
 	return null;
 }
+
+/**
+ * What a pair of dice fits: an element (two of it, or it and a Wild), `any`
+ * (two Wilds, when `wildAny` makes a Wild any element), or null (no pair).
+ */
+export function pairOf(state: Pick<State, 'options'>, a: Face, b: Face): Element | 'any' | null {
+	if (a === 'wild' && b === 'wild') return state.options.wildAny ? 'any' : null;
+	return pairElement(a, b);
+}
+
+/** Whether a pair that fits `pair` can be used on `cell` (its square's element, or any square for two Wilds). */
+export const pairFits = (pair: Element | 'any' | null, cell: Cell): boolean => pair !== null && (pair === 'any' || cell.region === pair);
+
+/** Whether a die showing `face` resonates when Cast on `cell`: its own element, or (with `wildAny`) a Wild anywhere. */
+export const resonatesOn = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolean =>
+	face === 'wild' ? state.options.wildAny : face === cell.region;
 
 /** Every v3.5 action `player` could take with `dice` (Transmute needs both of their dice). */
 export function crystalActions(state: State, player: PlayerSide, dice: Die[]): CrystalAction[] {
@@ -84,13 +150,15 @@ export function crystalActions(state: State, player: PlayerSide, dice: Die[]): C
 		for (const cell of cells) {
 			if (targetEffect(state, player, die.face, cell)) out.push({ type: 'target', dieId: die.id, target: cell.position });
 		}
+		if (die.face === 'wild' && state.options.wildPush > 0) out.push({ type: 'push', dieId: die.id });
 	}
 	if (dice.length === 2) {
-		const element = pairElement(dice[0].face, dice[1].face);
+		const pair = pairOf(state, dice[0].face, dice[1].face);
+		const dieIds: [number, number] = [dice[0].id, dice[1].id];
 		for (const cell of cells) {
-			if (element && cell.crystal === player && cell.region === element) {
-				out.push({ type: 'transmute', dieIds: [dice[0].id, dice[1].id], target: cell.position });
-			}
+			if (!pairFits(pair, cell)) continue;
+			if (cell.crystal === player) out.push({ type: 'transmute', dieIds, target: cell.position });
+			else if (state.options.build && state.supply[player] > 0 && isEmptySquare(cell)) out.push({ type: 'build', dieIds, target: cell.position });
 		}
 	}
 	return out;
@@ -111,18 +179,39 @@ export function validateCrystalAction(state: State, player: PlayerSide, held: Di
 			const die = own(action.dieId);
 			if (!die) return 'You do not hold that die.';
 			const cell = cellAt(state, action.target);
-			if (!cell?.rune) return cell?.crystal ? 'A single die cannot be used on a Crystal.' : 'There is no Rune there.';
+			if (!cell?.rune && !(state.options.ladder && cell?.crystal && cell.crystal !== player)) {
+				if (!cell?.crystal) return 'There is no Rune there.';
+				return state.options.ladder ? 'Your Atom is already top tier: Warp it with a pair.' : 'A single die cannot be used on a Crystal.';
+			}
 			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only be used on ${faceName(die.face)} squares.`;
 			return targetEffect(state, player, die.face, cell) ? null : 'Exhausted enemies can only be shattered by a pulse.';
 		}
 		case 'transmute': {
 			const [a, b] = action.dieIds.map(own);
 			if (!a || !b || a.id === b.id) return 'Transmutation needs both of your dice.';
-			const element = pairElement(a.face, b.face);
-			if (!element) return 'Transmutation needs two of an element, or an element and a Wild.';
+			const pair = pairOf(state, a.face, b.face);
+			if (!pair) return state.options.wildAny ? 'Transmutation needs a pair: two of an element, or Wilds.' : 'Transmutation needs two of an element, or an element and a Wild.';
 			const cell = cellAt(state, action.target);
 			if (cell?.crystal !== player) return 'Transmute one of your own Crystals.';
-			return cell.region === element ? null : `That Crystal is not on a ${faceName(element)} square.`;
+			return pairFits(pair, cell) ? null : `That Crystal is not on a ${faceName(pair as Element)} square.`;
+		}
+		case 'build': {
+			const [a, b] = action.dieIds.map(own);
+			if (!state.options.build) return 'There is no Build in these rules.';
+			if (!a || !b || a.id === b.id) return 'Building a Crystal needs both of your dice.';
+			const pair = pairOf(state, a.face, b.face);
+			if (!pair) return state.options.wildAny ? 'Building needs a pair: two of an element, or Wilds.' : 'Building needs two of an element, or an element and a Wild.';
+			if (state.supply[player] <= 0) return 'Your supply is empty.';
+			const cell = cellAt(state, action.target);
+			if (!cell || !isEmptySquare(cell)) return 'Build on an empty square.';
+			return pairFits(pair, cell) ? null : `That square is not ${faceName(pair as Element)}.`;
+		}
+		case 'push': {
+			const die = own(action.dieId);
+			if (!die) return 'You do not hold that die.';
+			if (state.options.wildPush <= 0) return 'Wild dice cannot push the Rift in these rules.';
+			if (action.element) return 'There are no lanes in v3.5.';
+			return die.face === 'wild' ? null : 'Only a Wild die can push the Rift.';
 		}
 		default:
 			return 'That action is not part of v3.5.';
@@ -135,7 +224,7 @@ export function resolveCrystalAction(s: State, player: PlayerSide, action: Cryst
 		case 'place': {
 			const die = dieById(s, action.dieId);
 			const cell = cellAt(s, action.target)!;
-			const resonant = isElement(die.face) && cell.region === die.face;
+			const resonant = resonatesOn(s, die.face, cell);
 			emit(s, 'Rune Placed', {
 				player,
 				dieId: die.id,
@@ -145,16 +234,17 @@ export function resolveCrystalAction(s: State, player: PlayerSide, action: Cryst
 				resonant,
 				...(die.face === 'wild' ? { wild: true } : {}),
 			});
-			// Only a resonant Inscribe pulses.
-			if (resonant) crystalPulse(s, player, action.target);
+			// A resonant Cast pulses (a Gem's pulse); on the ladder a Rune Cast pulses too, charging only.
+			if (resonant || (s.options.ladder && s.options.runePulse)) crystalPulse(s, player, action.target);
 			return;
 		}
 		case 'target': {
 			const die = dieById(s, action.dieId);
 			const cell = cellAt(s, action.target)!;
 			const effect = targetEffect(s, player, die.face, cell)!;
-			const owner = cell.rune!.owner;
+			const owner = (cell.rune?.owner ?? cell.crystal)!;
 			const position = { ...action.target };
+			const knockRift = s.options.ladder ? s.options.strikeRift : 0;
 			emit(s, 'Rune Targeted', { player, dieId: die.id, face: die.face, position, effect });
 			if (effect === 'activate') {
 				emit(s, 'Rune Charged', { player, position, cause: 'direct' });
@@ -162,12 +252,32 @@ export function resolveCrystalAction(s: State, player: PlayerSide, action: Cryst
 			} else if (effect === 'detonate') {
 				emit(s, 'Rune Detonated', { player, position });
 				crystalPulse(s, player, position);
+			} else if (effect === 'forge') {
+				emit(s, 'Rune Crystallized', { player, owner: player, position, returned: s.options.crystalReturnsRune, forged: true });
+				crystalPulse(s, player, position);
 			} else if (effect === 'strike') {
 				emit(s, 'Rune Exhausted', { player, owner, position, cause: 'direct' });
+				moveRiftBy(s, player, knockRift, position, 'strike');
+			} else if (effect === 'crack') {
+				emit(s, 'Crystal Cracked', { player, owner, position, to: 'active' });
+				moveRiftBy(s, player, knockRift, position, 'strike');
 			} else {
 				emit(s, 'Rune Shattered', { player, owner, position, cause: 'direct' });
-				moveRiftBy(s, player, s.options.shatterRift, position, 'shatter');
+				if (s.options.ladder) moveRiftBy(s, player, knockRift, position, 'strike');
+				else moveRiftBy(s, player, s.options.directShatterRift, position, 'shatter');
 			}
+			return;
+		}
+		case 'build': {
+			const cell = cellAt(s, action.target)!;
+			const position = { ...action.target };
+			emit(s, 'Crystal Built', { player, dieIds: [...action.dieIds], element: cell.region!, position });
+			crystalPulse(s, player, position);
+			return;
+		}
+		case 'push': {
+			emit(s, 'Rift Pushed', { player, dieId: action.dieId, face: 'wild' });
+			moveRiftBy(s, player, s.options.wildPush, undefined, 'push');
 			return;
 		}
 		case 'transmute': {
@@ -190,9 +300,20 @@ export function resolveCrystalAction(s: State, player: PlayerSide, action: Cryst
  */
 export function crystalPulse(s: State, player: PlayerSide, source: Position): void {
 	const rays: PulseRay[] = [];
-	const hits: { cell: Cell; orthogonal: boolean; owner: PlayerSide; charged: boolean }[] = [];
+	/** charge: your Rune; attack: theirs; crack: their Crystal. */
+	const hits: { cell: Cell; kind: 'charge' | 'attack' | 'crack'; owner: PlayerSide; charged: boolean }[] = [];
+	const here = cellAt(s, source);
+	const fromCrystal = here?.crystal === player;
+	const ladder = s.options.ladder;
+	// v3.7: the tier that fires decides the pulse: a Rune only charges, along +.
+	const fromRune = ladder && !fromCrystal && here?.rune?.owner === player && here.rune.state === 'exhausted';
+	const queen = (s.options.queenPulse || ladder) && fromCrystal;
+	const shape = !ladder ? undefined : fromCrystal ? 'atom' : fromRune ? 'rune' : 'gem';
+	/** The pulser's own Crystals the rays reach, for `crystalRift`. */
+	let reached = 0;
 	for (const direction of DIRECTIONS) {
 		const orthogonal = direction.row === 0 || direction.col === 0;
+		if (fromRune && !orthogonal) continue;
 		const path: Position[] = [];
 		let p = { row: source.row + direction.row, col: source.col + direction.col };
 		while (inBounds(p) && s.options.conduction && s.board[p.row][p.col].crystal === player) {
@@ -200,45 +321,66 @@ export function crystalPulse(s: State, player: PlayerSide, source: Position): vo
 			p = { row: p.row + direction.row, col: p.col + direction.col };
 		}
 		if (!inBounds(p)) {
+			reached += path.length;
 			rays.push({ direction: { ...direction }, path, end: 'edge' });
 			continue;
 		}
+		reached += path.length;
 		const cell = s.board[p.row][p.col];
 		path.push(p);
+		if (cell.crystal === player) reached++;
+		// A Rune's + rays charge and its × rays attack; a Crystal's rays do both.
+		const charges = queen || orthogonal;
+		const attacks = !fromRune && (queen || !orthogonal);
 		let end: PulseRay['end'];
-		if (cell.crystal) end = 'blocked';
-		else if (!cell.rune) end = 'empty';
-		else if (orthogonal ? cell.rune.owner === player : cell.rune.owner !== player) {
+		if (cell.crystal) {
+			if (cell.crystal !== player && attacks && (s.options.crackCrystals || ladder)) {
+				end = 'effect';
+				hits.push({ cell, kind: 'crack', owner: cell.crystal, charged: false });
+			} else end = 'blocked';
+		} else if (!cell.rune) end = 'empty';
+		else if (cell.rune.owner === player ? charges : attacks) {
 			end = 'effect';
-			hits.push({ cell, orthogonal, owner: cell.rune.owner, charged: cell.rune.state === 'active' });
+			hits.push({ cell, kind: cell.rune.owner === player ? 'charge' : 'attack', owner: cell.rune.owner, charged: cell.rune.state === 'active' });
 		} else end = 'unaffected';
 		rays.push({ direction: { ...direction }, path, end });
 	}
-	emit(s, 'Pulse Fired', { player, position: { ...source }, rays });
+	emit(s, 'Pulse Fired', { player, position: { ...source }, rays, ...(queen ? { queen: true } : {}), ...(shape ? { shape } : {}) });
 	for (const hit of hits) {
 		const position = { ...hit.cell.position };
-		if (hit.orthogonal) {
+		if (hit.kind === 'crack') {
+			// v3.7: an Atom knocked down becomes a Gem, and moves the Rift like any knock-down.
+			emit(s, 'Crystal Cracked', { player, owner: hit.owner, position, ...(ladder ? { to: 'active' as const } : {}) });
+			if (ladder) moveRiftBy(s, player, s.options.strikeRift, position, 'strike');
+		} else if (hit.kind === 'charge') {
 			if (!hit.charged) emit(s, 'Rune Charged', { player, position, cause: 'pulse' });
 			else emit(s, 'Rune Crystallized', { player, owner: hit.owner, position, returned: s.options.crystalReturnsRune });
 		} else if (hit.charged) {
 			emit(s, 'Rune Exhausted', { player, owner: hit.owner, position, cause: 'pulse' });
+			if (ladder) moveRiftBy(s, player, s.options.strikeRift, position, 'strike');
 		} else {
 			emit(s, 'Rune Shattered', { player, owner: hit.owner, position, cause: 'pulse' });
-			moveRiftBy(s, player, s.options.shatterRift, position, 'shatter');
+			if (ladder) moveRiftBy(s, player, s.options.strikeRift, position, 'strike');
+			else moveRiftBy(s, player, s.options.shatterRift, position, 'shatter');
 		}
+	}
+	if (reached > 0 && s.options.crystalRift > 0 && (fromCrystal || s.options.connectRunes)) {
+		const cap = s.options.crystalRiftCap > 0 ? s.options.crystalRiftCap : Infinity;
+		moveRiftBy(s, player, Math.min(cap, reached * s.options.crystalRift), source, 'crystal');
 	}
 }
 
 /** Moves the Rift `steps` toward `player`, held at the endpoints. */
-function moveRiftBy(s: State, player: PlayerSide, steps: number, position: Position, cause: 'shatter' | 'transmute'): void {
+function moveRiftBy(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'shatter' | 'transmute' | 'push' | 'crystal' | 'strike'): void {
+	if (steps <= 0) return;
 	const limit = s.options.riftTarget;
 	const from = s.rift;
 	const to = Math.max(-limit, Math.min(limit, from + steps * riftSign(player)));
 	if (to === from) return;
-	emit(s, 'Rift Moved', { player, from, to, position: { ...position }, cause });
+	emit(s, 'Rift Moved', { player, from, to, ...(position ? { position: { ...position } } : {}), cause });
 }
 
-/** Whether `side` could ever act again with some roll: any single die, or a pair on one of their Crystals. */
+/** Whether `side` could ever act again with some roll: any single die (a Wild push included), or a pair on one of their Crystals. */
 export function canEverAct(state: State, side: PlayerSide): boolean {
 	for (const face of ANY_FACE) {
 		if (crystalActions(state, side, [{ id: -1, face, owner: side, used: false }]).length > 0) return true;

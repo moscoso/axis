@@ -18,8 +18,12 @@ export const riftSign = (p: PlayerSide): number => (p === 'light' ? 1 : -1);
 export const sideName = (p: PlayerSide): string => (p === 'light' ? 'Light' : 'Dark');
 export const faceName = (f: Face): string => f.charAt(0).toUpperCase() + f.slice(1);
 
-/** Board coordinate as players read it: columns A–D, rows 1–4. */
-export const coordName = (p: Position): string => `${'ABCD'.charAt(p.col)}${p.row + 1}`;
+/**
+ * Board coordinate as players read it, as in chess: files A–D from left to
+ * right and ranks 1–4 from Light's side (row 3, nearest Light) to Dark's (row 0).
+ * So A1 is Light's bottom-left corner.
+ */
+export const coordName = (p: Position): string => `${'ABCD'.charAt(p.col)}${4 - p.row}`;
 
 export const cellAt = (state: State, p: Position): Cell | undefined =>
 	inBounds(p) ? state.board[p.row][p.col] : undefined;
