@@ -229,6 +229,65 @@ export function darkRuneGeometry(yaw = 0): THREE.BufferGeometry {
 }
 
 /**
+ * The Gem's cut, the "Sims" shard: a six-sided crystal pointed at both ends.
+ * The radius of its girdle and the heights of its upper point and its longer
+ * lower one.
+ */
+export const GEM_SHARD = { sides: 6, radius: 0.17, top: 0.27, bottom: 0.43 };
+
+/**
+ * The Gem: a double-pointed crystal centred on its girdle, a pyramid of
+ * `sides` faces up to one point and a longer one down to the other.
+ * Non-indexed and flat-shaded, so every face catches the light on its own;
+ * `aFacet` gives each face a fixed shade, alternating light and dark round
+ * each point (offset between the two, so no seam lines up). Morph target 0
+ * draws both points in to a squat nugget, so a mesh can grow the crystal out
+ * of it with `morphTargetInfluences[0]` 1 → 0.
+ */
+export function gemShardGeometry(cut = GEM_SHARD): THREE.BufferGeometry {
+    const { sides: n, radius, top, bottom } = cut;
+    const faces = (length: number, girth: number): [V3, V3, V3][] => {
+        const girdle: V3[] = Array.from({ length: n }, (_, i) => {
+            const a = (i / n) * Math.PI * 2;
+            return [Math.cos(a) * radius * girth, 0, Math.sin(a) * radius * girth];
+        });
+        const up: V3 = [0, top * length, 0];
+        const down: V3 = [0, -bottom * length, 0];
+        const out: [V3, V3, V3][] = [];
+        for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            out.push([up, girdle[i], girdle[j]], [down, girdle[i], girdle[j]]);
+        }
+        return out;
+    };
+    const full = faces(1, 1);
+    const nugget = faces(0.35, 0.9);
+    // The crystal is convex round its centre, so a face points out when its
+    // normal agrees with its centroid. Decided on the full crystal; the nugget
+    // keeps the same vertex order.
+    const flip = full.map(([a, b, c]) => {
+        const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+        const ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+        const nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        return nx * (a[0] + b[0] + c[0]) + ny * (a[1] + b[1] + c[1]) + nz * (a[2] + b[2] + c[2]) < 0;
+    });
+    const positions = (list: [V3, V3, V3][]) => list.flatMap(([a, b, c], i) => (flip[i] ? [...a, ...c, ...b] : [...a, ...b, ...c]));
+    const shade: number[] = [];
+    for (let i = 0; i < n; i++) {
+        const up = (i % 2 ? 0.85 : 0.3) + 0.1 * Math.sin(i * 2.3);
+        const down = (i % 2 ? 0.2 : 0.7) + 0.1 * Math.cos(i * 1.7);
+        shade.push(up, up, up, down, down, down);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions(full), 3));
+    geo.setAttribute('aFacet', new THREE.Float32BufferAttribute(shade, 1));
+    geo.morphAttributes['position'] = [new THREE.Float32BufferAttribute(positions(nugget), 3)];
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+}
+
+/**
  * A die with chamfered edges and corners. Groups 0–5 are the faces in
  * BoxGeometry order (+X, −X, +Y, −Y, +Z, −Z), each with 0…1 UVs whose +v is
  * the glyph's up; group 6 is every chamfer.

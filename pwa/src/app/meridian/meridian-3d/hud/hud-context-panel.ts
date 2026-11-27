@@ -7,19 +7,26 @@ import { HudFace } from './hud-face';
 import { HudLanePicker } from './hud-lane-picker';
 import { HudLaneTrack } from './hud-lane-track';
 import { HudMoveSummary } from './hud-move-summary';
-import { dieBrief, dieDetail, faceColor, ICON, summarize, transmuteText } from './hud-text';
+import { buildText, dieBrief, dieDetail, faceColor, ICON, summarize, transmuteText } from './hud-text';
 
 type Mode = 'draft' | 'hand' | 'die' | 'last';
 
-/** v3.5: the board's target kinds, in the order the legend lists them. */
-const LEGEND: { kind: string; label: string; color: string }[] = [
-    { kind: 'resonate', label: 'Resonant squares', color: '#fff' },
-    { kind: 'inscribe', label: 'Other empty squares', color: 'rgba(255, 255, 255, 0.7)' },
-    { kind: 'activate', label: 'Activate', color: ACTION_COLOR.activate },
-    { kind: 'detonate', label: 'Detonate', color: ACTION_COLOR.detonate },
-    { kind: 'strike', label: 'Strike', color: ACTION_COLOR.strike },
-    { kind: 'shatter', label: 'Shatter', color: ACTION_COLOR.shatter },
-    { kind: 'transmute', label: 'Transmute', color: ACTION_COLOR.transmute },
+/**
+ * v3.5+: the board's target kinds, in the order the legend lists them, each
+ * in its action's color (`mark-colors.ts`). Every knock-down is a Strike, with
+ * its result; a plain Cast's swatch is dimmed, as its squares are on the board.
+ */
+const LEGEND: { kind: string; label: string; color: string; dim?: boolean }[] = [
+    { kind: 'resonate', label: 'Cast · Gem', color: ACTION_COLOR.resonate },
+    { kind: 'inscribe', label: 'Cast · Rune', color: ACTION_COLOR.inscribe, dim: true },
+    { kind: 'activate', label: 'Charge', color: ACTION_COLOR.activate },
+    { kind: 'forge', label: 'Evolve', color: ACTION_COLOR.forge },
+    { kind: 'detonate', label: 'Burst', color: ACTION_COLOR.detonate },
+    { kind: 'strike', label: 'Strike · Gem → Rune', color: ACTION_COLOR.strike },
+    { kind: 'shatter', label: 'Strike · breaks', color: ACTION_COLOR.shatter },
+    { kind: 'crack', label: 'Strike · Atom → Gem', color: ACTION_COLOR.crack },
+    { kind: 'transmute', label: 'Warp', color: ACTION_COLOR.transmute },
+    { kind: 'build', label: 'Build', color: ACTION_COLOR.build },
 ];
 
 /**
@@ -45,6 +52,9 @@ export class HudContextPanel {
     readonly faceColor = faceColor;
     readonly faceName = Meridian.faceName;
     readonly laneText = Meridian.laneText;
+    /** Build and Warp buttons wear their actions' colors, whatever the pair's element. */
+    readonly buildColor = ACTION_COLOR.build;
+    readonly warpColor = ACTION_COLOR.transmute;
     private readonly canHover = window.matchMedia?.('(hover: hover)').matches ?? true;
 
     readonly last = computed(() => summarize(this.game.state()?.lastEvents, this.game.crystals()));
@@ -80,7 +90,7 @@ export class HudContextPanel {
         if (!s || !face || !Meridian.isElement(face)) return '';
         const n = Meridian.rallyFlips(s, s.turn, face);
         const where = Meridian.isRegions(s) ? 'region' : 'row and column';
-        return `Rally: spend both ${Meridian.faceName(face)} dice to turn ${n} Exhausted Rune${n === 1 ? '' : 's'} in its ${where} Active.`;
+        return `Rally: both ${Meridian.faceName(face)} dice turn ${n} of your Rune${n === 1 ? '' : 's'} in its ${where} into Gem${n === 1 ? '' : 's'}.`;
     });
 
     readonly die = computed(() => {
@@ -88,7 +98,7 @@ export class HudContextPanel {
         const die = this.mode() === 'die' ? this.game.selectedDie() : null;
         if (!s || !die) return null;
         const element = Meridian.isElement(die.face);
-        // v3.5's legend already counts the resonant squares.
+        // v3.5+'s legend already counts the resonant squares.
         const openResonant =
             element && Meridian.isRegions(s) && !Meridian.isCrystals(s) ? s.board.flat().filter(c => c.region === die.face && !c.rune).length : null;
         return {
@@ -110,31 +120,43 @@ export class HudContextPanel {
 
     readonly preview = computed(() => summarize(this.game.preview()?.lastEvents, this.game.crystals()));
 
-    /** v3.5: the selected die's targets by kind, matching the colors of the board's marks. */
+    /** v3.5+: the selected die's targets by kind, in the colors of the board's marks. */
     readonly legend = computed(() => {
         const die = this.game.selectedDie();
         if (!die || !this.game.crystals() || this.mode() !== 'die') return [];
         const counts = new Map<string, number>();
         for (const kind of this.game.targetKinds().values()) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-        const element = Meridian.isElement(die.face) ? die.face : null;
-        return LEGEND.filter(l => counts.get(l.kind)).map(l => ({
-            ...l,
-            count: counts.get(l.kind)!,
-            label: l.kind === 'resonate' && element ? `${Meridian.faceName(element)} squares · resonate` : l.kind === 'inscribe' && !element ? 'Empty squares · Exhausted' : l.label,
-            color: l.kind === 'resonate' && element ? faceColor(element) : l.kind === 'inscribe' && !element ? faceColor('wild') : l.color,
-        }));
+        return LEGEND.filter(l => counts.get(l.kind)).map(l => ({ ...l, count: counts.get(l.kind)! }));
     });
 
-    /** v3.5: Transmutations open to the dice in hand (both), one per eligible Crystal. */
+    /** v3.5+: Warps open to the dice in hand (both), one per eligible Atom. */
     readonly transmute = computed(() => {
         const s = this.game.state();
         const list = this.game.canAct() ? this.game.transmutes() : [];
         if (!s || !list.length || (this.mode() !== 'hand' && this.mode() !== 'die')) return null;
         const first = list[0];
+        const held = this.game.heldNow();
+        const fits = held.length === 2 ? Meridian.pairOf(s, held[0].face, held[1].face) : null;
         const element = s.board[first.target.row][first.target.col].region!;
         return {
             element,
-            text: transmuteText(s, element),
+            text: transmuteText(s, fits ?? element),
+            targets: list.map(action => ({ action, name: Meridian.coordName(action.target) })),
+        };
+    });
+
+    /** v3.6+: Builds open to the dice in hand (both), one per empty square of their element. */
+    readonly build = computed(() => {
+        const s = this.game.state();
+        const list = this.game.canAct() ? this.game.builds() : [];
+        if (!s || !list.length || (this.mode() !== 'hand' && this.mode() !== 'die')) return null;
+        const first = list[0];
+        const held = this.game.heldNow();
+        const fits = held.length === 2 ? Meridian.pairOf(s, held[0].face, held[1].face) : null;
+        const element = s.board[first.target.row][first.target.col].region!;
+        return {
+            element,
+            text: buildText(s, fits ?? element),
             targets: list.map(action => ({ action, name: Meridian.coordName(action.target) })),
         };
     });
@@ -158,19 +180,33 @@ export class HudContextPanel {
     readonly hint = computed(() => {
         const d = this.die();
         if (!d) return '';
-        if (this.game.overrideMode() && !this.game.overrideFrom()) return 'Pick one of your Active Runes to exhaust.';
-        if (!d.pickLane && this.game.targets().size === 0) return 'No square to use this die on.';
-        if (!this.canHover) return `Tap a ${d.pickLane ? 'lane' : 'lit square'} to preview it, then tap again to confirm.`;
-        return d.pickLane ? 'Hover a lane to preview it.' : 'Hover a lit square to preview its effects.';
+        if (this.game.overrideMode() && !this.game.overrideFrom()) return 'Pick one of your Gems to drop to a Rune.';
+        if (!d.pickLane && this.game.targets().size === 0) {
+            return d.face === 'wild' && this.game.push() ? 'No square for this die: Push the Rift with it instead.' : 'No square for this die.';
+        }
+        if (!this.canHover) return `Tap a ${d.pickLane ? 'lane' : 'lit square'} to preview, again to confirm.`;
+        return d.pickLane ? 'Hover a lane to preview it.' : 'Hover a lit square to preview it.';
     });
 
-    /** v3.5: Transmutes your Crystal there. It spends both dice, so any die stands in as the one chosen. */
+    /** For `tapMove`: previews a Warp or Build, as hovering its button does. */
+    previewMove(action: Meridian.Action): () => void {
+        return () => this.game.hoveredMove.set(action);
+    }
+
+    /** For `tapMove`: makes the Warp or Build. */
+    commit(action: Meridian.Action): () => void {
+        return () => (action.type === 'build' ? this.doBuild(action) : this.doTransmute(action));
+    }
+
+    /** Warps the Atom: the board's targets include Warps with or without a chosen die. */
     doTransmute(action: Meridian.Action): void {
-        if (action.type !== 'transmute') return;
-        if (!this.game.selectedDie()) {
-            const held = this.game.heldNow()[0];
-            if (held) this.game.onHandDie(held);
-        }
+        if (action.type === 'transmute') this.game.onCell(action.target);
+    }
+
+    /** v3.6+: Builds your Atom there. The board's targets include Builds only with no die chosen, so drop the choice first. */
+    doBuild(action: Meridian.Action): void {
+        if (action.type !== 'build') return;
+        if (this.game.chosenDieId() !== null) this.game.chosenDieId.set(null);
         this.game.onCell(action.target);
     }
 

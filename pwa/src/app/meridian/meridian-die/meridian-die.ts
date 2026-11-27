@@ -53,6 +53,13 @@ export const FACE_ICON: Record<Meridian.Face, string> = {
             transform: translateY(-3px);
             box-shadow: 0 0 0 3px #fff, 0 0 18px var(--c);
         }
+        /* A chosen die sways and its light swells and ebbs, like the 3D dice. */
+        .die.selected { animation: chosen 2.6s ease-in-out infinite; }
+        @keyframes chosen {
+            0%, 100% { transform: translateY(-3px) rotate(-4deg); filter: brightness(1.05); }
+            50% { transform: translateY(-3px) rotate(4deg); filter: brightness(1.4); }
+        }
+        @media (prefers-reduced-motion: reduce) { .die.selected { animation: none; } }
         .die.used { opacity: 0.3; box-shadow: none; }
         .die.compact { width: 46px; height: 46px; border-radius: 10px; }
         .compact .material-symbols-outlined { font-size: 22px; }

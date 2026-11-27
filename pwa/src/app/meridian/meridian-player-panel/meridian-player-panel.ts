@@ -32,10 +32,10 @@ interface Pip {
                             <span class="tag">{{ side() === game.setup().humanSide ? 'You' : 'Bot' }}</span>
                         }
                         @if (s.lead === side()) {
-                            <span class="tag lead" [attr.title]="game.crystals() ? 'Leads this round' : null">Lead</span>
+                            <span class="tag lead" [attr.title]="game.crystals() ? 'Leads this cycle' : null">Lead</span>
                         }
                         @if (game.nextLead() === side()) {
-                            <span class="tag next" title="Would lead the next round if it began now: the Rift decides">Next</span>
+                            <span class="tag next" title="Would lead the next cycle if it began now: the Rift decides">Next</span>
                         }
                     </div>
                     @if (headline(); as h) {
@@ -46,15 +46,13 @@ interface Pip {
                     }
                     @if (game.counts(); as c) {
                         <dl class="facts">
-                            @if (game.crystals()) {
-                                <div><dt>Charged</dt><dd>{{ c[side()].active }}</dd></div>
-                            } @else if (headline()?.label !== 'Active') {
-                                <div><dt>Active</dt><dd>{{ c[side()].active }}</dd></div>
+                            @if (headline()?.label !== 'Gems') {
+                                <div title="Gems: tier 2"><dt>Gems</dt><dd>{{ c[side()].active }}</dd></div>
                             }
-                            <div><dt>Exhausted</dt><dd>{{ c[side()].exhausted }}</dd></div>
+                            <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].exhausted }}</dd></div>
                             <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
                             @if (game.crystals()) {
-                                <div title="Runes shattered or detonated: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
+                                <div title="Pieces broken or burst: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
                             }
                         </dl>
                     }
@@ -75,9 +73,9 @@ interface Pip {
                                     class="die"
                                     [style.--el]="faceColor(d.face)"
                                     [class.used]="d.used"
-                                    [class.selected]="game.selectedDie()?.id === d.id"
+                                    [class.selected]="game.isDieSelected(d)"
                                     [disabled]="!game.isHandDieClickable(d)"
-                                    [attr.aria-pressed]="game.isHandDieClickable(d) ? game.selectedDie()?.id === d.id : null"
+                                    [attr.aria-pressed]="game.isHandDieClickable(d) ? game.isDieSelected(d) : null"
                                     [attr.aria-label]="faceName(d.face) + ' die' + (d.used ? ', used' : '')"
                                     (click)="game.onHandDie(d)">
                                     <app-hud-face [face]="d.face"></app-hud-face>
@@ -103,10 +101,12 @@ interface Pip {
                 @if (game.counts(); as c) {
                     <div class="stats">
                         <span>Supply <b>{{ s.supply[side()] }}</b></span>
-                        <span>{{ game.crystals() ? 'Charged' : 'Active' }} <b>{{ c[side()].active }}</b></span>
-                        <span>Exhausted <b>{{ c[side()].exhausted }}</b></span>
                         @if (game.crystals()) {
-                            <span>Crystals <b>{{ game.crystalCounts()[side()] }}</b></span>
+                            <span>Atoms <b>{{ game.crystalCounts()[side()] }}</b></span>
+                        }
+                        <span>Gems <b>{{ c[side()].active }}</b></span>
+                        <span>Runes <b>{{ c[side()].exhausted }}</b></span>
+                        @if (game.crystals()) {
                             <span>Lost <b>{{ s.lost[side()] }}</b></span>
                         } @else if (game.regions()) {
                             <span>Claimed <b>{{ game.claimCount(side()) }}/{{ s.options.claimsToWin }}</b></span>
@@ -124,7 +124,7 @@ interface Pip {
                             <app-meridian-die
                                 [face]="d.face"
                                 [used]="d.used"
-                                [selected]="game.selectedDie()?.id === d.id"
+                                [selected]="game.isDieSelected(d)"
                                 [clickable]="game.isHandDieClickable(d)"
                                 (picked)="game.onHandDie(d)">
                             </app-meridian-die>
@@ -154,9 +154,9 @@ export class MeridianPlayerPanel {
     readonly faceColor = faceColor;
 
     /**
-     * The number that decides the game: Crystals (v3.5, with the hovered
+     * The number that decides the game: Atoms (v3.5+, with the hovered
      * move's change as `delta`), claims (regions), score (points scoring) or
-     * Active Runes.
+     * Gems.
      */
     readonly headline = computed(() => {
         const s = this.game.state();
@@ -164,12 +164,12 @@ export class MeridianPlayerPanel {
         if (!s) return null;
         if (Meridian.isCrystals(s)) {
             const now = Meridian.crystalCount(s)[side];
-            return { value: now, of: 0, label: 'Crystals', delta: this.game.crystalCounts()[side] - now };
+            return { value: now, of: 0, label: 'Atoms', delta: this.game.crystalCounts()[side] - now };
         }
         if (Meridian.isRegions(s)) return { value: this.game.claimCount(side), of: s.options.claimsToWin, label: 'Claimed', delta: 0 };
         const score = this.game.score(side);
         if (score !== null) return { value: score, of: 0, label: 'Score', delta: 0 };
-        return { value: Meridian.countRunes(s)[side].active, of: 0, label: 'Active', delta: 0 };
+        return { value: Meridian.countRunes(s)[side].active, of: 0, label: 'Gems', delta: 0 };
     });
 
     /** Regions: each element claimed by this side or leaning its way. Lines (v1.3): each Crux it holds. v3.5: none. */

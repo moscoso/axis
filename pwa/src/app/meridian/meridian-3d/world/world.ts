@@ -12,6 +12,7 @@ import { DiceView } from './dice-view';
 import { CelestialEnvironment } from './environment';
 import { Fx } from './fx';
 import { CELL, cellCenter, computeLayout, Layout, RUNE_Y, SceneMode, TILE_TOP } from './layout';
+import { ACTION_COLOR } from './mark-colors';
 import { FACE_GLOW } from './piece-textures';
 import { RayLine, RayPreview } from './ray-preview';
 import { RiftView } from './rift-view';
@@ -64,6 +65,8 @@ export interface PulseShape {
     player: PlayerSide;
     position: Position;
     rays: Meridian.PulseRay[];
+    /** v3.6: fired from a Crystal, so every ray both charges and attacks. */
+    queen?: boolean;
 }
 
 export interface Interaction {
@@ -79,6 +82,8 @@ export interface Interaction {
     hoveredLane: Meridian.Element | null;
     clickableDice: Set<number>;
     selectedDie: number | null;
+    /** v3.5+: both dice chosen together as a pair (Build, Warp); empty otherwise. */
+    pairDice: number[];
     preview: Preview | null;
     /** v3.5: your Crystals a Transmute (both dice) could sacrifice. */
     transmute?: ReadonlySet<number>;
@@ -91,30 +96,46 @@ const NO_KEYS: ReadonlySet<number> = new Set();
 const sceneMode = (state: Meridian.State): SceneMode =>
     Meridian.isCrystals(state) ? 'crystals' : Meridian.isRegions(state) ? 'regions' : 'lines';
 
-/** v3.5: what each Rune action looks like when a die lands on its Rune. */
+/** v3.5+: what a die does to the piece it lands on, as the narration says it: the action, then its result. */
 const TARGET_VERB: Record<Meridian.TargetEffect, string> = {
-    activate: 'activates',
-    detonate: 'detonates',
+    activate: 'charges',
+    detonate: 'bursts',
+    forge: 'evolves',
+    crack: 'strikes',
     strike: 'strikes',
-    shatter: 'shatters',
+    shatter: 'strikes',
+};
+const TARGET_RESULT: Record<Meridian.TargetEffect, string> = {
+    activate: 'Rune → Gem',
+    detonate: 'the Gem is lost, and it pulses',
+    forge: 'Gem → Atom',
+    crack: 'Atom → Gem',
+    strike: 'Gem → Rune',
+    shatter: 'the Rune breaks',
 };
 
-/** v3.5: what ended a game decided by Crystals, as the banner says it. */
+/** v3.5+: what ended a game decided by Atoms, as the banner says it. */
 const ENDING_TEXT: Record<Meridian.CrystalEnding, string> = {
     supply: 'A supply ran out',
     'full-board': 'The board is full',
-    'round-cap': 'The last round is over',
+    'round-cap': 'The last cycle is over',
     deadlock: 'No one can act',
 };
 
 /** v3.5: an event a pulse caused, which follows its Pulse Fired. */
 const isPulseEffect = (e: Meridian.MeridianEvent): boolean =>
     e.type === 'Rune Crystallized' ||
+    e.type === 'Crystal Cracked' ||
     ((e.type === 'Rune Charged' || e.type === 'Rune Exhausted' || e.type === 'Rune Shattered') && e.payload.cause === 'pulse') ||
-    (e.type === 'Rift Moved' && e.payload.cause === 'shatter');
+    (e.type === 'Rift Moved' && (e.payload.cause === 'shatter' || e.payload.cause === 'crystal' || e.payload.cause === 'strike'));
 
-/** The ray's color: orthogonal rays charge, diagonal rays attack. */
-const rayColor = (ray: Meridian.PulseRay): string => (ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.charge : FX_COLOR.strike);
+/**
+ * The ray's color: a Rune's orthogonal rays charge, its diagonal rays attack.
+ * A Crystal's pulse (v3.6) does both on every ray, so its rays all shine in the
+ * pulser's own color.
+ */
+const rayColor = (ray: Meridian.PulseRay, queen?: { player: PlayerSide }): string =>
+    queen ? (queen.player === 'light' ? '#ffe2b0' : PALETTE.dark) : ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.charge : FX_COLOR.strike;
 
 /** How many of the pulser's Crystals a ray passed through (every square on its path but the one it stopped on). */
 const conducted = (ray: Meridian.PulseRay): number => (ray.end === 'edge' ? ray.path.length : Math.max(0, ray.path.length - 1));
@@ -197,8 +218,9 @@ class SupplyStack {
             coin.scale.setScalar(0.72);
             coin.rotation.x = faceUp === 'active' ? 0 : Math.PI;
             coin.rotation.y = this.kit.yaw[this.side];
-            const column = Math.floor(i / 8);
-            coin.position.set(column * 0.68 - 0.34, 0.06 + (i % 8) * 0.13, 0);
+            // Stacks of three, side by side (nine Runes: three stacks), filled and emptied left to right.
+            const column = Math.floor(i / 3);
+            coin.position.set((column - 1) * 0.62, 0.06 + (i % 3) * 0.13, 0);
             coin.castShadow = true;
             coin.receiveShadow = true;
             this.coins.push(coin);
@@ -264,6 +286,7 @@ export class MeridianWorld {
     /** The human's side against the bot (for win/lose sounds); null in pass and play. */
     private humanSide: PlayerSide | null = null;
     private selectedDie: number | null = null;
+    private pairChosen = false;
     private readonly runes = new THREE.Group();
     private readonly tokens = new Map<number, RuneToken>();
     private readonly supplies: Record<PlayerSide, SupplyStack>;
@@ -335,6 +358,7 @@ export class MeridianWorld {
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
         this.scene.environmentIntensity = 0.45;
+        this.crystals.setEnvironment(this.scene.environment);
         pmrem.dispose();
 
         // Lighting: cool navy-violet ambience, one warm golden key that casts the
@@ -791,7 +815,8 @@ export class MeridianWorld {
         const hovered = interaction.hovered ? key(interaction.hovered) : null;
         if (this.touchArmedKey !== null && !interaction.marks.has(this.touchArmedKey)) this.disarmTouch();
         if (this.touchArmedLane !== null && !interaction.pickableLanes.has(this.touchArmedLane)) this.disarmTouch();
-        const resonantColor = interaction.armed ? PALETTE[interaction.armed] : '#ffffff';
+        // v3.5+: a resonant square is a Cast like any other, so its ring wears the Cast color (its territory still glows).
+        const resonantColor = this.mode === 'crystals' ? ACTION_COLOR.resonate : interaction.armed ? PALETTE[interaction.armed] : '#ffffff';
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor), interaction.resonant, resonantColor);
         this.board.setArmed(interaction.armed);
         // Hovering a lane lights the territory it belongs to.
@@ -800,14 +825,16 @@ export class MeridianWorld {
         const consumed = interaction.preview?.consumed;
         this.crystals.setTransmute(interaction.transmute ?? NO_KEYS, consumed ? key(consumed) : null);
         if (interaction.selectedDie !== null && interaction.selectedDie !== this.selectedDie) this.sound.play('die-select');
+        if (interaction.pairDice.length && !this.pairChosen) this.sound.play('die-select', { rate: 1.2 });
         this.selectedDie = interaction.selectedDie;
+        this.pairChosen = interaction.pairDice.length > 0;
         this.pushDiceInteraction();
         this.showPreview(interaction.preview);
     }
 
     private pushDiceInteraction(): void {
         const i = this.interaction;
-        this.dice.setInteraction(i?.clickableDice ?? new Set(), i?.selectedDie ?? null, this.hoverDie);
+        this.dice.setInteraction(i?.clickableDice ?? new Set(), i?.selectedDie ?? null, this.hoverDie, new Set(i?.pairDice ?? []));
     }
 
     private showPreview(preview: Preview | null): void {
@@ -867,7 +894,7 @@ export class MeridianWorld {
                 lines.push({
                     from,
                     to: rayEnd(pulse.position, ray),
-                    color: rayColor(ray),
+                    color: rayColor(ray, pulse.queen ? pulse : undefined),
                     strength: ray.end === 'effect' ? 1 : ray.end === 'blocked' ? 0.6 : 0.45,
                     wall: ray.end === 'blocked',
                 });
@@ -961,6 +988,10 @@ export class MeridianWorld {
                 await this.playPulse({ ...event.payload, rays: event.payload.rays }, effects);
                 for (const rift of rifts) {
                     if (generation !== this.animator.generation) return;
+                    if (rift.type === 'Rift Moved' && rift.payload.cause === 'crystal') {
+                        await this.crystalsToRift(event.payload.player, event.payload.rays);
+                        if (generation !== this.animator.generation) return;
+                    }
                     await this.playEvent(rift);
                 }
                 continue;
@@ -996,13 +1027,50 @@ export class MeridianWorld {
         void this.fx.ringWave(origin, color, 0.9, a, 0.45);
         const byKey = new Map<number, Meridian.MeridianEvent>();
         for (const e of effects) if ('position' in e.payload && e.payload.position) byKey.set(key(e.payload.position), e);
-        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey)));
+        if (pulse.queen) {
+            // A Crystal's pulse: a brighter burst at the source.
+            this.crystals.energize(key(position), 2.4);
+            this.fx.flash(origin.clone().setY(CRYSTAL_CORE_Y), color, 2, 0.4);
+        }
+        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey, pulse.queen ? pulse : undefined)));
         // Anything no ray reached (there shouldn't be any) still plays, so the scene stays honest.
         for (const e of byKey.values()) await this.playEvent(e);
     }
 
-    private async playRay(source: Position, ray: Meridian.PulseRay, effects: Map<number, Meridian.MeridianEvent>): Promise<void> {
-        const color = rayColor(ray);
+    /**
+     * v3.6: the pulser's Crystals that a pulse reached send their energy to
+     * the Rift, one mote each, before it moves: the ones a ray passed through,
+     * and (without conduction) one a ray stopped on.
+     */
+    private async crystalsToRift(player: PlayerSide, rays: Meridian.PulseRay[]): Promise<void> {
+        const a = this.animator;
+        const own = new Set(this.crystals.keysOf(player));
+        const reached: Position[] = [];
+        for (const ray of rays) {
+            const cells = ray.path.slice(0, conducted(ray));
+            const stop = ray.path.at(-1);
+            if (ray.end === 'blocked' && stop && own.has(key(stop))) cells.push(stop);
+            reached.push(...cells.filter(p => own.has(key(p))));
+        }
+        if (!reached.length) return;
+        const color = sideColor(player);
+        const orb = this.rift.orbPosition();
+        this.sound.play('rift-push', { volume: 0.7 });
+        await Promise.all(
+            reached.map((p, i) => {
+                this.crystals.energize(key(p), 2.2);
+                return a.wait(i * 0.06).then(ok => (ok ? this.fx.mote(cellCenter(p, CRYSTAL_CORE_Y), orb.clone(), color, a, 0.5) : undefined));
+            })
+        );
+    }
+
+    private async playRay(
+        source: Position,
+        ray: Meridian.PulseRay,
+        effects: Map<number, Meridian.MeridianEvent>,
+        queen?: { player: PlayerSide }
+    ): Promise<void> {
+        const color = rayColor(ray, queen);
         const from = cellCenter(source);
         const to = rayEnd(source, ray);
         const through = conducted(ray);
@@ -1061,9 +1129,9 @@ export class MeridianWorld {
                         : rift !== 0
                           ? ` · the Rift favors ${side(lead)}`
                           : ' · the Rift is even';
-                this.callbacks.banner(`Round ${round}`, `${side(lead)} leads${why}`);
+                this.callbacks.banner(`Cycle ${round}`, `${side(lead)} leads${why}`);
                 sfx('round-start');
-                this.callbacks.narrate(`Round ${round}: ${side(lead)} leads.`);
+                this.callbacks.narrate(`Cycle ${round}: ${side(lead)} leads.`);
                 await a.wait(0.5);
                 return;
             }
@@ -1087,19 +1155,20 @@ export class MeridianWorld {
             case 'Rune Placed': {
                 const { player, position, state, override, dieId, element, resonant, wild } = e.payload;
                 const crystals = this.mode === 'crystals';
-                const tone = wild
-                    ? ' A Wild never resonates: it enters Exhausted, no pulse.'
-                    : resonant === true
-                      ? crystals
-                          ? ' It resonates: Charged, and it pulses!'
-                          : ' It resonates!'
-                      : resonant === false
-                        ? crystals
-                            ? ' Off its element, it enters Exhausted, no pulse.'
-                            : ' Off its element, it enters Exhausted.'
-                        : '';
+                const o = this.shown?.options;
+                // v3.7: a Rune Cast still pulses, charging along + only.
+                const runePulse = !!o?.ladder && !!o.runePulse;
+                const tone = resonant
+                    ? crystals
+                        ? ' It resonates, and it pulses!'
+                        : ' It resonates!'
+                    : crystals
+                      ? runePulse
+                          ? ' Its pulse charges along +.'
+                          : ' No pulse.'
+                      : '';
                 this.callbacks.narrate(
-                    `${side(player)} places at ${Meridian.coordName(position)} with ${wild ? 'a Wild' : Meridian.faceName(element)}${override ? ' (Override)' : ''}.${tone}`
+                    `${side(player)} casts a ${state === 'active' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} with ${wild ? 'a Wild' : Meridian.faceName(element)}${override ? ' (Override)' : ''}.${tone}`
                 );
                 void this.dice.use(dieId, a);
                 const to = cellCenter(position, RUNE_Y);
@@ -1168,7 +1237,7 @@ export class MeridianWorld {
             case 'Rune Targeted': {
                 // v3.5: a die used on a Rune. Its light runs from the die to the Rune; the effect follows.
                 const { player, dieId, face, position, effect } = e.payload;
-                this.callbacks.narrate(`${side(player)} ${TARGET_VERB[effect]} ${Meridian.coordName(position)} with ${Meridian.faceName(face)}.`);
+                this.callbacks.narrate(`${side(player)} ${TARGET_VERB[effect]} ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: ${TARGET_RESULT[effect]}.`);
                 void this.dice.use(dieId, a);
                 const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
                 sfx('pulse', { rate: 1.35, volume: 0.7 });
@@ -1182,7 +1251,7 @@ export class MeridianWorld {
                 const token = this.tokens.get(k);
                 const at = cellCenter(position, RUNE_Y);
                 const color = MARK_COLOR.detonate!;
-                this.callbacks.narrate(`${side(player)} detonates ${Meridian.coordName(position)}: the Rune is lost, and it pulses from the empty square.`);
+                this.callbacks.narrate(`${side(player)} bursts ${Meridian.coordName(position)}: the Gem is lost, and it pulses from the empty square.`);
                 if (token) {
                     // Anticipation: the Rune trembles as its light swells.
                     void token.burst(a, 3);
@@ -1215,12 +1284,16 @@ export class MeridianWorld {
                 return;
             }
             case 'Rune Crystallized': {
-                const { owner, position, returned } = e.payload;
+                const { owner, position, returned, forged } = e.payload;
                 const k = key(position);
                 const token = this.tokens.get(k);
                 const color = sideColor(owner);
                 const at = cellCenter(position, CRYSTAL_CORE_Y);
-                this.callbacks.narrate(`${Meridian.coordName(position)} crystallizes: a Crystal for ${side(owner)}!`);
+                this.callbacks.narrate(
+                    forged
+                        ? `${Meridian.coordName(position)} evolves into an Atom for ${side(owner)}, and it pulses!`
+                        : `${Meridian.coordName(position)} evolves into an Atom for ${side(owner)}!`
+                );
                 // Anticipation: the Rune draws its light in and rises.
                 sfx('charge', { rate: 0.72 });
                 if (token) {
@@ -1253,13 +1326,73 @@ export class MeridianWorld {
                 }
                 return;
             }
+            case 'Crystal Built': {
+                // v3.6: both dice and a Rune from the supply pour into an empty square, and a Crystal forms there.
+                const { player, dieIds, element, position } = e.payload;
+                const k = key(position);
+                const color = sideColor(player);
+                const at = cellCenter(position, CRYSTAL_CORE_Y);
+                const name = Meridian.faceName(element);
+                this.callbacks.narrate(`${side(player)} builds an Atom on ${Meridian.coordName(position)} with ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name} pair!`);
+                sfx('crux-charge', { rate: 0.95 });
+                void this.board.flare(element, a);
+                const faces = dieIds.map(id => this.shown?.dice.find(d => d.id === id)?.face ?? element);
+                const generation = a.generation;
+                const supply = this.supplies[player].pop();
+                await Promise.all([
+                    ...dieIds.map((id, i) => {
+                        const from = this.dice.positionOf(id) ?? this.layout.rack[player].clone();
+                        void this.dice.use(id, a);
+                        return this.fx.mote(from, at, FACE_GLOW[faces[i]], a, 0.5);
+                    }),
+                    this.fx.mote(supply, at, color, a, 0.55),
+                ]);
+                if (generation !== a.generation) return;
+                this.crystals.add(k, player, 0);
+                sfx('overflow', { rate: 0.9 });
+                this.environment.surge(color, 0.45);
+                this.fx.flash(at, color, 2.6, 0.55);
+                this.fx.sparks(at, color, 22, 2.3, 0.8);
+                void this.fx.ringWave(cellCenter(position), PALETTE[element], 1.2, a, 0.55);
+                await this.crystals.grow(k, a, this.reducedMotion);
+                return;
+            }
+            case 'Crystal Cracked': {
+                // An attack splits an enemy Atom: it falls back to the tile as a Gem (v3.7) or a Rune (v3.6).
+                const { player, owner, position } = e.payload;
+                const state = e.payload.to ?? 'exhausted';
+                const k = key(position);
+                const at = cellCenter(position, CRYSTAL_CORE_Y);
+                const to = cellCenter(position, RUNE_Y);
+                this.callbacks.narrate(
+                    `${side(player)} strikes ${side(owner)}'s Atom on ${Meridian.coordName(position)}: Atom → ${state === 'active' ? 'Gem' : 'Rune'}.`
+                );
+                sfx('shatter', { rate: 1.18, volume: 0.8 });
+                this.environment.surge(FX_COLOR.strike, 0.3);
+                this.fx.flash(at, sideColor(owner), 2.2, 0.35);
+                this.fx.sparks(at, sideColor(owner), 24, 2.4, 0.7);
+                void this.fx.ringWave(cellCenter(position), FX_COLOR.strike, 0.9, a, 0.45);
+                this.crystals.remove(k);
+                const token = new RuneToken(this.kit, owner, state);
+                const drop = this.reducedMotion ? 0 : 0.55;
+                token.group.position.copy(to).setY(RUNE_Y + drop);
+                this.runes.add(token.group);
+                this.tokens.get(k)?.group.removeFromParent();
+                this.tokens.set(k, token);
+                const fell = await a.tween(0.3, k2 => (token.group.position.y = RUNE_Y + drop * (1 - k2)), ease.inQuad);
+                if (!fell) return;
+                token.group.position.copy(to);
+                sfx('exhaust', { rate: 0.85 });
+                void this.fx.ringWave(to, sideColor(owner), 0.6, a, 0.35);
+                return;
+            }
             case 'Crystal Transmuted': {
                 const { player, dieIds, element, position } = e.payload;
                 const k = key(position);
                 const color = sideColor(player);
                 const at = cellCenter(position, CRYSTAL_CORE_Y);
                 this.callbacks.narrate(
-                    `${side(player)} transmutes the Crystal at ${Meridian.coordName(position)} with a ${Meridian.faceName(element)} pair: its energy goes to the Rift.`
+                    `${side(player)} warps the Atom at ${Meridian.coordName(position)} with ${/^[AEIOU]/.test(Meridian.faceName(element)) ? 'an' : 'a'} ${Meridian.faceName(element)} pair: its energy goes to the Rift.`
                 );
                 sfx('crux-charge', { rate: 0.8 });
                 void this.board.flare(element, a);
@@ -1304,7 +1437,9 @@ export class MeridianWorld {
             }
             case 'Rallied': {
                 const { player, dieIds, element, flipped } = e.payload;
-                this.callbacks.narrate(`${side(player)} rallies ${Meridian.faceName(element)}: ${flipped} Rune${flipped === 1 ? '' : 's'} flip to Active.`);
+                this.callbacks.narrate(
+                    `${side(player)} rallies ${Meridian.faceName(element)}: ${flipped === 1 ? '1 Rune becomes a Gem' : `${flipped} Runes become Gems`}.`
+                );
                 dieIds.forEach(id => void this.dice.use(id, a));
                 sfx('crux-charge', { rate: 0.75 });
                 await this.board.flare(element, a);
@@ -1393,7 +1528,7 @@ export class MeridianWorld {
             }
             case 'Rift Pushed': {
                 const { player, dieId, face } = e.payload;
-                this.callbacks.narrate(`${side(player)} pushes the Rift with ${Meridian.faceName(face)}.`);
+                this.callbacks.narrate(`${side(player)} pushes the Rift with ${face === 'wild' ? 'a Wild' : Meridian.faceName(face)}.`);
                 void this.dice.use(dieId, a);
                 sfx('rift-push');
                 const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
@@ -1414,12 +1549,12 @@ export class MeridianWorld {
                 const token = this.tokens.get(key(position));
                 const at = cellCenter(position, RUNE_Y + 0.2);
                 if (cause === 'override') {
-                    this.callbacks.narrate(`${side(player)} Overrides, exhausting ${Meridian.coordName(position)}.`);
+                    this.callbacks.narrate(`${side(player)} Overrides: ${Meridian.coordName(position)} drops from Gem to Rune.`);
                     void this.fx.ringWave(cellCenter(position), FX_COLOR.override, 0.8, a, 0.5);
                     this.fx.sparks(at, FX_COLOR.override, 14, 1.4, 0.6);
                 } else {
                     void this.fx.cross(cellCenter(position), FX_COLOR.strike, a, 0.8);
-                    this.fx.flash(at, '#ff9a4d', 1.3);
+                    this.fx.flash(at, FX_COLOR.strike, 1.3);
                 }
                 sfx('exhaust', { rate: cause === 'override' ? 0.8 : 1 });
                 if (token) await token.flipTo('exhausted', a);
@@ -1430,7 +1565,7 @@ export class MeridianWorld {
                 const k = key(position);
                 const token = this.tokens.get(k);
                 const at = cellCenter(position, RUNE_Y);
-                this.callbacks.narrate(`Shatter at ${Meridian.coordName(position)}!`);
+                this.callbacks.narrate(`Strike at ${Meridian.coordName(position)}: the Rune breaks!`);
                 sfx('shatter', { rate: 0.92 + Math.random() * 0.16 });
                 this.environment.surge(FX_COLOR.shatter, 0.35);
                 if (token) {
@@ -1440,6 +1575,9 @@ export class MeridianWorld {
                     this.tokens.delete(k);
                 }
                 if (!(await a.wait(0.2))) return;
+                // v3.6: a Break with a die moves nothing, so no energy goes anywhere.
+                const o = this.shown?.options;
+                if (this.mode === 'crystals' && e.payload.cause === 'direct' && !o?.ladder && !o?.directShatterRift) return;
                 // Regions: the shatter feeds the lane of the square's element; lines and v3.5: the Rift.
                 const region = this.mode === 'regions' ? (this.shown?.board[position.row]?.[position.col]?.region ?? null) : null;
                 const target = region ? this.axis.markerPosition(region) : this.rift.orbPosition();
@@ -1458,31 +1596,33 @@ export class MeridianWorld {
                 await this.dice.sinkAll(a);
                 return;
             case 'Game Ended': {
-                const { winner, reason, crystals, ending } = e.payload;
+                const { winner, reason, crystals, ending, line } = e.payload;
                 const how =
-                    reason === 'rift-break'
+                    reason === 'alignment'
+                        ? 'Alignment'
+                        : reason === 'rift-break'
                         ? 'Rift Break'
                         : reason === 'crux-lock'
                           ? 'Crux Lock'
                           : reason === 'dominion'
                             ? 'Dominion'
                             : reason === 'crystals'
-                              ? 'Crystals'
+                              ? 'Atoms'
                               : 'Attrition';
-                // v3.5 by Crystals: what ended it, and the count.
+                // v3.5+ by Atoms: what ended it, and the count.
                 const tally = crystals ? `${crystals.light}–${crystals.dark}` : '';
                 const why = reason === 'crystals' && ending ? ENDING_TEXT[ending] : '';
                 if (winner === 'draw') {
-                    this.callbacks.narrate(why ? `${why}. Crystals ${tally}: the game is a draw.` : 'The game is a draw.');
-                    if (why) this.callbacks.banner('Draw', `Crystals ${tally} · ${why}`);
+                    this.callbacks.narrate(why ? `${why}. Atoms ${tally}: the game is a draw.` : 'The game is a draw.');
+                    if (why) this.callbacks.banner('Draw', `Atoms ${tally} · ${why}`);
                 } else {
-                    this.callbacks.narrate(why ? `${why}. ${side(winner)} wins by Crystals, ${tally}!` : `${side(winner)} wins by ${how}!`);
+                    this.callbacks.narrate(why ? `${why}. ${side(winner)} wins by Atoms, ${tally}!` : `${side(winner)} wins by ${how}!`);
                 }
                 sfx(winner !== 'draw' && (this.humanSide === null || winner === this.humanSide) ? 'win' : 'lose');
                 this.environment.setProgress(1);
                 if (winner !== 'draw') {
                     this.environment.surge(sideColor(winner), 1);
-                    this.callbacks.banner(`${side(winner)} wins`, why ? `by Crystals · ${tally} · ${why}` : `by ${how}`);
+                    this.callbacks.banner(`${side(winner)} wins`, why ? `by Atoms · ${tally} · ${why}` : `by ${how}`);
                     for (const [k, token] of this.tokens) {
                         if (token.owner !== winner) continue;
                         const at = cellCenter({ row: Math.floor(k / 4), col: k % 4 }, RUNE_Y + 0.2);
@@ -1496,7 +1636,13 @@ export class MeridianWorld {
                             this.fx.sparks(cellCenter({ row: Math.floor(k / 4), col: k % 4 }, CRYSTAL_CORE_Y), sideColor(winner), 14, 2.2, 0.9);
                         }
                     }
-                    if (reason !== 'crystals') {
+                    if (reason === 'alignment' && line) {
+                        // Alignment: light runs down the line of four Atoms, end to end, and each one blazes.
+                        const color = sideColor(winner);
+                        for (const p of line) this.crystals.energize(key(p), 3.4);
+                        void this.fx.beam(cellCenter(line[0], CRYSTAL_CORE_Y), cellCenter(line[3], CRYSTAL_CORE_Y), color, a, { width: 0.16, seconds: 0.7, y: CRYSTAL_CORE_Y });
+                        for (const p of line) this.fx.flash(cellCenter(p, CRYSTAL_CORE_Y), color, 2.4, 0.5);
+                    } else if (reason !== 'crystals') {
                         this.fx.flash(this.mode === 'regions' ? this.axis.centerPosition() : this.rift.orbPosition(), sideColor(winner), 3, 0.9);
                     }
                 }
@@ -1577,7 +1723,8 @@ export class MeridianWorld {
                 t.group.scale.setScalar(1);
             }
         }
-        for (const s of ['light', 'dark'] as const) this.supplies[s].setCount(state.supply[s], state.options.runesEnter);
+        // Supply coins show the lit face, like every Rune on the board.
+        for (const s of ['light', 'dark'] as const) this.supplies[s].setCount(state.supply[s], 'active');
 
         // The last round's dice sink away before Game Ended; leave them gone.
         const sunk = state.phase === 'game-over' && this.dice.count === 0;

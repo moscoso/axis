@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Meridian, PlayerSide } from 'axis-models';
 import { RUNE_H, RUNE_Y, SLAB_HALF, TILE_TOP } from './layout';
-import { DARK_RUNE, darkRuneGeometry, flatPlane, LIGHT_RUNE, lightRuneGeometry } from './piece-geometry';
-import { contactTexture, disposeMaps, poolTexture, RUNE_GLOW, runeFaceMaps, runeSideMaps, SurfaceMaps } from './piece-textures';
+import { DARK_RUNE, darkRuneGeometry, flatPlane, gemShardGeometry, LIGHT_RUNE, lightRuneGeometry } from './piece-geometry';
+import { contactTexture, disposeMaps, haloTexture, poolTexture, RUNE_GLOW, runeFaceMaps, runeSideMaps, SurfaceMaps } from './piece-textures';
 import { Animator, ease } from './tween';
 
 /**
@@ -12,34 +12,116 @@ import { Animator, ease } from './tween';
  */
 export const RUNE_YAW: Record<PlayerSide, number> = { light: 0, dark: Math.PI / 6 };
 
-/** How far a piece's centre sits above RUNE_Y so its lowest point (half its height down) rests on the tile. */
+/** How far a disc's centre sits above RUNE_Y so its lowest point (half its height down) rests on the tile. */
 const REST: Record<PlayerSide, number> = {
     light: LIGHT_RUNE.dome - RUNE_H / 2,
     dark: DARK_RUNE.table - RUNE_H / 2,
 };
-/** Emissive intensity of the face engraving and the waist seam at full glow. */
+/** Emissive intensity of the kit's lit face (the supply coins show it). */
 const FACE_LIGHT: Record<PlayerSide, number> = { light: 2.4, dark: 2.4 };
+/** Emissive intensity of a disc's waist seam while a charge gathers in it. */
 const SEAM_LIGHT: Record<PlayerSide, number> = { light: 2, dark: 2.6 };
 /** The kit's own (shared) seam: the dormant glimmer of coins in the supply. */
 const SEAM_DORMANT = 0.25;
-/** Light spilled on the tile under an Active Rune. */
-const POOL_OPACITY: Record<PlayerSide, number> = { light: 0.32, dark: 0.4 };
+/** A Rune on the board shows the lit face and keeps the supply coins' soft glimmer in its seam (a Rune has one look: no lit and unlit states any more). */
+const SEAM_IDLE = SEAM_DORMANT;
+/** The lit face's resting glow on a Rune, as on the supply coins. */
+const FACE_REST = 0.4;
+/** How much brighter a Rune's face grows (emissive intensity, a share of FACE_LIGHT) as a charge gathers in it. */
+const FACE_KINDLE = 0.5;
+/** Light spilled on the tile under a Gem. */
+const POOL_OPACITY: Record<PlayerSide, number> = { light: 0.5, dark: 0.62 };
 /**
- * An Exhausted Rune's band is tarnished: darker, rougher, its glaze dulled.
- * Values at glow 0; glow 1 restores the polished kit material.
+ * The ring of light on the tile under a Gem: its strength and its size. Its
+ * eight gaps lie on the board's axes and diagonals, the eight ways a Gem's
+ * pulse runs.
  */
-const TARNISH = { color: 0.55, roughness: 2.1, clearcoat: 0.25 };
-/** An Active Rune floats this far above its tile; an Exhausted one rests on it. */
-const ACTIVE_LIFT = 0.014;
+const HALO_OPACITY: Record<PlayerSide, number> = { light: 0.5, dark: 0.75 };
+const HALO_SCALE: Record<PlayerSide, number> = { light: 1.12, dark: 1.12 };
+/**
+ * The Gem floats with its girdle this far above where a Rune's centre rests
+ * (about 0.55 over the tile, so its lower point clears it), bobbing by `BOB`.
+ */
+const GEM_LIFT = 0.46;
+const BOB = 0.032;
+/**
+ * The Gem's shard spins about its own axis (radians per second; the sides
+ * turn opposite ways), and that axis leans a little (`TILT`) and slowly
+ * circles (`PRECESS`), so it sways as it spins.
+ */
+const SPIN: Record<PlayerSide, number> = { light: 1.0, dark: -0.8 };
+const TILT = 0.06;
+const PRECESS = 0.4;
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpAxis = new THREE.Vector3();
+const tmpLean = new THREE.Quaternion();
+const tmpSpin = new THREE.Quaternion();
+/** The Gem's inner light (emissive intensity) at full glow; Light's glow color is brighter, so it runs lower. */
+const GEM_LIGHT: Record<PlayerSide, number> = { light: 0.45, dark: 0.55 };
+/** Ghost previews are see-through. */
+const GHOST_OPACITY = 0.5;
+
+/**
+ * The Gem's surface, the floating shard's recipe: a deep, saturated body
+ * (amber for Light, violet for Dark) with a mirror finish, iridescent "fire",
+ * and large flat facets that each keep a shade of their own (`aFacet`), as
+ * light bounces inside a real gem, so bright and dark facets sweep past as it
+ * spins. Its inner light also varies by facet and is strongest along faces
+ * seen edge-on. The material's `emissiveIntensity` scales that light, so each
+ * Gem drives its own.
+ */
+function gemShardMaterial(side: PlayerSide, environment: THREE.Texture | null): THREE.MeshPhysicalMaterial {
+    const light = side === 'light';
+    const material = new THREE.MeshPhysicalMaterial({
+        color: light ? '#c46f00' : '#6a34f0',
+        emissive: light ? '#ff9a1f' : '#9466ff',
+        emissiveIntensity: 0,
+        roughness: 0.03,
+        metalness: 0.15,
+        ior: 1.9,
+        specularIntensity: 1,
+        clearcoat: light ? 0.6 : 1,
+        clearcoatRoughness: 0.02,
+        iridescence: 0.45,
+        iridescenceIOR: 1.6,
+        iridescenceThicknessMinimum: 140,
+        iridescenceThicknessMaximum: 520,
+        envMap: environment,
+        envMapIntensity: light ? 1.0 : 1.3,
+        flatShading: true,
+    });
+    const edgeLight = light ? '0.8' : '0.65';
+    material.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute float aFacet;\nvarying float vFacet;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacet = aFacet;');
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying float vFacet;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.3, 1.45, vFacet);')
+            .replace(
+                '#include <emissivemap_fragment>',
+                `#include <emissivemap_fragment>
+                {
+                    float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.0);
+                    totalEmissiveRadiance *= (0.55 + ${edgeLight} * edge) * mix(0.35, 1.7, vFacet * vFacet);
+                }`
+            );
+    };
+    material.customProgramCacheKey = () => `axis-gem-shard-${side}`;
+    return material;
+}
 
 /**
  * Shared geometry, materials and maps for Rune tokens, built once per world.
  *
- * Light is a round ivory piece in a gold bezel, domed on both faces; Dark an
- * octagonal obsidian gem with faceted crowns and a metal girdle. Each is
- * two-sided: group 1 (top) is the Active face, group 2 (bottom) the Exhausted
- * face, so a token or a supply coin turns over to change state (rotation.x 0
- * or π). `materials[side]` is [band, Active face, Exhausted face].
+ * A token is a Rune (tier 1) or a Gem (tier 2). The Rune is a flat engraved
+ * disc. Light's is a round ivory piece in a gold bezel, domed on both faces;
+ * Dark's an octagonal obsidian gem with faceted crowns and a metal girdle.
+ * Each disc is two-sided: group 1 (top) is the lit face, group 2 (bottom) the
+ * plain one. Supply coins turn over to show either (rotation.x 0 or π);
+ * tokens always show the plain face. `materials[side]` is [band, lit face,
+ * plain face]. The Gem is a floating crystal shard (`shardGeometry`), each with
+ * its own material from `gemMaterial`.
  */
 export class RuneKit {
     readonly geometry: Record<PlayerSide, THREE.BufferGeometry>;
@@ -49,7 +131,12 @@ export class RuneKit {
     readonly decal = flatPlane();
     readonly contactMaterial: THREE.MeshBasicMaterial;
     readonly poolTexture = poolTexture();
+    readonly haloTexture = haloTexture();
+    /** The Gem's shard; morph target 0 draws its points in. */
+    readonly shardGeometry = gemShardGeometry();
     private readonly maps: SurfaceMaps[] = [];
+    private environment: THREE.Texture | null = null;
+    private readonly gems = new Set<THREE.MeshPhysicalMaterial>();
 
     constructor() {
         this.geometry = { light: lightRuneGeometry(), dark: darkRuneGeometry(RUNE_YAW.dark) };
@@ -64,6 +151,30 @@ export class RuneKit {
             polygonOffsetFactor: -2,
             polygonOffsetUnits: -2,
         });
+    }
+
+    /**
+     * Gives the Gems their own reflections of `environment` (the scene's is
+     * dimmed for everything else), which is most of what makes them shine.
+     */
+    setEnvironment(environment: THREE.Texture | null): void {
+        this.environment = environment;
+        for (const material of this.gems) {
+            material.envMap = environment;
+            material.needsUpdate = true;
+        }
+    }
+
+    /** A new material for one Gem's shard, so each drives its own light. Hand it back with `release`. */
+    gemMaterial(side: PlayerSide): THREE.MeshPhysicalMaterial {
+        const material = gemShardMaterial(side, this.environment);
+        this.gems.add(material);
+        return material;
+    }
+
+    release(material: THREE.MeshPhysicalMaterial): void {
+        this.gems.delete(material);
+        material.dispose();
     }
 
     private build(side: PlayerSide): THREE.MeshPhysicalMaterial[] {
@@ -86,7 +197,7 @@ export class RuneKit {
                 emissive: glow ? RUNE_GLOW[side] : '#000000',
                 emissiveMap: glow ? maps.emissiveMap : null,
                 emissiveIntensity: glow ? FACE_LIGHT[side] : 0,
-                ...(dark ? { iridescence: 0.3, iridescenceMap: maps.orm, iridescenceIOR: 1.35, iridescenceThicknessRange: [160, 420] as [number, number] } : {}),
+                ...(dark ? { iridescence: 0.3, iridescenceMap: maps.orm, iridescenceIOR: 1.35, iridescenceThicknessMinimum: 160, iridescenceThicknessMaximum: 420 } : {}),
             });
         // The shared materials dress the supply coins: their light is held back.
         // Tokens clone them and drive their own light in `tick`.
@@ -104,44 +215,80 @@ export class RuneKit {
         }
         this.maps.forEach(disposeMaps);
         this.decal.dispose();
+        this.shardGeometry.dispose();
+        this.gems.forEach(m => m.dispose());
+        this.gems.clear();
         this.contactMaterial.map?.dispose();
         this.contactMaterial.dispose();
         this.poolTexture.dispose();
+        this.haloTexture.dispose();
     }
 }
 
+/** Sets a material's opacity, making it transparent only while it needs to be. */
+function setFade(material: THREE.Material, fade: number, ghost: boolean): void {
+    const transparent = ghost || fade < 0.999;
+    if (material.transparent !== transparent) {
+        material.transparent = transparent;
+        material.needsUpdate = true;
+    }
+    material.opacity = (ghost ? GHOST_OPACITY : 1) * fade;
+}
+
 /**
- * One Rune on the board (or flying to it, or a ghost previewing a placement).
+ * One Rune or Gem on the board (or flying to it, or a ghost previewing a
+ * placement). Engine state 'exhausted' is the Rune (tier 1), 'active' the
+ * Gem (tier 2).
  *
- * Active: the face engraving and the waist seam carry the side's inner light,
- * breathing slowly, with a pool of that light on the tile, and the piece rides
- * a hair above its tile. Exhausted: turned over to its matte face, engraving
- * dark, resting on the tile. Charging and exhausting turn it over with an
- * anticipation, an impact and a short settle.
+ * Rune: the engraved disc, plain face up, resting flat and still on the tile
+ * with its lit face up and a soft glow. Gem: a tall, double-pointed six-sided
+ * crystal floating upright over its tile, spinning on a slightly leaning,
+ * slowly circling axis and bobbing, its inner light breathing, over a pool of
+ * that light ringed by a broken circle whose eight gaps mark the ways its
+ * pulse runs.
+ *
+ * Charging, the disc lifts, light gathers in it, and it draws into the heart
+ * of the light as the shard grows out of it, its points extending, ending in a
+ * small flare. Struck, the shard jolts, its points draw in as its light dims,
+ * and it drops back into a disc with a dull settle.
  */
 export class RuneToken {
     readonly group = new THREE.Group();
-    /** Turns over (rotation.x) and hops; holds the coin. */
+    /** Bobs and squashes; holds the disc (the Rune) and the shard (the Gem). */
     readonly body = new THREE.Group();
     state: Meridian.RuneState;
     private readonly coin: THREE.Mesh;
-    /** Per-token copies (the band and the Active face), so each token's light is its own. */
+    /** Holds the shard where it floats; animations kick and drop it. */
+    private readonly shard = new THREE.Group();
+    /** The shard itself, spinning on its leaning axis inside `shard`. */
+    private readonly shardMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
+    /** How far the shard has turned on its own axis. */
+    private spin = Math.random() * Math.PI * 2;
+    /** Per-token copies, so each token's light (and fade) is its own. */
     private readonly band: THREE.MeshPhysicalMaterial;
     private readonly face: THREE.MeshPhysicalMaterial;
+    private readonly gem: THREE.MeshPhysicalMaterial;
     private readonly owned: THREE.Material[] = [];
     private readonly pool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
     private readonly contact: THREE.Mesh | null = null;
-    /** 0 Exhausted … 1 Active: the steady inner light. */
+    private readonly halo: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+    /** 0 Rune … 1 Gem: the steady inner light. */
     private glow: number;
     /** Transient light (a charge landing, an overflow), decaying in `tick`. */
     private flare = 0;
     /** Light from `burst`, driven by its tween. */
     private pulse = 0;
-    /** Extra seam light while a charge gathers. */
+    /** Light gathering in the disc while it charges. */
     private kindle = 0;
     /** A landing squash, decaying in `tick`. */
     private squash = 0;
-    private lift: number;
+    /** The disc's and the shard's sizes (0 gone … 1), and how far the shard's points reach (0 drawn in … 1). */
+    private discSize: number;
+    private shardSize: number;
+    private reach: number;
+    /** Opacity of the disc and the shard (a reduced-motion crossfade). */
+    private discFade = 1;
+    private shardFade = 1;
     private animating = false;
     private last = -1;
     /** Reduced motion, as last passed to `tick`. */
@@ -157,24 +304,28 @@ export class RuneToken {
         this.state = state;
         const shared = kit.materials[owner];
         this.band = shared[0].clone();
+        // A Rune has one look: the lit face (sun or crescent), glowing softly, brighter as a charge gathers in it.
         this.face = shared[1].clone();
+        this.face.emissiveIntensity = FACE_LIGHT[owner] * FACE_REST;
+        this.gem = kit.gemMaterial(owner);
         this.owned.push(this.band, this.face);
-        let materials: THREE.Material[] = [this.band, this.face, shared[2]];
         if (ghost) {
-            const exhausted = shared[2].clone();
-            this.owned.push(exhausted);
-            materials = [this.band, this.face, exhausted];
-            for (const m of materials) {
+            for (const m of [this.band, this.face, this.gem]) {
                 m.transparent = true;
-                m.opacity = 0.5;
+                m.opacity = GHOST_OPACITY;
                 m.depthWrite = false;
             }
         }
-        this.coin = new THREE.Mesh(kit.geometry[owner], materials);
-        this.coin.rotation.y = kit.yaw[owner];
+        // Tokens lie with group 2 up; both faces wear the lit face, so either side shows it.
+        this.coin = new THREE.Mesh(kit.geometry[owner], [this.band, this.face, this.face]);
+        this.coin.rotation.set(Math.PI, kit.yaw[owner], 0);
         this.coin.castShadow = !ghost;
         this.coin.receiveShadow = !ghost;
-        this.body.add(this.coin);
+        this.shardMesh = new THREE.Mesh(kit.shardGeometry, this.gem);
+        this.shardMesh.castShadow = !ghost;
+        this.shardMesh.receiveShadow = !ghost;
+        this.shard.add(this.shardMesh);
+        this.body.add(this.coin, this.shard);
         this.group.add(this.body);
 
         if (!ghost) {
@@ -196,79 +347,162 @@ export class RuneToken {
             this.contact = new THREE.Mesh(kit.decal, kit.contactMaterial);
             this.contact.scale.setScalar(owner === 'light' ? 0.92 : 0.98);
             this.contact.renderOrder = 1;
-            this.group.add(this.contact, this.pool);
+            const haloMaterial = new THREE.MeshBasicMaterial({
+                map: kit.haloTexture,
+                color: RUNE_GLOW[owner],
+                transparent: true,
+                opacity: 0,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+                polygonOffset: true,
+                polygonOffsetFactor: -4,
+                polygonOffsetUnits: -4,
+            });
+            this.owned.push(haloMaterial);
+            this.halo = new THREE.Mesh(kit.decal, haloMaterial);
+            this.halo.scale.setScalar(HALO_SCALE[owner]);
+            this.halo.renderOrder = 3;
+            this.group.add(this.contact, this.pool, this.halo);
         }
 
-        this.glow = state === 'active' ? 1 : 0;
-        this.lift = state === 'active' ? ACTIVE_LIFT : 0;
+        const gem = state === 'active';
+        this.glow = gem ? 1 : 0;
+        this.discSize = gem ? 0 : 1;
+        this.shardSize = gem ? 1 : 0;
+        this.reach = gem ? 1 : 0;
         this.pose();
         this.group.position.y = RUNE_Y;
     }
 
-    /** Snaps the body to the current state's resting pose. */
+    /** Snaps to the current state's resting pose. */
     private pose(): void {
-        const active = this.state === 'active';
-        this.body.rotation.set(active ? 0 : Math.PI, 0, 0);
+        const gem = this.state === 'active';
+        this.body.position.y = REST[this.owner];
         this.body.scale.setScalar(1);
-        this.body.position.y = REST[this.owner] + this.lift;
-        this.glow = active ? 1 : 0;
+        this.coin.position.y = 0;
+        this.shard.position.y = GEM_LIFT;
+        this.shard.rotation.set(0, 0, 0);
+        this.discSize = gem ? 0 : 1;
+        this.shardSize = gem ? 1 : 0;
+        this.reach = gem ? 1 : 0;
+        this.discFade = 1;
+        this.shardFade = 1;
+        this.glow = gem ? 1 : 0;
         this.kindle = 0;
+        this.apply();
+    }
+
+    /** Shows the disc and the shard at their sizes, reach and fades. */
+    private apply(): void {
+        this.coin.visible = this.discSize > 0.002 && this.discFade > 0.002;
+        this.coin.scale.setScalar(Math.max(0.002, this.discSize));
+        this.shard.visible = this.shardSize > 0.002 && this.shardFade > 0.002;
+        this.shard.scale.setScalar(Math.max(0.002, this.shardSize));
+        this.shardMesh.morphTargetInfluences![0] = 1 - this.reach;
+        setFade(this.band, this.discFade, this.ghost);
+        setFade(this.face, this.discFade, this.ghost);
+        setFade(this.gem, this.shardFade, this.ghost);
     }
 
     /**
-     * Turns the token over to `state`. Charging: it gathers (sinks, its seam
-     * kindling), springs up and over, and lands lit with a flare that settles.
-     * Exhausting: struck, it tumbles over low as its light gutters out and lands
-     * with a dull settle.
+     * Changes the token to `state`. Charging (Rune → Gem): the disc settles,
+     * lifts as light gathers in it, and blooms into the shard, ending with a
+     * small flare. Struck (Gem → Rune): the shard jolts, draws its points in as
+     * its light dims, and drops back into a disc with a dull settle.
      */
     async flipTo(state: Meridian.RuneState, animator: Animator): Promise<void> {
         if (state === this.state) return;
         this.state = state;
-        const rest = REST[this.owner];
-        const from = this.body.rotation.x;
-        const to = state === 'active' ? 0 : Math.PI;
         const glow0 = this.glow;
-        const lift0 = this.lift;
         this.animating = true;
         if (this.still) {
-            // Reduced motion: no hop or tumble; the light changes and the face swaps halfway.
+            // Reduced motion: no lift or drop; the disc and the shard crossfade where they rest.
+            const gem = state === 'active';
+            const fade0 = gem ? this.shardFade * this.shardSize : this.discFade * this.discSize;
+            this.body.position.y = REST[this.owner];
+            this.body.scale.setScalar(1);
+            this.coin.position.y = 0;
+            this.shard.position.y = GEM_LIFT;
+            this.discSize = this.shardSize = this.reach = 1;
             const done = await animator.tween(0.3, (_k, t) => {
-                this.glow = state === 'active' ? glow0 + (1 - glow0) * t : glow0 * (1 - t);
-                this.body.rotation.x = t < 0.5 ? from : to;
+                const f = fade0 + (1 - fade0) * t;
+                this.shardFade = gem ? f : 1 - f;
+                this.discFade = 1 - this.shardFade;
+                this.glow = gem ? glow0 + (1 - glow0) * t : glow0 * (1 - t);
+                this.apply();
             }, ease.linear);
-            if (done && state === 'active') this.flare = 0.4;
+            if (done && gem) this.flare = 0.4;
             return this.settle();
         }
         if (state === 'active') {
+            const shard0 = this.shardSize;
+            // Gather: the disc settles into the tile as its seam kindles.
             const gathered = await animator.tween(0.13, k => {
-                this.body.position.y = rest + lift0 - 0.012 * k;
                 this.body.scale.set(1 + 0.05 * k, 1 - 0.14 * k, 1 + 0.05 * k);
-                this.kindle = 0.9 * k;
+                this.body.position.y = REST[this.owner] - 0.01 * k;
+                this.kindle = 0.8 * k;
             }, ease.outQuad);
             if (!gathered) return this.settle();
-            const turned = await animator.tween(0.3, (_k, t) => {
-                const arc = Math.sin(t * Math.PI);
-                this.body.position.y = rest + 0.34 * arc + ACTIVE_LIFT * t;
-                this.body.rotation.x = from + (to - from) * ease.inOutCubic(t);
-                const stretch = Math.max(0, 1 - t * 3);
+            // Lift: it springs off the tile, light gathering in it and under it.
+            const rose = await animator.tween(0.24, (k, t) => {
+                const stretch = Math.max(0, 1 - t * 2.5);
                 this.body.scale.set(1 - 0.04 * stretch, 1 + 0.1 * stretch, 1 - 0.04 * stretch);
-                this.glow = glow0 + (1 - glow0) * ease.inQuad(t);
-                this.kindle = 0.9 * (1 - t);
+                this.body.position.y = REST[this.owner] - 0.01 * (1 - t);
+                this.coin.position.y = GEM_LIFT * k;
+                this.coin.rotation.z = 0.06 * Math.sin(t * Math.PI);
+                this.kindle = 0.8 + 0.8 * t;
+                this.glow = glow0 + (0.35 - glow0) * t;
+                this.apply();
+            }, ease.outCubic);
+            if (!rose) return this.settle();
+            // Bloom: the disc draws into the heart of the light as the shard grows out of it, its points extending.
+            this.shard.position.y = GEM_LIFT;
+            const bloomed = await animator.tween(0.42, (_k, t) => {
+                this.body.scale.setScalar(1);
+                this.discSize = 1 - ease.inQuad(Math.min(1, t / 0.5));
+                this.shardSize = shard0 + (1 - shard0) * ease.outBack(Math.min(1, t / 0.5));
+                this.reach = ease.outCubic(THREE.MathUtils.clamp((t - 0.25) / 0.75, 0, 1));
+                this.kindle = 1.6 * (1 - t);
+                this.glow = 0.35 + 0.65 * t;
+                this.flare = 0.5 * Math.sin(t * Math.PI);
+                this.apply();
             }, ease.linear);
-            if (!turned) return this.settle();
-            this.lift = ACTIVE_LIFT;
-            this.flare = 0.8;
-            this.squash = 1;
+            if (!bloomed) return this.settle();
+            this.flare = 0.9;
+            this.squash = 0.6;
         } else {
-            const turned = await animator.tween(0.34, (_k, t) => {
-                const arc = Math.sin(t * Math.PI);
-                this.body.position.y = rest + lift0 * (1 - t) + 0.2 * arc;
-                this.body.rotation.x = from + (to - from) * ease.inOutCubic(t);
-                this.body.rotation.z = 0.16 * Math.sin(t * Math.PI * 2) * (1 - t);
-                this.glow = glow0 * Math.max(0, 1 - t * 2.4);
+            const disc0 = this.discSize;
+            // Struck: the shard jolts, knocked down and askew, its light guttering.
+            const struck = await animator.tween(0.12, (_k, t) => {
+                const kick = Math.sin(t * Math.PI);
+                this.shard.rotation.set(0.12 * kick, 0, -0.22 * kick);
+                this.shard.position.y = GEM_LIFT - 0.025 * t;
+                this.glow = glow0 * (1 - 0.4 * t);
+                this.flare = 0;
+                this.apply();
             }, ease.linear);
-            if (!turned) return this.settle();
-            this.lift = 0;
+            if (!struck) return this.settle();
+            // Its points draw in as its light dims.
+            const drew = await animator.tween(0.2, (k, t) => {
+                this.shard.rotation.set(0, 0, 0.05 * Math.sin(t * Math.PI * 2) * (1 - t));
+                this.reach = 1 - k;
+                this.shardSize = 1 - 0.3 * k;
+                this.shard.position.y = GEM_LIFT - 0.025 - 0.03 * k;
+                this.glow = glow0 * 0.6 * (1 - t);
+                this.apply();
+            }, ease.inOutCubic);
+            if (!drew) return this.settle();
+            // It drops, dulling into the disc, which lands flat on the tile.
+            const from = GEM_LIFT - 0.055;
+            const fell = await animator.tween(0.24, (k, t) => {
+                this.shardSize = 0.7 * (1 - Math.min(1, t * 2.5));
+                this.discSize = disc0 + (1 - disc0) * (0.25 + 0.75 * ease.outCubic(Math.min(1, t * 1.4)));
+                this.coin.position.y = from * (1 - k);
+                this.shard.position.y = from * (1 - k);
+                this.glow = 0;
+                this.apply();
+            }, ease.inQuad);
+            if (!fell) return this.settle();
             this.flare = 0;
             this.squash = 0.7;
         }
@@ -277,7 +511,7 @@ export class RuneToken {
 
     private settle(): void {
         this.animating = false;
-        this.lift = this.state === 'active' ? ACTIVE_LIFT : 0;
+        this.coin.rotation.z = 0;
         this.pose();
     }
 
@@ -290,7 +524,7 @@ export class RuneToken {
         }
         this.state = state;
         this.animating = false;
-        this.lift = state === 'active' ? ACTIVE_LIFT : 0;
+        this.coin.rotation.z = 0;
         this.pose();
     }
 
@@ -306,34 +540,50 @@ export class RuneToken {
         this.still = reducedMotion;
         this.flare = Math.max(0, this.flare - dt * 2.4);
         this.squash = Math.max(0, this.squash - dt * 7);
-        const breathe = reducedMotion ? 1 : 1 + 0.1 * Math.sin(time * 1.7 + this.phase);
+        const breathe = reducedMotion ? 1 : 1 + 0.12 * Math.sin(time * 1.5 + this.phase);
+        // The shard spins on its leaning, slowly circling axis (only a Gem; it stops with reduced motion).
+        if (!reducedMotion) this.spin += dt * SPIN[this.owner] * this.glow;
+        const lean = reducedMotion ? 0 : TILT * this.glow;
+        const circle = this.phase + time * PRECESS;
+        tmpLean.setFromAxisAngle(tmpAxis.set(Math.cos(circle), 0, Math.sin(circle)), lean);
+        this.shardMesh.quaternion.multiplyQuaternions(tmpLean, tmpSpin.setFromAxisAngle(UP, this.spin));
         const light = this.glow * breathe + this.flare + this.pulse;
-        this.face.emissiveIntensity = FACE_LIGHT[this.owner] * light;
-        this.band.emissiveIntensity = SEAM_LIGHT[this.owner] * (light + this.kindle) + SEAM_DORMANT * (1 - this.glow);
-        const g = THREE.MathUtils.clamp(this.glow, 0, 1);
-        this.band.color.setScalar(TARNISH.color + (1 - TARNISH.color) * g);
-        this.band.roughness = TARNISH.roughness + (1 - TARNISH.roughness) * g;
-        this.band.clearcoat = TARNISH.clearcoat + (1 - TARNISH.clearcoat) * g;
+        // Strong light rises more gently in the shard itself, so a burst doesn't blow it out to a blob.
+        this.gem.emissiveIntensity = GEM_LIGHT[this.owner] * (light > 1.6 ? 1.6 + (light - 1.6) * 0.45 : light);
+        // The disc keeps its lit face and soft seam; both brighten while a charge gathers (or a burst runs through it).
+        const charge = this.kindle + this.pulse * (1 - this.shardSize);
+        this.band.emissiveIntensity = SEAM_LIGHT[this.owner] * charge + SEAM_IDLE;
+        this.face.emissiveIntensity = FACE_LIGHT[this.owner] * (FACE_REST + FACE_KINDLE * charge);
         if (!this.animating) {
             const s = Math.sin(this.squash * Math.PI) * this.squash;
             this.body.scale.set(1 + 0.04 * s, 1 - 0.1 * s, 1 + 0.04 * s);
-            this.body.position.y = REST[this.owner] + this.lift - 0.006 * s;
+            // Only a Gem bobs; a Rune lies still.
+            const bob = reducedMotion ? 0 : BOB * this.glow * Math.sin(time * 1.15 + this.phase);
+            this.body.position.y = REST[this.owner] + bob - 0.006 * s;
         }
-        if (this.pool && this.contact) {
+        if (this.pool && this.contact && this.halo) {
             // Decals lie on the tile under the token, and only while it is over the board.
             const p = this.group.position;
             const near = Math.abs(p.x) < SLAB_HALF && Math.abs(p.z) < SLAB_HALF ? Math.max(0, 1 - Math.abs(p.y - RUNE_Y) / 0.3) : 0;
             const y = (TILE_TOP + 0.004 - p.y) / Math.max(0.01, this.group.scale.y);
             this.pool.position.y = y + 0.001;
             this.contact.position.y = y;
+            this.halo.position.y = y + 0.002;
             this.contact.visible = near > 0.01;
-            this.contact.scale.setScalar((this.owner === 'light' ? 0.92 : 0.98) * (0.6 + 0.4 * near));
-            this.pool.material.opacity = POOL_OPACITY[this.owner] * near * Math.min(2.5, this.glow * breathe + 0.6 * (this.flare + this.pulse));
+            // A floating piece's shadow is smaller and softer.
+            const lifted = this.shardSize >= this.discSize ? this.shard.position.y : this.coin.position.y;
+            const hover = Math.max(0, this.body.position.y - REST[this.owner] + lifted);
+            this.contact.scale.setScalar((this.owner === 'light' ? 0.92 : 0.98) * (0.6 + 0.4 * near) * Math.max(0.55, 1 - 2.5 * hover));
+            const spill = this.glow * breathe + 0.6 * (this.flare + this.pulse);
+            this.pool.material.opacity = POOL_OPACITY[this.owner] * near * Math.min(2.5, spill);
             this.pool.visible = this.pool.material.opacity > 0.002;
+            this.halo.material.opacity = HALO_OPACITY[this.owner] * near * Math.min(2, this.glow * breathe + 0.5 * (this.flare + this.pulse));
+            this.halo.visible = this.halo.material.opacity > 0.002;
         }
     }
 
     dispose(): void {
         this.owned.forEach(m => m.dispose());
+        this.kit.release(this.gem);
     }
 }

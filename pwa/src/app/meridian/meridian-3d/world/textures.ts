@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Meridian, PlayerSide } from 'axis-models';
+import { ACTION_COLOR } from './mark-colors';
 
 /** The 2D palette from `styles.scss`, as numbers for three.js. */
 export const PALETTE = {
@@ -18,12 +19,16 @@ export const PALETTE = {
 
 export const faceColor = (f: Meridian.Face): THREE.Color => new THREE.Color(PALETTE[f]);
 
-/** Effect colors shared by the preview markers and the live effects. */
+/**
+ * Effect colors shared by the preview markers and the live effects. A charge
+ * (+ rays) and an attack (× rays, every knock-down) wear their actions' colors
+ * from `mark-colors.ts`; Overflow and Override are v1.x's own.
+ */
 export const FX_COLOR = {
-    charge: '#7dffb0',
+    charge: ACTION_COLOR.activate,
     overflow: '#ffd25a',
-    strike: '#ff5a6e',
-    shatter: '#ff3355',
+    strike: ACTION_COLOR.strike,
+    shatter: ACTION_COLOR.shatter,
     override: '#c78bff',
 } as const;
 
@@ -383,17 +388,25 @@ export function frameTexture(): THREE.Texture {
 
 export type MarkerKind = Meridian.EffectKind | 'rift';
 
+/**
+ * Each effect's chip, in its action's name and color (`mark-colors.ts`): a
+ * charge is a Charge, every knock-down a Strike (a Rune it breaks says so),
+ * a Gem charged again an Evolve. The Rift's chip wears the Rift gold of Push.
+ */
 const MARKER: Record<MarkerKind, { text: string; color: string }> = {
     placed: { text: '', color: '#ffffff' },
-    charged: { text: '+ Charge', color: FX_COLOR.charge },
+    charged: { text: '+ Charge', color: ACTION_COLOR.activate },
     overflow: { text: 'Overflow', color: FX_COLOR.overflow },
-    exhausted: { text: '× Exhaust', color: '#ff9a4d' },
-    shattered: { text: 'Shatter', color: FX_COLOR.shatter },
+    exhausted: { text: '× Strike', color: ACTION_COLOR.strike },
+    shattered: { text: '× Breaks', color: ACTION_COLOR.shatter },
     override: { text: 'Override', color: FX_COLOR.override },
-    crystallized: { text: '◆ Crystal', color: '#ffe08a' },
-    detonated: { text: 'Detonate', color: '#ffd25a' },
-    transmuted: { text: 'Transmute', color: '#8fe3ff' },
-    rift: { text: 'Rift', color: FX_COLOR.overflow },
+    crystallized: { text: '◆ Evolve', color: ACTION_COLOR.forge },
+    forged: { text: '◆ Evolve', color: ACTION_COLOR.forge },
+    built: { text: '◆ Build', color: ACTION_COLOR.build },
+    cracked: { text: '× Strike', color: ACTION_COLOR.crack },
+    detonated: { text: 'Burst', color: ACTION_COLOR.detonate },
+    transmuted: { text: 'Warp', color: ACTION_COLOR.transmute },
+    rift: { text: 'Rift', color: ACTION_COLOR.push },
 };
 
 /** A pill-shaped chip floating over a square in the move preview. */

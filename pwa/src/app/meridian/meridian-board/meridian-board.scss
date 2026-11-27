@@ -1,10 +1,11 @@
 :host { display: block; }
 
+// Chess-style guides on all four edges: files along the top and bottom, ranks down both sides.
 .grid {
     display: grid;
-    grid-template-columns: 1.4rem repeat(4, minmax(0, 1fr));
+    grid-template-columns: 1.2rem repeat(4, minmax(0, 1fr)) 1.2rem;
     gap: 6px;
-    width: min(92vw, 520px);
+    width: min(92vw, 540px);
 }
 
 .axis {
@@ -117,10 +118,8 @@
     color: #fff;
 }
 .badge + .badge { top: 24px; }
-.badge[data-kind='charged'] { background: #2f8f4e; }
+// Action badges (Charge, Strike, …) wear their action's color: see meridian-board-crystals.scss.
 .badge[data-kind='overflow'] { background: #b88a12; }
-.badge[data-kind='exhausted'] { background: #b5582a; }
-.badge[data-kind='shattered'] { background: #b0263a; }
 .badge[data-kind='override'] { background: #4b4f6b; }
 .preview .badge { outline: 2px dashed rgba(255, 255, 255, 0.7); }
 

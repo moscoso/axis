@@ -61,11 +61,11 @@ h3 {
     box-shadow: 0 0 18px color-mix(in srgb, var(--el) 25%, transparent);
 }
 .title { font-family: var(--font-display); font-size: 1rem; letter-spacing: 0.08em; margin-bottom: 4px !important; }
-.line { font-size: 0.76rem; line-height: 1.4; color: rgba(243, 236, 220, 0.82); & + .line { margin-top: 3px !important; } }
+.line { font-size: 0.76rem; line-height: 1.4; color: rgba(243, 236, 220, 0.82); & + .line { margin-top: 3px !important; } b { font-weight: 700; } }
 .em { color: var(--el); font-weight: 600; }
 .swap { align-self: flex-start; padding: 0 10px; font-size: 0.7rem; font-weight: 500; }
 
-// v3.5: what the selected die's lit squares do, in the board marks' colors.
+// v3.5+: what the selected die's lit squares do, in the board marks' colors.
 .legend {
     display: flex;
     flex-wrap: wrap;
@@ -77,6 +77,7 @@ h3 {
     color: hud.$dim;
     li { display: flex; align-items: center; gap: 5px; }
     i { width: 9px; height: 9px; border: 1.5px solid var(--el); border-radius: 2px; box-shadow: 0 0 6px var(--el); }
+    .dim i { opacity: 0.45; box-shadow: none; }
     b { color: #fff; }
 }
 .targets { display: flex; flex-wrap: wrap; gap: 6px; }

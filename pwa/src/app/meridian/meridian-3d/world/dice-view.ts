@@ -144,6 +144,10 @@ class DieMesh {
     flash = 0;
     /** A landing squash, decaying in `tick`. */
     squash = 0;
+    /** 0…1: how far into its chosen pose (turning, swaying, glowing) the die is, eased in `tick`. */
+    chosen = 0;
+    /** Its slow turn about the vertical while chosen (radians); it settles back to a whole turn after. */
+    turn = 0;
 
     constructor(
         readonly id: number,
@@ -218,7 +222,9 @@ class DieMesh {
  * filled with its element's enamel and light. At rest the rolled face carries
  * the light; while tumbling every face glows dimly; a die you can take
  * breathes, a hovered one rises, the selected one rises further over a
- * turning sigil, and a spent one dims and sinks into its socket.
+ * turning sigil, and a spent one dims and sinks into its socket. A chosen die
+ * (or both dice of a chosen pair) also turns slowly on its top face, sways,
+ * and glows through every face with a slow pulse.
  */
 export class DiceView {
     readonly group = new THREE.Group();
@@ -236,6 +242,10 @@ export class DiceView {
     private layout!: Layout;
     private clickable = new Set<number>();
     private selected: number | null = null;
+    private readonly swayQ = new THREE.Quaternion();
+    private readonly swayE = new THREE.Euler();
+    /** Both dice of a chosen pair: they rise together, without the single die's sigil. */
+    private paired: ReadonlySet<number> = new Set();
     private hovered: number | null = null;
     private time = 0;
     /** Plays the throw and the clatter, timed to the physics. */
@@ -670,10 +680,11 @@ export class DiceView {
         return [...this.dice.values()].map(d => d.mesh);
     }
 
-    setInteraction(clickable: Set<number>, selected: number | null, hovered: number | null): void {
+    setInteraction(clickable: Set<number>, selected: number | null, hovered: number | null, paired: ReadonlySet<number> = new Set()): void {
         this.clickable = clickable;
         this.selected = selected;
         this.hovered = hovered;
+        this.paired = paired;
     }
 
     /** Lights the rack of the player whose decision it is (null: nobody). */
@@ -704,23 +715,34 @@ export class DiceView {
 
         let sigilTarget: DieMesh | null = null;
         for (const die of this.list) {
-            const selected = this.selected === die.id;
+            const selected = this.selected === die.id || this.paired.has(die.id);
             const clickable = this.clickable.has(die.id);
             const hovered = clickable && this.hovered === die.id;
-            if (selected) sigilTarget = die;
+            if (this.selected === die.id) sigilTarget = die;
             const bob = selected && !reducedMotion ? Math.sin(this.time * 2.2) * 0.025 : 0;
             const lift = (selected ? 0.3 + bob : hovered ? 0.13 : 0) - (die.used ? 0.2 : 0);
             die.lift += (lift - die.lift) * Math.min(1, dt * 10);
 
-            const top = die.used ? LEVEL.used : selected ? LEVEL.selected : hovered ? LEVEL.hovered : clickable ? LEVEL.clickable + 0.12 * (breathe - 0.5) : LEVEL.top;
-            const sideLevel = die.used ? LEVEL.usedSide : LEVEL.side;
+            // Chosen: the light swells and ebbs, and spreads to every face.
+            die.chosen += ((selected && !die.used ? 1 : 0) - die.chosen) * Math.min(1, dt * 5);
+            const glow = reducedMotion ? 1 : 1 + 0.22 * Math.sin(this.time * 3.1 + die.id);
+            const top = die.used
+                ? LEVEL.used
+                : selected
+                  ? LEVEL.selected * glow
+                  : hovered
+                    ? LEVEL.hovered
+                    : clickable
+                      ? LEVEL.clickable + 0.12 * (breathe - 0.5)
+                      : LEVEL.top;
+            const sideLevel = die.used ? LEVEL.usedSide : LEVEL.side + 0.32 * die.chosen * glow;
             const k = Math.min(1, dt * 9);
             die.topLevel += (LEVEL.tumbling + (top - LEVEL.tumbling) * die.reveal - die.topLevel) * k;
             die.sideLevel += (LEVEL.tumbling + (sideLevel - LEVEL.tumbling) * die.reveal - die.sideLevel) * k;
             die.flash = Math.max(0, die.flash - dt * 2);
             die.applyLight();
 
-            const pool = die.used ? 0 : selected ? POOL.selected : hovered ? POOL.hovered : clickable ? POOL.clickable * (0.75 + 0.5 * breathe) : 0;
+            const pool = die.used ? 0 : selected ? POOL.selected * glow : hovered ? POOL.hovered : clickable ? POOL.clickable * (0.75 + 0.5 * breathe) : 0;
             die.poolLevel += (pool + die.flash * 0.4 - die.poolLevel) * k;
 
             die.squash = Math.max(0, die.squash - dt * 6);
@@ -728,6 +750,20 @@ export class DiceView {
                 const s = Math.sin(die.squash * Math.PI) * die.squash;
                 die.mesh.scale.set(1 + 0.04 * s, 1 - 0.07 * s, 1 + 0.04 * s);
                 die.mesh.position.y = die.home.y + die.lift - (0.07 * s * DIE) / 2;
+                // Chosen: it turns slowly on its top face and sways; let go, it settles back square.
+                if (selected && !reducedMotion) die.turn += dt * 0.8;
+                else {
+                    const rest = Math.round(die.turn / (Math.PI * 2)) * Math.PI * 2;
+                    die.turn += (rest - die.turn) * Math.min(1, dt * 3);
+                    if (Math.abs(rest - die.turn) < 1e-3) die.turn = 0;
+                }
+                const sway = reducedMotion ? 0 : die.chosen;
+                this.swayE.set(
+                    0.11 * sway * Math.sin(this.time * 1.6 + die.id * 1.3),
+                    die.turn,
+                    0.08 * sway * Math.cos(this.time * 1.25 + die.id * 2.1)
+                );
+                die.mesh.quaternion.copy(die.homeQ).premultiply(this.swayQ.setFromEuler(this.swayE));
             }
 
             // Decals on the surface it rests on, fading as it rises.

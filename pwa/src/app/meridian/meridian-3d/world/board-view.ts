@@ -13,9 +13,11 @@ import { Animator, ease } from './tween';
 
 /**
  * How a square is highlighted for the current selection. v1.x and v2.0 use
- * `target`, `aim` and `override-source` in the selection's color. v3.5 names
- * what the square would do: Inscribe (or resonate) on an empty square;
- * Activate, Detonate, Strike or Shatter a Rune; Transmute your Crystal.
+ * `target`, `aim` and `override-source` in the selection's color. v3.5+ names
+ * what the square would do, in the engine's words: Cast (`inscribe`, or
+ * `resonate` for a Gem) on an empty square; Charge (`activate`), Evolve
+ * (`forge`), Burst (`detonate`) or Strike (`strike`, `shatter`, `crack`) a
+ * piece; Warp (`transmute`) your Atom; Build (`build`) an Atom on an empty square.
  */
 export type CellMark =
     | 'target'
@@ -25,12 +27,21 @@ export type CellMark =
     | 'resonate'
     | 'activate'
     | 'detonate'
+    | 'forge'
+    | 'crack'
     | 'strike'
     | 'shatter'
-    | 'transmute';
+    | 'transmute'
+    | 'build';
 
-/** v3.5: each Rune and Crystal action's own color, so a selection's targets read at a glance. */
-export const MARK_COLOR: Partial<Record<CellMark, string>> = ACTION_COLOR;
+/**
+ * Each action's own color (`mark-colors.ts`), so a selection's targets read at
+ * a glance. Casts are left out here: their squares take the selection's Cast
+ * color (`setMarks`) and step back while a resonant square (a Gem) is on offer.
+ */
+export const MARK_COLOR: Partial<Record<CellMark, string>> = Object.fromEntries(
+    Object.entries(ACTION_COLOR).filter(([kind]) => kind !== 'inscribe' && kind !== 'resonate' && kind !== 'push')
+);
 
 /** The frame's top; the tiles sit lower, in a well, with their tops at TILE_TOP. */
 const FRAME_TOP = 0.42;
@@ -243,9 +254,16 @@ export class BoardView {
         }
     }
 
-    /** A–D along Dark's edge and 1–4 along the left, engraved in gold on the frame: one mesh over one atlas. */
+    /**
+     * Chess-style coordinates engraved in gold on the frame, one mesh over one
+     * atlas: files A–D along both Dark's (far) and Light's (near) edges, ranks
+     * 1–4 along both the left and right edges, rank 1 nearest Light. Names
+     * come from `Meridian.coordName`, so they always match the HUD's.
+     */
     private buildLabels(): void {
-        const texts = ['A', 'B', 'C', 'D', '1', '2', '3', '4'];
+        const files = [0, 1, 2, 3].map(col => Meridian.coordName({ row: 0, col }).charAt(0));
+        const ranks = [0, 1, 2, 3].map(row => Meridian.coordName({ row, col: 0 }).slice(1));
+        const texts = [...files, ...ranks];
         const cellW = 128;
         const cellH = 112;
         const atlas = document.createElement('canvas');
@@ -270,17 +288,17 @@ export class BoardView {
         const positions: number[] = [];
         const uvs: number[] = [];
         const index: number[] = [];
-        texts.forEach((_, i) => {
-            const cx = i < 4 ? cellX(i) : -at;
-            const cz = i < 4 ? -at : cellZ(i - 4);
+        /** Glyph `i` of the atlas at (cx, cz), flat on the frame and reading upright from Light's side (the camera's). */
+        const quad = (i: number, cx: number, cz: number) => {
             const u0 = i / texts.length;
             const u1 = (i + 1) / texts.length;
             const base = positions.length / 3;
-            // Flat on the frame, reading upright from Light's side.
             positions.push(cx - w / 2, y, cz + h / 2, cx + w / 2, y, cz + h / 2, cx + w / 2, y, cz - h / 2, cx - w / 2, y, cz - h / 2);
             uvs.push(u0, 0, u1, 0, u1, 1, u0, 1);
             index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        });
+        };
+        for (let col = 0; col < 4; col++) for (const cz of [-at, at]) quad(col, cellX(col), cz);
+        for (let row = 0; row < 4; row++) for (const cx of [-at, at]) quad(4 + row, cx, cellZ(row));
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));

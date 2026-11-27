@@ -16,6 +16,7 @@ import {
 import { Meridian, Position } from 'axis-models';
 import { cellKey, MeridianChange, MeridianController, Target } from '../meridian.controller';
 import type { CellMark } from './world/board-view';
+import { ACTION_COLOR } from './world/mark-colors';
 import { FX_COLOR, PALETTE } from './world/textures';
 import { Interaction, MeridianWorld, PulseShape, WorldChange } from './world/world';
 
@@ -24,8 +25,8 @@ export interface Banner {
     subtitle: string;
 }
 
-/** v3.5's target kinds (from `targetKinds`), each with its own mark. */
-const KIND_MARKS = new Set<string>(['inscribe', 'resonate', 'activate', 'detonate', 'strike', 'shatter', 'transmute']);
+/** v3.5+'s target kinds (from `targetKinds`), each with its own mark and color (`mark-colors.ts`). */
+const KIND_MARKS = new Set<string>(['inscribe', 'resonate', 'activate', 'detonate', 'forge', 'strike', 'shatter', 'crack', 'transmute', 'build']);
 
 const markOf = (t: Target | undefined, kind?: string): CellMark | null =>
     !t
@@ -88,7 +89,9 @@ export class MeridianStage {
         const transmute = new Set(this.transmutes().map(a => cellKey(a.target)));
         if (!die) for (const k of transmute) marks.set(k, 'transmute');
         let markColor = '#ffffff';
-        if (die && s && g.overrideMode()) markColor = FX_COLOR.override;
+        // v3.5+: an empty square is a Cast, whatever the die, so it wears the Cast color.
+        if (s && Meridian.isCrystals(s)) markColor = ACTION_COLOR.inscribe;
+        else if (die && s && g.overrideMode()) markColor = FX_COLOR.override;
         else if (die?.face === 'wild') markColor = PALETTE.wild;
         else if (die && s && !Meridian.isElement(die.face)) markColor = die.face === s.turn ? FX_COLOR.charge : FX_COLOR.strike;
 
@@ -108,7 +111,7 @@ export class MeridianStage {
         let pulse: PulseShape | null = null;
         for (const e of preview?.lastEvents ?? []) {
             if (e.type === 'Pulse Fired' && e.payload.rays) {
-                pulse = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays };
+                pulse = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays, queen: e.payload.queen };
                 break;
             }
         }
@@ -124,6 +127,7 @@ export class MeridianStage {
             hoveredLane: g.hoveredLane(),
             clickableDice,
             selectedDie: die?.id ?? null,
+            pairDice: g.selectedPair()?.map(d => d.id) ?? [],
             preview:
                 s && action && preview
                     ? {
@@ -237,14 +241,9 @@ export class MeridianStage {
         else if (g.hoveredMove()?.type === 'transmute') g.hoveredMove.set(null);
     }
 
-    /** Taps go to the controller; a Crystal tapped for Transmute first takes up a die, since it spends both. */
+    /** Taps go to the controller (its targets include Warps and Builds with no single die chosen). */
     private onCell(p: Position): void {
-        const g = this.game;
-        if (!g.selectedDie() && this.transmuteAt(p)) {
-            const held = g.heldNow()[0];
-            if (held) g.onHandDie(held);
-        }
-        g.onCell(p);
+        this.game.onCell(p);
     }
 
     private onDie(id: number): void {

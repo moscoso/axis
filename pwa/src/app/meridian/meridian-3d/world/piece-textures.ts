@@ -356,10 +356,12 @@ function crazing(seed: number) {
 export const RUNE_GLOW: Record<PlayerSide, string> = { light: '#ffa443', dark: '#8f6bff' };
 
 /**
- * The face of a Rune. Light: an ivory glaze. Active shows a gold-inlaid sun lit
- * from within; Exhausted an eclipse (a dark disc in a dull ring, no rays) on
- * matte, crazed ivory. Dark: polished obsidian inside a metal octagon. Active
- * shows a luminous violet crescent; Exhausted a new moon (an empty dark disc).
+ * The face of a Rune. Light: an ivory glaze. Active (Charged) shows a
+ * gold-inlaid sun lit from within; Exhausted an eclipse (a dark disc in a dull
+ * ring, its rays ash) on matte, crazed, ash-grey glaze, a clear step darker.
+ * Dark: polished obsidian inside a metal octagon. Active shows a luminous
+ * violet crescent in a lit violet frame; Exhausted a new moon (an empty dark
+ * disc) in a dull grey frame.
  */
 export function runeFaceMaps(side: PlayerSide, state: Meridian.RuneState): SurfaceMaps {
     const S = 384;
@@ -369,7 +371,7 @@ export function runeFaceMaps(side: PlayerSide, state: Meridian.RuneState): Surfa
             albedo: radial(
                 active
                     ? [[0, '#f1e4c8'], [0.6, '#e5d3ae'], [1, '#cbb386']]
-                    : [[0, '#a59d8c'], [0.6, '#968d7b'], [1, '#7d7462']]
+                    : [[0, '#7c766b'], [0.6, '#6d675c'], [1, '#58534a']]
             ),
             orm: active ? [1, 0.3, 0] : [0, 0.74, 0],
         });
@@ -378,11 +380,11 @@ export function runeFaceMaps(side: PlayerSide, state: Meridian.RuneState): Surfa
             // Warm light seen through the glaze around the sun.
             sheet.paint(circle(0.95), { emissive: radial([[0, 'rgba(255,255,255,0.12)'], [0.5, 'rgba(255,255,255,0.04)'], [1, 'rgba(255,255,255,0)']], 0.9) });
         } else {
-            sheet.paint(crazing(5), { albedo: 'rgba(70,58,40,0.3)', height: 0.62 }, { stroke: 0.007 });
+            sheet.paint(crazing(5), { albedo: 'rgba(40,34,26,0.45)', height: 0.62 }, { stroke: 0.007 });
         }
         // The groove where the face meets the gold bezel.
         sheet.paint(circle(0.95), active ? { albedo: '#a17b39', height: 0.12, orm: [0, 0.3, 1], emissive: 'rgba(255,255,255,0.35)' } : { albedo: '#4d4130', height: 0.12, orm: [0, 0.6, 0.3] }, { stroke: 0.045 });
-        sheet.paint(circle(0.86), active ? { albedo: '#b8924b', height: 0.45, orm: [0, 0.3, 1] } : { albedo: '#7a6a50', height: 0.45, orm: [0, 0.6, 0.2] }, { stroke: 0.012 });
+        sheet.paint(circle(0.86), active ? { albedo: '#b8924b', height: 0.45, orm: [0, 0.3, 1] } : { albedo: '#5e5444', height: 0.45, orm: [0, 0.6, 0.2] }, { stroke: 0.012 });
         const rays = sunRays(0.38, 0.8, 0.64, 0.1);
         if (active) {
             const gold = { albedo: '#b87f28', height: 0.2, orm: [0, 0.26, 1] as Orm };
@@ -391,8 +393,8 @@ export function runeFaceMaps(side: PlayerSide, state: Meridian.RuneState): Surfa
             sheet.paint(circle(0.2), { albedo: '#e0a440', height: 0.35, orm: [0, 0.2, 1], emissive: '#fff' }, { blur: 14 });
         } else {
             // A dormant sun: the same cut, emptied of gold and light, its heart eclipsed.
-            sheet.paint(rays, { albedo: '#7b705d', height: 0.3, orm: [0, 0.85, 0] });
-            sheet.paint(circle(0.29), { albedo: '#6b5a3d', height: 0.25, orm: [0, 0.6, 0.4] }, { stroke: 0.05 });
+            sheet.paint(rays, { albedo: '#57503f', height: 0.3, orm: [0, 0.85, 0] });
+            sheet.paint(circle(0.29), { albedo: '#4f4434', height: 0.25, orm: [0, 0.6, 0.4] }, { stroke: 0.05 });
             sheet.paint(circle(0.2), { albedo: '#2c261e', height: 0.18, orm: [0, 0.9, 0] });
         }
         return sheet.build({ normalStrength: 2.6, blur: 2, cavity: 0.45 });
@@ -406,11 +408,11 @@ export function runeFaceMaps(side: PlayerSide, state: Meridian.RuneState): Surfa
         orm: active ? [1, 0.06, 0] : [0, 0.55, 0],
     });
     sheet.mottle(23, 34, active ? 'rgba(120,90,220,0.06)' : 'rgba(130,125,145,0.07)', 0.3);
-    if (active) sheet.paint(circle(0.95), { emissive: radial([[0, 'rgba(255,255,255,0.26)'], [0.6, 'rgba(255,255,255,0.08)'], [1, 'rgba(255,255,255,0)']], 0.9) });
+    if (active) sheet.paint(circle(0.95), { emissive: radial([[0, 'rgba(255,255,255,0.34)'], [0.6, 'rgba(255,255,255,0.1)'], [1, 'rgba(255,255,255,0)']], 0.9) });
     // The metal octagon framing the table (vertices on the table's own corners).
     const rim = polygon(8, 0.93, 0);
-    sheet.paint(rim, active ? { albedo: '#cfc6f2', height: 1, orm: [0, 0.18, 1], emissive: 'rgba(255,255,255,0.2)' } : { albedo: '#5f5a72', height: 1, orm: [0, 0.5, 0.8] }, { stroke: 0.07 });
-    sheet.paint(polygon(8, 0.83, 0), active ? { albedo: '#8f84bf', height: 0.4, orm: [0, 0.25, 1] } : { albedo: '#3d394b', height: 0.4, orm: [0, 0.55, 0.6] }, { stroke: 0.014 });
+    sheet.paint(rim, active ? { albedo: '#cfc6f2', height: 1, orm: [0, 0.18, 1], emissive: 'rgba(255,255,255,0.6)' } : { albedo: '#4a4850', height: 1, orm: [0, 0.6, 0.6] }, { stroke: 0.07 });
+    sheet.paint(polygon(8, 0.83, 0), active ? { albedo: '#8f84bf', height: 0.4, orm: [0, 0.25, 1], emissive: 'rgba(255,255,255,0.35)' } : { albedo: '#2e2c33', height: 0.4, orm: [0, 0.6, 0.5] }, { stroke: 0.014 });
     if (active) {
         sheet.paint(crescent, { albedo: '#9784e2', height: 0.22, orm: [0.6, 0.15, 0], emissive: '#fff' }, { rule: 'evenodd', clip: circle(CRESCENT.r), blur: 12 });
         for (const [x, y, r] of [
@@ -592,6 +594,38 @@ export function poolTexture(): THREE.Texture {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, S, S);
     return texture(c, true, 1);
+}
+
+/**
+ * A glowing ring broken into eight arcs, with a fainter hairline inside it
+ * (white, on transparent): the charge around a Gem. The gaps fall on the
+ * texture's axes and diagonals, the eight ways a Gem's pulse runs. The arcs
+ * sit at 0.43 of the texture's width from its centre.
+ */
+export function haloTexture(): THREE.Texture {
+    const S = 256;
+    const [c, ctx] = makeCanvas(S);
+    ctx.translate(S / 2, S / 2);
+    const r = S * 0.43;
+    const arcs = 8;
+    const gap = 0.26;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(255,255,255,1)';
+    ctx.shadowBlur = S * 0.04;
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = S * 0.016;
+    for (let i = 0; i < arcs; i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, (i / arcs) * Math.PI * 2 + gap / 2, ((i + 1) / arcs) * Math.PI * 2 - gap / 2);
+        ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = S * 0.006;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2);
+    ctx.stroke();
+    return texture(c, true, 4);
 }
 
 /** A dark, soft disc to ground a piece where the shadow map is too coarse. */

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { MeridianController } from '../../meridian.controller';
 import { ICON } from './hud-text';
 
-/** The 3D HUD's header: the AXIS wordmark, round, phase and turn, and the page's buttons. */
+/** The 3D HUD's header: the AXIS wordmark, cycle (the engine's round), phase and turn, and the page's buttons. */
 @Component({
     selector: 'app-hud-top-bar',
     standalone: true,
@@ -17,7 +17,7 @@ import { ICON } from './hud-text';
 
             @if (game.state(); as s) {
                 <div class="status">
-                    <span class="round">Round <b>{{ s.round }}</b></span>
+                    <span class="round">Cycle <b>{{ s.round }}</b></span>
                     <span class="phase" [class.over]="s.phase === 'game-over'">{{ phase() }}</span>
                     @if (s.phase === 'game-over') {
                         <span class="result">{{ game.resultText() }}</span>
@@ -71,7 +71,7 @@ export class HudTopBar {
     /** The phase as the rules name it: v3.5 rounds are Roll, Draft and Act. */
     readonly phase = computed(() => {
         const phase = this.game.state()?.phase;
-        const act = this.game.crystals() ? 'Act' : 'Inscribe';
+        const act = this.game.crystals() ? 'Act' : 'Cast';
         return phase === 'draft' ? 'Draft' : phase === 'inscribe' ? act : phase === 'game-over' ? 'Game over' : '';
     });
 

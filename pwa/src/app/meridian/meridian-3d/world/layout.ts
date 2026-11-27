@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerSide, Position } from 'axis-models';
 
-/** Distance between square centres. Row 1 is far from the camera (Dark's side), row 4 near (Light's). */
+/** Distance between square centres. Row 0 (rank 4) is far from the camera (Dark's side), row 3 (rank 1) near (Light's). */
 export const CELL = 1.2;
 export const SLAB_HALF = 2.85;
 export const SLAB_TOP = 0.32;

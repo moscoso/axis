@@ -26,6 +26,47 @@
 }
 .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .rules { padding-left: 18px; line-height: 1.5; font-size: 0.92rem; li { margin-bottom: 6px; } }
+.dialog.wide { width: min(760px, 100%); }
+.text {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font: inherit;
+    font-size: 0.85rem;
+}
+.note { width: 100%; margin-top: 12px; }
+.saved { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.chip {
+    display: inline-flex;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    overflow: hidden;
+    button { padding: 5px 9px; border: 0; background: transparent; color: #fff; font-size: 0.82rem; cursor: pointer; }
+    .x { opacity: 0.55; }
+    &.on > button:first-child { background: #fff; color: #06101f; font-weight: 700; }
+}
+.scroll { overflow-x: auto; margin-top: 10px; }
+.stats {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    th, td { padding: 5px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: rgba(255, 255, 255, 0.55); font-weight: 600; }
+}
+.games {
+    list-style: none;
+    padding: 0;
+    li { padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .text { width: 100%; margin-top: 6px; }
+}
+.game-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.85rem; }
+.game-actions { display: flex; gap: 6px; }
+.btn.small { padding: 3px 9px; font-size: 0.78rem; }
 
 .group {
     margin: 20px 0 0;

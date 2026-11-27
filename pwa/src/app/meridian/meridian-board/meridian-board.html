@@ -1,10 +1,11 @@
 <div class="grid" (mouseleave)="cellHover.emit(null)">
     <span class="corner" aria-hidden="true"></span>
-    @for (c of columns; track c) {
-        <span class="axis col-axis" aria-hidden="true">{{ c }}</span>
+    @for (f of files; track f) {
+        <span class="axis col-axis" aria-hidden="true">{{ f }}</span>
     }
+    <span class="corner" aria-hidden="true"></span>
     @for (row of board(); track $index; let r = $index) {
-        <span class="axis row-axis" aria-hidden="true">{{ r + 1 }}</span>
+        <span class="axis row-axis" aria-hidden="true">{{ ranks[r] }}</span>
         @for (cell of row; track $index) {
             @if (cell.crux; as crux) {
                 <div class="cell crux" [attr.data-el]="crux" [attr.data-holder]="holder(crux)" [attr.aria-label]="label(cell)" role="img">
@@ -29,6 +30,7 @@
                     [class.target]="isTarget(cell)"
                     [class.resonant]="isResonant(cell)"
                     [attr.data-act]="kind(cell)"
+                    [attr.data-tag]="tag(cell)"
                     [class.lit-region]="!!cell.region && armedElement() === cell.region"
                     [class.lit-row]="armedElement() === cell.rowElement"
                     [class.lit-col]="armedElement() === cell.colElement"
@@ -53,10 +55,16 @@
                         <span class="rune ghost" [attr.data-owner]="ghost()!.owner" [attr.data-state]="ghost()!.state"></span>
                     }
                     @for (b of badges(cell); track b.kind) {
-                        <span class="badge" [attr.data-kind]="b.kind">{{ b.text }}</span>
+                        <span class="badge" [attr.data-kind]="b.kind" [attr.data-act]="b.act">{{ b.text }}</span>
                     }
                 </button>
             }
         }
+        <span class="axis row-axis" aria-hidden="true">{{ ranks[r] }}</span>
     }
+    <span class="corner" aria-hidden="true"></span>
+    @for (f of files; track f) {
+        <span class="axis col-axis" aria-hidden="true">{{ f }}</span>
+    }
+    <span class="corner" aria-hidden="true"></span>
 </div>

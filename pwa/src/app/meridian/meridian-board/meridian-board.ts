@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { Meridian, PlayerSide, Position } from 'axis-models';
+import { EFFECT_ACTION } from '../meridian-3d/world/mark-colors';
 import { FACE_ICON } from '../meridian-die/meridian-die';
 import { cellKey } from '../meridian.controller';
 
@@ -10,17 +11,56 @@ export interface GhostRune {
     state: Meridian.RuneState;
 }
 
+/** Each effect's corner badge, in its action's name (every knock-down is a Strike; a Rune it breaks says so). */
 const BADGE: Record<Meridian.EffectKind, string> = {
     placed: '',
-    charged: '+',
+    charged: 'Charge',
     overflow: 'Overflow',
-    exhausted: '×',
-    shattered: 'Shatter',
+    exhausted: 'Strike',
+    shattered: 'Breaks',
     override: 'Override',
-    crystallized: 'Crystal',
-    detonated: 'Detonate',
-    transmuted: 'Transmute',
+    crystallized: 'Evolve',
+    detonated: 'Burst',
+    forged: 'Evolve',
+    built: 'Build',
+    cracked: 'Strike',
+    transmuted: 'Warp',
 };
+
+/** v3.5+: a target kind (from `targetKinds`) as players say it, for the square's tag and label. */
+const KIND_TEXT: Record<string, string> = {
+    inscribe: 'cast',
+    resonate: 'cast',
+    activate: 'charge',
+    detonate: 'burst',
+    forge: 'evolve',
+    strike: 'strike',
+    shatter: 'strike',
+    crack: 'strike',
+    transmute: 'warp',
+    build: 'build',
+};
+
+/** What each target kind makes of the square, for screen readers. */
+const KIND_RESULT: Record<string, string> = {
+    inscribe: 'a Rune',
+    resonate: 'a Gem',
+    activate: 'Rune to Gem',
+    detonate: 'the Gem is lost',
+    forge: 'Gem to Atom',
+    strike: 'Gem to Rune',
+    shatter: 'the Rune breaks',
+    crack: 'Atom to Gem',
+    transmute: 'the Atom moves the Rift',
+    build: 'an Atom',
+};
+
+/** A Rune state as its tier's piece. */
+const PIECE: Record<Meridian.RuneState, string> = { active: 'Gem', exhausted: 'Rune' };
+
+/** Files left to right and ranks top to bottom (rank 4, Dark's side, first), as `Meridian.coordName` names them. */
+const FILES = [0, 1, 2, 3].map(col => Meridian.coordName({ row: 0, col }).charAt(0));
+const RANKS = [0, 1, 2, 3].map(row => Meridian.coordName({ row, col: 0 }).slice(1));
 
 @Component({
     selector: 'app-meridian-board',
@@ -37,7 +77,7 @@ export class MeridianBoard {
     readonly armedElement = input<Meridian.Element | null>(null);
     /** Regions: target squares where the armed die resonates. */
     readonly resonant = input<ReadonlySet<number>>(new Set());
-    /** v3.5: what each target square would do (inscribe, resonate, activate, detonate, strike, shatter, transmute). */
+    /** v3.5+: what each target square would do (inscribe, resonate, activate, detonate, forge, strike, shatter, crack, transmute, build). */
     readonly kinds = input<ReadonlyMap<number, string>>(new Map());
     /** What the latest action did, or what the hovered move would do. */
     readonly effects = input<Meridian.CellEffect[]>([]);
@@ -51,7 +91,9 @@ export class MeridianBoard {
     readonly cellClick = output<Position>();
     readonly cellHover = output<Position | null>();
 
-    readonly columns = ['A', 'B', 'C', 'D'];
+    /** Chess-style guides on all four edges: files A–D top and bottom, ranks 4–1 down both sides (rank 1 nearest Light). */
+    readonly files = FILES;
+    readonly ranks = RANKS;
     readonly icon = FACE_ICON;
     readonly key = cellKey;
 
@@ -65,10 +107,11 @@ export class MeridianBoard {
         return map;
     });
 
-    badges(cell: Meridian.Cell): { kind: Meridian.EffectKind; text: string }[] {
+    /** The square's effect badges; `act` is the action whose color each wears (`mark-colors.ts`). */
+    badges(cell: Meridian.Cell): { kind: Meridian.EffectKind; text: string; act: string | null }[] {
         return (this.effectsByCell().get(cellKey(cell.position)) ?? [])
             .filter(kind => BADGE[kind])
-            .map(kind => ({ kind, text: BADGE[kind] }));
+            .map(kind => ({ kind, text: BADGE[kind], act: EFFECT_ACTION[kind] ?? null }));
     }
 
     wasPlaced(cell: Meridian.Cell): boolean {
@@ -81,6 +124,12 @@ export class MeridianBoard {
 
     kind(cell: Meridian.Cell): string | null {
         return this.kinds().get(cellKey(cell.position)) ?? null;
+    }
+
+    /** The target's corner tag in players' words (the kind keys keep the engine's names). A resonant Cast says it makes a Gem. */
+    tag(cell: Meridian.Cell): string | null {
+        const kind = this.kind(cell);
+        return kind === 'resonate' ? 'cast gem' : kind ? (KIND_TEXT[kind] ?? kind) : null;
     }
 
     isResonant(cell: Meridian.Cell): boolean {
@@ -105,10 +154,10 @@ export class MeridianBoard {
             const held = holder === undefined ? '' : holder ? `, held by ${holder} (${Math.abs(this.dials()![cell.crux])})` : ', neutral';
             return `${coord}, ${cell.crux} Crux${held}`;
         }
-        const rune = cell.rune ? `, ${cell.rune.owner} ${cell.rune.state} Rune` : ', empty';
+        const rune = cell.rune ? `, ${cell.rune.owner} ${PIECE[cell.rune.state]}` : ', empty';
         const act = this.kind(cell);
-        const does = act ? `: ${act}` : this.isResonant(cell) ? ', resonates' : '';
-        if (cell.crystal) return `${coord}, ${cell.region} square, ${cell.crystal} Crystal${does}`;
+        const does = act ? `: ${KIND_TEXT[act] ?? act}${KIND_RESULT[act] ? `, ${KIND_RESULT[act]}` : ''}` : this.isResonant(cell) ? ', resonates' : '';
+        if (cell.crystal) return `${coord}, ${cell.region} square, ${cell.crystal} Atom${does}`;
         if (cell.region) return `${coord}, ${cell.region} square${does}${rune}`;
         return `${coord}, ${cell.rowElement} row, ${cell.colElement} column${rune}`;
     }

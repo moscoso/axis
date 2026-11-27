@@ -1,5 +1,18 @@
-import { computed, effect, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Meridian, PlayerSide, Position } from 'axis-models';
+import {
+    countEvents,
+    downloadText,
+    keepRecent,
+    PlaytestRecord,
+    playtestsCsv,
+    readJson,
+    RuleSet,
+    STORAGE,
+    summarizePlaytests,
+    withDefaults,
+    writeJson,
+} from './meridian-playtests';
 
 export type Mode = 'bot' | 'local';
 
@@ -35,7 +48,8 @@ const WIN_REASON: Record<Meridian.WinReason, string> = {
     'crux-lock': 'Crux Lock',
     dominion: 'Dominion',
     attrition: 'Attrition',
-    crystals: 'Crystals',
+    crystals: 'Atoms',
+    alignment: 'Alignment',
 };
 
 /** One element's lane on the Axis, as the views draw it. */
@@ -52,6 +66,16 @@ export interface LaneView {
 
 const BOT_DELAY_MS = 700;
 
+/** The setup remembered from the last visit, or the defaults. */
+function storedSetup(): Setup {
+    const saved = readJson<Partial<Setup> | null>(STORAGE.setup, null);
+    return {
+        mode: saved?.mode === 'local' ? 'local' : 'bot',
+        humanSide: saved?.humanSide === 'dark' ? 'dark' : 'light',
+        options: withDefaults(saved?.options),
+    };
+}
+
 /**
  * Game flow for a local Meridian game, shared by the 2D and 3D pages: setup,
  * history and undo, the bot loop, die selection, targets, the two-step
@@ -66,7 +90,8 @@ export class MeridianController {
     readonly sideName = Meridian.sideName;
     readonly sides: PlayerSide[] = ['light', 'dark'];
 
-    readonly setup = signal<Setup>({ mode: 'bot', humanSide: 'light', options: { ...Meridian.DEFAULT_OPTIONS } });
+    /** The last setup is remembered across visits (options added since then take their defaults). */
+    readonly setup = signal<Setup>(storedSetup());
     readonly setupOpen = signal(true);
     readonly rulesOpen = signal(false);
     readonly victoryDismissed = signal(false);
@@ -74,9 +99,51 @@ export class MeridianController {
 
     /** Every state so far; the last one is the current position. */
     readonly history = signal<Meridian.State[]>([]);
+    /** The action that led to each state after the first (`actions[i]` turns `history[i]` into `history[i + 1]`). */
+    private readonly actions = signal<Meridian.Action[]>([]);
+    /** The current game, as it will be recorded when it ends. */
+    private game: Pick<PlaytestRecord, 'id' | 'playedAt' | 'rules' | 'options' | 'seed' | 'mode' | 'humanSide'> | null = null;
+
+    // ─── Playtests ──────────────────────────────────────────────────────────
+
+    /** Named rule sets saved for playtesting. */
+    readonly ruleSets = signal<RuleSet[]>(readJson<RuleSet[]>(STORAGE.ruleSets, []).map(r => ({ ...r, options: withDefaults(r.options) })));
+    /** Every finished game, oldest first. */
+    readonly playtests = signal<PlaytestRecord[]>(readJson<PlaytestRecord[]>(STORAGE.playtests, []));
+    readonly playtestsOpen = signal(false);
+    readonly playtestSummary = computed(() => summarizePlaytests(this.playtests()));
+    /** The current game's record, once it has ended (for its note). */
+    readonly currentRecord = computed(() => {
+        const s = this.state();
+        return s?.phase === 'game-over' ? (this.playtests().find(r => r.id === this.game?.id) ?? null) : null;
+    });
+
+    /**
+     * The name the current setup's rules go by: a saved rule set with exactly
+     * these options, else a preset they match (layout and draft order aside),
+     * else 'custom'.
+     */
+    readonly activeRules = computed(() => this.activeRuleSet()?.name ?? this.preset());
+
+    /** The saved rule set whose options are exactly the current ones, if any. */
+    readonly activeRuleSet = computed(() => {
+        const json = JSON.stringify(this.setup().options);
+        return this.ruleSets().find(r => JSON.stringify(r.options) === json) ?? null;
+    });
+
+    private readonly persistSetup = effect(() => writeJson(STORAGE.setup, this.setup()));
+
+    /** Records the game when it ends (again, replacing the record, if it ends again after an undo). */
+    private readonly recorder = effect(() => {
+        const s = this.state();
+        if (!s || s.phase !== 'game-over') return;
+        untracked(() => this.record(s));
+    });
     readonly state = computed<Meridian.State | null>(() => this.history().at(-1) ?? null);
 
     readonly chosenDieId = signal<number | null>(null);
+    /** v3.5+: both dice in hand chosen together as a pair, for Build and Warp. */
+    readonly pairChosen = signal(false);
     readonly overrideMode = signal(false);
     readonly overrideFrom = signal<Position | null>(null);
     readonly hovered = signal<Position | null>(null);
@@ -85,12 +152,53 @@ export class MeridianController {
     /** A move pointed at outside the board (Rally, Push the Rift), previewed like a hovered square. */
     readonly hoveredMove = signal<Meridian.Action | null>(null);
 
+    /** Touch: the move a finger's first tap previewed; a second tap on the same move confirms it. */
+    readonly tapArmed = signal<string | null>(null);
+    /** The kind of pointer that pressed last ('mouse', 'touch' or 'pen'). */
+    private lastPointer = 'mouse';
+
     /** True while a view is still animating the latest change. */
     readonly busy = signal(false);
     /** How long the bot waits before moving, once nothing is animating. */
     botDelayMs = BOT_DELAY_MS;
 
     private readonly listeners = new Set<(change: MeridianChange) => void>();
+
+    constructor() {
+        // Which kind of pointer made the next click, so a finger's tap can preview first.
+        const note = (e: PointerEvent) => (this.lastPointer = e.pointerType || 'mouse');
+        document.addEventListener('pointerdown', note, { capture: true });
+        inject(DestroyRef).onDestroy(() => document.removeEventListener('pointerdown', note, { capture: true }));
+    }
+
+    /**
+     * A tap or click on a move. A mouse acts at once. A finger's (or pen's)
+     * first tap only previews it (`preview`), like hovering with a mouse; a
+     * second tap on the same move (`key`) acts.
+     */
+    tapMove(key: string, preview: () => void, act: () => void): void {
+        if (this.lastPointer === 'mouse') {
+            act();
+            return;
+        }
+        if (this.tapArmed() === key) {
+            this.tapArmed.set(null);
+            act();
+            return;
+        }
+        this.tapArmed.set(key);
+        preview();
+    }
+
+    /** A tap or click on a square (see `tapMove`); squares without a move to preview act at once. */
+    tapCell(pos: Position): void {
+        const target = this.targets().get(cellKey(pos));
+        if (!target || target === 'override-source') {
+            this.onCell(pos);
+            return;
+        }
+        this.tapMove(`cell:${cellKey(pos)}`, () => this.hovered.set(pos), () => this.onCell(pos));
+    }
 
     // ─── Whose move ─────────────────────────────────────────────────────────
 
@@ -124,8 +232,26 @@ export class MeridianController {
         return s && s.phase === 'inscribe' && this.canAct() ? Meridian.heldDice(s, s.turn) : [];
     });
 
-    /** The chosen die, or the only die left in hand. */
+    /**
+     * v3.5+: both dice in hand, when they were chosen together as a pair (two
+     * of an element, or an element and a Wild). While a pair is chosen no
+     * single die is, and the board offers only the pair's moves.
+     */
+    readonly selectedPair = computed<Meridian.Die[] | null>(() => {
+        const s = this.state();
+        const held = this.heldNow();
+        if (!s || !this.pairChosen() || held.length !== 2) return null;
+        return Meridian.pairOf(s, held[0].face, held[1].face) ? held : null;
+    });
+
+    /** Whether `die` is chosen, alone or as half of the pair. */
+    isDieSelected(die: Meridian.Die): boolean {
+        return this.selectedDie()?.id === die.id || !!this.selectedPair()?.some(d => d.id === die.id);
+    }
+
+    /** The chosen die, or the only die left in hand (none while a pair is chosen). */
     readonly selectedDie = computed<Meridian.Die | null>(() => {
+        if (this.selectedPair()) return null;
         const held = this.heldNow();
         const chosen = held.find(d => d.id === this.chosenDieId());
         return chosen ?? (held.length === 1 ? held[0] : null);
@@ -166,11 +292,39 @@ export class MeridianController {
     /** v3.5: the Transmutations both dice in hand could make now, one per eligible Crystal. */
     readonly transmutes = computed(() => (this.crystals() ? this.legal().filter(a => a.type === 'transmute') : []));
 
-    /** Pushing the Rift with the selected Light/Dark die, when the rules allow it (lines map). */
+    /** v3.6: the Crystals both dice in hand could Build, one per empty square of their element. */
+    readonly builds = computed(() => (this.crystals() ? this.legal().filter(a => a.type === 'build') : []));
+
+    /**
+     * Pushing the Rift: with the selected Light/Dark die (lines map), or (v3.6)
+     * with a Wild in hand, chosen or not, so the option shows up by itself.
+     */
     readonly push = computed(() => {
+        const s = this.state();
         const die = this.selectedDie();
+        if (s && Meridian.isCrystals(s)) {
+            if (!this.heldNow().length) return null;
+            const pushes = this.legal().filter(a => a.type === 'push');
+            return pushes.find(a => a.type === 'push' && a.dieId === die?.id) ?? pushes[0] ?? null;
+        }
         if (!die || this.regions()) return null;
         return this.legal().find(a => a.type === 'push' && a.dieId === die.id) ?? null;
+    });
+
+    /**
+     * v3.5+: why your Atoms can't be Warped with the dice in hand, when you
+     * hold both dice and an Atom but no Warp is open; null otherwise.
+     */
+    readonly warpHint = computed(() => {
+        const s = this.state();
+        const held = this.heldNow();
+        if (!s || !Meridian.isCrystals(s) || held.length !== 2 || this.transmutes().length || this.builds().length) return null;
+        if (!s.board.flat().some(c => c.crystal === s.turn)) return null;
+        const pair = Meridian.pairOf(s, held[0].face, held[1].face);
+        if (!pair) return `Warp needs a pair: two of an element, or an element and a Wild${s.options.wildAny ? ', or two Wilds' : ''}.`;
+        if (pair === 'any') return null;
+        const name = Meridian.faceName(pair);
+        return `A ${name} pair only Warps your Atom on ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name} square.`;
     });
 
     /** Regions: the Axis lanes, with the selected Light/Dark die's move on each it can push. */
@@ -204,6 +358,10 @@ export class MeridianController {
     readonly resonantKeys = computed<ReadonlySet<number>>(() => {
         const s = this.state();
         const face = this.armedElement();
+        // v3.6: a Wild that counts as any element resonates on every empty square.
+        if (s && this.selectedDie()?.face === 'wild' && Meridian.isCrystals(s) && s.options.wildAny) {
+            return new Set(s.board.flat().filter(c => !c.rune && !c.crystal).map(c => cellKey(c.position)));
+        }
         if (!s || !face || !Meridian.isRegions(s)) return new Set();
         return new Set(s.board.flat().filter(c => c.region === face && !c.rune && !c.crystal).map(c => cellKey(c.position)));
     });
@@ -259,17 +417,22 @@ export class MeridianController {
         const map = new Map<number, Target>();
         const s = this.state();
         const die = this.selectedDie();
-        if (!s || !die) return map;
-        const cells = s.board.flat().filter(c => c.crux === null);
+        if (!s) return map;
 
         if (Meridian.isCrystals(s)) {
-            // The square decides the action: empty squares Inscribe, Runes are targeted, your Crystals Transmute (both dice).
+            // The square decides the action: empty squares Cast, Runes are targeted. Your
+            // Crystals a Warp could take are open whether or not a die is chosen, since
+            // a Warp spends both dice. With no die chosen, the empty squares both dice
+            // could Build on are open too (with one chosen, an empty square Casts).
+            if (!this.heldNow().length) return map;
             for (const a of this.legal()) {
-                if ((a.type === 'place' || a.type === 'target') && a.dieId === die.id) map.set(cellKey(a.target), a);
-                else if (a.type === 'transmute') map.set(cellKey(a.target), a);
+                if (die && (a.type === 'place' || a.type === 'target') && a.dieId === die.id) map.set(cellKey(a.target), a);
+                else if (a.type === 'transmute' || (!die && a.type === 'build')) map.set(cellKey(a.target), a);
             }
             return map;
         }
+        if (!die) return map;
+        const cells = s.board.flat().filter(c => c.crux === null);
 
         if (!Meridian.isElement(die.face)) {
             for (const a of this.legal()) if (a.type === 'aim' && a.dieId === die.id) map.set(cellKey(a.target), a);
@@ -295,17 +458,19 @@ export class MeridianController {
 
     /**
      * v3.5: what each target square would do with the selected die: 'inscribe' or
-     * 'resonate' on an empty square, a Rune's effect ('activate', 'detonate',
+     * 'resonate' on an empty square, a Rune's effect ('activate', 'detonate', 'forge',
      * 'strike', 'shatter'), or 'transmute' on your Crystal.
      */
     readonly targetKinds = computed<ReadonlyMap<number, string>>(() => {
         const kinds = new Map<number, string>();
         const s = this.state();
         const die = this.selectedDie();
-        if (!s || !die || !Meridian.isCrystals(s)) return kinds;
+        if (!s || !Meridian.isCrystals(s)) return kinds;
         for (const [key, action] of this.targets()) {
             if (action === 'override-source') continue;
             if (action.type === 'transmute') kinds.set(key, 'transmute');
+            else if (action.type === 'build') kinds.set(key, 'build');
+            else if (!die) continue;
             else if (action.type === 'place') kinds.set(key, this.resonantKeys().has(key) ? 'resonate' : 'inscribe');
             else if (action.type === 'target') {
                 const effect = Meridian.targetEffect(s, s.turn, die.face, s.board[action.target.row][action.target.col]);
@@ -368,9 +533,9 @@ export class MeridianController {
         const s = this.state();
         if (!s) return '';
         if (s.phase === 'game-over') return 'Game over';
-        const phase = s.phase === 'draft' ? 'Draft' : 'Inscribe';
+        const phase = s.phase === 'draft' ? 'Draft' : 'Cast';
         const next = this.nextLead();
-        return `Round ${s.round} · ${Meridian.sideName(s.lead)} leads · ${phase}${next ? ` · next round: ${Meridian.sideName(next)}` : ''}`;
+        return `Cycle ${s.round} · ${Meridian.sideName(s.lead)} leads · ${phase}${next ? ` · next cycle: ${Meridian.sideName(next)}` : ''}`;
     });
 
     readonly prompt = computed(() => {
@@ -381,16 +546,43 @@ export class MeridianController {
         if (this.isBotTurn()) return `${Meridian.sideName(s.turn)} (bot) is thinking…`;
         if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
         const die = this.selectedDie();
-        if (!die) return `${who}: choose one of your dice${this.rally() ? ', or Rally' : ''}.`;
         if (Meridian.isCrystals(s)) {
-            const pair = this.transmutes().length ? ' Or tap one of your Crystals to Transmute it with both dice.' : '';
+            const o = s.options;
+            const warp = this.transmutes().length ? ' Or tap a marked Atom to Warp it (both dice).' : '';
+            const push = this.push() ? ' Or Push the Rift with your Wild.' : '';
+            const hint = this.warpHint() ? ` (${this.warpHint()})` : '';
+            const acts = `Charge, ${o.forge || o.ladder ? 'Evolve' : 'Burst'} or Strike`;
+            const pair = this.selectedPair();
+            if (pair) {
+                const fits = Meridian.pairOf(s, pair[0].face, pair[1].face)!;
+                const name = fits === 'any' ? 'Wild' : Meridian.faceName(fits);
+                const an = /^[AEIOU]/.test(name) ? 'an' : 'a';
+                const square = fits === 'any' ? 'any empty square' : `a marked empty ${name} square`;
+                const moves = [this.builds().length ? `tap ${square} to Build an Atom` : '', this.transmutes().length ? 'tap a marked Atom to Warp it' : ''].filter(Boolean);
+                const what = moves.length
+                    ? `${moves.join(', or ')}.`
+                    : fits === 'any'
+                      ? 'nothing to Build (an empty square, a Rune in supply) or Warp (an Atom of yours).'
+                      : `nothing to Build (an empty ${name} square, a Rune in supply) or Warp (your Atom on ${an} ${name} square).`;
+                return `${who}: ${name} pair: ${what} Tap a die to use it alone.`;
+            }
+            const pairable = this.heldNow().length === 2 && Meridian.pairOf(s, this.heldNow()[0].face, this.heldNow()[1].face);
+            const choosePair = die && pairable ? ' Tap your other die to pair them.' : '';
+            if (!die) {
+                const build = this.builds().length ? ', or tap a marked empty square to Build an Atom (both dice)' : '';
+                const warpToo = this.transmutes().length ? `${build ? ',' : ', or'} tap a marked Atom to Warp it` : '';
+                return `${who}: choose a die${build}${warpToo}.${push}${hint}`;
+            }
             if (die.face === 'wild') {
-                return `${who}: Wild. Place on any empty square (it enters Exhausted, no pulse), or use it on any Rune.${pair}`;
+                const cast = o.wildAny ? 'Cast a Gem on any empty square' : 'Cast a Rune on any empty square';
+                const orPush = this.push() ? `, or Push the Rift ${o.wildPush} toward you` : '';
+                return `${who}: Wild: ${cast}, or ${acts} any piece${orPush}.${choosePair}${warp}`;
             }
             const name = Meridian.faceName(die.face);
             const article = /^[AEIOU]/.test(name) ? 'an' : 'a';
-            return `${who}: place on ${article} ${name} square to resonate (Charged, and it pulses), anywhere else Exhausted; or use it on a Rune on ${article} ${name} square.${pair}`;
+            return `${who}: ${name}: Cast a Gem on ${article} ${name} square (a Rune elsewhere), or ${acts} a piece on ${name}.${choosePair}${warp}${push}`;
         }
+        if (!die) return `${who}: choose one of your dice${this.rally() ? ', or Rally' : ''}.`;
         if (Meridian.isRegions(s)) {
             if (!Meridian.isElement(die.face)) {
                 const toward = Meridian.sideName(die.face as PlayerSide);
@@ -401,25 +593,25 @@ export class MeridianController {
             if (this.targets().size === 0) return `${who}: no empty square left. Use your other die.`;
             const name = Meridian.faceName(die.face);
             const article = /^[AEIOU]/.test(name) ? 'an' : 'a';
-            return `${who}: place anywhere. On ${article} ${name} square it resonates: enters Active and can shatter.`;
+            return `${who}: cast anywhere. On ${article} ${name} square it resonates: a Gem, which can break Runes.`;
         }
-        const push = this.push() ? ', or push the Rift' : '';
+        const push = this.push() ? ', or Push the Rift' : '';
         if (this.targets().size === 0 && !this.overrideMode()) {
-            if (this.push()) return `${who}: no Rune to Aim at. Push the Rift, or use your other die.`;
+            if (this.push()) return `${who}: nothing to Aim at. Push the Rift, or use your other die.`;
             return `${who}: that die has no legal use right now. Use your other die${this.canOverride() ? ' or Override' : ''}.`;
         }
         if (!Meridian.isElement(die.face)) {
-            if (die.face !== s.turn) return `${who}: Aim — pick a ${Meridian.sideName(die.face as PlayerSide)} Rune to drain${push}.`;
-            const which = s.options.overflowTo === 'crux' ? 'Exhausted Runes' : 'Runes';
-            return `${who}: Aim — pick one of your ${which} to charge${push}.`;
+            if (die.face !== s.turn) return `${who}: Aim: pick a ${Meridian.sideName(die.face as PlayerSide)} piece to strike${push}.`;
+            const which = s.options.overflowTo === 'crux' ? 'Runes' : 'pieces';
+            return `${who}: Aim: pick one of your ${which} to charge${push}.`;
         }
         if (this.overrideMode()) {
             return this.overrideFrom()
-                ? `${who}: Override — place on any empty square.`
-                : `${who}: Override — pick one of your Active Runes to exhaust.`;
+                ? `${who}: Override: cast on any empty square.`
+                : `${who}: Override: pick one of your Gems to drop to a Rune.`;
         }
-        if (this.wild()) return `${who}: you hold the ${Meridian.faceName(die.face)} Crux, so place anywhere.`;
-        return `${who}: place in the ${Meridian.faceName(die.face)} row or column.`;
+        if (this.wild()) return `${who}: you hold the ${Meridian.faceName(die.face)} Crux, so cast anywhere.`;
+        return `${who}: cast in the ${Meridian.faceName(die.face)} row or column.`;
     });
 
     readonly showVictory = computed(
@@ -440,17 +632,17 @@ export class MeridianController {
         const c = Meridian.countRunes(s);
         if (Meridian.isCrystals(s)) {
             const crystals = Meridian.crystalCount(s);
-            return `Crystals: Light ${crystals.light}, Dark ${crystals.dark} · Rift ${Meridian.laneText(s.rift)} · Runes lost: Light ${s.lost.light}, Dark ${s.lost.dark}`;
+            return `Atoms: Light ${crystals.light}, Dark ${crystals.dark} · Rift ${Meridian.laneText(s.rift)} · Lost: Light ${s.lost.light}, Dark ${s.lost.dark}`;
         }
         if (Meridian.isRegions(s)) {
             const { claims, leaning } = Meridian.axisTally(s);
-            return `Claimed: Light ${claims.light}, Dark ${claims.dark} · Lanes leaning: Light ${leaning.light}, Dark ${leaning.dark} · Active Runes: Light ${c.light.active}, Dark ${c.dark.active}`;
+            return `Claimed: Light ${claims.light}, Dark ${claims.dark} · Lanes leaning: Light ${leaning.light}, Dark ${leaning.dark} · Gems: Light ${c.light.active}, Dark ${c.dark.active}`;
         }
         const cruxes = `Cruxes: Light ${this.heldCount('light')}, Dark ${this.heldCount('dark')}`;
         if (s.options.scoring === 'points') {
             return `Score: Light ${this.score('light')}, Dark ${this.score('dark')} · ${cruxes} · Rift ${s.rift}`;
         }
-        return `Active Runes: Light ${c.light.active}, Dark ${c.dark.active} · ${cruxes} · Rift ${s.rift}`;
+        return `Gems: Light ${c.light.active}, Dark ${c.dark.active} · ${cruxes} · Rift ${s.rift}`;
     }
 
     // ─── Bot ────────────────────────────────────────────────────────────────
@@ -470,9 +662,26 @@ export class MeridianController {
         if (this.canAct() && this.state()?.phase === 'draft') this.commit({ type: 'draft', dieId: die.id });
     }
 
+    /**
+     * Choosing dice: the die you tap is the one you get. Tapped while your
+     * other die is chosen, it joins it as a pair when the two match (two of an
+     * element, an element and a Wild, or two Wilds; v3.5+), and otherwise takes
+     * its place. Tapping a die of a chosen pair chooses that die alone; tapping
+     * the chosen die alone puts it down.
+     */
     onHandDie(die: Meridian.Die): void {
-        if (!this.heldNow().some(d => d.id === die.id)) return;
-        this.chosenDieId.set(this.selectedDie()?.id === die.id && this.heldNow().length > 1 ? null : die.id);
+        const s = this.state();
+        if (!s || !this.heldNow().some(d => d.id === die.id)) return;
+        const pair = this.selectedPair();
+        const current = this.selectedDie();
+        if (pair) {
+            this.pairChosen.set(false);
+            this.chosenDieId.set(die.id);
+        } else if (current && current.id !== die.id && Meridian.isCrystals(s) && Meridian.pairOf(s, current.face, die.face)) {
+            this.pairChosen.set(true);
+        } else {
+            this.chosenDieId.set(current?.id === die.id && this.heldNow().length > 1 ? null : die.id);
+        }
         this.overrideMode.set(false);
         this.overrideFrom.set(null);
     }
@@ -520,6 +729,7 @@ export class MeridianController {
         const { mode, humanSide } = this.setup();
         if (mode === 'bot') while (i > 0 && h[i].turn !== humanSide) i--;
         this.history.set(h.slice(0, i + 1));
+        this.actions.update(list => list.slice(0, i));
         this.victoryDismissed.set(false);
         this.clearSelection();
         this.emit({ kind: 'undo', to: h[i] });
@@ -540,7 +750,20 @@ export class MeridianController {
     }
 
     stepOption(
-        key: 'riftTarget' | 'supply' | 'cruxDial' | 'laneLength' | 'claimsToWin' | 'shatterRift' | 'transmuteRift' | 'roundCap',
+        key:
+            | 'riftTarget'
+            | 'supply'
+            | 'cruxDial'
+            | 'laneLength'
+            | 'claimsToWin'
+            | 'shatterRift'
+            | 'directShatterRift'
+            | 'wildPush'
+            | 'crystalRift'
+            | 'crystalRiftCap'
+            | 'strikeRift'
+            | 'transmuteRift'
+            | 'roundCap',
         delta: number,
         min: number,
         max: number
@@ -564,13 +787,113 @@ export class MeridianController {
 
     start(): void {
         const seed = Math.floor(Math.random() * 2 ** 31);
-        const first = Meridian.createGame(seed, this.setup().options);
+        const { options, mode, humanSide } = this.setup();
+        const first = Meridian.createGame(seed, options);
+        const playedAt = new Date().toISOString();
+        this.game = { id: `${playedAt}-${seed}`, playedAt, rules: this.activeRules(), options, seed, mode, humanSide: mode === 'bot' ? humanSide : null };
         this.seed.set(seed);
         this.history.set([first]);
+        this.actions.set([]);
         this.setupOpen.set(false);
         this.victoryDismissed.set(false);
         this.clearSelection();
         this.emit({ kind: 'start', to: first, events: first.lastEvents });
+    }
+
+    // ─── Rule sets and playtests ────────────────────────────────────────────
+
+    /** Saves the current options under `name` (replacing a set of that name). */
+    saveRuleSet(name: string): void {
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        const set: RuleSet = { name: trimmed, options: { ...this.setup().options }, savedAt: new Date().toISOString() };
+        this.ruleSets.update(list => [...list.filter(r => r.name !== trimmed), set]);
+        writeJson(STORAGE.ruleSets, this.ruleSets());
+    }
+
+    /** Loads a saved rule set exactly (layout and draft order included). */
+    loadRuleSet(set: RuleSet): void {
+        this.setup.update(s => ({ ...s, options: withDefaults(set.options) }));
+    }
+
+    deleteRuleSet(name: string): void {
+        this.ruleSets.update(list => list.filter(r => r.name !== name));
+        writeJson(STORAGE.ruleSets, this.ruleSets());
+    }
+
+    /** Sets the note on a recorded game. */
+    setNote(id: string, note: string): void {
+        this.playtests.update(list => list.map(r => (r.id === id ? { ...r, note } : r)));
+        writeJson(STORAGE.playtests, this.playtests());
+    }
+
+    deletePlaytest(id: string): void {
+        this.playtests.update(list => list.filter(r => r.id !== id));
+        writeJson(STORAGE.playtests, this.playtests());
+    }
+
+    clearPlaytests(): void {
+        this.playtests.set([]);
+        writeJson(STORAGE.playtests, []);
+    }
+
+    exportPlaytests(format: 'csv' | 'json'): void {
+        const stamp = new Date().toISOString().slice(0, 10);
+        if (format === 'csv') downloadText(`axis-playtests-${stamp}.csv`, playtestsCsv(this.playtests()), 'text/csv');
+        else downloadText(`axis-playtests-${stamp}.json`, JSON.stringify(this.playtests(), null, 2), 'application/json');
+    }
+
+    /**
+     * Rebuilds a recorded game from its seed and actions and shows its final
+     * position; Undo then steps back through it.
+     */
+    openPlaytest(record: PlaytestRecord): void {
+        let s = Meridian.createGame(record.seed, record.options);
+        const states = [s];
+        try {
+            for (const action of record.actions) {
+                s = Meridian.applyAction(s, action);
+                states.push(s);
+            }
+        } catch (e) {
+            console.error('This game no longer replays under the current engine.', e);
+        }
+        const { id, playedAt, rules, options, seed, mode, humanSide } = record;
+        this.game = { id, playedAt, rules, options, seed, mode, humanSide };
+        this.seed.set(record.seed);
+        this.history.set(states);
+        this.actions.set(record.actions.slice(0, states.length - 1));
+        this.playtestsOpen.set(false);
+        this.setupOpen.set(false);
+        this.victoryDismissed.set(false);
+        this.clearSelection();
+        this.emit({ kind: 'start', to: s, events: [] });
+    }
+
+    private record(s: Meridian.State): void {
+        const game = this.game;
+        if (!game) return;
+        const events = this.history().flatMap(state => state.lastEvents);
+        const ended = [...s.lastEvents].reverse().find(e => e.type === 'Game Ended');
+        const previous = this.playtests().find(r => r.id === game.id);
+        const record: PlaytestRecord = {
+            ...game,
+            finishedAt: new Date().toISOString(),
+            winner: s.winner ?? 'draw',
+            reason: s.winReason ?? 'crystals',
+            ending: (ended?.type === 'Game Ended' ? ended.payload.ending : undefined) ?? null,
+            rounds: s.round,
+            firstLead: this.history()[0]?.lead ?? 'light',
+            crystals: Meridian.crystalCount(s),
+            rift: s.rift,
+            lost: { ...s.lost },
+            supply: { ...s.supply },
+            counts: countEvents(events),
+            actions: this.actions(),
+            note: previous?.note ?? '',
+        };
+        this.playtests.update(list => keepRecent([...list.filter(r => r.id !== game.id), record]));
+        writeJson(STORAGE.playtests, this.playtests());
     }
 
     // ─── Views ──────────────────────────────────────────────────────────────
@@ -593,6 +916,7 @@ export class MeridianController {
             return;
         }
         this.history.update(h => [...h, next]);
+        this.actions.update(list => [...list, action]);
         this.clearSelection();
         this.emit({ kind: 'action', from: s, to: next, action, events: next.lastEvents });
     }
@@ -603,10 +927,12 @@ export class MeridianController {
 
     private clearSelection(): void {
         this.chosenDieId.set(null);
+        this.pairChosen.set(false);
         this.overrideMode.set(false);
         this.overrideFrom.set(null);
         this.hovered.set(null);
         this.hoveredLane.set(null);
         this.hoveredMove.set(null);
+        this.tapArmed.set(null);
     }
 }

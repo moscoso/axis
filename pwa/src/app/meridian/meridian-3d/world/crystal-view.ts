@@ -8,32 +8,76 @@ import type { RuneKit } from './rune-view';
 import { Animator, ease } from './tween';
 
 /**
- * v3.5's Crystals: owned pieces that stand on the board until Transmuted.
+ * The Atoms (tier 3; the engine's Crystals): owned pieces that stay on the
+ * board until Transmuted.
  *
- * Light grows a calm cluster of hexagonal quartz points in pale gold-ivory on
- * a gold hexagonal socket; Dark a splayed crown of sharp obsidian shards with
- * violet light on an octagonal violet-metal socket. So the sides differ in
- * silhouette as well as color, and both read as taller, rarer things than the
- * flat Runes beside them.
+ * Each is an atom floating over a metal ring set into its tile: a glowing
+ * nucleus (a cluster of particles) inside three elliptical orbits, their
+ * planes leaning the same way at thirds of a turn round the vertical, like
+ * the classic atom symbol, so between them they reach out every way. An
+ * electron glides round each orbit, lighting the ring behind it like a comet's
+ * tail. The atom turns slowly (the sides opposite ways) and bobs. Light's is
+ * gold, Dark's violet.
  *
- * Every part is an InstancedMesh per side (body, socket, contact shadow and
- * the pool of light on the tile), rebuilt each frame from at most 16 slots
- * with no allocations. A per-instance `aGlow` drives each Crystal's inner
- * light, which brightens toward its heart and along its facets' edges, so a
- * pulse passing through one can light it up on its own.
+ * Every part is an InstancedMesh per side (nucleus, orbits, electrons, ring,
+ * contact shadow, pool of light, and an invisible sphere for picking),
+ * rebuilt each frame from at most 16 slots with no allocations. Per-instance
+ * attributes drive each atom's light (`aGlow` on the nucleus, `aOrbit` on the
+ * orbits: light, electron position, break-up and a seed), so a pulse passing
+ * through one can light it up on its own.
  */
 
 const MAX = 16;
+const ORBITS = 3;
 const SIDES: readonly PlayerSide[] = ['light', 'dark'];
-/** The socket's top; the crystal body is planted a little into it. */
-const SOCKET_H = 0.07;
-/** Crystals are drawn this much larger than their modelled size: tall enough to read as rarer than Runes. */
-const SCALE = 1.35;
-const BODY_Y = SOCKET_H - 0.015;
-/** Height of the tallest point, for the inner-light gradient and for aiming effects. */
-const BODY_TOP: Record<PlayerSide, number> = { light: 0.58 * SCALE, dark: 0.6 * SCALE };
-/** Where effects should aim to reach a Crystal: about a third of the way up. */
-export const CRYSTAL_CORE_Y = TILE_TOP + 0.3;
+/** The ring's height above the tile. */
+const SOCKET_H = 0.022;
+
+/** The atom's proportions. */
+const ATOM = {
+    /** Semi-axes of each orbit: along its long axis (level) and across it. */
+    a: 0.37,
+    b: 0.24,
+    /** Each orbit's plane leans this far (radians) from level, about its long axis. */
+    lean: 1.1,
+    /** Thickness (radius) of an orbit's ring. */
+    tube: 0.012,
+    /** How far the nucleus' particles sit from its centre, and their radius. */
+    cluster: 0.064,
+    particle: 0.052,
+    electron: 0.03,
+    /** Radius of the invisible sphere that catches the pointer. */
+    pick: 0.42,
+};
+/** Height of the nucleus above the tile, at rest. */
+const HOVER = 0.52;
+/** Where effects should aim to reach a Crystal: its heart (the nucleus). */
+export const CRYSTAL_CORE_Y = TILE_TOP + HOVER;
+/** The atom's turn about the vertical (radians per second); the sides turn opposite ways. */
+const SPIN: Record<PlayerSide, number> = { light: 0.32, dark: -0.28 };
+/** Electron laps per second; the three keep pace, a third of a lap apart. */
+const ORBIT_RATE = 0.42;
+/** The atom's axis leans this little (radians) and slowly circles, so it sways as it turns. */
+const TILT = 0.06;
+const PRECESS = 0.4;
+const BOB = 0.025;
+/** Light of each part at rest (emissive intensity, or the electrons' brightness). */
+const NUCLEUS_LIGHT: Record<PlayerSide, number> = { light: 1.25, dark: 1.4 };
+const ORBIT_LIGHT: Record<PlayerSide, number> = { light: 0.8, dark: 1.0 };
+const ELECTRON_LIGHT: Record<PlayerSide, number> = { light: 2.0, dark: 2.4 };
+const ELECTRON_COLOR: Record<PlayerSide, string> = { light: '#ffd9a0', dark: '#b9a2ff' };
+/** Above this, light (flares, pulses) rises at under half the rate in the atom's own parts. */
+const KNEE = 1.6;
+
+/** Each orbit's turn in the atom's frame: leaned about its long axis, then a third of a turn round from the last. */
+const ORBIT_TURN: THREE.Quaternion[] = Array.from({ length: ORBITS }, (_, k) =>
+    new THREE.Quaternion()
+        .setFromAxisAngle(new THREE.Vector3(0, 1, 0), (k * Math.PI * 2) / ORBITS)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), ATOM.lean))
+);
+/** Each orbit's ellipse in the atom's frame: a point at angle φ is U cos φ + V sin φ. */
+const ORBIT_U = ORBIT_TURN.map(q => new THREE.Vector3(ATOM.a, 0, 0).applyQuaternion(q));
+const ORBIT_V = ORBIT_TURN.map(q => new THREE.Vector3(0, 0, ATOM.b).applyQuaternion(q));
 
 interface Slot {
     key: number;
@@ -43,14 +87,23 @@ interface Slot {
     yaw: number;
     /** 0…1 (overshooting while it grows). */
     grow: number;
+    /** 0…1 as it comes apart (a Transmute), driven by a tween. */
+    burst: number;
+    /** Offset from the hover height, driven by tweens. */
     lift: number;
+    /** The atom's turn about the vertical, accumulated in `tick`. */
+    spin: number;
+    /** Electron laps, accumulated in `tick`. */
+    orbit: number;
+    /** Extra speed (turn and electrons), driven by tweens or decaying in `tick`. */
+    whirl: number;
     /** Transient light, decaying in `tick`. */
     flare: number;
     /** Light driven by a running tween. */
     pulse: number;
     /** A tremble, 0…1, driven by a tween. */
     shake: number;
-    /** True while a tween owns `grow` and `lift`; snaps leave it alone. */
+    /** True while a tween owns `grow`, `burst` and `lift`; snaps leave it alone. */
     animating: boolean;
     /**
      * Bumped by every animation that takes the Crystal over, so one that was
@@ -61,13 +114,21 @@ interface Slot {
 }
 
 interface SideParts {
-    body: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
+    nucleus: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
+    orbits: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    electrons: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     socket: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     contact: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     pool: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    /** Invisible: what the pointer hits. */
+    proxy: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    /** Per atom: the nucleus' light. */
     glow: THREE.InstancedBufferAttribute;
-    /** All four, for loops. */
-    meshes: THREE.InstancedMesh[];
+    /** Per orbit: light, electron position (laps, 0…1), break-up (0…1), seed. */
+    orbitData: THREE.InstancedBufferAttribute;
+    /** Meshes with one instance per atom, and with one per orbit. */
+    perAtom: THREE.InstancedMesh[];
+    perOrbit: THREE.InstancedMesh[];
     /** Instances written this frame. */
     count: number;
     /** The square (row * 4 + col) each instance stands on, for picking. */
@@ -76,135 +137,184 @@ interface SideParts {
 
 // ─── Geometry ───────────────────────────────────────────────────────────────
 
-/** Adds a triangle wound so its normal points along `outward`. */
-function tri(out: number[], a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, outward: THREE.Vector3): void {
-    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
-    if (n.dot(outward) < 0) [b, c] = [c, b];
-    out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+/**
+ * The nucleus: twelve particles packed round a centre (on an icosahedron's
+ * corners), overlapping into one bumpy cluster. `aFacet` shades them
+ * alternately bright and dim, as protons and neutrons.
+ */
+function nucleusGeometry(): THREE.BufferGeometry {
+    const corners = new THREE.IcosahedronGeometry(ATOM.cluster, 0);
+    const at = corners.getAttribute('position');
+    const seen: THREE.Vector3[] = [];
+    for (let i = 0; i < at.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(at, i);
+        if (!seen.some(s => s.distanceToSquared(v) < 1e-8)) seen.push(v);
+    }
+    corners.dispose();
+    const parts = seen.map(v => new THREE.SphereGeometry(ATOM.particle, 12, 8).translate(v.x, v.y, v.z));
+    const geometry = mergeGeometries(parts)!;
+    parts.forEach(p => p.dispose());
+    const per = geometry.getAttribute('position').count / seen.length;
+    const shade = new Float32Array(per * seen.length);
+    for (let i = 0; i < seen.length; i++) shade.fill(i % 2 ? 0.35 : 1, i * per, (i + 1) * per);
+    geometry.setAttribute('aFacet', new THREE.BufferAttribute(shade, 1));
+    return geometry;
 }
 
 /**
- * One crystal point: a `sides`-gon prism from below the socket up to `body`,
- * narrowing by `taper`, capped by a pyramid of height `tip`. Flat-shaded.
+ * One orbit: a thin tube round an ellipse in the xz plane (`a` along x, `b`
+ * along z). `aArc` runs 0…1 round it, in step with the angle φ of the point
+ * (a cos φ, 0, b sin φ), so an electron at a lap's fraction p sits at arc p.
  */
-function point(sides: number, r: number, body: number, tip: number, taper = 0.92, phase = 0): THREE.BufferGeometry {
-    const ring = (y: number, rr: number) =>
-        Array.from({ length: sides }, (_, i) => {
-            const a = phase + (i / sides) * Math.PI * 2;
-            return new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
-        });
-    const bottom = ring(-0.08, r * 0.96);
-    const top = ring(body, r * taper);
-    const apex = new THREE.Vector3(0, body + tip, 0);
+function orbitGeometry(segments = 112, sides = 6): THREE.BufferGeometry {
+    const { a, b, tube } = ATOM;
     const pos: number[] = [];
-    const outward = new THREE.Vector3();
-    for (let i = 0; i < sides; i++) {
-        const j = (i + 1) % sides;
-        outward.addVectors(bottom[i], bottom[j]).setY(0);
-        tri(pos, bottom[i], bottom[j], top[j], outward);
-        tri(pos, bottom[i], top[j], top[i], outward);
-        outward.addVectors(top[i], top[j]).setY(0.2);
-        tri(pos, top[i], top[j], apex, outward);
+    const nor: number[] = [];
+    const arc: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i <= segments; i++) {
+        const phi = (i / segments) * Math.PI * 2;
+        const cx = a * Math.cos(phi);
+        const cz = b * Math.sin(phi);
+        // The tangent, and the in-plane normal pointing out of the ellipse.
+        let tx = -a * Math.sin(phi);
+        let tz = b * Math.cos(phi);
+        const len = Math.hypot(tx, tz);
+        tx /= len;
+        tz /= len;
+        const nx = tz;
+        const nz = -tx;
+        for (let j = 0; j <= sides; j++) {
+            const theta = (j / sides) * Math.PI * 2;
+            const c = Math.cos(theta);
+            const s = Math.sin(theta);
+            pos.push(cx + nx * c * tube, s * tube, cz + nz * c * tube);
+            nor.push(nx * c, s, nz * c);
+            arc.push(i / segments);
+        }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    return g;
+    for (let i = 0; i < segments; i++) {
+        for (let j = 0; j < sides; j++) {
+            const p = i * (sides + 1) + j;
+            const q = (i + 1) * (sides + 1) + j;
+            index.push(p, p + 1, q, q, p + 1, q + 1);
+        }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geometry.setAttribute('aArc', new THREE.Float32BufferAttribute(arc, 1));
+    geometry.setIndex(index);
+    return geometry;
 }
 
-/** Leans `g` by `tilt` toward the angle `toward` (about y) and moves its foot to (x, z). */
-function place(g: THREE.BufferGeometry, tilt: number, toward: number, x: number, z: number, yaw = 0): THREE.BufferGeometry {
-    const axis = new THREE.Vector3(Math.sin(toward), 0, -Math.cos(toward));
-    const m = new THREE.Matrix4()
-        .makeTranslation(x, 0, z)
-        .multiply(new THREE.Matrix4().makeRotationAxis(axis, tilt))
-        .multiply(new THREE.Matrix4().makeRotationY(yaw));
-    g.applyMatrix4(m);
-    return g;
-}
-
-/** Light: an upright cluster of hexagonal quartz points, one tall and three smaller leaning out. */
-function lightBody(): THREE.BufferGeometry {
-    const parts = [
-        place(point(6, 0.115, 0.36, 0.19, 0.94, 0.2), 0.03, 0.5, 0, 0),
-        place(point(6, 0.075, 0.2, 0.12, 0.92, 0.5), 0.42, 0.3, 0.1, 0.04),
-        place(point(6, 0.064, 0.14, 0.1, 0.92, 0.1), 0.48, 2.5, -0.09, 0.07),
-        place(point(6, 0.052, 0.09, 0.08, 0.9, 0.7), 0.5, 4.3, 0.01, -0.1),
-    ];
-    const merged = mergeGeometries(parts)!;
-    parts.forEach(p => p.dispose());
-    return merged.scale(SCALE, SCALE, SCALE);
-}
-
-/** Dark: a sharp square obsidian spike in a splayed crown of triangular shards. */
-function darkBody(): THREE.BufferGeometry {
-    const parts = [
-        place(point(4, 0.125, 0.22, 0.38, 0.8, Math.PI / 4), 0.06, 1.2, 0, 0),
-        place(point(3, 0.08, 0.1, 0.24, 0.75, 0.3), 0.62, 0.4, 0.09, -0.05),
-        place(point(3, 0.075, 0.08, 0.22, 0.75, 1.1), 0.66, 2.5, -0.08, -0.06),
-        place(point(3, 0.07, 0.07, 0.2, 0.75, 2.0), 0.6, 4.6, 0.0, 0.1),
-    ];
-    const merged = mergeGeometries(parts)!;
-    parts.forEach(p => p.dispose());
-    return merged.scale(SCALE, SCALE, SCALE);
-}
-
-/** A beveled metal socket: hexagonal for Light, octagonal for Dark. */
+/** A beveled metal ring set into the tile under the atom: round for Light, hexagonal for Dark. */
 function socketGeometry(side: PlayerSide): THREE.BufferGeometry {
-    const sides = side === 'light' ? 6 : 8;
-    const g = new THREE.CylinderGeometry(0.25, 0.29, SOCKET_H, sides, 1);
-    g.translate(0, SOCKET_H / 2, 0);
+    const h = SOCKET_H;
+    // Up the outside, in across the top, down the inside: the lathe's faces point out of the ring.
+    const profile = [
+        [0.33, 0],
+        [0.33, h * 0.6],
+        [0.315, h],
+        [0.265, h],
+        [0.25, h * 0.6],
+        [0.25, 0],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const g = new THREE.LatheGeometry(profile, side === 'light' ? 48 : 6);
+    if (side === 'dark') g.rotateY(Math.PI / 6);
     return g;
 }
 
 // ─── Materials ──────────────────────────────────────────────────────────────
 
+const glsl = (n: number) => n.toFixed(4);
+
 /**
- * The crystal's surface with an inner light: emissive scaled per instance by
- * `aGlow`, strongest near the heart (low in the body) and along facet edges
- * seen at a grazing angle.
+ * The nucleus: polished particles, alternately bright and dim, with an inner
+ * light scaled per instance by `aGlow`, strongest along edges seen edge-on.
  */
-function crystalMaterial(side: PlayerSide): THREE.MeshPhysicalMaterial {
+function nucleusMaterial(side: PlayerSide): THREE.MeshPhysicalMaterial {
     const light = side === 'light';
-    // Light: honeyed ivory quartz, lit warmly from within. Dark: near-black obsidian with violet in its heart.
     const material = new THREE.MeshPhysicalMaterial({
-        color: light ? '#c8ab70' : '#0c0717',
-        emissive: light ? '#ffc064' : '#8a62ff',
-        emissiveIntensity: light ? 0.5 : 0.62,
-        roughness: light ? 0.1 : 0.05,
-        metalness: light ? 0 : 0.3,
-        ior: 1.55,
-        clearcoat: 1,
-        clearcoatRoughness: light ? 0.06 : 0.03,
-        flatShading: true,
-        ...(light ? {} : { iridescence: 0.3, iridescenceIOR: 1.4, iridescenceThicknessRange: [180, 460] as [number, number] }),
+        color: light ? '#a87a35' : '#4f2bc4',
+        emissive: RUNE_GLOW[side],
+        emissiveIntensity: NUCLEUS_LIGHT[side],
+        // Reflections held back (and no clearcoat): the room's light panels mirrored at full strength blow out.
+        roughness: light ? 0.3 : 0.18,
+        metalness: light ? 0.4 : 0.25,
+        iridescence: light ? 0.1 : 0.4,
+        iridescenceIOR: 1.5,
+        iridescenceThicknessMinimum: 160,
+        iridescenceThicknessMaximum: 480,
+        envMapIntensity: light ? 0.3 : 0.45,
     });
-    const top = BODY_TOP[side].toFixed(3);
-    const edgeLight = light ? '0.7' : '0.45';
     material.onBeforeCompile = shader => {
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;\nvarying float vCrystalY;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;\nvCrystalY = position.y;');
+            .replace('#include <common>', '#include <common>\nattribute float aGlow;\nattribute float aFacet;\nvarying float vGlow;\nvarying float vFacet;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;\nvFacet = aFacet;');
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying float vGlow;\nvarying float vCrystalY;')
+            .replace('#include <common>', '#include <common>\nvarying float vGlow;\nvarying float vFacet;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.2, vFacet);')
             .replace(
                 '#include <emissivemap_fragment>',
                 `#include <emissivemap_fragment>
                 {
-                    float h = clamp(vCrystalY / ${top}, 0.0, 1.0);
-                    float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.0);
-                    float heart = (1.0 - h) * (1.0 - h) * (1.0 - h);
-                    totalEmissiveRadiance *= vGlow * (0.1 + 2.0 * heart + ${edgeLight} * edge);
+                    float rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.0);
+                    totalEmissiveRadiance *= vGlow * (0.55 + 0.7 * rim) * mix(0.45, 1.25, vFacet);
                 }`
             );
     };
-    material.customProgramCacheKey = () => `axis-crystal-${side}`;
+    material.customProgramCacheKey = () => `axis-atom-nucleus-${side}`;
+    return material;
+}
+
+/**
+ * An orbit: polished side metal with a faint inner light that blazes just
+ * behind its electron and fades along the ring (a comet's tail). `aOrbit`
+ * carries, per instance: light, the electron's place (0…1 round the ring),
+ * break-up (0 whole … 1 gone: the ring falls apart into fragments) and a seed.
+ */
+function orbitMaterial(side: PlayerSide): THREE.MeshStandardMaterial {
+    const light = side === 'light';
+    const material = new THREE.MeshStandardMaterial({
+        color: light ? '#9a7438' : '#6a5ab8',
+        metalness: 1,
+        roughness: 0.3,
+        emissive: RUNE_GLOW[side],
+        emissiveIntensity: ORBIT_LIGHT[side],
+        envMapIntensity: light ? 0.35 : 0.5,
+    });
+    material.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute float aArc;\nattribute vec4 aOrbit;\nvarying float vArc;\nvarying vec4 vOrbit;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvArc = aArc;\nvOrbit = aOrbit;');
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying float vArc;\nvarying vec4 vOrbit;')
+            .replace(
+                '#include <clipping_planes_fragment>',
+                `#include <clipping_planes_fragment>
+                if (vOrbit.z > 0.0) {
+                    float piece = floor(vArc * 40.0);
+                    if (fract(sin(piece * 12.9898 + vOrbit.w * 78.233) * 43758.5453) < vOrbit.z) discard;
+                }`
+            )
+            .replace(
+                '#include <emissivemap_fragment>',
+                `#include <emissivemap_fragment>
+                {
+                    float behind = fract(vOrbit.y - vArc);
+                    float tail = exp(-behind * 6.0);
+                    totalEmissiveRadiance *= vOrbit.x * (${glsl(0.25)} + ${glsl(2.6)} * tail + vOrbit.z);
+                }`
+            );
+    };
+    material.customProgramCacheKey = () => `axis-atom-orbit-${side}`;
     return material;
 }
 
 // ─── The view ───────────────────────────────────────────────────────────────
 
-/** The board's Crystals, drawn from `Cell.crystal` and animated by the world. */
+/** The board's Crystals (drawn as atoms), from `Cell.crystal` and animated by the world. */
 export class CrystalView {
     readonly group = new THREE.Group();
     private readonly parts: Record<PlayerSide, SideParts>;
@@ -222,28 +332,59 @@ export class CrystalView {
     private time = 0;
     private readonly m = new THREE.Matrix4();
     private readonly p = new THREE.Vector3();
+    private readonly center = new THREE.Vector3();
+    private readonly e = new THREE.Vector3();
     private readonly q = new THREE.Quaternion();
+    private readonly qAtom = new THREE.Quaternion();
+    private readonly qTilt = new THREE.Quaternion();
+    private readonly qSpin = new THREE.Quaternion();
     private readonly s = new THREE.Vector3();
-    private readonly e = new THREE.Euler();
+    private readonly axis = new THREE.Vector3();
     private readonly c = new THREE.Color();
+    private readonly electronColor: Record<PlayerSide, THREE.Color> = {
+        light: new THREE.Color(ELECTRON_COLOR.light),
+        dark: new THREE.Color(ELECTRON_COLOR.dark),
+    };
+    private static readonly UP = new THREE.Vector3(0, 1, 0);
+    private static readonly X = new THREE.Vector3(1, 0, 0);
 
-    constructor(kit: RuneKit) {
-        const build = (side: PlayerSide, geometry: THREE.BufferGeometry): SideParts => {
+    constructor(private readonly kit: RuneKit) {
+        const nucleusGeo = nucleusGeometry();
+        const electronGeo = new THREE.SphereGeometry(ATOM.electron, 10, 8);
+        const proxyGeo = new THREE.IcosahedronGeometry(ATOM.pick, 1);
+        const proxyMaterial = new THREE.MeshBasicMaterial({ visible: false });
+        this.owned.push(nucleusGeo, electronGeo, proxyGeo, proxyMaterial);
+        const build = (side: PlayerSide): SideParts => {
+            // Each side's geometries carry that side's per-instance attributes.
+            const coreGeo = nucleusGeo.clone();
             const glow = new THREE.InstancedBufferAttribute(new Float32Array(MAX).fill(1), 1);
             glow.setUsage(THREE.DynamicDrawUsage);
-            geometry.setAttribute('aGlow', glow);
-            const bodyMaterial = crystalMaterial(side);
-            const body = new THREE.InstancedMesh(geometry, bodyMaterial, MAX);
-            body.castShadow = true;
-            body.receiveShadow = true;
+            coreGeo.setAttribute('aGlow', glow);
+            const coreMaterial = nucleusMaterial(side);
+            const nucleus = new THREE.InstancedMesh(coreGeo, coreMaterial, MAX);
+            nucleus.castShadow = true;
+
+            const ringGeo = orbitGeometry();
+            const orbitData = new THREE.InstancedBufferAttribute(new Float32Array(MAX * ORBITS * 4), 4);
+            orbitData.setUsage(THREE.DynamicDrawUsage);
+            ringGeo.setAttribute('aOrbit', orbitData);
+            const ringMaterial = orbitMaterial(side);
+            const orbits = new THREE.InstancedMesh(ringGeo, ringMaterial, MAX * ORBITS);
+            orbits.castShadow = true;
+
+            const electronMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+            const electrons = new THREE.InstancedMesh(electronGeo, electronMaterial, MAX * ORBITS);
+            electrons.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * ORBITS * 3), 3);
+            electrons.instanceColor.setUsage(THREE.DynamicDrawUsage);
+
             const socketGeo = socketGeometry(side);
             const socket = new THREE.InstancedMesh(socketGeo, side === 'light' ? lightMetalMaterial() : darkMetalMaterial(), MAX);
             socket.castShadow = true;
             socket.receiveShadow = true;
-            const contact = new THREE.InstancedMesh(kit.decal, kit.contactMaterial, MAX);
+            const contact = new THREE.InstancedMesh(this.kit.decal, this.kit.contactMaterial, MAX);
             contact.renderOrder = 1;
             const poolMaterial = new THREE.MeshBasicMaterial({
-                map: kit.poolTexture,
+                map: this.kit.poolTexture,
                 color: RUNE_GLOW[side],
                 transparent: true,
                 depthWrite: false,
@@ -252,21 +393,42 @@ export class CrystalView {
                 polygonOffsetFactor: -3,
                 polygonOffsetUnits: -3,
             });
-            const pool = new THREE.InstancedMesh(kit.decal, poolMaterial, MAX);
+            const pool = new THREE.InstancedMesh(this.kit.decal, poolMaterial, MAX);
             pool.renderOrder = 2;
             pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
             pool.instanceColor.setUsage(THREE.DynamicDrawUsage);
-            for (const mesh of [body, socket, contact, pool]) {
+            const proxy = new THREE.InstancedMesh(proxyGeo, proxyMaterial, MAX);
+            // Never drawn; the raycaster still finds it.
+            proxy.visible = false;
+
+            const perAtom: THREE.InstancedMesh[] = [nucleus, socket, contact, pool, proxy];
+            const perOrbit: THREE.InstancedMesh[] = [orbits, electrons];
+            for (const mesh of [...perAtom, ...perOrbit]) {
                 mesh.count = 0;
                 // Instances move every frame, so a cached bounding sphere would cull them wrongly.
                 mesh.frustumCulled = false;
                 mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
                 this.group.add(mesh);
             }
-            this.owned.push(geometry, bodyMaterial, socketGeo, poolMaterial);
-            return { body, socket, contact, pool, glow, meshes: [body, socket, contact, pool], count: 0, keys: new Int8Array(MAX) };
+            this.owned.push(coreGeo, coreMaterial, ringGeo, ringMaterial, electronMaterial, socketGeo, poolMaterial);
+            return { nucleus, orbits, electrons, socket, contact, pool, proxy, glow, orbitData, perAtom, perOrbit, count: 0, keys: new Int8Array(MAX) };
         };
-        this.parts = { light: build('light', lightBody()), dark: build('dark', darkBody()) };
+        this.parts = { light: build('light'), dark: build('dark') };
+    }
+
+    /**
+     * Gives the atoms (and, through the shared kit, the Gems) their own
+     * reflections of `environment` (the scene's is dimmed for everything
+     * else), which is most of what makes them shine.
+     */
+    setEnvironment(environment: THREE.Texture | null): void {
+        for (const side of SIDES) {
+            for (const material of [this.parts[side].nucleus.material, this.parts[side].orbits.material]) {
+                material.envMap = environment;
+                material.needsUpdate = true;
+            }
+        }
+        this.kit.setEnvironment(environment);
     }
 
     // ─── State ──────────────────────────────────────────────────────────────
@@ -297,10 +459,14 @@ export class CrystalView {
             owner,
             x: cellX(key % 4),
             z: cellZ(Math.floor(key / 4)),
-            // Golden-angle turns, so neighboring Crystals never look stamped.
+            // Golden-angle turns, so neighbouring Crystals never move in step.
             yaw: (key * 2.39996) % (Math.PI * 2),
             grow,
+            burst: 0,
             lift: 0,
+            spin: (key * 2.39996) % (Math.PI * 2),
+            orbit: (key * 0.618) % 1,
+            whirl: 0,
             flare: 0,
             pulse: 0,
             shake: 0,
@@ -321,18 +487,19 @@ export class CrystalView {
     }
 
     /**
-     * The square of the Crystal `raycaster` hits first, if any. Crystals stand
-     * tall over the squares behind them, so a pointer on one means its square.
+     * The square of the Crystal `raycaster` hits first, if any. Atoms float
+     * over the squares behind them, so a pointer anywhere on one (an
+     * invisible sphere round it) means its square.
      */
     pick(raycaster: THREE.Raycaster): Position | null {
         let best: { distance: number; key: number } | null = null;
         for (const side of SIDES) {
             const parts = this.parts[side];
-            if (!parts.body.count) continue;
+            if (!parts.proxy.count) continue;
             // Instances move and come and go, so the cached bounds would be stale.
-            parts.body.computeBoundingSphere();
-            for (const hit of raycaster.intersectObject(parts.body, false)) {
-                if (hit.instanceId === undefined || hit.instanceId >= parts.body.count) continue;
+            parts.proxy.computeBoundingSphere();
+            for (const hit of raycaster.intersectObject(parts.proxy, false)) {
+                if (hit.instanceId === undefined || hit.instanceId >= parts.proxy.count) continue;
                 if (!best || hit.distance < best.distance) best = { distance: hit.distance, key: parts.keys[hit.instanceId] };
                 break;
             }
@@ -348,12 +515,19 @@ export class CrystalView {
     /** A burst of the Crystal's own light (a pulse passing through it, a hit, the win). */
     energize(key: number, amount = 1.6): void {
         const slot = this.slots.get(key);
-        if (slot) slot.flare = Math.max(slot.flare, amount);
+        if (!slot) return;
+        slot.flare = Math.max(slot.flare, amount);
+        // Light passing through sets its electrons racing for a moment.
+        slot.whirl = Math.max(slot.whirl, amount * 2.2);
     }
 
     /** Every Crystal of `side` flares at once. */
     celebrate(side: PlayerSide, amount = 2.4): void {
-        for (const slot of this.list) if (slot.owner === side) slot.flare = Math.max(slot.flare, amount);
+        for (const slot of this.list) {
+            if (slot.owner !== side) continue;
+            slot.flare = Math.max(slot.flare, amount);
+            slot.whirl = Math.max(slot.whirl, amount * 3);
+        }
     }
 
     /** `highlight`: Crystals a Transmute could take; `consumed`: the one the hovered move takes. */
@@ -394,20 +568,23 @@ export class CrystalView {
     }
 
     /**
-     * Grows the Crystal on `key` out of the tile: it shoots up past its size,
-     * flaring, and settles. Resolves false if cancelled (it is left at rest).
+     * The atom forms over the socket: the nucleus rises and swells, flaring,
+     * and the orbits open out round it, electrons racing, then slow to their
+     * pace. Resolves false if cancelled (it is left at rest).
      */
     async grow(key: number, animator: Animator, reducedMotion: boolean): Promise<boolean> {
         const slot = this.slots.get(key);
         if (!slot) return false;
         const token = ++slot.anim;
         slot.animating = true;
+        slot.burst = 0;
         slot.flare = 2.6;
         const done = await animator.tween(
-            reducedMotion ? 0.25 : 0.5,
+            reducedMotion ? 0.25 : 0.7,
             (k, t) => {
                 slot.grow = reducedMotion ? t : k;
-                slot.lift = reducedMotion ? 0 : -0.12 * (1 - Math.min(1, t * 1.6));
+                slot.lift = reducedMotion ? 0 : -0.35 * (1 - ease.outCubic(Math.min(1, t * 1.4)));
+                slot.whirl = reducedMotion ? 0 : 12 * (1 - t) * (1 - t);
             },
             reducedMotion ? ease.linear : ease.outBack
         );
@@ -416,9 +593,10 @@ export class CrystalView {
     }
 
     /**
-     * Transmutation: the Crystal trembles as its light swells, then comes
-     * apart, rising and shrinking into light. It is gone afterwards.
-     * `onBreak` fires at the moment it breaks.
+     * Transmutation: the atom trembles as its light swells and its electrons
+     * race, then comes apart: the nucleus collapses into light, the orbits
+     * swell and break into fragments, the electrons fly off. It is gone
+     * afterwards. `onBreak` fires at the moment it breaks.
      */
     async dissolve(key: number, animator: Animator, reducedMotion: boolean, onBreak?: () => void): Promise<boolean> {
         const slot = this.slots.get(key);
@@ -430,7 +608,8 @@ export class CrystalView {
             (_k, t) => {
                 slot.pulse = 3 * t * t;
                 slot.shake = reducedMotion ? 0 : t;
-                slot.lift = reducedMotion ? 0 : 0.05 * t;
+                slot.lift = reducedMotion ? 0 : 0.06 * t;
+                slot.whirl = reducedMotion ? 0 : 14 * t * t;
             },
             ease.linear
         );
@@ -441,13 +620,13 @@ export class CrystalView {
         slot.shake = 0;
         onBreak?.();
         const broke = await animator.tween(
-            0.34,
+            0.4,
             (k, t) => {
-                slot.grow = 1 - k;
-                slot.lift = reducedMotion ? 0 : 0.05 + 0.3 * k;
+                slot.burst = k;
+                slot.lift = reducedMotion ? 0 : 0.06 + 0.25 * k;
                 slot.pulse = 3 * (1 - t);
             },
-            ease.inCubic
+            ease.outCubic
         );
         // Cancelled (an undo, a new game): the position that follows decides whether it stays.
         if (broke) this.remove(key);
@@ -458,6 +637,7 @@ export class CrystalView {
     private rest(slot: Slot): void {
         slot.animating = false;
         slot.grow = 1;
+        slot.burst = 0;
         slot.lift = 0;
         slot.shake = 0;
         slot.pulse = 0;
@@ -473,57 +653,111 @@ export class CrystalView {
             slot.flare = Math.max(0, slot.flare - dt * 2.6);
             const parts = this.parts[slot.owner];
             const i = parts.count++;
-            if (i < MAX) parts.keys[i] = slot.key;
             if (i >= MAX) continue;
+            parts.keys[i] = slot.key;
 
             // Light: a slow breath at rest, plus whatever is happening to it.
-            const breathe = reducedMotion ? 1 : 1 + 0.08 * Math.sin(t * 1.3 + slot.phase);
+            const breathe = reducedMotion ? 1 : 1 + 0.1 * Math.sin(t * 1.3 + slot.phase);
             let glow = breathe + slot.flare + slot.pulse;
             if (this.conduct.has(slot.key)) glow += 0.55 + (reducedMotion ? 0 : 0.15 * Math.sin(t * 5 + slot.phase));
             if (this.highlight.has(slot.key)) glow += 0.5 + (reducedMotion ? 0.3 : 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2)));
             if (this.consumed === slot.key) glow += reducedMotion ? 1.2 : 1 + 0.8 * Math.abs(Math.sin(t * 9));
-            parts.glow.setX(i, glow);
+            // Strong light rises more gently in the atom itself, so a flare doesn't blow it out to a blob.
+            const lit = glow > KNEE ? KNEE + (glow - KNEE) * 0.45 : glow;
+            parts.glow.setX(i, lit);
 
-            const g = Math.max(0.0001, slot.grow);
-            const tremble = slot.shake * 0.05;
-            this.e.set(tremble * Math.sin(t * 61 + slot.phase), slot.yaw, tremble * Math.cos(t * 53 + slot.phase));
-            this.q.setFromEuler(this.e);
-            const y = TILE_TOP + slot.lift;
-            this.p.set(slot.x, y + BODY_Y * g, slot.z);
-            this.s.setScalar(g);
-            parts.body.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
-            this.p.set(slot.x, y, slot.z);
-            this.s.set(Math.min(1, g * 1.4), Math.min(1, g * 1.4), Math.min(1, g * 1.4));
-            this.e.set(0, slot.yaw, 0);
-            this.q.setFromEuler(this.e);
+            // Motion: the atom turns about its axis, that axis leaning and slowly
+            // circling, and bobs; the electrons run their laps. Reduced motion holds it all still.
+            if (!reducedMotion) {
+                const whirl = slot.animating ? slot.whirl : (slot.whirl = Math.max(0, slot.whirl - dt * 3.5));
+                slot.spin += dt * (SPIN[slot.owner] + Math.sign(SPIN[slot.owner]) * whirl * 0.35);
+                slot.orbit = (slot.orbit + dt * (ORBIT_RATE + whirl * 0.2)) % 1;
+            }
+            const g = Math.max(0, slot.grow);
+            // The nucleus forms first; the orbits open out after it. Coming apart, the nucleus collapses as the orbits swell.
+            const core = Math.max(0.0001, Math.min(1, g * 1.8) * Math.max(1, g) * (1 - slot.burst));
+            const shell = Math.max(0.0001, g * g * (1 + 0.6 * slot.burst));
+            const tremble = slot.shake * 0.08;
+            const lean = slot.yaw + t * PRECESS;
+            this.axis.set(Math.cos(lean), 0, Math.sin(lean));
+            this.qTilt.setFromAxisAngle(this.axis, TILT + tremble * Math.sin(t * 61 + slot.phase));
+            this.qSpin.setFromAxisAngle(CrystalView.UP, slot.spin);
+            this.qAtom.multiplyQuaternions(this.qTilt, this.qSpin);
+            const bob = reducedMotion ? 0 : BOB * Math.sin(t * 1.15 + slot.phase);
+            this.center.set(slot.x + tremble * 0.3 * Math.sin(t * 47 + slot.phase), TILE_TOP + HOVER + bob + slot.lift, slot.z);
+
+            // The nucleus tumbles slowly within the turning atom.
+            this.q.setFromAxisAngle(CrystalView.X, t * 0.5 + slot.phase).premultiply(this.qAtom);
+            this.s.setScalar(core);
+            parts.nucleus.setMatrixAt(i, this.m.compose(this.center, this.q, this.s));
+            this.s.setScalar(Math.max(0.0001, Math.min(1, g * 1.4)));
+            parts.proxy.setMatrixAt(i, this.m.compose(this.center, this.qAtom, this.s));
+
+            // The orbits and their electrons.
+            const orbitLight = lit * (1 + 0.5 * slot.burst);
+            const electronSize = Math.max(0.0001, Math.min(1, g * g) * (1 - slot.burst));
+            const reach = shell * (1 + 1.2 * slot.burst);
+            const bright = ELECTRON_LIGHT[slot.owner] * Math.min(2.5, lit);
+            for (let k = 0; k < ORBITS; k++) {
+                const j = i * ORBITS + k;
+                const lap = (slot.orbit + k / ORBITS) % 1;
+                this.q.multiplyQuaternions(this.qAtom, ORBIT_TURN[k]);
+                this.s.setScalar(shell);
+                parts.orbits.setMatrixAt(j, this.m.compose(this.center, this.q, this.s));
+                parts.orbitData.setXYZW(j, orbitLight, lap, slot.burst, slot.key * 3 + k);
+                const phi = lap * Math.PI * 2;
+                this.e
+                    .copy(ORBIT_U[k])
+                    .multiplyScalar(Math.cos(phi))
+                    .addScaledVector(ORBIT_V[k], Math.sin(phi))
+                    .applyQuaternion(this.qAtom)
+                    .multiplyScalar(reach)
+                    .add(this.center);
+                this.s.setScalar(electronSize);
+                parts.electrons.setMatrixAt(j, this.m.compose(this.e, this.qAtom, this.s));
+                parts.electrons.setColorAt(j, this.c.copy(this.electronColor[slot.owner]).multiplyScalar(bright));
+            }
+
+            // The socket rises with the atom and sinks back into the tile as it comes apart.
+            this.p.set(slot.x, TILE_TOP, slot.z);
+            this.s.setScalar(Math.max(0.0001, Math.min(1, g * 1.4) * (1 - slot.burst * slot.burst)));
+            this.q.setFromAxisAngle(CrystalView.UP, slot.yaw);
             parts.socket.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
 
-            // Decals on the tile: a soft contact shadow and a pool of the Crystal's light.
+            // Decals on the tile: a soft contact shadow under the socket, and a
+            // pool of the atom's light that swells as it dips toward it.
             this.q.identity();
             this.p.set(slot.x, TILE_TOP + 0.004, slot.z);
-            this.s.set(0.62 * g, 1, 0.62 * g);
+            this.s.set(0.56 * Math.min(1, g), 1, 0.56 * Math.min(1, g));
             parts.contact.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
             this.p.y = TILE_TOP + 0.005;
-            this.s.set(1.25, 1, 1.25);
+            const near = 1 - bob / (BOB * 4);
+            this.s.set(1.2 * near, 1, 1.2 * near);
             parts.pool.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
-            parts.pool.setColorAt(i, this.c.setScalar(Math.min(1.2, 0.2 * g * glow)));
+            parts.pool.setColorAt(i, this.c.setScalar(Math.min(1.2, 0.26 * Math.min(1, g) * glow * near * (1 - slot.burst))));
         }
         for (const side of SIDES) {
             const parts = this.parts[side];
             const n = Math.min(MAX, parts.count);
-            for (const mesh of parts.meshes) {
+            for (const mesh of parts.perAtom) {
                 mesh.count = n;
                 mesh.instanceMatrix.needsUpdate = true;
             }
+            for (const mesh of parts.perOrbit) {
+                mesh.count = n * ORBITS;
+                mesh.instanceMatrix.needsUpdate = true;
+            }
             parts.glow.needsUpdate = true;
+            parts.orbitData.needsUpdate = true;
             if (parts.pool.instanceColor) parts.pool.instanceColor.needsUpdate = true;
+            if (parts.electrons.instanceColor) parts.electrons.instanceColor.needsUpdate = true;
         }
     }
 
     dispose(): void {
         for (const side of SIDES) {
             const parts = this.parts[side];
-            for (const mesh of parts.meshes) mesh.dispose();
+            for (const mesh of [...parts.perAtom, ...parts.perOrbit]) mesh.dispose();
         }
         this.owned.forEach(o => o.dispose());
     }

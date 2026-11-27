@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Meridian } from 'axis-models';
 import { HexGrid } from '../shared/hex-grid/hex-grid';
+import { ACTION_COLOR } from './meridian-3d/world/mark-colors';
 import { cellKey, LaneView, MeridianController } from './meridian.controller';
 import { GhostRune, MeridianBoard } from './meridian-board/meridian-board';
 import { MeridianDialogs } from './meridian-dialogs/meridian-dialogs';
@@ -21,6 +22,8 @@ import { MeridianPlayerPanel } from './meridian-player-panel/meridian-player-pan
 export class MeridianPage {
     readonly game = inject(MeridianController);
     readonly icon = FACE_ICON;
+    /** Push wears its action color (`mark-colors.ts`), as on the 3D HUD. */
+    readonly pushColor = ACTION_COLOR.push;
 
     /** The Rune the hovered move would place, in the state it would enter (Resonance decides on the regions map). */
     readonly ghost = computed<GhostRune | null>(() => {

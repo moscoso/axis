@@ -78,7 +78,7 @@
                 [ghost]="ghost()"
                 [dials]="game.dialsShown()"
                 [dialMax]="s.options.cruxDial"
-                (cellClick)="game.onCell($event)"
+                (cellClick)="game.tapCell($event)"
                 (cellHover)="game.hovered.set($event)">
             </app-meridian-board>
 
@@ -93,7 +93,7 @@
                     <button type="button" class="btn" (click)="game.onRally()">Rally (both dice)</button>
                 }
                 @if (game.push()) {
-                    <button type="button" class="btn" (click)="game.onPush()">Push the Rift</button>
+                    <button type="button" class="btn" [style.border-color]="pushColor" [style.color]="pushColor" aria-label="Push the Rift toward you" (click)="game.onPush()">Push</button>
                 }
             </div>
         </main>

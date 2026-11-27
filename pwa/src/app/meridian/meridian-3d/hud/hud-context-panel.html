@@ -27,8 +27,9 @@
             @if (rallyText()) {
                 <p class="note">{{ rallyText() }}</p>
             }
+            <ng-container *ngTemplateOutlet="buildBlock"></ng-container>
             <ng-container *ngTemplateOutlet="transmuteBlock"></ng-container>
-            @if (transmute() && preview(); as p) {
+            @if ((transmute() || build()) && preview(); as p) {
                 <h3>Preview</h3>
                 <app-hud-move-summary [summary]="p"></app-hud-move-summary>
                 <ng-container *ngTemplateOutlet="tracks"></ng-container>
@@ -44,7 +45,12 @@
                     <div>
                         <p class="title">{{ d.title }}</p>
                         @for (line of d.lines; track $index) {
-                            <p class="line">{{ line }}</p>
+                            <p class="line">
+                                @if (line.label) {
+                                    <b [style.color]="line.color">{{ line.label }}</b>
+                                }
+                                {{ line.text }}
+                            </p>
                         }
                         @if (d.openResonant !== null) {
                             <p class="line em">{{ d.openResonant }} {{ faceName(d.face) }} square{{ d.openResonant === 1 ? '' : 's' }} open</p>
@@ -54,7 +60,7 @@
                 @if (legend().length) {
                     <ul class="legend" aria-label="Where this die can go">
                         @for (l of legend(); track l.kind) {
-                            <li [style.--el]="l.color"><i aria-hidden="true"></i>{{ l.label }} <b>{{ l.count }}</b></li>
+                            <li [style.--el]="l.color" [class.dim]="l.dim"><i aria-hidden="true"></i>{{ l.label }} <b>{{ l.count }}</b></li>
                         }
                     </ul>
                 }
@@ -70,6 +76,7 @@
                     <app-hud-lane-picker [toward]="side" role="group" aria-label="Axis lanes"></app-hud-lane-picker>
                 }
 
+                <ng-container *ngTemplateOutlet="buildBlock"></ng-container>
                 <ng-container *ngTemplateOutlet="transmuteBlock"></ng-container>
 
                 <h3>Preview</h3>
@@ -105,22 +112,46 @@
 
 <ng-template #transmuteBlock>
     @if (transmute(); as t) {
-        <h3>Transmute · both dice</h3>
+        <h3>Warp · both dice</h3>
         <p class="note">{{ t.text }}</p>
-        <div class="targets" role="group" aria-label="Crystals to Transmute">
+        <div class="targets" role="group" aria-label="Atoms to Warp">
             @for (x of t.targets; track x.name) {
                 <button
                     type="button"
                     class="swap"
-                    [style.--el]="faceColor(t.element)"
-                    [attr.aria-label]="'Transmute the Crystal at ' + x.name"
+                    [style.--el]="warpColor"
+                    [attr.aria-label]="'Warp your Atom on ' + x.name + ' with both dice'"
                     (mouseenter)="game.hoveredMove.set(x.action)"
                     (focus)="game.hoveredMove.set(x.action)"
                     (mouseleave)="game.hoveredMove.set(null)"
                     (blur)="game.hoveredMove.set(null)"
-                    (click)="doTransmute(x.action)">
+                    (click)="game.tapMove('warp:' + x.name, previewMove(x.action), commit(x.action))">
                     <span class="material-symbols-outlined" aria-hidden="true">diamond</span>
-                    Crystal at {{ x.name }}
+                    Warp {{ x.name }}
+                </button>
+            }
+        </div>
+    }
+</ng-template>
+
+<ng-template #buildBlock>
+    @if (build(); as b) {
+        <h3>Build · both dice</h3>
+        <p class="note">{{ b.text }}</p>
+        <div class="targets" role="group" aria-label="Squares to Build on">
+            @for (x of b.targets; track x.name) {
+                <button
+                    type="button"
+                    class="swap"
+                    [style.--el]="buildColor"
+                    [attr.aria-label]="'Build an Atom on ' + x.name + ' with both dice'"
+                    (mouseenter)="game.hoveredMove.set(x.action)"
+                    (focus)="game.hoveredMove.set(x.action)"
+                    (mouseleave)="game.hoveredMove.set(null)"
+                    (blur)="game.hoveredMove.set(null)"
+                    (click)="game.tapMove('build:' + x.name, previewMove(x.action), commit(x.action))">
+                    <span class="material-symbols-outlined" aria-hidden="true">add_diamond</span>
+                    Build {{ x.name }}
                 </button>
             }
         </div>
