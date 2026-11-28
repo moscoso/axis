@@ -106,7 +106,7 @@ export class MeridianStage {
         // otherwise only the square pointed at or staged.
         const all = g.marksAll();
         const focus = new Set<number>();
-        for (const p of [g.stagedMove()?.target, g.hovered()]) if (p) focus.add(cellKey(p));
+        for (const p of [g.stagedMove()?.target, g.hovered(), g.peekMove()?.target]) if (p) focus.add(cellKey(p));
         const marks = new Map<number, CellMark>();
         for (const [k, kind] of g.targetKinds()) if (all || focus.has(k)) marks.set(k, markOf(kind));
         // Your Atoms a Warp could take glow on the board.
@@ -132,8 +132,8 @@ export class MeridianStage {
             marks,
             warps,
             markColor,
-            // The staged move's square stays lit as if hovered.
-            hovered: g.stagedMove()?.target ?? g.hovered(),
+            // The staged move's square stays lit as if hovered, and so does the target a move's name previews.
+            hovered: g.stagedMove()?.target ?? g.hovered() ?? g.peekMove()?.target ?? null,
             armed: g.armedElement(),
             clickableDice,
             litDice: [...g.litDice()],

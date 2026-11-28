@@ -198,7 +198,7 @@ export class HudContextPanel {
         return this.canHover ? 'Hover a lit square to preview it, click to choose it.' : 'Tap a lit square to preview it.';
     });
 
-    /** Pointing at a move's row shows its targets on the board; at the Pull, its Force move. */
+    /** Pointing at a move's row shows its targets on the board and previews the first; at the Pull, its Force move. */
     peek(kind: MoveKind | null): void {
         this.game.peekKind.set(kind === 'pull' ? null : kind);
         if (kind === 'pull') this.game.hoveredMove.set(this.game.pullMove()?.action ?? null);

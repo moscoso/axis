@@ -184,8 +184,10 @@ results. Every die is now a choice between the board and the Force.
     with the other buttons beneath. With reduced motion it stays still.
 - **Moves by name first.** The bar shows a chip for each move open now:
   Evolve, Attack, Rune, Gem and Warp. Each chip shows how many squares it can
-  reach. Pointing at a chip lights its squares, and choosing it narrows the
-  board to them. A move with a single target is lined up at once.
+  reach. Pointing at a chip lights its squares and previews its first target,
+  as pointing at a square does: the ghost piece, the pulse, the Force's ghost
+  marble and the dice it would spend. Choosing it narrows the board to its
+  squares. A move with a single target is lined up at once.
 - **Every move waits for a confirm**, with a mouse or a finger.
   - Pointing at a target previews it, and clicking or tapping it locks the
     preview in.

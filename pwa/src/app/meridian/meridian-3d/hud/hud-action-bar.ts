@@ -11,7 +11,8 @@ import { faceColor, ICON } from './hud-text';
  * (or what the scene is animating), then the moves open now. In the draft,
  * a chip per die in the pool: pointing at one shows its squares on the board,
  * and a tap stages it as the pick. In the act phase, a chip per move by name
- * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets.
+ * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets;
+ * pointing at one previews its first target, as pointing at a square does.
  * Then the context button: it confirms the staged move or pick, or else
  * offers a Pull. Pointing at the Pull previews its Force move. On phones the
  * bar keeps one row of controls: while something is staged only its Confirm

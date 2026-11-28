@@ -409,12 +409,32 @@ export class MeridianController {
         return distinctMoves(s, others);
     });
 
-    /** The move the hovered square (or button) would make, if it makes one. */
+    /**
+     * Pointing at a move's name (a chip, or a line in the side panel) previews
+     * its first target, as pointing at a square previews that square's move:
+     * the move a tap would pick first (an element's die before the Wild, one
+     * die before a pair), then the first square in reading order. With dice
+     * chosen, a target they can make, if any.
+     */
+    readonly peekMove = computed<Move | null>(() => {
+        const s = this.state();
+        const kind = this.peekKind();
+        if (!s || !kind || kind === 'pull') return null;
+        const chosen = this.chosenDice();
+        const of = this.moves().filter(m => m.kind === kind && m.target);
+        const fit = of.filter(m => fitsDice(m, chosen));
+        const list = fit.length ? fit : of;
+        const reading = (m: Move) => m.target!.row * 4 + m.target!.col;
+        return [...list].sort((a, b) => compareMoves(s, a, b) || reading(a) - reading(b))[0] ?? null;
+    });
+
+    /** The move the hovered square (or button, or move name) would make, if it makes one. */
     readonly hoveredAction = computed<Meridian.Action | null>(() => {
         const move = this.hoveredMove();
         if (move && this.moves().some(m => m.id === moveId(move))) return move;
         const h = this.hovered();
-        return (h ? this.targets().get(cellKey(h)) : undefined) ?? null;
+        const onSquare = h ? this.targets().get(cellKey(h)) : undefined;
+        return onSquare ?? this.peekMove()?.action ?? null;
     });
 
     /** The move previewed: the staged one, else the one pointed at. */
