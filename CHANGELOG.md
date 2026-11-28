@@ -173,6 +173,15 @@ results. Every die is now a choice between the board and the Force.
     and Table. Start stays in view.
   - On a phone both still scroll as one column. The options keep their new
     groups there, and a control too wide for its row drops below its label.
+- **Start and Rematch are cut stones.** The Start button in New game is big
+  and sits in the middle of the dialog, with Playtests at the left and
+  Cancel at the right. Rematch, after a game, is the same stone.
+  - It is dark glass cut like a Gem, long and pointed at both ends, in a gold
+    hairline with a lit line inside it. A light runs along that line.
+  - Pointing at it lengthens and sharpens the stone, lights it from below and
+    spreads its letters. Pressing it pulls the stone in and flashes it.
+  - On a phone, and in the small result dialog, it takes a row to itself
+    with the other buttons beneath. With reduced motion it stays still.
 - **Moves by name first.** The bar shows a chip for each move open now:
   Evolve, Attack, Rune, Gem and Warp. Each chip shows how many squares it can
   reach. Pointing at a chip lights its squares, and choosing it narrows the

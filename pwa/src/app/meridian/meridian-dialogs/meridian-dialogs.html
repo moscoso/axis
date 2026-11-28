@@ -224,11 +224,13 @@
                 </div>
             </div>
             <div class="row">
-                <button type="button" class="btn" (click)="game.playtestsOpen.set(true)">Playtests ({{ game.playtests().length }})</button>
-                @if (game.state()) {
-                    <button type="button" class="btn" (click)="game.setupOpen.set(false)">Cancel</button>
-                }
-                <button type="button" class="btn primary" (click)="game.start()">Start</button>
+                <app-launch-bar>
+                    <button type="button" class="btn" barStart (click)="game.playtestsOpen.set(true)">Playtests ({{ game.playtests().length }})</button>
+                    <button type="button" appJewel (click)="game.start()">Start</button>
+                    @if (game.state()) {
+                        <button type="button" class="btn" barEnd (click)="game.setupOpen.set(false)">Cancel</button>
+                    }
+                </app-launch-bar>
             </div>
         </div>
     </div>
@@ -312,9 +314,11 @@
                 <p class="muted">Saved to Playtests as “{{ rec.rules }}”.</p>
             }
             <div class="row">
-                <button type="button" class="btn" (click)="game.victoryDismissed.set(true)">View board</button>
-                <button type="button" class="btn" (click)="game.setupOpen.set(true)">Change setup</button>
-                <button type="button" class="btn primary" (click)="game.start()">Rematch</button>
+                <app-launch-bar>
+                    <button type="button" class="btn" barStart (click)="game.victoryDismissed.set(true)">View board</button>
+                    <button type="button" appJewel (click)="game.start()">Rematch</button>
+                    <button type="button" class="btn" barEnd (click)="game.setupOpen.set(true)">Change setup</button>
+                </app-launch-bar>
             </div>
         </div>
     </div>

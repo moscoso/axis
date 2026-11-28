@@ -3,6 +3,8 @@ import { Meridian } from 'axis-models';
 import { MeridianCodex } from '../meridian-codex/meridian-codex';
 import { MeridianController } from '../meridian.controller';
 import { PlaytestRecord } from '../meridian-playtests';
+import { JewelButton } from './jewel-button';
+import { LaunchBar } from './launch-bar';
 
 const REASON: Record<Meridian.WinReason, string> = {
     forcebreak: 'Forcebreak',
@@ -14,7 +16,7 @@ const REASON: Record<Meridian.WinReason, string> = {
 @Component({
     selector: 'app-meridian-dialogs',
     standalone: true,
-    imports: [MeridianCodex],
+    imports: [MeridianCodex, JewelButton, LaunchBar],
     templateUrl: './meridian-dialogs.html',
     styleUrls: ['./meridian-dialogs.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
