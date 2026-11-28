@@ -42,6 +42,11 @@ There is no 2D fallback: without WebGL the page says so.
 
 What changed, and when, is in [CHANGELOG.md](./CHANGELOG.md).
 
+To review the board's UI, `npm run shots` screenshots it in every state worth
+checking, at desktop and phone sizes, and `npm run shots:view` opens a gallery
+of them with notes for review. See
+[pwa/tools/screenshots/README.md](./pwa/tools/screenshots/README.md).
+
 The PWA dev server has dependency pre-bundling turned off (`prebundle: false`
 in `pwa/angular.json`), so it rebuilds whenever `models/dist` changes. With
 pre-bundling on, it kept serving a stale `axis-models`, which broke the

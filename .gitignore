@@ -15,3 +15,6 @@ build/
 # build artifacts
 coverage/
 *.tsbuildinfo
+
+# screenshot runs (npm run shots)
+pwa/screenshots/

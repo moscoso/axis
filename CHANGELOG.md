@@ -56,6 +56,24 @@ There are no releases yet, so entries are grouped by date. The format follows
   other moves on a square aren't listed on phones; cancel, then choose a die
   or a chip first.
 
+### Fixed
+
+- **A Gem Cast previews its Gem.** Locking in (or pointing at) a Gem Cast now
+  ghosts the Gem on its square, as a Rune Cast ghosts its Rune. Before, the
+  square only lit up. Evidence: `pwa/screenshots/evidence/gem-ghost/` (made by
+  the screenshot tool, below).
+
+### Tools
+
+- **Screenshots for UI review.** `npm run shots` shoots the board in every
+  state worth checking, from real seeded games, at desktop and phone sizes
+  and in both views. `npm run shots:view` serves a gallery of them at
+  http://localhost:4420, with run-to-run comparison and notes that copy out
+  as Markdown.
+- **Before-and-after evidence.** `--evidence <name> --before` and `--after`
+  keep a change's shots side by side, with close-ups of the square the move is
+  on. See [pwa/tools/screenshots/README.md](./pwa/tools/screenshots/README.md).
+
 ## 2026-11-27: one board, v3.8 only, Warp back
 
 ### Rules
