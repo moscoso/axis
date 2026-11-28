@@ -1,0 +1,99 @@
+# Changelog
+
+What changed in AXIS Meridian (the v19 playtest), newest first: its rules (the
+engine in `models/src/Meridian/`), the board that plays them (`pwa/`) and the
+online server. Each rules draft has a rulebook in [`docs/`](./docs) that
+explains it in full; this file says what changed and what it means for play.
+
+There are no releases yet, so entries are grouped by date. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+### Rules (v3.8)
+
+- **Pass on any turn.** Instead of a move, you may spend every die you hold
+  for 1 Force each. It is on by default. The setup option **Pass on any turn**
+  switches back to Passing only with no move at all, which still happens by
+  itself.
+- **Watch the balance.** In 300 bot games, bots Pass about 8.5 times a game
+  and build far less: 2.8 Rune Casts a game instead of 7.3. Atommate drops
+  from 21% of games to 4%, and Forcebreak rises from 49% to 63%. The
+  [v3.8 rulebook](./docs/AXIS_Rulebook_v3.8.md) has the full table and ideas
+  for toning it down.
+- The log tells a chosen Pass ("Light passes 2 dice") from one made with no
+  move ("has no move and passes").
+
+### Playing
+
+- **Moves by name first.** The bar shows a chip for each move open now:
+  Evolve, Attack, Rune, Gem and Warp. Each chip shows how many squares it can
+  reach. Pointing at a chip lights its squares, and choosing it narrows the
+  board to them. A move with a single target is lined up at once.
+- **Every move waits for a confirm**, with a mouse or a finger.
+  - Pointing at a target previews it, and clicking or tapping it locks the
+    preview in.
+  - A second click on the same target, or the context button, makes the move.
+  - Esc steps back one stage: the locked move, then the chosen move, then the
+    dice. Enter confirms.
+- **The context button.** With nothing locked in it offers the Pass and its
+  Force ("Pass · +2 Force"); pointing at it previews the Force move. With a
+  move locked in it confirms it, in that move's color, with an × beside it to
+  cancel.
+- **More than one move on a square.** A click picks the likeliest move: an
+  Evolve or Attack before a Cast, a Rune before a Gem, and an element die
+  before the Wild. The side panel offers the others, such as "Cast a Gem with
+  the Wild and Fire dice".
+- **The side panel** lists your moves with a line on each. Once you choose a
+  move, it lists that move's squares with the dice each would spend.
+- **Dice toggle.** Each tap turns a die on or off, so you can always get back
+  to no dice. Tapping your other die makes a pair when the two pair, and
+  replaces the first die otherwise. A lone die is no longer picked for you.
+- **A pair glows like a single die.** Each lit die rises over its own sigil.
+  The dice that a previewed move would spend light up too.
+- **Phones keep one row of controls.** While you choose, the bar shows icon
+  chips and Pass. Once a move is locked in, it shows only × and Confirm. The
+  other moves on a square aren't listed on phones; cancel, then choose a die
+  or a chip first.
+
+## 2026-11-27: one board, v3.8 only, Warp back
+
+### Rules
+
+- Only v3.8 is played. The older drafts (v2.0 regions and the Axis, v3.5 to
+  v3.7) are gone from the engine and the setup, and the git tag
+  `meridian-all-presets` keeps them.
+- **Warp is back.** A pair sacrifices your own Atom on the pair's element
+  square (two Wilds: any Atom) for 2 Force. The setup's **Force per Warp**
+  sets the amount, and 0 turns Warp off.
+
+### Playing
+
+- **Top view.** The top bar's **Top / 3D** button eases the camera to a flat,
+  straight-down view of the board, and the choice is kept.
+- The 2D page is gone: `/meridian` opens the 3D board. Without WebGL the page
+  says so; there is no 2D fallback.
+- The setup offers only v3.8's options. Old saved setups and playtest records
+  still load, without the options that no longer exist, and replays use
+  today's rules.
+
+## 2026-11-27: rules draft v3.8
+
+- **The tiers.** Every piece pulses: + Evolves your pieces, × Attacks enemy
+  pieces of a lower tier only.
+- **Casting and dice.** One die Casts a Rune and a pair Casts a Gem; Atoms come
+  only by Evolving. A die on your own piece Evolves it, and a die on an enemy
+  piece knocks it down a tier.
+- **The element rule.** Dice play only on their element's squares; a Wild plays
+  anywhere.
+- **The Force** (the Rift, renamed) moves only by Attacks, and by a Pass: a
+  player with no move at all spends every die held for 1 Force each.
+- **Wins:** Forcebreak, Atommate (four Atoms in a line), or the most Atoms.
+
+## 2026-11-26 to 2026-11-27: earlier drafts
+
+- **v3.6 and v3.7:** the tier ladder, with Rune, Gem and Atom pieces.
+- **v3.5:** Crystals and the Rift.
+- **v2.0:** regions and the Axis.
+- **The 3D board:** rebuilt with stones, dice, tray, racks, territories, a
+  celestial setting and a new HUD.

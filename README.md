@@ -33,12 +33,14 @@ npm run build:models   # rebuild after changing models/
 npm run develop:pwa    # then open http://localhost:4200/meridian
 ```
 
-`/meridian-3d` is the same game in 3D (three.js, with cannon-es physics
-dice). Both pages share one game-flow controller
-(`pwa/src/app/meridian/meridian.controller.ts`). The 3D scene animates the
-engine's domain events (`State.lastEvents`, see `models/src/Meridian/events.ts`),
-and the engine stays the only authority. The 2D page is the fallback if WebGL
-isn't available.
+`/meridian` opens the 3D board (three.js, with cannon-es physics dice); its
+**Top** button switches to a straight-down view. The game flow lives in one
+controller (`pwa/src/app/meridian/meridian.controller.ts`). The 3D scene
+animates the engine's domain events (`State.lastEvents`, see
+`models/src/Meridian/events.ts`), and the engine stays the only authority.
+There is no 2D fallback: without WebGL the page says so.
+
+What changed, and when, is in [CHANGELOG.md](./CHANGELOG.md).
 
 The PWA dev server has dependency pre-bundling turned off (`prebundle: false`
 in `pwa/angular.json`), so it rebuilds whenever `models/dist` changes. With
