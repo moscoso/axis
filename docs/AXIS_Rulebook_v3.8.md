@@ -1,5 +1,7 @@
 # AXIS — Rules Draft v3.8
 
+> **Superseded.** [v3.9](./AXIS_Rulebook_v3.9.md) supersedes this draft and is now the engine's default: one die Pulls the Force (+1, or +2 with a Wild) in place of Pass, Warp takes one die and pulls 3, and pulses wrap round the board's edges. The engine no longer plays v3.8: it is in git history.
+
 > **Build note.** This is the rules source for the engine's `v3.8` preset, the
 > engine's default for new games on `/meridian` and `/meridian-3d`. It keeps
 > [v3.7](./AXIS_Rulebook_v3.7.md)'s three tiers (Rune → Gem → Atom) and

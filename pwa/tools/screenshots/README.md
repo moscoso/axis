@@ -123,7 +123,7 @@ seeds always give the same positions, until the rules change.
 | `draft` | Cycle 1, the pool on offer |
 | `act-split` | Two dice in hand that don't pair |
 | `act-pair` | Two dice that pair, so a Gem is open |
-| `act-rich` | Mid-game with every move open (Evolve, Attack, Rune, Gem, Warp, Pass) |
+| `act-rich` | Mid-game with every move open (Evolve, Attack, Rune, Gem, Warp, Pull) |
 | `last-die` | One die left in hand |
 | `bot-turn` | The bot to move, with your last move in the side panel |
 | `win-forcebreak`, `win-atommate`, `win-atoms` | Each way a game ends |
@@ -133,10 +133,10 @@ seeds always give the same positions, until the rules change.
 | State | What it shows |
 | --- | --- |
 | `idle` | Nothing chosen |
-| `peek:<move>` | Pointing at a move chip (its targets light up), or at Pass (its Force preview) |
+| `peek:<move>` | Pointing at a move chip (its targets light up), or at Pull (its Force preview) |
 | `kind:<move>` | A move chosen: its targets on the board and in the side panel |
 | `hover:<move>` | Hovering one target: the preview, not locked in |
-| `staged:<move>` | A move locked in, waiting for Confirm (`staged:pass` too) |
+| `staged:<move>` | A move locked in, waiting for Confirm (`staged:pull` too) |
 | `die`, `pair` | One die chosen, or both as a pair |
 | `alternatives` | Locked in on a square that has other moves |
 | `drag` | A die dragged: from the rack over a target square, or in the draft off the tray |
@@ -144,7 +144,7 @@ seeds always give the same positions, until the rules change.
 | `log`, `setup`, `rules`, `playtests` | The log, and each dialog |
 | `victory`, `victory-dismissed` | The result dialog, and the board behind it |
 
-The moves are `evolve`, `attack`, `rune`, `gem`, `warp` and `pass`.
+The moves are `evolve`, `attack`, `rune`, `gem`, `warp` and `pull`.
 
 **Sizes:**
 

@@ -17,13 +17,13 @@ const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
     attack: o => `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
     rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
     gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
-    warp: o => `Both dice sacrifice your Atom for ${o.warpForce} Force.`,
-    pass: o => `Spend every die you hold for ${o.passForce} Force each.`,
+    warp: o => `One die on its element sacrifices your Atom for ${o.warpForce} Force.`,
+    pull: o => `One die pulls the Force ${o.pullForce} toward you, a Wild ${o.wildPullForce}.`,
 };
 
 /** A pool die's moves in a few words, by kind, counting squares: "Evolve 1 · Attack 2 · Rune 3". */
 function opens(moves: Move[]): string {
-    const parts = MOVE_KINDS.filter(k => k !== 'pass')
+    const parts = MOVE_KINDS.filter(k => k !== 'pull')
         .map(kind => ({ kind, n: new Set(moves.filter(m => m.kind === kind).map(m => (m.target ? m.target.row * 4 + m.target.col : -1))).size }))
         .filter(p => p.n > 0)
         .map(p => `${MOVE_SHORT[p.kind]} ${p.n}`);
@@ -116,7 +116,7 @@ export class HudContextPanel {
         return { face: die.face, title: `${Meridian.faceName(die.face)} die`, lines: dieDetail(s, die.face) };
     });
 
-    /** Every move open now by name, Pass included, with its count for the chosen dice. */
+    /** Every move open now by name, Pull included, with its count for the chosen dice. */
     readonly rows = computed(() => {
         const s = this.game.state();
         if (!s || this.mode() !== 'act') return [];
@@ -165,8 +165,8 @@ export class HudContextPanel {
         const s = this.game.state();
         const m = this.game.previewMove();
         if (!s || !m) return null;
-        const text = m.kind === 'pass' ? `${moveTitle(s, m)}, spending ${diceText(s, m)}` : `${moveTitle(s, m)} with ${diceText(s, m)}`;
-        return { text, color: m.kind === 'pass' ? FORCE_COLOR : (markColor(m.mark) ?? '#ffffff'), staged: !!this.game.stagedMove() };
+        const text = `${moveTitle(s, m)} with ${diceText(s, m)}`;
+        return { text, color: m.kind === 'pull' ? FORCE_COLOR : (markColor(m.mark) ?? '#ffffff'), staged: !!this.game.stagedMove() };
     });
 
     /** The other moves on the staged move's square, to switch to. */
@@ -190,7 +190,7 @@ export class HudContextPanel {
 
     readonly hint = computed(() => {
         const staged = this.game.stagedMove();
-        if (staged?.kind === 'pass') return this.canHover ? 'Confirm below. Esc puts it down.' : 'Confirm below, or × to put it down.';
+        if (staged?.kind === 'pull') return this.canHover ? 'Confirm below. Esc puts it down.' : 'Confirm below, or × to put it down.';
         if (staged) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
         if (!this.game.targets().size) return this.game.moveKind() ? 'No target for this move with these dice.' : '';
         // With nothing chosen no square is lit, but every one with a move still previews and plays.
@@ -198,11 +198,11 @@ export class HudContextPanel {
         return this.canHover ? 'Hover a lit square to preview it, click to choose it.' : 'Tap a lit square to preview it.';
     });
 
-    /** Pointing at a move's row shows its targets on the board; at the Pass, its Force move. */
+    /** Pointing at a move's row shows its targets on the board; at the Pull, its Force move. */
     peek(kind: MoveKind | null): void {
-        this.game.peekKind.set(kind === 'pass' ? null : kind);
-        if (kind === 'pass') this.game.hoveredMove.set(this.game.passMove()?.action ?? null);
-        else if (this.game.hoveredMove()?.type === 'pass') this.game.hoveredMove.set(null);
+        this.game.peekKind.set(kind === 'pull' ? null : kind);
+        if (kind === 'pull') this.game.hoveredMove.set(this.game.pullMove()?.action ?? null);
+        else if (this.game.hoveredMove()?.type === 'pull') this.game.hoveredMove.set(null);
     }
 
     pick(die: Meridian.Die): void {

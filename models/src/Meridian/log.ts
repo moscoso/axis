@@ -55,14 +55,13 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Atom Warped': {
-				const { player, element, position } = e.payload;
-				line(player, `${sideName(player)} warps the Atom at ${coordName(position)} with ${/^[aeiou]/i.test(element) ? 'an' : 'a'} ${faceName(element)} pair.`, true);
+				const { player, face, position } = e.payload;
+				line(player, `${sideName(player)} warps the Atom at ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
-			case 'Dice Passed': {
-				const { player, faces, auto } = e.payload;
-				const dice = faces.length === 1 ? `the ${faceName(faces[0])} die` : `${faces.length} dice (${faces.map(faceName).join(', ')})`;
-				line(player, `${sideName(player)} ${auto ? 'has no move and passes' : 'passes'} ${dice}.`, true);
+			case 'Die Pulled': {
+				const { player, face, force } = e.payload;
+				line(player, `${sideName(player)} pulls +${force} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Piece Attacked':

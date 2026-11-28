@@ -11,12 +11,12 @@ import type { Meridian } from 'axis-models';
  * | Evolve | mint `#7dffb0` (the + rays that evolve)           |
  * | Attack | crimson `#ff3d5a` (the × attack rays)             |
  * | Warp   | ice blue `#8fe3ff`                                |
- * | Force  | Force gold `#ffd25a` (Force chips, and a Pass)    |
+ * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
  *
  * Evolve is one mint for every climb (Rune → Gem, Gem → Atom). Attack is one
  * crimson for every knock-down (Atom → Gem, Gem → Rune, a Rune broken), kept
  * redder than Fire's orange so the two never read alike. The Force's moves
- * (and a Pass) share the Force track's own gold.
+ * (and a Pull) share the Force track's own gold.
  */
 export const CAST_COLOR = '#eef0fb';
 export const EVOLVE_COLOR = '#7dffb0';
@@ -38,7 +38,7 @@ export const MARK_COLORS = {
     'attack-gem': ATTACK_COLOR,
     'attack-rune': ATTACK_COLOR,
     warp: WARP_COLOR,
-    pass: FORCE_COLOR,
+    pull: FORCE_COLOR,
 } as const;
 
 export type Mark = keyof typeof MARK_COLORS;

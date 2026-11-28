@@ -25,7 +25,7 @@ export interface Banner {
 }
 
 /** A target's mark as the board draws it: its own (`mark-colors.ts`), or a plain highlight. */
-const markOf = (mark: string): CellMark => (mark in MARK_COLORS && mark !== 'pass' ? (mark as CellMark) : 'target');
+const markOf = (mark: string): CellMark => (mark in MARK_COLORS && mark !== 'pull' ? (mark as CellMark) : 'target');
 
 const toWorldChange = (change: MeridianChange): WorldChange => ({
     kind: change.kind,
@@ -143,7 +143,8 @@ export class MeridianStage {
                         tapDie: id => this.onDie(id),
                         hoverDie: id => this.onHoverDie(id),
                         dragStart: id => this.game.startDrag(id),
-                        dragEnd: (p, onTray) => this.game.dropDie(p, onTray),
+                        dragEnd: (p, onTray, onForce) => this.game.dropDie(p, onTray, onForce),
+                        tapForce: () => this.game.onForceTrack(),
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
                     });

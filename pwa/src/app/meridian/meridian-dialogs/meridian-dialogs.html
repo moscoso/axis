@@ -16,12 +16,12 @@
     <div class="overlay">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <h2 id="setup-title">New game</h2>
-            <p class="muted">AXIS playtest build of the v3.8 rules draft: one die Casts a Rune, a pair a Gem, and pieces Evolve up to Atoms. Every pulse evolves along + and attacks along ×, but only a lower tier; a die can Attack any piece. Only attacks, Warps and Passes move the Force. Win by Forcebreak or Atommate, or with the most Atoms. Earlier drafts live in git history.</p>
+            <p class="muted">AXIS playtest build of the v3.9 rules draft: one die Casts a Rune, Evolves your piece, Warps your Atom, Attacks theirs or Pulls the Force; a pair Casts a Gem. Every pulse evolves along + and attacks along ×, but only a lower tier, and its rays wrap round the edges. Only Attacks, Warps and Pulls move the Force. Win by Forcebreak or Atommate, or with the most Atoms. Earlier drafts live in git history.</p>
 
             <div class="field">
                 <span class="label">Rules</span>
                 <div class="seg">
-                    <button type="button" [class.on]="game.preset() === 'v3.8'" (click)="game.applyPreset('v3.8')">v3.8</button>
+                    <button type="button" [class.on]="game.preset() === 'v3.9'" (click)="game.applyPreset('v3.9')">v3.9</button>
                     @if (game.preset() === 'custom') {
                         <button type="button" class="on" disabled>Custom</button>
                     }
@@ -102,26 +102,27 @@
                 </div>
             </div>
             <div class="field">
-                <span class="label">Force per die when you Pass</span>
+                <span class="label">Force per Pull</span>
                 <div class="stepper">
-                    <button type="button" aria-label="Less: Force per die when you Pass" (click)="game.stepOption('passForce', -1, 0, 2)">−</button>
-                    <b>{{ o.passForce || 'Off' }}</b>
-                    <button type="button" aria-label="More: Force per die when you Pass" (click)="game.stepOption('passForce', 1, 0, 2)">+</button>
+                    <button type="button" aria-label="Less: Force per Pull" (click)="game.stepOption('pullForce', -1, 0, 3)">−</button>
+                    <b>{{ o.pullForce }}</b>
+                    <button type="button" aria-label="More: Force per Pull" (click)="game.stepOption('pullForce', 1, 0, 3)">+</button>
                 </div>
             </div>
             <div class="field">
-                <span class="label">Pass on any turn</span>
-                <div class="seg">
-                    <button type="button" [class.on]="o.passAnytime" (click)="game.setOption('passAnytime', true)">On</button>
-                    <button type="button" [class.on]="!o.passAnytime" (click)="game.setOption('passAnytime', false)">Only with no move</button>
+                <span class="label">Force per Pull with a Wild</span>
+                <div class="stepper">
+                    <button type="button" aria-label="Less: Force per Pull with a Wild" (click)="game.stepOption('wildPullForce', -1, 0, 4)">−</button>
+                    <b>{{ o.wildPullForce }}</b>
+                    <button type="button" aria-label="More: Force per Pull with a Wild" (click)="game.stepOption('wildPullForce', 1, 0, 4)">+</button>
                 </div>
             </div>
             <div class="field">
                 <span class="label">Force per Warp</span>
                 <div class="stepper">
-                    <button type="button" aria-label="Less: Force per Warp" (click)="game.stepOption('warpForce', -1, 0, 4)">−</button>
+                    <button type="button" aria-label="Less: Force per Warp" (click)="game.stepOption('warpForce', -1, 0, 5)">−</button>
                     <b>{{ o.warpForce || 'Off' }}</b>
-                    <button type="button" aria-label="More: Force per Warp" (click)="game.stepOption('warpForce', 1, 0, 4)">+</button>
+                    <button type="button" aria-label="More: Force per Warp" (click)="game.stepOption('warpForce', 1, 0, 5)">+</button>
                 </div>
             </div>
             <div class="field">
@@ -129,6 +130,13 @@
                 <div class="seg">
                     <button type="button" [class.on]="o.conduction" (click)="game.setOption('conduction', true)">On</button>
                     <button type="button" [class.on]="!o.conduction" (click)="game.setOption('conduction', false)">Off</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Pulses wrap round the edges</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.wrapPulses" (click)="game.setOption('wrapPulses', true)">On</button>
+                    <button type="button" [class.on]="!o.wrapPulses" (click)="game.setOption('wrapPulses', false)">Off</button>
                 </div>
             </div>
             <div class="field">

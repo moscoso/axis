@@ -1,6 +1,6 @@
 import { computed, effect, Injectable, signal, untracked } from '@angular/core';
 import { Meridian, PlayerSide, Position } from 'axis-models';
-import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_NAME, MoveKind, moveId, moveTitle, toMove } from './meridian-moves';
+import { cellKey, compareMoves, diceText, pullForce, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_NAME, MoveKind, moveId, moveTitle, toMove } from './meridian-moves';
 import {
     countEvents,
     downloadText,
@@ -59,8 +59,8 @@ const KIND_PICK: Record<MoveKind, string> = {
     attack: 'pick their lit piece.',
     rune: 'pick a lit empty square.',
     gem: 'pick a lit empty square (both dice).',
-    warp: 'pick your lit Atom (both dice).',
-    pass: 'confirm it.',
+    warp: 'pick your lit Atom.',
+    pull: 'confirm it.',
 };
 
 /** The setup remembered from the last visit, or the defaults. */
@@ -290,7 +290,7 @@ export class MeridianController {
 
     // ─── Moves ──────────────────────────────────────────────────────────────
 
-    /** Every move open to the acting human in the act phase, Pass included. */
+    /** Every move open to the acting human in the act phase, Pulls included. */
     readonly moves = computed<Move[]>(() => {
         const s = this.state();
         if (!s || s.phase !== 'act' || !this.canAct()) return [];
@@ -299,8 +299,22 @@ export class MeridianController {
             .filter((m): m is Move => !!m);
     });
 
-    /** The Pass open now (it spends every die held), if any. */
-    readonly passMove = computed(() => this.moves().find(m => m.kind === 'pass') ?? null);
+    /** The Pulls open now: one for each die held. */
+    readonly pullMoves = computed(() => this.moves().filter(m => m.kind === 'pull'));
+
+    /**
+     * The Pull the context button and the Force track offer: the chosen die's,
+     * or else the one that keeps a Wild in hand (an element's die pulls
+     * `pullForce`; choose the Wild first to pull `wildPullForce`).
+     */
+    readonly pullMove = computed<Move | null>(() => {
+        const s = this.state();
+        const pulls = this.pullMoves();
+        if (!s || !pulls.length) return null;
+        const chosen = this.selectedDie();
+        if (chosen) return pulls.find(m => m.dice[0] === chosen.id) ?? null;
+        return [...pulls].sort((a, b) => compareMoves(s, a, b))[0];
+    });
 
     /**
      * The move menu: each move open now, in order, with how many squares it
@@ -414,10 +428,10 @@ export class MeridianController {
 
     /**
      * The context button: it confirms the staged move or draft pick, or else
-     * offers the Pass. `mark` is the action's color key (`mark-colors.ts`);
+     * offers a Pull. `mark` is the action's color key (`mark-colors.ts`);
      * `short` is the phone label.
      */
-    readonly contextAction = computed<{ mode: 'confirm' | 'pass'; action: Meridian.Action; label: string; short: string; mark: string; face?: Meridian.Face } | null>(() => {
+    readonly contextAction = computed<{ mode: 'confirm' | 'pull'; action: Meridian.Action; label: string; short: string; mark: string; face?: Meridian.Face } | null>(() => {
         const s = this.state();
         if (!s) return null;
         const draft = this.stagedDraft();
@@ -427,10 +441,11 @@ export class MeridianController {
         }
         const staged = this.stagedMove();
         if (staged) return { mode: 'confirm', action: staged.action, label: `Confirm · ${moveTitle(s, staged)}`, short: 'Confirm', mark: staged.mark };
-        const pass = this.passMove();
-        if (!pass) return null;
-        const force = pass.dice.length * s.options.passForce;
-        return { mode: 'pass', action: pass.action, label: moveTitle(s, pass), short: force > 0 ? `Pass +${force}` : 'Pass', mark: 'pass' };
+        const pull = this.pullMove();
+        if (!pull) return null;
+        const force = pullForce(s, pull);
+        const face = s.dice.find(d => d.id === pull.dice[0])!.face;
+        return { mode: 'pull', action: pull.action, label: `Pull +${force} · ${Meridian.faceName(face)}`, short: `Pull +${force}`, mark: 'pull' };
     });
 
     /** The position after the previewed move, used to show its effects. */
@@ -507,8 +522,7 @@ export class MeridianController {
         if (this.dragDie() !== null) return `${who}: drop it on a lit square to make that move.`;
         const staged = this.stagedMove();
         if (staged) {
-            const dice = staged.kind === 'pass' ? `, spending ${diceText(s, staged)}` : ` with ${diceText(s, staged)}`;
-            return `${who}: ${moveTitle(s, staged)}${dice}. Confirm it, or pick another move.`;
+            return `${who}: ${moveTitle(s, staged)} with ${diceText(s, staged)}. Confirm it, or pick another move.`;
         }
         const kind = this.moveKind();
         const pair = this.selectedPair();
@@ -518,7 +532,7 @@ export class MeridianController {
         if (pair) {
             const fits = Meridian.pairOf(pair[0].face, pair[1].face);
             const name = fits === 'any' ? 'Wild' : fits ? Meridian.faceName(fits) : '';
-            return `${who}: ${name} pair: Cast a Gem or Warp on a lit square. Tap a die to let it go.`;
+            return `${who}: ${name} pair: Cast a Gem on a lit square. Tap a die to let it go.`;
         }
         if (die) {
             if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere. Tap it again to let it go.`;
@@ -586,11 +600,13 @@ export class MeridianController {
      * square's move for the die, as a second tap would: the drag itself was
      * the preview. Anywhere else it goes back.
      */
-    dropDie(pos: Position | null, onTray: boolean): void {
+    dropDie(pos: Position | null, onTray: boolean, onForce = false): void {
         const id = this.dragDie();
         const s = this.state();
         if (id === null || !s) return;
-        const move = pos && s.phase === 'act' ? this.squareMoves().get(cellKey(pos))?.[0] : undefined;
+        // On the Force track a die Pulls; on a lit square it makes that square's move.
+        const pull = onForce && s.phase === 'act' ? this.pullMoves().find(m => m.dice[0] === id) : undefined;
+        const move = pull ?? (pos && s.phase === 'act' ? this.squareMoves().get(cellKey(pos))?.[0] : undefined);
         this.dragDie.set(null);
         this.hovered.set(null);
         if (s.phase === 'draft') {
@@ -624,14 +640,14 @@ export class MeridianController {
 
     /**
      * Names a move first (choosing it again puts it down). Dice that can't make
-     * it are let go; with a single target it is staged at once. A Pass is
+     * it are let go; with a single target it is staged at once. A Pull is
      * staged straight away.
      */
     chooseKind(kind: MoveKind | null): void {
         this.peekKind.set(null);
-        if (kind === 'pass') {
-            const pass = this.passMove();
-            if (pass) this.stage(pass.action);
+        if (kind === 'pull') {
+            const pull = this.pullMove();
+            if (pull) this.stage(pull.action);
             return;
         }
         if (!kind || this.moveKind() === kind) {
@@ -659,7 +675,18 @@ export class MeridianController {
         if (a) this.commit(a);
     }
 
-    /** The context button: confirms the staged move or pick, or stages the Pass. */
+    /**
+     * A tap on the Force track: stages the Pull (the chosen die's, or the one
+     * the context button offers), and a second tap makes it.
+     */
+    onForceTrack(): void {
+        const pull = this.pullMove();
+        if (!pull) return;
+        if (this.stagedMove()?.id === pull.id) this.confirm();
+        else this.stage(pull.action);
+    }
+
+    /** The context button: confirms the staged move or pick, or stages the Pull. */
     onContext(): void {
         const c = this.contextAction();
         if (!c) return;
@@ -727,7 +754,7 @@ export class MeridianController {
     }
 
     stepOption(
-        key: 'forceTarget' | 'supply' | 'attackForce' | 'warpForce' | 'passForce' | 'cycleCap',
+        key: 'forceTarget' | 'supply' | 'attackForce' | 'warpForce' | 'pullForce' | 'wildPullForce' | 'cycleCap',
         delta: number,
         min: number,
         max: number

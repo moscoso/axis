@@ -9,7 +9,7 @@ import {
 	endingOf,
 	dealSetup,
 	nextLead,
-	passDice,
+	pullDie,
 	resolveDiceAction,
 	validateDiceAction,
 } from './moves';
@@ -69,16 +69,12 @@ export function legalActions(state: State): Action[] {
 		return state.dice.filter(d => d.owner === null).map(d => ({ type: 'draft', dieId: d.id }));
 	}
 	if (state.phase !== 'act') return [];
-	const held = heldDice(state, state.turn);
-	const actions = playsFor(state, state.turn, held);
-	// A Pass spends every die held, so one Pass action stands for them all.
-	if (held.length > 0 && (actions.length === 0 || state.options.passAnytime)) return [...actions, { type: 'pass', dieId: held[0].id }];
-	return actions;
+	return playsFor(state, state.turn, heldDice(state, state.turn));
 }
 
-/** Every action `player` could take with `dice`. */
+/** Every action `player` could take with `dice`: their board actions, and a Pull with each die. */
 export function playsFor(state: State, player: PlayerSide, dice: Die[]): Play[] {
-	return diceActions(state, player, dice);
+	return [...diceActions(state, player, dice), ...dice.map((d): Play => ({ type: 'pull', dieId: d.id }))];
 }
 
 /** Why `action` is illegal for `state.turn`, or null when it is legal. */
@@ -93,11 +89,7 @@ export function validateAction(state: State, action: Action): string | null {
 	if (state.phase !== 'act') return 'It is not time to act.';
 	const player = state.turn;
 	const held = heldDice(state, player);
-	if (action.type === 'pass') {
-		if (!held.some(d => d.id === action.dieId)) return 'You do not hold that die.';
-		if (state.options.passAnytime) return null;
-		return playsFor(state, player, held).length > 0 ? 'You can only Pass with no move at all.' : null;
-	}
+	if (action.type === 'pull') return held.some(d => d.id === action.dieId) ? null : 'You do not hold that die.';
 	return validateDiceAction(state, player, held, action);
 }
 
@@ -159,20 +151,13 @@ function draft(s: State, player: PlayerSide, dieId: number): void {
 
 /**
  * Hands the next action to whoever's slot it is, from `step` on: empty slots
- * are passed over, and a player with no move at all Passes by themselves.
+ * are passed over. A player holding a die always has a move (a Pull).
  */
 function advanceAct(s: State, step: number): void {
 	const order = actOrder(s);
 	for (; step < order.length; step++) {
 		const player = order[step];
-		const held = heldDice(s, player);
-		if (held.length === 0) continue;
-		if (playsFor(s, player, held).length === 0) {
-			passDice(s, player, held, true);
-			// A Pass can move the Force to its end.
-			if (checkForcebreak(s, player)) return;
-			continue;
-		}
+		if (heldDice(s, player).length === 0) continue;
 		emit(s, 'Turn Started', { player, phase: 'act', step });
 		return;
 	}
@@ -228,10 +213,9 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, endin
 	});
 }
 
-function resolvePlay(s: State, player: PlayerSide, action: Play, auto = false): void {
-	if (action.type === 'pass') {
-		// A Pass spends every die held for Force.
-		passDice(s, player, heldDice(s, player), auto);
+function resolvePlay(s: State, player: PlayerSide, action: Play): void {
+	if (action.type === 'pull') {
+		pullDie(s, player, dieById(s, action.dieId));
 		return;
 	}
 	resolveDiceAction(s, player, action as DiceAction);

@@ -89,7 +89,7 @@
                             class="choice"
                             [class.dim]="!r.count"
                             [style.--el]="r.color"
-                            [attr.aria-label]="r.name + (r.kind === 'pass' ? '' : ': ' + (r.count || r.total) + ' targets') + '. ' + r.brief"
+                            [attr.aria-label]="r.name + (r.kind === 'pull' ? '' : ': ' + (r.count || r.total) + ' targets') + '. ' + r.brief"
                             (click)="game.chooseKind(r.kind)"
                             (mouseenter)="peek(r.kind)"
                             (focus)="peek(r.kind)"
@@ -99,7 +99,7 @@
                             <span class="text">
                                 <b>
                                     {{ r.name }}
-                                    @if (r.kind !== 'pass') {
+                                    @if (r.kind !== 'pull') {
                                         <i class="n">{{ r.count || r.total }}</i>
                                     }
                                 </b>

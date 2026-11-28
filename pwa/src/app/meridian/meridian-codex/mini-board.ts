@@ -12,7 +12,7 @@ const BADGE: Record<Mark, string> = {
     'attack-gem': 'Attack',
     'attack-rune': 'Breaks',
     warp: 'Warp',
-    pass: '',
+    pull: '',
 };
 
 const TIER_NAME: Record<Meridian.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };

@@ -13,7 +13,7 @@ import { faceColor, ICON } from './hud-text';
  * and a tap stages it as the pick. In the act phase, a chip per move by name
  * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets.
  * Then the context button: it confirms the staged move or pick, or else
- * offers the Pass. Pointing at the Pass previews its Force move. On phones the
+ * offers a Pull. Pointing at the Pull previews its Force move. On phones the
  * bar keeps one row of controls: while something is staged only its Confirm
  * (and ×) show, with a short label, since the prompt already names it.
  */
@@ -91,11 +91,11 @@ import { faceColor, ICON } from './hud-text';
                                 [style.--el]="c.color"
                                 [attr.aria-label]="c.label"
                                 (click)="game.onContext()"
-                                (mouseenter)="peekPass(true)"
-                                (focus)="peekPass(true)"
-                                (mouseleave)="peekPass(false)"
-                                (blur)="peekPass(false)">
-                                <span class="material-symbols-outlined" aria-hidden="true">{{ c.mode === 'confirm' ? 'check' : 'fast_forward' }}</span>
+                                (mouseenter)="peekPull(true)"
+                                (focus)="peekPull(true)"
+                                (mouseleave)="peekPull(false)"
+                                (blur)="peekPull(false)">
+                                <span class="material-symbols-outlined" aria-hidden="true">{{ c.mode === 'confirm' ? 'check' : 'call_received' }}</span>
                                 {{ narrow() ? c.short : c.label }}
                             </button>
                         </div>
@@ -148,12 +148,12 @@ export class HudActionBar {
     /**
      * A chip per move open now, by name, with its number of targets for the
      * chosen dice (dimmed, with the count for any dice, when the chosen dice
-     * can't make it). The Pass is the context button's.
+     * can't make it). The Pull is the context button's.
      */
     readonly menu = computed(() =>
         this.game
             .moveMenu()
-            .filter(k => k.kind !== 'pass')
+            .filter(k => k.kind !== 'pull')
             .map(k => ({
                 ...k,
                 label: MOVE_SHORT[k.kind],
@@ -165,7 +165,7 @@ export class HudActionBar {
 
     /**
      * The context button: Confirm the staged move (in its action's color) or
-     * draft pick (in its die's color), or Pass (in the Force's gold).
+     * draft pick (in its die's color), or a Pull (in the Force's gold).
      */
     readonly context = computed(() => {
         const c = this.game.contextAction();
@@ -184,11 +184,11 @@ export class HudActionBar {
         inject(DestroyRef).onDestroy(() => media?.removeEventListener('change', update));
     }
 
-    /** Pointing at the Pass previews its Force move, as pointing at a square previews its move. */
-    peekPass(on: boolean): void {
+    /** Pointing at the Pull previews its Force move, as pointing at a square previews its move. */
+    peekPull(on: boolean): void {
         const c = this.game.contextAction();
-        if (on && c?.mode === 'pass') this.game.hoveredMove.set(c.action);
-        else if (!on && this.game.hoveredMove()?.type === 'pass') this.game.hoveredMove.set(null);
+        if (on && c?.mode === 'pull') this.game.hoveredMove.set(c.action);
+        else if (!on && this.game.hoveredMove()?.type === 'pull') this.game.hoveredMove.set(null);
     }
 
     readonly hasControls = computed(() => this.draftChips().length > 0 || this.menu().length > 0 || !!this.context());

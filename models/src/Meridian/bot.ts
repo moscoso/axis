@@ -72,14 +72,20 @@ function exposure(state: State, side: PlayerSide): number {
 	return total;
 }
 
-/** Pairs of `side`'s Gems side by side, each one evolve away from an Atom. */
+/**
+ * Pairs of `side`'s Gems side by side, each one evolve away from an Atom.
+ * With wrapping pulses the board's edges meet, so squares across an edge are
+ * side by side too.
+ */
 function gemSetups(state: State, side: PlayerSide): number {
+	const wrap = state.options.wrapPulses;
 	let pairs = 0;
 	for (const cell of state.board.flat()) {
 		if (!holds(cell, side, 'gem')) continue;
 		const { row, col } = cell.position;
 		for (const p of [{ row, col: col + 1 }, { row: row + 1, col }]) {
-			if (inBounds(p) && holds(state.board[p.row][p.col], side, 'gem')) pairs++;
+			const q = wrap ? { row: p.row % 4, col: p.col % 4 } : p;
+			if (inBounds(q) && holds(state.board[q.row][q.col], side, 'gem')) pairs++;
 		}
 	}
 	return pairs;

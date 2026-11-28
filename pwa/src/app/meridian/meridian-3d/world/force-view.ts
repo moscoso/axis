@@ -19,7 +19,7 @@ const SIDES = ['light', 'dark'] as const;
  * The Force track: one recessed channel in an obsidian
  * housing along the board's left edge, from Dark's end (far, violet plate) to
  * Light's end (near, pale gold plate). A crystal orb slides a notch per step
- * the Force moves (an Attack, a Warp, a Pass), with the lean glowing behind it.
+ * the Force moves (an Attack, a Warp, a Pull), with the lean glowing behind it.
  */
 export class ForceView {
     readonly group = new THREE.Group();

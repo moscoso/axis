@@ -10,6 +10,61 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules (v3.9)
+
+The [v3.9 rulebook](./docs/AXIS_Rulebook_v3.9.md) has the full rules and bot
+results. Every die is now a choice between the board and the Force.
+
+- **Pull replaces Pass.** Instead of playing a die on the board, you can spend
+  it to pull the Force toward you: 1, or 2 with a Wild. It is one action, like
+  any other, so the order of play stays lead, other, lead, other. You no
+  longer spend your whole hand at once, and nobody passes by themselves: a
+  player holding a die can always Pull. The options are **Force per Pull**
+  (`pullForce`, 1) and **Force per Pull with a Wild** (`wildPullForce`, 2).
+- **Warp takes one die and pulls 3.** A die on one of your Atoms, on its
+  square's element or a Wild, sacrifices it for 3 Force. It used to take a
+  pair and pull 2. Only a Gem still takes a pair. **Force per Warp**
+  (`warpForce`) sets it, and 0 turns Warp off.
+- **Pulses wrap round the edges.** A ray leaving one side of the board comes
+  back in at the other, so every square has eight neighbours.
+  - A ray goes three squares at most, and conducts through your Atoms across
+    an edge too.
+  - Two rays can meet on one square, and a piece changes at most once per
+    pulse.
+  - Atommate does not wrap: it is still the board's ten straight lines.
+  - **Pulses wrap round the edges** (`wrapPulses`) turns it off.
+- **Watch the balance.** In 300 bot games:
+  - Forcebreak ends 77% of games, up from 63%. Atommate rises from 4% to 10%,
+    and games are a cycle shorter (8.3 cycles).
+  - Without wrapping, Atommate falls back to 3%.
+  - With no Force per knock-down, Forcebreak drops to 41%, and Atommate rises
+    to 34%.
+- The log reads "Light pulls +2 with Wild." and "Light warps the Atom at C3
+  with Water."
+- A setup saved under v3.8 loads without its Pass options, and its Warp of 2
+  becomes v3.9's 3.
+
+### Playing (v3.9)
+
+- **The Pull button.** With nothing locked in, the context button offers
+  "Pull +1 · Earth": your chosen die, or else an element die, keeping the
+  Wild for the board. Choose the Wild first to Pull +2 with it. Pointing at
+  the button previews the Force. A click locks it in, and a second click
+  makes it.
+- **Pull on the Force track.** A tap on the Force track locks in the Pull,
+  and a second tap makes it. A die dragged from your rack onto the track
+  pulls with that die.
+- **Warp on your Atom's square.** A single die now marks your Atom's square
+  for a Warp, like any other one-die move.
+- **Wrapped rays are drawn round the edge.** In previews and when a pulse
+  fires, a ray that wraps leaves one edge and comes back in at the opposite
+  one.
+- **The setup dialog** has the v3.9 preset, steppers for Force per Pull, per
+  Pull with a Wild and per Warp, and a switch for wrapping pulses.
+- **Rules by example** gains four examples: a pulse that wraps, a one-die
+  Warp, a Pull and a Pull with a Wild.
+- Wherever the bar or side panel said Pass, it now says Pull.
+
 ### Code
 
 - **The engine speaks the rulebook's words.** A square holds one `piece` with
@@ -20,7 +75,7 @@ There are no releases yet, so entries are grouped by date. The format follows
 - **Fewer events and moves to read.** Every climb is one `Piece Evolved` and
   every knock-down one `Piece Attacked`, each carrying its tiers, in place of
   five events. The moves are `cast-rune`, `cast-gem`, `evolve`, `attack`,
-  `warp` and `pass`.
+  `warp` and `pass` (`pull` since v3.9).
 - **No rule changed.** 360 seeded games (bots and random play, three sets of
   options) play out identically before and after, event by event.
 - **Saved data is carried over.** Playtests, rule sets and the last setup

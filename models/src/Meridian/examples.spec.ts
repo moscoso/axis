@@ -53,7 +53,7 @@ describe('Meridian rule examples', () => {
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		// A move the setup takes away is not legal at all.
 		expect(under('warp', { warpForce: 0 }).after).to.equal(null);
-		expect(under('pass', { passAnytime: false }).after).to.equal(null);
+		expect(under('pulse-wrap', { wrapPulses: false }).holds).to.equal(false);
 		// Rules the setup leaves alone still hold.
 		expect(under('cast-rune', { conduction: false, attackForce: 2, warpForce: 0 }).holds).to.equal(true);
 	});

@@ -51,8 +51,8 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 		case 'Die Used':
 			die(s, e.payload.dieId).used = true;
 			return;
-		case 'Dice Passed':
-			for (const id of e.payload.dieIds) die(s, id).used = true;
+		case 'Die Pulled':
+			die(s, e.payload.dieId).used = true;
 			return;
 		case 'Piece Evolved':
 			piece(s, e.payload.position).tier = e.payload.to;
@@ -67,7 +67,7 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			}
 			return;
 		case 'Atom Warped':
-			for (const id of e.payload.dieIds) die(s, id).used = true;
+			die(s, e.payload.dieId).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
 		case 'Force Moved':

@@ -65,7 +65,7 @@ describe('Meridian', () => {
 	describe('setup', () => {
 		it('deals four squares of each element, 9 Runes and an Atom each, Light leading cycle 1, and element and Wild dice', () => {
 			const s = createGame(1);
-			expect(s.options).to.deep.equal(PRESETS['v3.8']);
+			expect(s.options).to.deep.equal(PRESETS['v3.9']);
 			for (const element of ELEMENTS) expect(s.board.flat().filter(c => c.element === element)).to.have.length(4);
 			expect(s.supply).to.deep.equal({ light: 9, dark: 9 });
 			expect(s.board.flat().filter(c => c.piece).map(c => c.piece!.owner).sort()).to.deep.equal(['dark', 'light']);
@@ -113,7 +113,7 @@ describe('Meridian', () => {
 		});
 
 		it('lets whoever picked first act first after a snake draft, alternating', () => {
-			const order = (lead: PlayerSide, draftOrder: Options['draftOrder']) => actOrder({ lead, options: { ...PRESETS['v3.8'], draftOrder } });
+			const order = (lead: PlayerSide, draftOrder: Options['draftOrder']) => actOrder({ lead, options: { ...PRESETS['v3.9'], draftOrder } });
 			expect(order('light', 'snake')).to.deep.equal(['light', 'dark', 'light', 'dark']);
 			expect(order('dark', 'snake')).to.deep.equal(['dark', 'light', 'dark', 'light']);
 			expect(order('light', 'alternate')).to.deep.equal(['dark', 'light', 'dark', 'light']);
@@ -235,7 +235,7 @@ describe('Meridian', () => {
 					['B2', 'light', 'atom'],
 					['C3', 'dark', 'rune'],
 					['D4', 'dark', 'rune'],
-				]),
+				], { wrapPulses: false }),
 				gem('A1')
 			);
 			expect(piece(s, 'D1')).to.deep.equal({ owner: 'light', tier: 'atom' });
@@ -252,7 +252,7 @@ describe('Meridian', () => {
 		});
 
 		it('stop at an empty square, and every Atom is a wall without conduction', () => {
-			const gap = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['D1', 'light', 'rune']]), place('A1'));
+			const gap = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['D1', 'light', 'rune']], { wrapPulses: false }), place('A1'));
 			expect(piece(gap, 'D1')).to.deep.equal({ owner: 'light', tier: 'rune' });
 			const off = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['C1', 'light', 'rune']], { conduction: false }), place('A1'));
 			expect(piece(off, 'C1')).to.deep.equal({ owner: 'light', tier: 'rune' });
@@ -265,24 +265,79 @@ describe('Meridian', () => {
 		});
 	});
 
-	describe('Warp', () => {
-		it("sacrifices your Atom on the pair's element's square for 2 Force; two Wilds take any Atom", () => {
-			const s = lightPair('fire', 'wild', [['A2', 'light', 'atom'], ['C1', 'light', 'atom']]);
-			expect(legalActions(s).filter(a => a.type === 'warp').map(a => (a.type === 'warp' ? coordName(a.target) : ''))).to.deep.equal([sq('A2')]);
-			const done = applyAction(s, { type: 'warp', dieIds: [0, 2], target: at('A2') });
-			expect(piece(done, 'A2')).to.equal(null);
-			expect(done.force).to.equal(2);
-			expect(only(done, 'Force Moved')[0]).to.include({ cause: 'warp' });
-			expect(logOf(done.lastEvents)[0].text).to.equal(`Light warps the Atom at ${sq('A2')} with a Fire pair. Force Light 2.`);
-			expect(validateAction(s, { type: 'warp', dieIds: [0, 2], target: at('C1') })).to.match(/not on a Fire square/);
-			const wilds = lightPair('wild', 'wild', [['C1', 'light', 'atom']]);
-			expect(validateAction(wilds, { type: 'warp', dieIds: [0, 2], target: at('C1') })).to.equal(null);
+	describe('wrapping pulses', () => {
+		it('send + rays round the edges', () => {
+			const pieces: Piece[] = [['A4', 'light', 'rune'], ['D1', 'light', 'rune']];
+			const s = applyAction(lightWith('fire', pieces), place('A1'));
+			expect(piece(s, 'A4')).to.deep.equal({ owner: 'light', tier: 'gem' });
+			expect(piece(s, 'D1')).to.deep.equal({ owner: 'light', tier: 'gem' });
+			const flat = applyAction(lightWith('fire', pieces, { wrapPulses: false }), place('A1'));
+			expect(piece(flat, 'A4')).to.deep.equal({ owner: 'light', tier: 'rune' });
+			expect(only(flat, 'Pulse Fired')[0].rays.filter(r => r.end === 'edge')).to.have.length(2);
 		});
 
-		it('is off with no Force per Warp', () => {
-			const s = lightPair('fire', 'fire', [['A2', 'light', 'atom']], { warpForce: 0 });
+		it('send × rays round the corners', () => {
+			const s = applyAction(lightPair('fire', 'fire', [['D4', 'dark', 'rune'], ['B4', 'dark', 'rune'], ['D2', 'dark', 'rune']]), gem('A1'));
+			for (const name of ['D4', 'B4', 'D2']) expect(piece(s, name), name).to.equal(null);
+			expect(s.force).to.equal(3);
+		});
+
+		it('pass through your own Atoms across an edge, for at most three steps', () => {
+			const s = applyAction(lightWith('fire', [['D1', 'light', 'atom'], ['C1', 'light', 'rune']]), place('A1'));
+			expect(piece(s, 'C1')).to.deep.equal({ owner: 'light', tier: 'gem' });
+			// Three of your Atoms in a row: the ray is spent before it could come back to its source.
+			const full = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['C1', 'light', 'atom'], ['D1', 'light', 'atom']]), place('A1'));
+			const right = only(full, 'Pulse Fired')[0].rays.find(r => r.direction.row === 0 && r.direction.col === 1)!;
+			expect(right).to.deep.equal({ direction: { row: 0, col: 1 }, path: [at('B1'), at('C1'), at('D1')], end: 'edge' });
+		});
+
+		it('change a piece once when two rays meet on it', () => {
+			// Past Light's Atoms, both side rays from A1 meet on C1 and all four diagonals on C3.
+			const atoms: Piece[] = ['B1', 'D1', 'B2', 'D4', 'B4', 'D2'].map((name): Piece => [name, 'light', 'atom']);
+			const s = applyAction(lightPair('fire', 'fire', [...atoms, ['C1', 'light', 'rune'], ['C3', 'dark', 'rune']]), gem('A1'));
+			const rays = only(s, 'Pulse Fired')[0].rays.filter(r => r.end === 'effect');
+			const reaching = (name: string) => rays.filter(r => coordName(r.path.at(-1)!) === sq(name)).length;
+			expect(reaching('C1')).to.equal(2);
+			expect(reaching('C3')).to.equal(4);
+			expect(piece(s, 'C1')).to.deep.equal({ owner: 'light', tier: 'gem' });
+			expect(piece(s, 'C3')).to.equal(null);
+			expect(only(s, 'Piece Evolved')).to.have.length(1);
+			expect(only(s, 'Piece Attacked')).to.have.length(1);
+			expect(s.force).to.equal(1);
+		});
+
+		it('never make an Atommate line wrap', () => {
+			// B1 C2 D3 A4 is a diagonal only round the edge.
+			const s = applyAction(lightWith('air', [['B1', 'light', 'atom'], ['C2', 'light', 'atom'], ['D3', 'light', 'atom'], ['A4', 'light', 'gem']]), evolveOn('A4'));
+			expect(piece(s, 'A4')).to.deep.equal({ owner: 'light', tier: 'atom' });
+			expect(s.winReason).to.not.equal('atommate');
+		});
+	});
+
+	describe('Warp', () => {
+		it("takes one die on your Atom's element (a Wild on any of your Atoms) for 3 Force", () => {
+			const s = lightWith('fire', [['A2', 'light', 'atom'], ['C1', 'light', 'atom']]);
+			expect(legalActions(s).filter(a => a.type === 'warp').map(a => (a.type === 'warp' ? coordName(a.target) : ''))).to.deep.equal([sq('A2')]);
+			const done = applyAction(s, { type: 'warp', dieId: 0, target: at('A2') });
+			expect(piece(done, 'A2')).to.equal(null);
+			expect(done.force).to.equal(3);
+			expect(only(done, 'Atom Warped')[0]).to.deep.equal({ player: 'light', dieId: 0, face: 'fire', element: 'fire', position: at('A2') });
+			expect(only(done, 'Force Moved')[0]).to.include({ cause: 'warp', from: 0, to: 3 });
+			expect(logOf(done.lastEvents)[0].text).to.equal(`Light warps the Atom at ${sq('A2')} with Fire. Force Light 3.`);
+			expect(validateAction(s, { type: 'warp', dieId: 0, target: at('C1') })).to.match(/only Warp an Atom on a Fire square/);
+			expect(validateAction(lightWith('wild', [['C1', 'light', 'atom']]), { type: 'warp', dieId: 0, target: at('C1') })).to.equal(null);
+		});
+
+		it('can win by Forcebreak', () => {
+			const s = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, { face: 'water', owner: 'light' }, SPENT], pieces: [['A2', 'light', 'atom']], force: 5 });
+			expect(applyAction(s, { type: 'warp', dieId: 0, target: at('A2') })).to.include({ phase: 'game-over', winner: 'light', winReason: 'forcebreak' });
+		});
+
+		it("is off with no Force per Warp, and never takes the enemy's Atom", () => {
+			const s = lightWith('fire', [['A2', 'light', 'atom']], { warpForce: 0 });
 			expect(legalActions(s).some(a => a.type === 'warp')).to.equal(false);
-			expect(validateAction(s, { type: 'warp', dieIds: [0, 2], target: at('A2') })).to.match(/no Warp/);
+			expect(validateAction(s, { type: 'warp', dieId: 0, target: at('A2') })).to.match(/no Warp/);
+			expect(validateAction(lightWith('fire', [['A2', 'dark', 'atom']]), { type: 'warp', dieId: 0, target: at('A2') })).to.match(/your own Atoms/);
 		});
 	});
 
@@ -325,43 +380,37 @@ describe('Meridian', () => {
 		});
 	});
 
-	describe('Pass', () => {
-		/** Every Water square (C1, D1, C2, D2) holds Light's own Atom. */
-		const WATER_ATOMS: Piece[] = [['C1', 'light', 'atom'], ['D1', 'light', 'atom'], ['C2', 'light', 'atom'], ['D2', 'light', 'atom']];
-		const opts = { warpForce: 0 };
-
-		it('spends every die held, for 1 Force each', () => {
-			const s = position({ step: 0, dice: [{ face: 'water', owner: 'light' }, SPENT, { face: 'water', owner: 'light' }, SPENT], pieces: WATER_ATOMS, options: opts });
-			expect(legalActions(s)).to.deep.equal([{ type: 'pass', dieId: 0 }]);
-			const next = applyAction(s, { type: 'pass', dieId: 0 });
-			expect(only(next, 'Dice Passed')[0]).to.deep.equal({ player: 'light', dieIds: [0, 2], faces: ['water', 'water'], auto: false });
-			expect(only(next, 'Force Moved')[0]).to.include({ cause: 'pass', from: 0, to: 2 });
-			expect(logOf(next.lastEvents)[0].text).to.equal('Light passes 2 dice (Water, Water). Force Light 2.');
+	describe('Pull', () => {
+		it('spends one die to pull the Force 1, or 2 with a Wild', () => {
+			const s = lightWith('fire');
+			expect(legalActions(s).filter(a => a.type === 'pull')).to.deep.equal([{ type: 'pull', dieId: 0 }]);
+			const next = applyAction(s, { type: 'pull', dieId: 0 });
+			expect(only(next, 'Die Pulled')[0]).to.deep.equal({ player: 'light', dieId: 0, face: 'fire', force: 1 });
+			expect(only(next, 'Force Moved')[0]).to.include({ cause: 'pull', from: 0, to: 1 });
+			expect(logOf(next.lastEvents)[0].text).to.equal('Light pulls +1 with Fire. Force Light 1.');
+			const wild = applyAction(lightWith('wild'), { type: 'pull', dieId: 0 });
+			expect(wild.force).to.equal(2);
+			expect(logOf(wild.lastEvents)[0].text).to.equal('Light pulls +2 with Wild. Force Light 2.');
 		});
 
-		it('can be chosen on any turn, or only with no move at all', () => {
-			const free = lightWith('fire');
-			expect(legalActions(free).at(-1)).to.deep.equal({ type: 'pass', dieId: 0 });
-			expect(legalActions(free).filter(a => a.type === 'pass')).to.have.length(1);
-			expect(applyAction(free, { type: 'pass', dieId: 0 }).force).to.equal(1);
-			const stuck = lightWith('fire', [], { passAnytime: false });
-			expect(legalActions(stuck).some(a => a.type === 'pass')).to.equal(false);
-			expect(validateAction(stuck, { type: 'pass', dieId: 0 })).to.match(/no move at all/);
+		it('takes one die and keeps the order of play', () => {
+			const s = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, { face: 'water', owner: 'dark' }, { face: 'air', owner: 'light' }, { face: 'earth', owner: 'dark' }] });
+			const next = applyAction(s, { type: 'pull', dieId: 0 });
+			expect(next.dice.find(d => d.id === 2)!.used).to.equal(false);
+			expect(next).to.include({ turn: 'dark', step: 1 });
+			// Holding a die is always a move, so nobody passes by themselves.
+			expect(legalActions(next).filter(a => a.type === 'pull')).to.deep.equal([{ type: 'pull', dieId: 1 }, { type: 'pull', dieId: 3 }]);
 		});
 
-		it("happens by itself when a player's turn comes with no move, and can win by Forcebreak", () => {
-			const dice: DieSpec[] = [{ ...SPENT, owner: 'light' }, { face: 'fire', owner: 'dark' }, { face: 'water', owner: 'light' }, SPENT];
-			const next = applyAction(position({ step: 1, dice, pieces: WATER_ATOMS, options: opts }), place('A1', 1));
-			expect(only(next, 'Dice Passed')[0]).to.include({ player: 'light', auto: true });
-			expect(logOf(next.lastEvents).some(l => l.text.startsWith('Light has no move and passes the Water die.'))).to.equal(true);
-			expect(next.force).to.equal(1);
-			const win = applyAction(position({ step: 1, dice, pieces: WATER_ATOMS, options: opts, force: 7 }), place('A1', 1));
-			expect(win).to.include({ phase: 'game-over', winner: 'light', winReason: 'forcebreak' });
+		it('can win by Forcebreak', () => {
+			const s = position({ step: 0, dice: [{ face: 'wild', owner: 'light' }, SPENT, { face: 'fire', owner: 'light' }, SPENT], force: 6 });
+			expect(applyAction(s, { type: 'pull', dieId: 0 })).to.include({ phase: 'game-over', winner: 'light', winReason: 'forcebreak' });
 		});
 
-		it('moves nothing with no Force per Pass', () => {
-			const s = position({ step: 0, dice: [{ face: 'water', owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, SPENT], pieces: WATER_ATOMS, options: { ...opts, passForce: 0 } });
-			expect(applyAction(s, { type: 'pass', dieId: 0 }).force).to.equal(0);
+		it('pulls as far as the setup says, and only with a die you hold', () => {
+			expect(applyAction(lightWith('wild', [], { wildPullForce: 3 }), { type: 'pull', dieId: 0 }).force).to.equal(3);
+			expect(applyAction(lightWith('fire', [], { pullForce: 0 }), { type: 'pull', dieId: 0 }).force).to.equal(0);
+			expect(validateAction(lightWith('fire'), { type: 'pull', dieId: 1 })).to.match(/do not hold/);
 		});
 	});
 
@@ -457,7 +506,8 @@ describe('Meridian', () => {
 			{ startAtoms: 'mirrored', leadRule: 'alternate' },
 			{ fullBoardEnds: false, cycleCap: 0 },
 			{ castOnElement: false },
-			{ warpForce: 0, passForce: 0 },
+			{ warpForce: 0, pullForce: 0, wildPullForce: 0 },
+			{ wrapPulses: false },
 			{ atommate: false, forceTarget: 4 },
 			{ layout: 'quadrants', draftOrder: 'alternate' },
 			{ layout: 'pinwheel', firstLead: 'random' },

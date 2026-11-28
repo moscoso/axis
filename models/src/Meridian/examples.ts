@@ -17,7 +17,7 @@ export type Square = string;
 
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier];
 
-export type RuleTopic = 'cast' | 'evolve' | 'attack' | 'pulse' | 'warp' | 'pass' | 'win';
+export type RuleTopic = 'cast' | 'evolve' | 'attack' | 'pulse' | 'warp' | 'pull' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
@@ -26,26 +26,27 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'attack', title: 'Attack' },
 	{ id: 'pulse', title: 'Pulses' },
 	{ id: 'warp', title: 'Warp' },
-	{ id: 'pass', title: 'Pass' },
+	{ id: 'pull', title: 'Pull' },
 	{ id: 'win', title: 'Winning' },
 ];
 
-/** The move an example makes: a die or a pair on a square, or a Pass. */
-export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp'; on: Square } | { type: 'pass' };
+/** The move an example makes: a die or a pair on a square, or a Pull. */
+export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp'; on: Square } | { type: 'pull' };
 
 export interface RuleExample {
 	id: string;
 	topic: RuleTopic;
 	/**
 	 * The rule as players read it. `{forceTarget}`, `{attackForce}`,
-	 * `{warpForce}` and `{passForce}` stand for those options' values.
+	 * `{warpForce}`, `{pullForce}` and `{wildPullForce}` stand for those
+	 * options' values.
 	 */
 	rule: string;
 	/** Options this example needs, on top of the defaults. */
 	options?: Partial<Options>;
 	/** The pieces on the board before the move. */
 	pieces: PieceSpec[];
-	/** The dice Light holds: one, or two for a pair or a Pass. */
+	/** The dice Light holds: one, or two for a pair. */
 	dice: Face[];
 	/** The Force before the move (0 when left out). */
 	force?: number;
@@ -112,9 +113,9 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 /** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 as a pair. */
 export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
-	if (move.type === 'pass') return { type: 'pass', dieId: 0 };
+	if (move.type === 'pull') return { type: 'pull', dieId: 0 };
 	const target = squareOf(move.on);
-	return move.type === 'cast-gem' || move.type === 'warp' ? { type: move.type, dieIds: [0, 1], target } : { type: move.type, dieId: 0, target };
+	return move.type === 'cast-gem' ? { type: move.type, dieIds: [0, 1], target } : { type: move.type, dieId: 0, target };
 }
 
 /** Every piece on a board as the examples write them, in a fixed order. */
@@ -317,25 +318,49 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		},
 	},
 
+	{
+		id: 'pulse-wrap',
+		topic: 'pulse',
+		rule: "Rays wrap around the board's edges: a ray leaving one side comes back in at the other.",
+		pieces: [['D3', 'light', 'rune']],
+		dice: ['fire'],
+		move: { type: 'cast-rune', on: 'A3' },
+		after: {
+			pieces: [
+				['A3', 'light', 'rune'],
+				['D3', 'light', 'gem'],
+			],
+		},
+	},
+
 	// ─── Warp ───────────────────────────────────────────────────────────────
 	{
 		id: 'warp',
 		topic: 'warp',
-		rule: "A pair sacrifices your Atom on the pair's element for {warpForce} Force toward you.",
+		rule: "One die on its element's square sacrifices your Atom there for {warpForce} Force toward you.",
 		pieces: [['C3', 'light', 'atom']],
-		dice: ['water', 'water'],
+		dice: ['water'],
 		move: { type: 'warp', on: 'C3' },
-		after: { pieces: [], force: 2 },
+		after: { pieces: [], force: 3 },
 	},
 
-	// ─── Pass ───────────────────────────────────────────────────────────────
+	// ─── Pull ───────────────────────────────────────────────────────────────
 	{
-		id: 'pass',
-		topic: 'pass',
-		rule: 'Instead of a move, spend every die you hold for {passForce} Force each.',
+		id: 'pull',
+		topic: 'pull',
+		rule: 'Instead of using a die on the board, pull the Force {pullForce} toward you with it.',
 		pieces: [['B3', 'light', 'rune']],
-		dice: ['fire', 'air'],
-		move: { type: 'pass' },
+		dice: ['fire'],
+		move: { type: 'pull' },
+		after: { pieces: [['B3', 'light', 'rune']], force: 1 },
+	},
+	{
+		id: 'pull-wild',
+		topic: 'pull',
+		rule: 'A Wild pulls the Force {wildPullForce}.',
+		pieces: [['B3', 'light', 'rune']],
+		dice: ['wild'],
+		move: { type: 'pull' },
 		after: { pieces: [['B3', 'light', 'rune']], force: 2 },
 	},
 

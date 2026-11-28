@@ -5,13 +5,13 @@ export const cellKey = (p: Position): number => p.row * 4 + p.col;
 
 /**
  * The moves the HUD names first, before their targets: Evolve your piece,
- * Attack theirs, Cast a Rune (one die) or a Gem (a pair), Warp an Atom (a
- * pair), or Pass (every die held).
+ * Attack theirs, Cast a Rune (one die) or a Gem (a pair), Warp your Atom (one
+ * die), or Pull the Force (one die).
  */
-export type MoveKind = 'evolve' | 'attack' | 'rune' | 'gem' | 'warp' | 'pass';
+export type MoveKind = 'evolve' | 'attack' | 'rune' | 'gem' | 'warp' | 'pull';
 
 /** The order moves are offered in, and the order a square's moves are preferred in. */
-export const MOVE_KINDS: readonly MoveKind[] = ['evolve', 'attack', 'rune', 'gem', 'warp', 'pass'];
+export const MOVE_KINDS: readonly MoveKind[] = ['evolve', 'attack', 'rune', 'gem', 'warp', 'pull'];
 
 export const MOVE_NAME: Record<MoveKind, string> = {
     evolve: 'Evolve',
@@ -19,7 +19,7 @@ export const MOVE_NAME: Record<MoveKind, string> = {
     rune: 'Cast a Rune',
     gem: 'Cast a Gem',
     warp: 'Warp',
-    pass: 'Pass',
+    pull: 'Pull',
 };
 
 /** Short names, for chips. */
@@ -29,7 +29,7 @@ export const MOVE_SHORT: Record<MoveKind, string> = {
     rune: 'Rune',
     gem: 'Gem',
     warp: 'Warp',
-    pass: 'Pass',
+    pull: 'Pull',
 };
 
 /** Material symbols for each move. */
@@ -39,7 +39,8 @@ export const MOVE_ICON: Record<MoveKind, string> = {
     rune: 'radio_button_unchecked',
     gem: 'hexagon',
     warp: 'cyclone',
-    pass: 'fast_forward',
+    // An arrow coming toward you: the Force pulled your way.
+    pull: 'call_received',
 };
 
 /** Each move's mark (`mark-colors.ts`) for its color, before its target is known. */
@@ -49,7 +50,7 @@ export const MOVE_MARK: Record<MoveKind, Mark> = {
     rune: 'cast-rune',
     gem: 'cast-gem',
     warp: 'warp',
-    pass: 'pass',
+    pull: 'pull',
 };
 
 /** One legal move in the act phase, with what the HUD needs to offer it. */
@@ -60,7 +61,7 @@ export interface Move {
     mark: Mark;
     /** The dice it spends, by id. */
     dice: number[];
-    /** Its square, or null for a Pass. */
+    /** Its square, or null for a Pull. */
     target: Position | null;
     /** Equal for equal actions. */
     id: string;
@@ -74,14 +75,14 @@ export function toMove(s: Meridian.State, action: Meridian.Action, side: PlayerS
     switch (action.type) {
         case 'draft':
             return null;
-        case 'pass':
-            return { action, kind: 'pass', mark: 'pass', dice: Meridian.heldDice(s, side).map(d => d.id), target: null, id };
+        case 'pull':
+            return { action, kind: 'pull', mark: 'pull', dice: [action.dieId], target: null, id };
         case 'cast-rune':
             return { action, kind: 'rune', mark: 'cast-rune', dice: [action.dieId], target: action.target, id };
         case 'cast-gem':
             return { action, kind: 'gem', mark: 'cast-gem', dice: [...action.dieIds], target: action.target, id };
         case 'warp':
-            return { action, kind: 'warp', mark: 'warp', dice: [...action.dieIds], target: action.target, id };
+            return { action, kind: 'warp', mark: 'warp', dice: [action.dieId], target: action.target, id };
         case 'evolve':
         case 'attack': {
             const piece = s.board[action.target.row][action.target.col].piece;
@@ -99,9 +100,9 @@ export function compareMoves(s: Meridian.State, a: Move, b: Move): number {
     return MOVE_KINDS.indexOf(a.kind) - MOVE_KINDS.indexOf(b.kind) || wilds(a) - wilds(b) || a.dice.length - b.dice.length || a.dice[0] - b.dice[0];
 }
 
-/** Whether `move` fits the dice chosen: any move with none chosen, one die's own moves, or a pair's. Passes always fit. */
+/** Whether `move` fits the dice chosen: any move with none chosen, one die's own moves, or a pair's. */
 export function fitsDice(move: Move, chosen: readonly number[]): boolean {
-    if (move.kind === 'pass' || chosen.length === 0) return true;
+    if (chosen.length === 0) return true;
     return move.dice.length === chosen.length && chosen.every(id => move.dice.includes(id));
 }
 
@@ -130,13 +131,19 @@ export function diceText(s: Meridian.State, move: Move): string {
     return `the ${faces.map(Meridian.faceName).join(' and ')} dice`;
 }
 
-/** What a move does in a few words: "Evolve B2 · Rune → Gem", "Cast a Gem on C1", "Pass · +2 Force". */
+/** How far a Pull with this move's die moves the Force: `pullForce`, or `wildPullForce` with a Wild. */
+export function pullForce(s: Meridian.State, move: Move): number {
+    const face = s.dice.find(d => d.id === move.dice[0])?.face;
+    return face ? Meridian.pullForceOf(s.options, face) : 0;
+}
+
+/** What a move does in a few words: "Evolve B2 · Rune → Gem", "Cast a Gem on C1", "Pull · +2 Force". */
 export function moveTitle(s: Meridian.State, move: Move): string {
     const at = move.target ? Meridian.coordName(move.target) : '';
     switch (move.kind) {
-        case 'pass': {
-            const force = move.dice.length * s.options.passForce;
-            return force > 0 ? `Pass · +${force} Force` : 'Pass';
+        case 'pull': {
+            const force = pullForce(s, move);
+            return force > 0 ? `Pull · +${force} Force` : 'Pull';
         }
         case 'rune':
             return `Cast a Rune on ${at}`;

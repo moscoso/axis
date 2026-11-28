@@ -36,8 +36,8 @@ export interface PlaytestCounts {
     /** Atoms Attacked down to Gems. */
     atomAttacks: number;
     warps: number;
-    /** Dice spent by Passing (each is Force). */
-    passedDice: number;
+    /** Dice spent on a Pull. */
+    pulls: number;
 }
 
 /** One finished game. */
@@ -123,6 +123,8 @@ export function withDefaults(options: Partial<Meridian.Options> | undefined): Me
     const defaults = Meridian.DEFAULT_OPTIONS;
     const old = renamed((options ?? {}) as Record<string, unknown>, OLD_OPTIONS);
     if (old['leadRule'] === 'rift') old['leadRule'] = 'force';
+    // A setup from before v3.9 (it has Pass options) with v3.8's two-dice Warp of 2 takes v3.9's one-die Warp of 3.
+    if (('passForce' in old || 'passAnytime' in old) && old['warpForce'] === 2) delete old['warpForce'];
     const keys = (Object.keys(defaults) as (keyof Meridian.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);
     const saved = Object.fromEntries(keys.map(k => [k, old[k]])) as Partial<Meridian.Options>;
     // Options saved as a preset (whatever its layout and draft order) stay that preset, with any rule it has gained since.
@@ -154,6 +156,7 @@ const OLD_COUNTS: Record<string, string> = {
     breaksByDie: 'runeBreaksByDie',
     breaksBySpike: 'runeBreaksByRay',
     cracks: 'atomAttacks',
+    passedDice: 'pulls',
 };
 const OLD_REASONS: Record<string, Meridian.WinReason> = { 'rift-break': 'forcebreak', alignment: 'atommate', crystals: 'atoms' };
 const OLD_ACTIONS: Record<string, string> = { place: 'cast-rune', build: 'cast-gem', transmute: 'warp' };
@@ -221,7 +224,7 @@ export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
         runeBreaksByRay: 0,
         atomAttacks: 0,
         warps: 0,
-        passedDice: 0,
+        pulls: 0,
     };
     for (const e of events) {
         switch (e.type) {
@@ -245,8 +248,8 @@ export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
             case 'Atom Warped':
                 c.warps++;
                 break;
-            case 'Dice Passed':
-                c.passedDice += e.payload.dieIds.length;
+            case 'Die Pulled':
+                c.pulls++;
                 break;
         }
     }

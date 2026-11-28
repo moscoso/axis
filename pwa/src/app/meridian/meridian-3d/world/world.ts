@@ -31,8 +31,10 @@ export interface WorldCallbacks {
     hoverDie(dieId: number | null): void;
     /** A die is picked up to drag; false when it can't be dragged now. */
     dragStart(dieId: number): boolean;
-    /** The dragged die is let go over `position` (null: off the board); `onTray` when it is over the dice tray. */
-    dragEnd(position: Position | null, onTray: boolean): void;
+    /** The dragged die is let go over `position` (null: off the board); `onTray` over the dice tray, `onForce` over the Force track. */
+    dragEnd(position: Position | null, onTray: boolean, onForce: boolean): void;
+    /** A tap or click on the Force track (a Pull). */
+    tapForce(): void;
     /** A short line describing what is being animated ('' when idle). */
     narrate(text: string): void;
     /** A large, brief title such as "Cycle 2". */
@@ -72,7 +74,7 @@ export interface Interaction {
     /** The dice chosen, and the ones the previewed move would spend: they rise and glow. */
     litDice: number[];
     preview: Preview | null;
-    /** Your Atoms a Warp (both dice) could sacrifice. */
+    /** Your Atoms a Warp could sacrifice. */
     warps?: ReadonlySet<number>;
 }
 
@@ -116,10 +118,13 @@ const conducted = (ray: Meridian.PulseRay): number => (ray.end === 'edge' ? ray.
 
 /**
  * Where a ray's light should stop, in world (x, z): short of an enemy Atom's
- * face, on a Rune, at an empty square's centre, or at the board's edge.
+ * face, on a Rune, at an empty square's centre, or at the board's edge. A ray
+ * that wraps is measured as if the board went on past its edges (see
+ * `rayLegs`), so its end may lie off the board.
  */
 function rayEnd(source: Position, ray: Meridian.PulseRay, out = new THREE.Vector3()): THREE.Vector3 {
-    const last = ray.path.at(-1) ?? source;
+    const n = ray.path.length;
+    const last = { row: source.row + ray.direction.row * n, col: source.col + ray.direction.col * n };
     out.copy(cellCenter(last));
     const len = Math.hypot(ray.direction.row, ray.direction.col);
     const dx = ray.direction.col / len;
@@ -131,6 +136,54 @@ function rayEnd(source: Position, ray: Meridian.PulseRay, out = new THREE.Vector
     }
     const back = ray.end === 'blocked' ? 0.34 : ray.end === 'empty' ? 0 : 0.16;
     return out.set(out.x - dx * back, out.y, out.z - dz * back);
+}
+
+/** Half the board's width: the squares' edges on each side of its centre. */
+const BOARD_HALF = 2 * CELL;
+
+/** One straight stretch of a ray, from `start` along the whole ray. A ray that wraps round an edge runs as two or three. */
+interface RayLeg {
+    from: THREE.Vector3;
+    to: THREE.Vector3;
+    start: number;
+    length: number;
+}
+
+/**
+ * A ray as straight stretches on the board. Laid out as if the board went on
+ * past its edges, it is cut where it leaves the board and carried in from the
+ * opposite edge, a board's width over (on a corner, on both axes at once).
+ */
+function rayLegs(source: Position, ray: Meridian.PulseRay): RayLeg[] {
+    const legs: RayLeg[] = [];
+    let from = cellCenter(source);
+    let to = rayEnd(source, ray);
+    let start = 0;
+    const off = (v: THREE.Vector3, axis: 'x' | 'z') => Math.abs(v[axis]) > BOARD_HALF + 1e-6;
+    for (let guard = 0; guard < 4; guard++) {
+        // Where this stretch first leaves the board, if it does.
+        let t = 1;
+        let wraps = false;
+        for (const axis of ['x', 'z'] as const) {
+            const d = to[axis] - from[axis];
+            if (!off(to, axis) || d === 0) continue;
+            const at = (Math.sign(to[axis]) * BOARD_HALF - from[axis]) / d;
+            if (at < t) t = at;
+            wraps = true;
+        }
+        const exit = from.clone().lerp(to, t);
+        const length = from.distanceTo(exit);
+        legs.push({ from, to: exit, start, length });
+        if (!wraps) break;
+        start += length;
+        const shift = new THREE.Vector3();
+        for (const axis of ['x', 'z'] as const) {
+            if (off(to, axis) && Math.abs(exit[axis]) >= BOARD_HALF - 1e-6) shift[axis] = -Math.sign(to[axis]) * 4 * CELL;
+        }
+        from = exit.clone().add(shift);
+        to = to.clone().add(shift);
+    }
+    return legs;
 }
 
 /**
@@ -662,10 +715,11 @@ export class MeridianWorld {
         return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     }
 
-    private pick(e: PointerEvent): { cell: Position | null; die: number | null } {
+    private pick(e: PointerEvent): { cell: Position | null; die: number | null; force?: boolean } {
         this.raycaster.setFromCamera(this.ndc(e), this.camera);
         const dieHit = this.raycaster.intersectObjects(this.dice.pickables(), false)[0];
         if (dieHit) return { cell: null, die: dieHit.object.userData['dieId'] as number };
+        if (this.overForce()) return { cell: null, die: null, force: true };
         const atom = this.atoms.pick(this.raycaster);
         if (atom) return { cell: atom, die: null };
         const tileHit = this.raycaster.intersectObjects(this.board.tiles, false)[0];
@@ -748,9 +802,15 @@ export class MeridianWorld {
         this.press = die !== null && this.interaction?.clickableDice.has(die) ? { dieId: die, x: e.clientX, y: e.clientY } : null;
     };
 
+    /** Whether the raycaster's current ray (set by `pick` or `cellUnder`) meets the Force track. */
+    private overForce(): boolean {
+        return this.raycaster.intersectObject(this.force.group, true).length > 0;
+    }
+
     /** Ends a drag: lets the die go and tells the controller where (a cancelled drag drops nowhere). */
     private endDrag(e: PointerEvent | null): void {
         const cell = e ? this.cellUnder(e) : null;
+        const onForce = !!e && this.overForce();
         const onTray = e ? this.overTray(e) : true;
         this.dragging = null;
         this.press = null;
@@ -758,7 +818,7 @@ export class MeridianWorld {
         this.dice.setDrag(null);
         this.hoverKey = null;
         this.canvas.style.cursor = '';
-        this.callbacks.dragEnd(cell, onTray);
+        this.callbacks.dragEnd(cell, onTray, onForce);
     }
 
     private readonly onPointerCancel = () => {
@@ -775,9 +835,13 @@ export class MeridianWorld {
         const down = this.pointerDown;
         this.pointerDown = null;
         if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || performance.now() - down.t > 800) return;
-        const { cell, die } = this.pick(e);
+        const { cell, die, force } = this.pick(e);
         if (die !== null) {
             this.callbacks.tapDie(die);
+            return;
+        }
+        if (force) {
+            this.callbacks.tapForce();
             return;
         }
         // Mouse and touch alike: the controller stages the move a first tap
@@ -867,18 +931,21 @@ export class MeridianWorld {
         const lines: RayLine[] = [];
         const conduct = new Set<number>();
         if (pulse) {
-            const from = cellCenter(pulse.position);
             for (const ray of pulse.rays) {
                 const through = conducted(ray);
                 for (let i = 0; i < through; i++) conduct.add(key(ray.path[i]));
                 if (ray.end !== 'effect' && ray.end !== 'blocked' && through === 0) continue;
-                lines.push({
-                    from,
-                    to: rayEnd(pulse.position, ray),
-                    color: rayColor(ray),
-                    strength: ray.end === 'effect' ? 1 : ray.end === 'blocked' ? 0.6 : 0.45,
-                    wall: ray.end === 'blocked',
-                });
+                // A ray that wraps is drawn in stretches, coming back in at the opposite edge.
+                const legs = rayLegs(pulse.position, ray);
+                legs.forEach((leg, i) =>
+                    lines.push({
+                        from: leg.from,
+                        to: leg.to,
+                        color: rayColor(ray),
+                        strength: ray.end === 'effect' ? 1 : ray.end === 'blocked' ? 0.6 : 0.45,
+                        wall: ray.end === 'blocked' && i === legs.length - 1,
+                    })
+                );
             }
         }
         this.rayPreview.set(lines);
@@ -998,28 +1065,32 @@ export class MeridianWorld {
 
     private async playRay(source: Position, ray: Meridian.PulseRay, effects: Map<number, Meridian.MeridianEvent>): Promise<void> {
         const color = rayColor(ray);
-        const from = cellCenter(source);
-        const to = rayEnd(source, ray);
         const through = conducted(ray);
         const strong = ray.end === 'effect' || ray.end === 'blocked' || through > 0;
-        const distance = Math.max(0.001, from.distanceTo(to));
-        // Where the head reaches each Atom it passes through, as a fraction of the way.
-        const marks = ray.path.slice(0, through).map(p => from.distanceTo(cellCenter(p)) / distance);
+        // A ray that wraps runs in stretches: off one edge, back in at the other.
+        const legs = rayLegs(source, ray);
+        const { from, to } = legs[legs.length - 1];
+        // How far along the ray its head reaches each Atom it passes through.
+        const step = Math.hypot(ray.direction.row, ray.direction.col) * CELL;
+        const marks = ray.path.slice(0, through).map((_, i) => (i + 1) * step);
         let next = 0;
-        const arrived = await this.fx.ray(from, to, color, this.animator, {
-            seconds: 0.06 + 0.13 * (distance / CELL),
-            width: strong ? 0.085 : 0.055,
-            strength: strong ? 1 : 0.55,
-            fade: strong ? 0.3 : 0.14,
-            onHead: k => {
-                while (next < marks.length && k >= marks[next]) {
-                    const p = ray.path[next++];
-                    this.atoms.energize(key(p), 1.8);
-                    this.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 0.9, 0.28);
-                }
-            },
-        });
-        if (!arrived) return;
+        for (const leg of legs) {
+            const arrived = await this.fx.ray(leg.from, leg.to, color, this.animator, {
+                seconds: (legs.length > 1 ? 0.03 : 0.06) + 0.13 * (leg.length / CELL),
+                width: strong ? 0.085 : 0.055,
+                strength: strong ? 1 : 0.55,
+                fade: strong ? 0.3 : 0.14,
+                onHead: k => {
+                    const along = leg.start + k * leg.length;
+                    while (next < marks.length && along >= marks[next] - 1e-6) {
+                        const p = ray.path[next++];
+                        this.atoms.energize(key(p), 1.8);
+                        this.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 0.9, 0.28);
+                    }
+                },
+            });
+            if (!arrived) return;
+        }
         const stop = ray.path.at(-1);
         if (ray.end === 'effect' && stop) {
             const effect = effects.get(key(stop));
@@ -1235,25 +1306,19 @@ export class MeridianWorld {
                 }
             }
             case 'Atom Warped': {
-                const { player, dieIds, element, position } = e.payload;
+                const { player, dieId, face, element, position } = e.payload;
                 const k = key(position);
                 const color = sideColor(player);
                 const at = cellCenter(position, ATOM_CORE_Y);
-                this.callbacks.narrate(
-                    `${side(player)} warps the Atom at ${Meridian.coordName(position)} with ${/^[AEIOU]/.test(Meridian.faceName(element)) ? 'an' : 'a'} ${Meridian.faceName(element)} pair: its energy goes to the Force.`
-                );
+                this.callbacks.narrate(`${side(player)} warps the Atom at ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: its energy goes to the Force.`);
                 sfx('warp', { rate: 0.8 });
                 void this.board.flare(element, a);
-                // Both dice pour their light into the Atom.
-                const faces = dieIds.map(id => this.shown?.dice.find(d => d.id === id)?.face ?? element);
+                // The die pours its light into the Atom.
                 const generation = a.generation;
-                await Promise.all(
-                    dieIds.map((id, i) => {
-                        const from = this.dice.positionOf(id) ?? this.layout.rack[player].clone();
-                        void this.dice.use(id, a);
-                        return this.fx.mote(from, at, FACE_GLOW[faces[i]], a, 0.5).then(() => this.atoms.energize(k, 1.5));
-                    })
-                );
+                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                void this.dice.use(dieId, a);
+                await this.fx.mote(from, at, FACE_GLOW[face], a, 0.5);
+                this.atoms.energize(k, 1.5);
                 if (generation !== a.generation) return;
                 // It trembles, swells with light and comes apart.
                 sfx('evolve', { rate: 0.6 });
@@ -1279,21 +1344,14 @@ export class MeridianWorld {
                 await moved;
                 return;
             }
-            case 'Dice Passed': {
-                // Every die held goes to the Force: by choice, or by itself with no move at all (`auto`).
-                const { player, dieIds, faces, auto } = e.payload;
-                const n = dieIds.length;
-                const dice = n === 1 ? `its ${Meridian.faceName(faces[0])} die` : `its ${n} dice`;
-                const force = (this.shown?.options.passForce ?? 1) * n;
-                this.callbacks.narrate(`${side(player)} ${auto ? 'has no move and passes' : 'passes'} ${dice}: ${force} Force toward ${side(player)}.`);
+            case 'Die Pulled': {
+                // The die's light runs to the Force and pulls it toward its side.
+                const { player, dieId, face, force } = e.payload;
+                this.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${Meridian.faceName(face)}.`);
                 sfx('force-gain');
-                await Promise.all(
-                    dieIds.map(id => {
-                        const from = this.dice.positionOf(id) ?? this.layout.rack[player].clone();
-                        void this.dice.use(id, a);
-                        return this.fx.mote(from, this.force.orbPosition(), sideColor(player), a, 0.6);
-                    })
-                );
+                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                void this.dice.use(dieId, a);
+                await this.fx.mote(from, this.force.orbPosition(), FACE_GLOW[face], a, 0.6);
                 return;
             }
             case 'Cycle Ended':

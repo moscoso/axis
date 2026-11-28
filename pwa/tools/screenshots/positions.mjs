@@ -24,7 +24,7 @@ function mulberry32(seed) {
 export function kindsOf(s) {
     const kinds = new Set();
     // The action types name the moves; only a Cast needs mapping to the HUD's name.
-    const KIND = { 'cast-rune': 'rune', 'cast-gem': 'gem', evolve: 'evolve', attack: 'attack', warp: 'warp', pass: 'pass' };
+    const KIND = { 'cast-rune': 'rune', 'cast-gem': 'gem', evolve: 'evolve', attack: 'attack', warp: 'warp', pull: 'pull' };
     for (const a of Meridian.legalActions(s)) if (KIND[a.type]) kinds.add(KIND[a.type]);
     return kinds;
 }

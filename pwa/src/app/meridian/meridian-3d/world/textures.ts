@@ -234,7 +234,7 @@ export function ringTexture(): THREE.Texture {
 /**
  * Each mark's chip, in its action's name and color (`mark-colors.ts`): a
  * climb is an Evolve (◆ when it makes an Atom), every knock-down an Attack (a
- * Rune it breaks says so). A Cast and a Pass have no chip.
+ * Rune it breaks says so). A Cast and a Pull have no chip.
  */
 const MARKER: Record<Mark, { text: string; color: string }> = {
     'cast-rune': { text: '', color: '#ffffff' },
@@ -245,7 +245,7 @@ const MARKER: Record<Mark, { text: string; color: string }> = {
     'attack-gem': { text: '× Attack', color: ATTACK_COLOR },
     'attack-rune': { text: '× Breaks', color: ATTACK_COLOR },
     warp: { text: 'Warp', color: WARP_COLOR },
-    pass: { text: '', color: FORCE_COLOR },
+    pull: { text: '', color: FORCE_COLOR },
 };
 
 /** A pill-shaped chip floating over a square in the move preview. */

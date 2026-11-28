@@ -20,7 +20,7 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Piece Attacked',
 	'Force Moved',
 	'Atom Warped',
-	'Dice Passed',
+	'Die Pulled',
 	'Cycle Ended',
 	'Game Ended',
 ] as const;
@@ -107,7 +107,7 @@ interface Payloads {
 		cause: EffectCause;
 	};
 	/**
-	 * The Force moves toward `player`, for an Attack, a Warp or a Pass.
+	 * The Force moves toward `player`, for an Attack, a Warp or a Pull.
 	 * Positive `to` is toward Light. `position` is the square the energy came
 	 * from, if any.
 	 */
@@ -116,16 +116,16 @@ interface Payloads {
 		from: number;
 		to: number;
 		position?: Position;
-		cause: 'attack' | 'warp' | 'pass';
+		cause: 'attack' | 'warp' | 'pull';
 	};
-	/** Warp: a pair sacrificed `player`'s Atom on an `element` square. A Force Moved follows. */
-	'Atom Warped': { player: PlayerSide; dieIds: [number, number]; element: Element; position: Position };
+	/** Warp: one die (`face`) sacrificed `player`'s Atom on an `element` square. A Force Moved follows. */
+	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; element: Element; position: Position };
 	/**
-	 * A player spends every die they hold; `auto`: they had no move at all, so
-	 * the engine did it for them. A Force Moved (cause `pass`) follows:
-	 * `passForce` a die.
+	 * Pull: one die (`face`) pulled the Force `force` toward `player`
+	 * (`pullForce`, or `wildPullForce` for a Wild). A Force Moved (cause
+	 * `pull`) follows, unless the Force was already at its end.
 	 */
-	'Dice Passed': { player: PlayerSide; dieIds: number[]; faces: Face[]; auto: boolean };
+	'Die Pulled': { player: PlayerSide; dieId: number; face: Face; force: number };
 	'Cycle Ended': { cycle: number };
 	/**
 	 * `atoms`: the Atoms each side owned. `ending`: what ended a game decided

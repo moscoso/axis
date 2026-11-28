@@ -52,7 +52,7 @@ const STATE_LABEL = {
     'peek:rune': 'Pointing at the Rune chip',
     'peek:gem': 'Pointing at the Gem chip',
     'peek:warp': 'Pointing at the Warp chip',
-    'peek:pass': 'Pointing at Pass (Force preview)',
+    'peek:pull': 'Pointing at Pull (Force preview)',
     'kind:evolve': 'Evolve chosen',
     'kind:attack': 'Attack chosen',
     'kind:rune': 'Rune chosen',
@@ -66,7 +66,7 @@ const STATE_LABEL = {
     'staged:rune': 'Rune locked in, waiting for Confirm',
     'staged:gem': 'Gem locked in, waiting for Confirm',
     'staged:warp': 'Warp locked in, waiting for Confirm',
-    'staged:pass': 'Pass locked in, waiting for Confirm',
+    'staged:pull': 'Pull locked in, waiting for Confirm',
     'peek:die': 'Pointing at a pool die (its squares lit)',
     pick: 'A pool die picked, waiting for Confirm',
     drag: 'Dragging a die',
@@ -99,7 +99,7 @@ function statesFor(position, info, suite) {
         ...kinds.map(k => `kind:${k}`),
         ...kinds.filter(k => ['evolve', 'attack', 'rune'].includes(k)).slice(0, 1).map(k => `hover:${k}`),
         ...kinds.map(k => `staged:${k}`),
-        ...(info.kinds.includes('pass') ? ['peek:pass', 'staged:pass'] : []),
+        ...(info.kinds.includes('pull') ? ['peek:pull', 'staged:pull'] : []),
         ...(info.held >= 1 ? ['die'] : []),
         ...(info.pairable ? ['pair'] : []),
         ...(info.alternatives ? ['alternatives'] : []),
@@ -400,7 +400,7 @@ async function inPage({ cmd, position, state, top }) {
         const held = g.heldNow();
         switch (kind) {
             case 'peek':
-                if (arg === 'pass') g.hoveredMove.set(g.passMove()?.action ?? null);
+                if (arg === 'pull') g.hoveredMove.set(g.pullMove()?.action ?? null);
                 else if (arg === 'die') g.peekDie.set(g.pool()[0]?.id ?? null);
                 else g.peekKind.set(arg);
                 break;
@@ -447,8 +447,8 @@ async function inPage({ cmd, position, state, top }) {
                 break;
             }
             case 'staged': {
-                if (arg === 'pass') {
-                    g.chooseKind('pass');
+                if (arg === 'pull') {
+                    g.chooseKind('pull');
                     break;
                 }
                 g.chooseKind(arg);

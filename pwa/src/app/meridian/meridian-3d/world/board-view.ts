@@ -15,7 +15,7 @@ import { Animator, ease } from './tween';
  * move it would make (`mark-colors.ts`). `target` is a plain highlight in the
  * selection's color, for a move without a mark.
  */
-export type CellMark = 'target' | Exclude<Mark, 'pass'>;
+export type CellMark = 'target' | Exclude<Mark, 'pull'>;
 
 /**
  * Each action's own color (`mark-colors.ts`), so a selection's targets read at
@@ -23,7 +23,7 @@ export type CellMark = 'target' | Exclude<Mark, 'pass'>;
  * color (`setMarks`).
  */
 export const MARK_COLOR: Partial<Record<CellMark, string>> = Object.fromEntries(
-    Object.entries(MARK_COLORS).filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-gem' && mark !== 'pass')
+    Object.entries(MARK_COLORS).filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-gem' && mark !== 'pull')
 );
 
 /** The frame's top; the tiles sit lower, in a well, with their tops at TILE_TOP. */

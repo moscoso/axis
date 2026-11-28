@@ -76,16 +76,22 @@ export interface Options {
 	atommate: boolean;
 	/** A die plays only on its own element's squares (a Wild anywhere), a pair's Gem only on its element's (two Wilds anywhere). */
 	castOnElement: boolean;
-	/** Force per die when a player Passes, spending every die they hold. */
-	passForce: number;
-	/** A player may Pass on any turn; otherwise only with no move at all. */
-	passAnytime: boolean;
-	/** Warp: a pair sacrifices your Atom on its element's square (two Wilds: any Atom) for this much Force (0: no Warp). */
+	/** Pull: one die pulls the Force this far toward you (an element's die). */
+	pullForce: number;
+	/** Pull with a Wild: this far. */
+	wildPullForce: number;
+	/** Warp: one die sacrifices your Atom on its element's square (a Wild: any of your Atoms) to pull the Force this far (0: no Warp). */
 	warpForce: number;
 	/** Each side's starting Atom: two random squares, a random square and its mirror, or none. */
 	startAtoms: 'random' | 'mirrored' | 'none';
 	/** Pulses pass through their own side's Atoms (otherwise every Atom stops a ray). */
 	conduction: boolean;
+	/**
+	 * Pulse rays wrap around the board's edges, as on a torus: a ray leaving one
+	 * edge comes back in at the other, for at most three steps. Atommate's lines
+	 * do not wrap.
+	 */
+	wrapPulses: boolean;
 	/** The game ends after this many cycles (0: no limit). */
 	cycleCap: number;
 	/** The game ends at the end of a cycle with no empty square. */
@@ -97,14 +103,17 @@ export interface Options {
 }
 
 /**
- * Named rule sets. `v3.8` is the current draft and the default: the tiers
- * (every piece pulses + and ×, attacks only reach a lower tier), one die Casts
- * a Rune and a pair a Gem, every die plays on its own element's squares, and
- * only attacks, Warps and Passes move the Force. Earlier drafts live in git
- * history (tag `meridian-all-presets`).
+ * Named rule sets. `v3.9` is the current draft and the default: the tiers
+ * (every piece pulses + and ×, attacks only reach a lower tier), every die
+ * plays on its own element's squares, and one die does one thing: Cast a Rune
+ * on an empty square, Evolve your Rune or Gem, Warp your Atom, Attack an enemy
+ * piece, or Pull the Force. Only a Gem takes a pair. Pulses wrap around the
+ * board's edges. Only Attacks, Warps and Pulls move the Force. v3.8 (Pass, a
+ * pair's Warp, pulses stopped at the edge) and earlier drafts live in git
+ * history (tag `meridian-all-presets` for the oldest).
  */
-export const PRESETS: Record<'v3.8', Options> = {
-	'v3.8': {
+export const PRESETS: Record<'v3.9', Options> = {
+	'v3.9': {
 		forceTarget: 8,
 		supply: 9,
 		layout: 'random',
@@ -112,11 +121,12 @@ export const PRESETS: Record<'v3.8', Options> = {
 		attackForce: 1,
 		atommate: true,
 		castOnElement: true,
-		passForce: 1,
-		passAnytime: true,
-		warpForce: 2,
+		pullForce: 1,
+		wildPullForce: 2,
+		warpForce: 3,
 		startAtoms: 'random',
 		conduction: true,
+		wrapPulses: true,
 		cycleCap: 12,
 		fullBoardEnds: true,
 		leadRule: 'force',
@@ -124,7 +134,7 @@ export const PRESETS: Record<'v3.8', Options> = {
 	},
 };
 
-export const DEFAULT_OPTIONS: Options = PRESETS['v3.8'];
+export const DEFAULT_OPTIONS: Options = PRESETS['v3.9'];
 
 /**
  * What happened to a square, for highlights: a piece was `cast`, `evolved` a
@@ -174,7 +184,7 @@ export interface State {
 	winReason: WinReason | null;
 	/**
 	 * What the latest `applyAction` (or `createGame`) did, in resolution order,
-	 * including the automatic steps after it: the forced last pick, Passes, the
+	 * including the automatic steps after it: the forced last pick, the
 	 * cycle's end and the next roll.
 	 */
 	lastEvents: MeridianEvent[];
@@ -193,7 +203,7 @@ export type Action =
 	| { type: 'evolve'; dieId: number; target: Position }
 	/** Attack the enemy piece on `target` one tier down with one die. */
 	| { type: 'attack'; dieId: number; target: Position }
-	/** Warp: both dice, as a pair, sacrifice your Atom on `target` to move the Force. */
-	| { type: 'warp'; dieIds: [number, number]; target: Position }
-	/** Pass: every die held is spent for Force. `dieId` is any one of them. */
-	| { type: 'pass'; dieId: number };
+	/** Warp: one die sacrifices your Atom on `target` to pull the Force. */
+	| { type: 'warp'; dieId: number; target: Position }
+	/** Pull: one die pulls the Force toward you. */
+	| { type: 'pull'; dieId: number };

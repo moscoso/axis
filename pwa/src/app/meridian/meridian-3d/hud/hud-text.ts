@@ -4,7 +4,7 @@ import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, WARP_COLOR } from 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
  * events: the pieces are Runes, Gems and Atoms; the actions are Cast, Evolve
- * (any climb), Attack (any knock-down), Warp and Pass, each in its color from
+ * (any climb), Attack (any knock-down), Warp and Pull, each in its color from
  * `mark-colors.ts`; the tug-of-war track is the Force.
  */
 
@@ -82,23 +82,25 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
               ? [line(CAST_COLOR, 'Cast', `a Gem with both dice as a pair, on ${gemWhere}. It pulses.`)]
               : [plain("Your two dice don't pair, so they can't Cast a Gem (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
-    const pass = o.passForce > 0 ? [plain(o.passAnytime ? `Pass: spend every die you hold for ${o.passForce} Force each.` : `Pass: with no move at all, every die you hold is spent for ${o.passForce} Force each.`)] : [];
+    const warp = o.warpForce > 0 ? [line(WARP_COLOR, 'Warp', `your Atom${where}: it is sacrificed for ${o.warpForce} Force.`)] : [];
+    const pull = [plain(`Pull: instead, this die pulls the Force ${Meridian.pullForceOf(o, face)} toward you${face === 'wild' ? '' : ` (a Wild pulls ${o.wildPullForce})`}.`)];
     const lines: DetailLine[] = [
         line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It pulses.`),
         ...gem,
         line(EVOLVE_COLOR, 'Evolve', `your Rune or Gem${where} one tier up, then it pulses as its new tier.`),
         line(ATTACK_COLOR, 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
-        plain(`Pulse: + evolves your pieces; × attacks theirs of a lower tier only (a Rune's × does nothing).${o.conduction ? ' Rays pass through your Atoms.' : ''}`),
+        ...warp,
+        plain(`Pulse: + evolves your pieces; × attacks theirs of a lower tier only (a Rune's × does nothing).${o.conduction ? ' Rays pass through your Atoms.' : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`),
         plain(`Force: ${forceMovers(o)} move it, ${o.attackForce} a knock-down. ${o.forceTarget} on your side wins (Forcebreak).`),
-        ...pass,
+        ...pull,
     ];
     if (o.atommate) lines.push(plain('Atommate: four of your Atoms in a row, column or long diagonal win.'));
     return lines;
 }
 
-/** What moves the Force under these options: "only attacks", "attacks and Warps", "attacks, Warps and Passes"… */
+/** What moves the Force under these options: "attacks and Pulls", "attacks, Warps and Pulls"… */
 function forceMovers(o: Meridian.Options): string {
-    const others = [o.warpForce > 0 ? 'Warps' : '', o.passForce > 0 ? 'Passes' : ''].filter(Boolean);
+    const others = [o.warpForce > 0 ? 'Warps' : '', o.pullForce > 0 || o.wildPullForce > 0 ? 'Pulls' : ''].filter(Boolean);
     if (!others.length) return 'only attacks';
     return others.length === 1 ? `attacks and ${others[0]}` : `attacks, ${others[0]} and ${others[1]}`;
 }
@@ -175,9 +177,9 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
                 break;
             }
             case 'Atom Warped': {
-                const { player: who, element, position } = e.payload;
+                const { player: who, face, position } = e.payload;
                 decide(who, `Warps the Atom on ${coordName(position)}`);
-                chips.push({ text: `${faceName(element)} pair · both dice`, color: WARP_COLOR });
+                chips.push({ text: `${faceName(face)} die`, color: WARP_COLOR });
                 break;
             }
             case 'Pulse Fired': {
@@ -189,12 +191,9 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
                 if (blocked) chips.push({ text: `${blocked} ray${blocked === 1 ? '' : 's'} blocked by an Atom` });
                 break;
             }
-            case 'Dice Passed': {
-                // Every die held is spent for Force: by choice, or by itself with no move at all (`auto`).
-                const { player: who, faces, auto } = e.payload;
-                const dice = faces.length === 1 ? `the ${faceName(faces[0])} die` : `${faces.length} dice`;
-                if (!action) decide(who, auto ? `Passes ${dice}: no move` : `Passes ${dice}`);
-                else chips.push({ text: auto ? `${sideName(who)} has no move: passes ${dice}` : `${sideName(who)} passes ${dice}`, color: FORCE_COLOR });
+            case 'Die Pulled': {
+                const { player: who, face, force } = e.payload;
+                decide(who, `Pulls +${force} with ${faceName(face)}`);
                 break;
             }
             case 'Force Moved':
