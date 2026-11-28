@@ -51,8 +51,8 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 		case 'Die Used':
 			die(s, e.payload.dieId).used = true;
 			return;
-		case 'Die Pulled':
-			die(s, e.payload.dieId).used = true;
+		case 'Dice Pulled':
+			for (const id of e.payload.dieIds) die(s, id).used = true;
 			return;
 		case 'Piece Evolved':
 			piece(s, e.payload.position).tier = e.payload.to;

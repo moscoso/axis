@@ -30,16 +30,15 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'win', title: 'Winning' },
 ];
 
-/** The move an example makes: a die or a pair on a square, or a Pull. */
-export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp'; on: Square } | { type: 'pull' };
+/** The move an example makes: a die or a pair on a square, or a Pull (with both dice when `both`). */
+export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp'; on: Square } | { type: 'pull'; both?: boolean };
 
 export interface RuleExample {
 	id: string;
 	topic: RuleTopic;
 	/**
 	 * The rule as players read it. `{forceTarget}`, `{attackForce}`,
-	 * `{warpForce}`, `{pullForce}` and `{wildPullForce}` stand for those
-	 * options' values.
+	 * `{warpForce}` and `{pullForce}` stand for those options' values.
 	 */
 	rule: string;
 	/** Options this example needs, on top of the defaults. */
@@ -113,7 +112,7 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 /** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 as a pair. */
 export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
-	if (move.type === 'pull') return { type: 'pull', dieId: 0 };
+	if (move.type === 'pull') return { type: 'pull', dieIds: move.both ? [0, 1] : [0] };
 	const target = squareOf(move.on);
 	return move.type === 'cast-gem' ? { type: move.type, dieIds: [0, 1], target } : { type: move.type, dieId: 0, target };
 }
@@ -355,13 +354,22 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		after: { pieces: [['B3', 'light', 'rune']], force: 1 },
 	},
 	{
+		id: 'pull-both',
+		topic: 'pull',
+		rule: 'Pull with both dice at once: {pullForce} for each, in one action.',
+		pieces: [['B3', 'light', 'rune']],
+		dice: ['fire', 'water'],
+		move: { type: 'pull', both: true },
+		after: { pieces: [['B3', 'light', 'rune']], force: 2 },
+	},
+	{
 		id: 'pull-wild',
 		topic: 'pull',
-		rule: 'A Wild pulls the Force {wildPullForce}.',
+		rule: 'A Pull counts dice, not faces: a Wild pulls {pullForce}, like any die.',
 		pieces: [['B3', 'light', 'rune']],
 		dice: ['wild'],
 		move: { type: 'pull' },
-		after: { pieces: [['B3', 'light', 'rune']], force: 2 },
+		after: { pieces: [['B3', 'light', 'rune']], force: 1 },
 	},
 
 	// ─── Winning ────────────────────────────────────────────────────────────

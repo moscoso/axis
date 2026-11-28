@@ -8,7 +8,7 @@
 > in `models/src/Meridian/` and a local playtest page at `/meridian-3d` in the
 > PWA (with a top view; `/meridian` redirects there). This file matches Meridian rules draft **v1.3**;
 > the previous draft was v1.2.
-> The engine now plays only **[v3.9](./AXIS_Rulebook_v3.9.md)** (the tiers: + evolves, × attacks a lower tier, and pulses wrap round the edges; attacks, Warps and Pulls move the Force). Earlier drafts, this one included, are in git history (tag `meridian-all-presets`): [v3.8 (Pass)](./AXIS_Rulebook_v3.8.md), [v3.7](./AXIS_Rulebook_v3.7.md), [v3.6](./AXIS_Rulebook_v3.6.md), [v3.5 (Crystals and the Rift)](./AXIS_Rulebook_v3.5.md) and [v2.0 (regions and the Axis)](./AXIS_Rules_v2.0.md).
+> The engine now plays only **[v3.10](./AXIS_Rulebook_v3.10.md)** (the tiers: + evolves, × attacks a lower tier, and pulses wrap round the edges; attacks, Warps and Pulls move the Force, a Pull 1 for each die). Earlier drafts, this one included, are in git history (tag `meridian-all-presets`): [v3.9 (a Wild pulled 2)](./AXIS_Rulebook_v3.9.md), [v3.8 (Pass)](./AXIS_Rulebook_v3.8.md), [v3.7](./AXIS_Rulebook_v3.7.md), [v3.6](./AXIS_Rulebook_v3.6.md), [v3.5 (Crystals and the Rift)](./AXIS_Rulebook_v3.5.md) and [v2.0 (regions and the Axis)](./AXIS_Rules_v2.0.md).
 
 ---
 

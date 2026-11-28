@@ -18,7 +18,7 @@ const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
     rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
     gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
     warp: o => `One die on its element sacrifices your Atom for ${o.warpForce} Force.`,
-    pull: o => `One die pulls the Force ${o.pullForce} toward you, a Wild ${o.wildPullForce}.`,
+    pull: o => `Each die pulls the Force ${o.pullForce} toward you, a Wild no further: one die, or both at once.`,
 };
 
 /** A pool die's moves in a few words, by kind, counting squares: "Evolve 1 · Attack 2 · Rune 3". */

@@ -19,7 +19,6 @@ const OPTION_LABEL: Record<keyof Meridian.Options, string> = {
     atommate: 'Four Atoms in a line win',
     castOnElement: "Dice play only on their element's squares",
     pullForce: 'Force per Pull',
-    wildPullForce: 'Force per Pull with a Wild',
     warpForce: 'Force per Warp',
     startAtoms: 'Starting Atoms',
     conduction: 'Pulses pass your Atoms',

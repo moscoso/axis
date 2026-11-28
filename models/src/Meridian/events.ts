@@ -20,7 +20,7 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Piece Attacked',
 	'Force Moved',
 	'Atom Warped',
-	'Die Pulled',
+	'Dice Pulled',
 	'Cycle Ended',
 	'Game Ended',
 ] as const;
@@ -121,11 +121,11 @@ interface Payloads {
 	/** Warp: one die (`face`) sacrificed `player`'s Atom on an `element` square. A Force Moved follows. */
 	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; element: Element; position: Position };
 	/**
-	 * Pull: one die (`face`) pulled the Force `force` toward `player`
-	 * (`pullForce`, or `wildPullForce` for a Wild). A Force Moved (cause
-	 * `pull`) follows, unless the Force was already at its end.
+	 * Pull: one die or both (`faces`) pulled the Force `force` toward
+	 * `player`: `pullForce` for each die, whatever its face. A Force Moved
+	 * (cause `pull`) follows, unless the Force was already at its end.
 	 */
-	'Die Pulled': { player: PlayerSide; dieId: number; face: Face; force: number };
+	'Dice Pulled': { player: PlayerSide; dieIds: number[]; faces: Face[]; force: number };
 	'Cycle Ended': { cycle: number };
 	/**
 	 * `atoms`: the Atoms each side owned. `ending`: what ended a game decided

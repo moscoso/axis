@@ -83,7 +83,7 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
               : [plain("Your two dice don't pair, so they can't Cast a Gem (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
     const warp = o.warpForce > 0 ? [line(WARP_COLOR, 'Warp', `your Atom${where}: it is sacrificed for ${o.warpForce} Force.`)] : [];
-    const pull = [plain(`Pull: instead, this die pulls the Force ${Meridian.pullForceOf(o, face)} toward you${face === 'wild' ? '' : ` (a Wild pulls ${o.wildPullForce})`}.`)];
+    const pull = [plain(`Pull: instead, this die pulls the Force ${Meridian.pullForceOf(o, 1)} toward you (both your dice at once: ${Meridian.pullForceOf(o, 2)}).`)];
     const lines: DetailLine[] = [
         line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It pulses.`),
         ...gem,
@@ -100,7 +100,7 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
 
 /** What moves the Force under these options: "attacks and Pulls", "attacks, Warps and Pulls"… */
 function forceMovers(o: Meridian.Options): string {
-    const others = [o.warpForce > 0 ? 'Warps' : '', o.pullForce > 0 || o.wildPullForce > 0 ? 'Pulls' : ''].filter(Boolean);
+    const others = [o.warpForce > 0 ? 'Warps' : '', o.pullForce > 0 ? 'Pulls' : ''].filter(Boolean);
     if (!others.length) return 'only attacks';
     return others.length === 1 ? `attacks and ${others[0]}` : `attacks, ${others[0]} and ${others[1]}`;
 }
@@ -191,9 +191,9 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
                 if (blocked) chips.push({ text: `${blocked} ray${blocked === 1 ? '' : 's'} blocked by an Atom` });
                 break;
             }
-            case 'Die Pulled': {
-                const { player: who, face, force } = e.payload;
-                decide(who, `Pulls +${force} with ${faceName(face)}`);
+            case 'Dice Pulled': {
+                const { player: who, faces, force } = e.payload;
+                decide(who, `Pulls +${force} with ${faces.map(faceName).join(' and ')}`);
                 break;
             }
             case 'Force Moved':

@@ -9,7 +9,7 @@ import {
 	endingOf,
 	dealSetup,
 	nextLead,
-	pullDie,
+	pullDice,
 	resolveDiceAction,
 	validateDiceAction,
 } from './moves';
@@ -72,9 +72,11 @@ export function legalActions(state: State): Action[] {
 	return playsFor(state, state.turn, heldDice(state, state.turn));
 }
 
-/** Every action `player` could take with `dice`: their board actions, and a Pull with each die. */
+/** Every action `player` could take with `dice`: their board actions, a Pull with each die, and (holding two) a Pull with both. */
 export function playsFor(state: State, player: PlayerSide, dice: Die[]): Play[] {
-	return [...diceActions(state, player, dice), ...dice.map((d): Play => ({ type: 'pull', dieId: d.id }))];
+	const pulls = dice.map((d): Play => ({ type: 'pull', dieIds: [d.id] }));
+	if (dice.length === 2) pulls.push({ type: 'pull', dieIds: [dice[0].id, dice[1].id] });
+	return [...diceActions(state, player, dice), ...pulls];
 }
 
 /** Why `action` is illegal for `state.turn`, or null when it is legal. */
@@ -89,7 +91,11 @@ export function validateAction(state: State, action: Action): string | null {
 	if (state.phase !== 'act') return 'It is not time to act.';
 	const player = state.turn;
 	const held = heldDice(state, player);
-	if (action.type === 'pull') return held.some(d => d.id === action.dieId) ? null : 'You do not hold that die.';
+	if (action.type === 'pull') {
+		const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
+		if (ids.length < 1 || ids.length > 2 || new Set(ids).size !== ids.length) return 'Pull with one die, or both.';
+		return ids.every(id => held.some(d => d.id === id)) ? null : 'You do not hold that die.';
+	}
 	return validateDiceAction(state, player, held, action);
 }
 
@@ -215,7 +221,7 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, endin
 
 function resolvePlay(s: State, player: PlayerSide, action: Play): void {
 	if (action.type === 'pull') {
-		pullDie(s, player, dieById(s, action.dieId));
+		pullDice(s, player, action.dieIds.map(id => dieById(s, id)));
 		return;
 	}
 	resolveDiceAction(s, player, action as DiceAction);

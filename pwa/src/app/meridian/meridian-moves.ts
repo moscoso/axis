@@ -76,7 +76,7 @@ export function toMove(s: Meridian.State, action: Meridian.Action, side: PlayerS
         case 'draft':
             return null;
         case 'pull':
-            return { action, kind: 'pull', mark: 'pull', dice: [action.dieId], target: null, id };
+            return { action, kind: 'pull', mark: 'pull', dice: [...action.dieIds], target: null, id };
         case 'cast-rune':
             return { action, kind: 'rune', mark: 'cast-rune', dice: [action.dieId], target: action.target, id };
         case 'cast-gem':
@@ -133,8 +133,7 @@ export function diceText(s: Meridian.State, move: Move): string {
 
 /** How far a Pull with this move's die moves the Force: `pullForce`, or `wildPullForce` with a Wild. */
 export function pullForce(s: Meridian.State, move: Move): number {
-    const face = s.dice.find(d => d.id === move.dice[0])?.face;
-    return face ? Meridian.pullForceOf(s.options, face) : 0;
+    return Meridian.pullForceOf(s.options, move.dice.length);
 }
 
 /** What a move does in a few words: "Evolve B2 · Rune → Gem", "Cast a Gem on C1", "Pull · +2 Force". */

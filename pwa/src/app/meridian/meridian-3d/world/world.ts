@@ -1505,15 +1505,19 @@ export class MeridianWorld {
             case 'Force Moved':
                 await this.playForce([e]);
                 return;
-            case 'Die Pulled': {
-                // The die's light runs to the Force and pulls it toward its side.
-                const { player, dieId, face, force } = e.payload;
-                this.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${Meridian.faceName(face)}.`);
+            case 'Dice Pulled': {
+                // Each die's light runs to the Force and pulls it toward its side.
+                const { player, dieIds, faces, force } = e.payload;
+                this.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${faces.map(Meridian.faceName).join(' and ')}.`);
                 sfx('force-gain');
                 this.forceFed = true;
-                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
-                void this.dice.use(dieId, a);
-                await this.fx.mote(from, this.force.orbPosition(), FACE_GLOW[face], a, 0.6);
+                await Promise.all(
+                    dieIds.map((dieId, i) => {
+                        const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                        void this.dice.use(dieId, a);
+                        return this.fx.mote(from, this.force.orbPosition(), FACE_GLOW[faces[i]], a, 0.6 + i * 0.08);
+                    })
+                );
                 return;
             }
             case 'Cycle Ended':

@@ -59,9 +59,9 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				line(player, `${sideName(player)} warps the Atom at ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
-			case 'Die Pulled': {
-				const { player, face, force } = e.payload;
-				line(player, `${sideName(player)} pulls +${force} with ${faceName(face)}.`, true);
+			case 'Dice Pulled': {
+				const { player, faces, force } = e.payload;
+				line(player, `${sideName(player)} pulls +${force} with ${faces.map(faceName).join(' and ')}.`, true);
 				break;
 			}
 			case 'Piece Attacked':

@@ -17,7 +17,7 @@
         <div class="dialog sheet setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <header class="head">
                 <h2 id="setup-title">New game</h2>
-                <p class="muted">AXIS playtest build of the v3.9 rules draft: one die Casts a Rune, Evolves your piece, Warps your Atom, Attacks theirs or Pulls the Force; a pair Casts a Gem. Every pulse evolves along + and attacks along ×, but only a lower tier, and its rays wrap round the edges. Only Attacks, Warps and Pulls move the Force. Win by Forcebreak or Atommate, or with the most Atoms. Earlier drafts live in git history.</p>
+                <p class="muted">AXIS playtest build of the v3.10 rules draft: one die Casts a Rune, Evolves your piece, Warps your Atom, Attacks theirs or Pulls the Force; a pair Casts a Gem, and both dice can Pull at once. Every pulse evolves along + and attacks along ×, but only a lower tier, and its rays wrap round the edges. Only Attacks, Warps and Pulls move the Force. Win by Forcebreak or Atommate, or with the most Atoms. Earlier drafts live in git history.</p>
             </header>
             <div class="body">
                 <div class="groups">
@@ -26,7 +26,7 @@
                         <div class="field">
                             <span class="label">Rules</span>
                             <div class="seg">
-                                <button type="button" [class.on]="game.preset() === 'v3.9'" (click)="game.applyPreset('v3.9')">v3.9</button>
+                                <button type="button" [class.on]="game.preset() === 'v3.10'" (click)="game.applyPreset('v3.10')">v3.10</button>
                                 @if (game.preset() === 'custom') {
                                     <button type="button" class="on" disabled>Custom</button>
                                 }
@@ -127,14 +127,6 @@
                                 <button type="button" aria-label="Less: Force per Pull" (click)="game.stepOption('pullForce', -1, 0, 3)">−</button>
                                 <b>{{ o.pullForce }}</b>
                                 <button type="button" aria-label="More: Force per Pull" (click)="game.stepOption('pullForce', 1, 0, 3)">+</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Force per Pull with a Wild</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Less: Force per Pull with a Wild" (click)="game.stepOption('wildPullForce', -1, 0, 4)">−</button>
-                                <b>{{ o.wildPullForce }}</b>
-                                <button type="button" aria-label="More: Force per Pull with a Wild" (click)="game.stepOption('wildPullForce', 1, 0, 4)">+</button>
                             </div>
                         </div>
                         <div class="field">

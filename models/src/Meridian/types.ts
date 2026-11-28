@@ -76,10 +76,8 @@ export interface Options {
 	atommate: boolean;
 	/** A die plays only on its own element's squares (a Wild anywhere), a pair's Gem only on its element's (two Wilds anywhere). */
 	castOnElement: boolean;
-	/** Pull: one die pulls the Force this far toward you (an element's die). */
+	/** Pull: each die pulls the Force this far toward you, whatever its face (a Wild no further). One die, or both at once. */
 	pullForce: number;
-	/** Pull with a Wild: this far. */
-	wildPullForce: number;
 	/** Warp: one die sacrifices your Atom on its element's square (a Wild: any of your Atoms) to pull the Force this far (0: no Warp). */
 	warpForce: number;
 	/** Each side's starting Atom: two random squares, a random square and its mirror, or none. */
@@ -103,17 +101,18 @@ export interface Options {
 }
 
 /**
- * Named rule sets. `v3.9` is the current draft and the default: the tiers
+ * Named rule sets. `v3.10` is the current draft and the default: the tiers
  * (every piece pulses + and ×, attacks only reach a lower tier), every die
  * plays on its own element's squares, and one die does one thing: Cast a Rune
  * on an empty square, Evolve your Rune or Gem, Warp your Atom, Attack an enemy
- * piece, or Pull the Force. Only a Gem takes a pair. Pulses wrap around the
- * board's edges. Only Attacks, Warps and Pulls move the Force. v3.8 (Pass, a
- * pair's Warp, pulses stopped at the edge) and earlier drafts live in git
+ * piece, or Pull the Force. A Gem takes a pair, and a Pull can take both dice.
+ * A Pull counts dice, not faces. Pulses wrap around the board's edges. Only
+ * Attacks, Warps and Pulls move the Force. v3.9 (a Wild pulled 2), v3.8 (Pass,
+ * a pair's Warp, pulses stopped at the edge) and earlier drafts live in git
  * history (tag `meridian-all-presets` for the oldest).
  */
-export const PRESETS: Record<'v3.9', Options> = {
-	'v3.9': {
+export const PRESETS: Record<'v3.10', Options> = {
+	'v3.10': {
 		forceTarget: 8,
 		supply: 9,
 		layout: 'random',
@@ -122,7 +121,6 @@ export const PRESETS: Record<'v3.9', Options> = {
 		atommate: true,
 		castOnElement: true,
 		pullForce: 1,
-		wildPullForce: 2,
 		warpForce: 3,
 		startAtoms: 'random',
 		conduction: true,
@@ -134,7 +132,7 @@ export const PRESETS: Record<'v3.9', Options> = {
 	},
 };
 
-export const DEFAULT_OPTIONS: Options = PRESETS['v3.9'];
+export const DEFAULT_OPTIONS: Options = PRESETS['v3.10'];
 
 /**
  * What happened to a square, for highlights: a piece was `cast`, `evolved` a
@@ -205,5 +203,5 @@ export type Action =
 	| { type: 'attack'; dieId: number; target: Position }
 	/** Warp: one die sacrifices your Atom on `target` to pull the Force. */
 	| { type: 'warp'; dieId: number; target: Position }
-	/** Pull: one die pulls the Force toward you. */
-	| { type: 'pull'; dieId: number };
+	/** Pull: one die, or both at once, pull the Force toward you. */
+	| { type: 'pull'; dieIds: [number] | [number, number] };

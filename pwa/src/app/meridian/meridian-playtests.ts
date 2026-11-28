@@ -201,12 +201,20 @@ function upgradeRecord(saved: Record<string, unknown>): PlaytestRecord {
     } as unknown as PlaytestRecord;
 }
 
+/** A Pull saved before v3.10 named one die (`dieId`); it now names its dice (`dieIds`). */
+const isOldPull = (a: unknown): boolean => !!a && typeof a === 'object' && (a as { type?: string }).type === 'pull' && 'dieId' in a;
+const withPullDice = (r: PlaytestRecord): PlaytestRecord => ({
+    ...r,
+    actions: r.actions.map(a => (isOldPull(a) ? ({ type: 'pull', dieIds: [(a as unknown as { dieId: number }).dieId] } as Meridian.Action) : a)),
+});
+
 /** Every saved game, oldest first. Records from earlier builds are brought up to date once and saved back. */
 export function readPlaytests(): PlaytestRecord[] {
     const saved = readJson<Record<string, unknown>[]>(STORAGE.playtests, []);
     const isOld = (r: Record<string, unknown>) => 'rounds' in r || 'rift' in r || 'crystals' in r;
-    if (!saved.some(isOld)) return saved as unknown as PlaytestRecord[];
-    const records = saved.map(r => (isOld(r) ? upgradeRecord(r) : (r as unknown as PlaytestRecord)));
+    const hasOldPull = (r: Record<string, unknown>) => Array.isArray(r['actions']) && (r['actions'] as unknown[]).some(isOldPull);
+    if (!saved.some(r => isOld(r) || hasOldPull(r))) return saved as unknown as PlaytestRecord[];
+    const records = saved.map(r => withPullDice(isOld(r) ? upgradeRecord(r) : (r as unknown as PlaytestRecord)));
     writeJson(STORAGE.playtests, records);
     return records;
 }
@@ -248,8 +256,8 @@ export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
             case 'Atom Warped':
                 c.warps++;
                 break;
-            case 'Die Pulled':
-                c.pulls++;
+            case 'Dice Pulled':
+                c.pulls += e.payload.dieIds.length;
                 break;
         }
     }

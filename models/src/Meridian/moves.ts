@@ -5,7 +5,7 @@ import { DieUse, PulseRay } from './events';
 import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position, State, Tier } from './types';
 
 /**
- * Rules draft v3.9: Runes, Gems and Atoms, and the Force.
+ * Rules draft v3.10: Runes, Gems and Atoms, and the Force.
  *
  * - Pieces stand on three tiers: a Rune, a Gem and an Atom.
  * - Every die plays on its own element's squares (with `castOnElement`), and
@@ -24,7 +24,8 @@ import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position,
  *   other, for at most three steps. A pulse changes a piece at most once, and
  *   pieces a pulse changes never pulse in turn.
  * - Every Attack moves the Force `attackForce` toward the attacker. Pull: one
- *   die pulls the Force `pullForce` toward you, a Wild `wildPullForce`.
+ *   die, or both at once, pull the Force `pullForce` per die toward you (a
+ *   Wild counts as one die like any other).
  * - The Force wins at once at ±`forceTarget` (Forcebreak), and so do four of
  *   a side's Atoms in a line (Atommate, with `atommate`). Otherwise the most
  *   Atoms wins when a supply runs out (or the board fills, or the cycle cap
@@ -332,14 +333,13 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 	}
 }
 
-/** How far a Pull with a die showing `face` moves the Force: `wildPullForce` for a Wild, `pullForce` otherwise. */
-export const pullForceOf = (options: Pick<Options, 'pullForce' | 'wildPullForce'>, face: Face): number =>
-	face === 'wild' ? options.wildPullForce : options.pullForce;
+/** How far a Pull with `dice` dice (one, or both) moves the Force: `pullForce` for each, whatever its face. */
+export const pullForceOf = (options: Pick<Options, 'pullForce'>, dice: number): number => options.pullForce * dice;
 
-/** `player` Pulls with `die`: the Force moves toward them by the die's pull. */
-export function pullDie(s: State, player: PlayerSide, die: Die): void {
-	const force = pullForceOf(s.options, die.face);
-	emit(s, 'Die Pulled', { player, dieId: die.id, face: die.face, force });
+/** `player` Pulls with `dice` (one die, or both): the Force moves toward them `pullForce` for each. */
+export function pullDice(s: State, player: PlayerSide, dice: Die[]): void {
+	const force = pullForceOf(s.options, dice.length);
+	emit(s, 'Dice Pulled', { player, dieIds: dice.map(d => d.id), faces: dice.map(d => d.face), force });
 	moveForce(s, player, force, undefined, 'pull');
 }
 

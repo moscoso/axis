@@ -65,7 +65,7 @@ describe('Meridian', () => {
 	describe('setup', () => {
 		it('deals four squares of each element, 9 Runes and an Atom each, Light leading cycle 1, and element and Wild dice', () => {
 			const s = createGame(1);
-			expect(s.options).to.deep.equal(PRESETS['v3.9']);
+			expect(s.options).to.deep.equal(PRESETS['v3.10']);
 			for (const element of ELEMENTS) expect(s.board.flat().filter(c => c.element === element)).to.have.length(4);
 			expect(s.supply).to.deep.equal({ light: 9, dark: 9 });
 			expect(s.board.flat().filter(c => c.piece).map(c => c.piece!.owner).sort()).to.deep.equal(['dark', 'light']);
@@ -113,7 +113,7 @@ describe('Meridian', () => {
 		});
 
 		it('lets whoever picked first act first after a snake draft, alternating', () => {
-			const order = (lead: PlayerSide, draftOrder: Options['draftOrder']) => actOrder({ lead, options: { ...PRESETS['v3.9'], draftOrder } });
+			const order = (lead: PlayerSide, draftOrder: Options['draftOrder']) => actOrder({ lead, options: { ...PRESETS['v3.10'], draftOrder } });
 			expect(order('light', 'snake')).to.deep.equal(['light', 'dark', 'light', 'dark']);
 			expect(order('dark', 'snake')).to.deep.equal(['dark', 'light', 'dark', 'light']);
 			expect(order('light', 'alternate')).to.deep.equal(['dark', 'light', 'dark', 'light']);
@@ -381,36 +381,65 @@ describe('Meridian', () => {
 	});
 
 	describe('Pull', () => {
-		it('spends one die to pull the Force 1, or 2 with a Wild', () => {
+		/** Light to act holding Fire (0) and Air (2); Dark holds Water (1) and Earth (3). */
+		const twoEach = (force = 0) =>
+			position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, { face: 'water', owner: 'dark' }, { face: 'air', owner: 'light' }, { face: 'earth', owner: 'dark' }], force });
+
+		it('spends one die to pull the Force 1, a Wild no further', () => {
 			const s = lightWith('fire');
-			expect(legalActions(s).filter(a => a.type === 'pull')).to.deep.equal([{ type: 'pull', dieId: 0 }]);
-			const next = applyAction(s, { type: 'pull', dieId: 0 });
-			expect(only(next, 'Die Pulled')[0]).to.deep.equal({ player: 'light', dieId: 0, face: 'fire', force: 1 });
+			expect(legalActions(s).filter(a => a.type === 'pull')).to.deep.equal([{ type: 'pull', dieIds: [0] }]);
+			const next = applyAction(s, { type: 'pull', dieIds: [0] });
+			expect(only(next, 'Dice Pulled')[0]).to.deep.equal({ player: 'light', dieIds: [0], faces: ['fire'], force: 1 });
 			expect(only(next, 'Force Moved')[0]).to.include({ cause: 'pull', from: 0, to: 1 });
 			expect(logOf(next.lastEvents)[0].text).to.equal('Light pulls +1 with Fire. Force Light 1.');
-			const wild = applyAction(lightWith('wild'), { type: 'pull', dieId: 0 });
-			expect(wild.force).to.equal(2);
-			expect(logOf(wild.lastEvents)[0].text).to.equal('Light pulls +2 with Wild. Force Light 2.');
+			const wild = applyAction(lightWith('wild'), { type: 'pull', dieIds: [0] });
+			expect(wild.force).to.equal(1);
+			expect(logOf(wild.lastEvents)[0].text).to.equal('Light pulls +1 with Wild. Force Light 1.');
+		});
+
+		it('pulls with both dice at once, 1 each, in one action', () => {
+			const s = twoEach();
+			expect(legalActions(s).filter(a => a.type === 'pull')).to.deep.equal([
+				{ type: 'pull', dieIds: [0] },
+				{ type: 'pull', dieIds: [2] },
+				{ type: 'pull', dieIds: [0, 2] },
+			]);
+			const next = applyAction(s, { type: 'pull', dieIds: [0, 2] });
+			expect(next.force).to.equal(2);
+			expect(next.dice.filter(d => d.owner === 'light').every(d => d.used)).to.equal(true);
+			expect(only(next, 'Dice Pulled')[0]).to.deep.equal({ player: 'light', dieIds: [0, 2], faces: ['fire', 'air'], force: 2 });
+			expect(logOf(next.lastEvents)[0].text).to.equal('Light pulls +2 with Fire and Air. Force Light 2.');
+			// Light has nothing left this cycle: Dark acts twice in a row.
+			expect(next).to.include({ turn: 'dark' });
+			const after = applyAction(next, { type: 'pull', dieIds: [1] });
+			expect(after.turn).to.equal('dark');
 		});
 
 		it('takes one die and keeps the order of play', () => {
-			const s = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, { face: 'water', owner: 'dark' }, { face: 'air', owner: 'light' }, { face: 'earth', owner: 'dark' }] });
-			const next = applyAction(s, { type: 'pull', dieId: 0 });
+			const next = applyAction(twoEach(), { type: 'pull', dieIds: [0] });
 			expect(next.dice.find(d => d.id === 2)!.used).to.equal(false);
 			expect(next).to.include({ turn: 'dark', step: 1 });
 			// Holding a die is always a move, so nobody passes by themselves.
-			expect(legalActions(next).filter(a => a.type === 'pull')).to.deep.equal([{ type: 'pull', dieId: 1 }, { type: 'pull', dieId: 3 }]);
+			expect(legalActions(next).filter(a => a.type === 'pull')).to.deep.equal([
+				{ type: 'pull', dieIds: [1] },
+				{ type: 'pull', dieIds: [3] },
+				{ type: 'pull', dieIds: [1, 3] },
+			]);
 		});
 
 		it('can win by Forcebreak', () => {
-			const s = position({ step: 0, dice: [{ face: 'wild', owner: 'light' }, SPENT, { face: 'fire', owner: 'light' }, SPENT], force: 6 });
-			expect(applyAction(s, { type: 'pull', dieId: 0 })).to.include({ phase: 'game-over', winner: 'light', winReason: 'forcebreak' });
+			expect(applyAction(twoEach(6), { type: 'pull', dieIds: [0, 2] })).to.include({ phase: 'game-over', winner: 'light', winReason: 'forcebreak' });
+			expect(applyAction(twoEach(7), { type: 'pull', dieIds: [2] })).to.include({ phase: 'game-over', winner: 'light', winReason: 'forcebreak' });
 		});
 
-		it('pulls as far as the setup says, and only with a die you hold', () => {
-			expect(applyAction(lightWith('wild', [], { wildPullForce: 3 }), { type: 'pull', dieId: 0 }).force).to.equal(3);
-			expect(applyAction(lightWith('fire', [], { pullForce: 0 }), { type: 'pull', dieId: 0 }).force).to.equal(0);
-			expect(validateAction(lightWith('fire'), { type: 'pull', dieId: 1 })).to.match(/do not hold/);
+		it('pulls as far as the setup says, and only with dice you hold', () => {
+			expect(applyAction(twoEach(), { type: 'pull', dieIds: [0, 2] }, ).force).to.equal(2);
+			expect(applyAction(lightWith('fire', [], { pullForce: 2 }), { type: 'pull', dieIds: [0] }).force).to.equal(2);
+			expect(applyAction(lightWith('fire', [], { pullForce: 0 }), { type: 'pull', dieIds: [0] }).force).to.equal(0);
+			expect(validateAction(lightWith('fire'), { type: 'pull', dieIds: [1] })).to.match(/do not hold/);
+			expect(validateAction(twoEach(), { type: 'pull', dieIds: [0, 1] })).to.match(/do not hold/);
+			expect(validateAction(twoEach(), { type: 'pull', dieIds: [0, 0] } as never)).to.match(/one die, or both/);
+			expect(validateAction(twoEach(), { type: 'pull', dieIds: [] } as never)).to.match(/one die, or both/);
 		});
 	});
 
@@ -506,7 +535,7 @@ describe('Meridian', () => {
 			{ startAtoms: 'mirrored', leadRule: 'alternate' },
 			{ fullBoardEnds: false, cycleCap: 0 },
 			{ castOnElement: false },
-			{ warpForce: 0, pullForce: 0, wildPullForce: 0 },
+			{ warpForce: 0, pullForce: 0 },
 			{ wrapPulses: false },
 			{ atommate: false, forceTarget: 4 },
 			{ layout: 'quadrants', draftOrder: 'alternate' },

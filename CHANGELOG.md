@@ -10,6 +10,43 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules (v3.10)
+
+The [v3.10 rulebook](./docs/AXIS_Rulebook_v3.10.md) has the full rules and bot
+results.
+
+- **A Pull counts dice, not faces.** Every die pulls the Force 1, a Wild
+  included (it pulled 2 in v3.9). Wilds are two faces of every die, so they
+  no longer pull further than any other die. The option **Force per Pull with
+  a Wild** (`wildPullForce`) is gone.
+- **Pull with both dice at once** for 2, in one action, like a Gem: it uses
+  your whole hand. The two dice don't have to match.
+- **Watch the balance.** In 300 bot games:
+  - Forcebreak ends 67% of games, down from 77%, and the most Atoms 25%, up
+    from 13%.
+  - Light and Dark are even (140 to 139), with 21 draws.
+  - The bots pull 10.9 dice a game, mostly with both at once.
+  - With no Force per knock-down, every game stalls into a draw: both bots
+    Pull with both dice every turn.
+- The log reads "Light pulls +2 with Fire and Air." Saved setups drop the
+  Wild option. Saved games' Pulls are read as one-die Pulls, but they replay
+  under the new rule, so a Wild Pull moves the Force 1.
+
+### Playing (v3.10)
+
+- **Choose both dice to Pull with both.**
+  - Tapping your other die now always adds it, whatever the two show; tap a
+    die again to let it go.
+  - With both chosen, the context button reads "Pull +2 · Fire + Water", and
+    matching dice can still Cast a Gem.
+  - Dropping either of the two chosen dice on the Force track Pulls with
+    both.
+- With no die chosen, the Pull button offers one die, keeping a Wild in hand.
+- The setup dialog has the v3.10 preset and no longer has the Wild's Pull
+  stepper.
+- Rules by example has a Pull with both, and shows a Wild pulling 1 like any
+  die.
+
 ### Playing: the Force track
 
 The Force track is rebuilt as an instrument: a glowing marble in an obsidian

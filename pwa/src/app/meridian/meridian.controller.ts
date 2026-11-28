@@ -138,7 +138,7 @@ export class MeridianController {
     });
     readonly state = computed<Meridian.State | null>(() => this.history().at(-1) ?? null);
 
-    /** The dice chosen to act with, by id: none, one die, or both as a pair. Each tap on a die toggles it. */
+    /** The dice chosen to act with, by id: none, one die, or both (a pair). Each tap on a die toggles it. */
     readonly chosenDice = signal<number[]>([]);
     /** The move named first (Evolve, Attack, …): the board narrows to its targets. */
     readonly moveKind = signal<MoveKind | null>(null);
@@ -200,7 +200,7 @@ export class MeridianController {
     /** The chosen dice still in hand. */
     private readonly chosenHeld = computed(() => this.heldNow().filter(d => this.chosenDice().includes(d.id)));
 
-    /** Both dice in hand, when they were chosen together as a pair (two of an element, an element and a Wild, or two Wilds). */
+    /** Both dice in hand, when both are chosen: they Pull together, and Cast a Gem when they match (two of an element, an element and a Wild, or two Wilds). */
     readonly selectedPair = computed<Meridian.Die[] | null>(() => {
         const chosen = this.chosenHeld();
         return chosen.length === 2 ? chosen : null;
@@ -303,16 +303,16 @@ export class MeridianController {
     readonly pullMoves = computed(() => this.moves().filter(m => m.kind === 'pull'));
 
     /**
-     * The Pull the context button and the Force track offer: the chosen die's,
-     * or else the one that keeps a Wild in hand (an element's die pulls
-     * `pullForce`; choose the Wild first to pull `wildPullForce`).
+     * The Pull the context button and the Force track offer: with the chosen
+     * die, or both chosen dice; with none chosen, one die, keeping a Wild in
+     * hand. Every die pulls `pullForce`, so choose both to pull with both.
      */
     readonly pullMove = computed<Move | null>(() => {
         const s = this.state();
         const pulls = this.pullMoves();
         if (!s || !pulls.length) return null;
-        const chosen = this.selectedDie();
-        if (chosen) return pulls.find(m => m.dice[0] === chosen.id) ?? null;
+        const chosen = this.chosenHeld();
+        if (chosen.length) return pulls.find(m => m.dice.length === chosen.length && chosen.every(d => m.dice.includes(d.id))) ?? null;
         return [...pulls].sort((a, b) => compareMoves(s, a, b))[0];
     });
 
@@ -464,8 +464,8 @@ export class MeridianController {
         const pull = this.pullMove();
         if (!pull) return null;
         const force = pullForce(s, pull);
-        const face = s.dice.find(d => d.id === pull.dice[0])!.face;
-        return { mode: 'pull', action: pull.action, label: `Pull +${force} · ${Meridian.faceName(face)}`, short: `Pull +${force}`, mark: 'pull' };
+        const faces = pull.dice.map(id => Meridian.faceName(s.dice.find(d => d.id === id)!.face)).join(' + ');
+        return { mode: 'pull', action: pull.action, label: `Pull +${force} · ${faces}`, short: `Pull +${force}`, mark: 'pull' };
     });
 
     /** The position after the previewed move, used to show its effects. */
@@ -547,12 +547,14 @@ export class MeridianController {
         const kind = this.moveKind();
         const pair = this.selectedPair();
         const die = this.selectedDie();
-        const dice = pair ? ' with the pair' : die ? ` with the ${Meridian.faceName(die.face)} die` : '';
+        const fits = pair ? Meridian.pairOf(pair[0].face, pair[1].face) : null;
+        const dice = pair ? (fits ? ' with the pair' : ' with both dice') : die ? ` with the ${Meridian.faceName(die.face)} die` : '';
         if (kind) return `${who}: ${MOVE_NAME[kind]}${dice}: ${KIND_PICK[kind]}`;
         if (pair) {
-            const fits = Meridian.pairOf(pair[0].face, pair[1].face);
-            const name = fits === 'any' ? 'Wild' : fits ? Meridian.faceName(fits) : '';
-            return `${who}: ${name} pair: Cast a Gem on a lit square. Tap a die to let it go.`;
+            const pull = `Pull +${Meridian.pullForceOf(s.options, 2)} with both`;
+            if (!fits) return `${who}: ${pair.map(d => Meridian.faceName(d.face)).join(' and ')}: ${pull}, or tap a die to let it go.`;
+            const name = fits === 'any' ? 'Wild' : Meridian.faceName(fits);
+            return `${who}: ${name} pair: Cast a Gem on a lit square, or ${pull.charAt(0).toLowerCase() + pull.slice(1)}. Tap a die to let it go.`;
         }
         if (die) {
             if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere. Tap it again to let it go.`;
@@ -624,8 +626,9 @@ export class MeridianController {
         const id = this.dragDie();
         const s = this.state();
         if (id === null || !s) return;
-        // On the Force track a die Pulls; on a lit square it makes that square's move.
-        const pull = onForce && s.phase === 'act' ? this.pullMoves().find(m => m.dice[0] === id) : undefined;
+        // On the Force track a die Pulls (half of the two dice chosen: both Pull); on a lit square it makes that square's move.
+        const both = this.chosenHeld().length === 2 && this.chosenHeld().some(d => d.id === id);
+        const pull = onForce && s.phase === 'act' ? this.pullMoves().find(m => (both ? m.dice.length === 2 : m.dice.length === 1 && m.dice[0] === id)) : undefined;
         const move = pull ?? (pos && s.phase === 'act' ? this.squareMoves().get(cellKey(pos))?.[0] : undefined);
         this.dragDie.set(null);
         this.hovered.set(null);
@@ -638,9 +641,9 @@ export class MeridianController {
 
     /**
      * Each tap on a die toggles it. Tapped while your other die is chosen, it
-     * joins it as a pair when the two match (two of an element, an element
-     * and a Wild, or two Wilds), and otherwise takes its place. Tapping a
-     * chosen die lets it go, back to none.
+     * joins it: any two dice Pull together, and two that match (two of an
+     * element, an element and a Wild, or two Wilds) can also Cast a Gem.
+     * Tapping a chosen die lets it go.
      */
     onHandDie(die: Meridian.Die): void {
         const s = this.state();
@@ -648,7 +651,7 @@ export class MeridianController {
         const chosen = this.chosenHeld();
         let next: number[];
         if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);
-        else if (chosen.length === 1 && Meridian.pairOf(chosen[0].face, die.face)) next = [chosen[0].id, die.id];
+        else if (chosen.length === 1) next = [chosen[0].id, die.id];
         else next = [die.id];
         this.chosenDice.set(next);
         // Drop what the new dice can't do: the staged move, then the move named.
@@ -774,7 +777,7 @@ export class MeridianController {
     }
 
     stepOption(
-        key: 'forceTarget' | 'supply' | 'attackForce' | 'warpForce' | 'pullForce' | 'wildPullForce' | 'cycleCap',
+        key: 'forceTarget' | 'supply' | 'attackForce' | 'warpForce' | 'pullForce' | 'cycleCap',
         delta: number,
         min: number,
         max: number
