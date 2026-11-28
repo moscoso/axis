@@ -163,6 +163,16 @@ results. Every die is now a choice between the board and the Force.
   what changed. The examples are the engine's own (`examples.ts`) and are
   checked by its tests, so the rules shown are the rules played. If your setup
   changes a rule, the list says so.
+- **How to play and New game use the whole window on a desktop.**
+  - How to play is a sheet across the window. The rules flow into two or
+    three columns, and the example board stays beside them. In a short
+    window the list scrolls on its own, and the example and Close stay in
+    view.
+  - New game puts its options in cards, up to three across: Rule set,
+    Players, Winning and ending, Moving the Force, Pieces and pulses, Lead
+    and Table. Start stays in view.
+  - On a phone both still scroll as one column. The options keep their new
+    groups there, and a control too wide for its row drops below its label.
 - **Moves by name first.** The bar shows a chip for each move open now:
   Evolve, Attack, Rune, Gem and Warp. Each chip shows how many squares it can
   reach. Pointing at a chip lights its squares, and choosing it narrows the

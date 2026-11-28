@@ -2,44 +2,51 @@
 @let d = demo();
 <div class="codex">
     <div class="list">
-        <p>
-            <b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds).
-            @if (o.draftOrder === 'snake') {
-                Draft lead, other, other, lead; then act lead, other, lead, other.
-            } @else {
-                Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.
-            }
-            {{ o.leadRule === 'force' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
-        </p>
-        <p><b>Three tiers:</b> Rune → Gem → Atom. Runes are the lowest, Atoms the highest. Atoms are your points.</p>
-        @if (changed().length) {
-            <p class="setup">This game's setup changes the standard rules shown here. {{ changed().join(' · ') }}.</p>
-        }
-
-        @for (topic of topics(); track topic.id) {
-            <h3>{{ topic.title }}</h3>
-            <ul>
-                @for (x of topic.examples; track x.example.id) {
-                    <li>
-                        <button type="button" class="rule" [class.on]="selected().id === x.example.id" [attr.aria-pressed]="selected().id === x.example.id" (click)="show(x.example)">
-                            <span>
-                                {{ x.text }}
-                                @if (x.differs) {
-                                    <em>Differs in this setup</em>
-                                }
-                            </span>
-                            <span class="go" aria-hidden="true">Show</span>
-                        </button>
-                    </li>
+        <div class="flow">
+            <section class="topic">
+                <p>
+                    <b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds).
+                    @if (o.draftOrder === 'snake') {
+                        Draft lead, other, other, lead; then act lead, other, lead, other.
+                    } @else {
+                        Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.
+                    }
+                    {{ o.leadRule === 'force' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
+                </p>
+                <p><b>Three tiers:</b> Rune → Gem → Atom. Runes are the lowest, Atoms the highest. Atoms are your points.</p>
+                @if (changed().length) {
+                    <p class="setup">This game's setup changes the standard rules shown here. {{ changed().join(' · ') }}.</p>
                 }
-            </ul>
-            @if (topic.id === 'pulse') {
-                <p class="more">A piece a pulse changes doesn't pulse in turn.</p>
+            </section>
+            @for (topic of topics(); track topic.id) {
+                <section class="topic">
+                    <h3>{{ topic.title }}</h3>
+                    <ul>
+                        @for (x of topic.examples; track x.example.id) {
+                            <li>
+                                <button type="button" class="rule" [class.on]="selected().id === x.example.id" [attr.aria-pressed]="selected().id === x.example.id" (click)="show(x.example)">
+                                    <span>
+                                        {{ x.text }}
+                                        @if (x.differs) {
+                                            <em>Differs in this setup</em>
+                                        }
+                                    </span>
+                                    <span class="go" aria-hidden="true">Show</span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                    @if (topic.id === 'pulse') {
+                        <p class="more">A piece a pulse changes doesn't pulse in turn.</p>
+                    }
+                    @if (topic.id === 'win') {
+                        <p class="more">
+                            <b>Otherwise</b> the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.cycleCap ? ' or cycle ' + o.cycleCap + ' ends' : '' }}; equal Atoms is a draw.
+                        </p>
+                    }
+                </section>
             }
-        }
-        <p class="more">
-            <b>Otherwise</b> the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.cycleCap ? ' or cycle ' + o.cycleCap + ' ends' : '' }}; equal Atoms is a draw.
-        </p>
+        </div>
     </div>
 
     <aside class="demo" aria-label="Example">
