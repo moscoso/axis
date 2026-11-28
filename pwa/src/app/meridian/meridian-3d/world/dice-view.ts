@@ -257,6 +257,10 @@ export class DiceView {
     sound: SoundBank | null = null;
     private activeSide: PlayerSide | null = null;
     private readonly rackFlare: Record<PlayerSide, number> = { light: 0, dark: 0 };
+    /** While a pool die is dragged in the draft: the side whose rack takes it, and whether the die is held over that rack. */
+    private dropSide: PlayerSide | null = null;
+    private dropHot = false;
+    private readonly dropGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
     private turnGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
     /** 1 while the tray holds dice (or is being thrown into); 0 folds it away. */
     private presence = 0;
@@ -276,6 +280,11 @@ export class DiceView {
     private readonly rackPool: Record<PlayerSide, THREE.MeshBasicMaterial> = {
         light: this.poolMaterial(RUNE_GLOW.light),
         dark: this.poolMaterial(RUNE_GLOW.dark),
+    };
+    /** Each rack socket's outline, lit while a drafted die could go there (one material per socket, for its own brightness). */
+    private readonly socketMarks: Record<PlayerSide, THREE.MeshBasicMaterial[]> = {
+        light: [0, 1].map(() => this.markMaterial(RUNE_GLOW.light)),
+        dark: [0, 1].map(() => this.markMaterial(RUNE_GLOW.dark)),
     };
     private floor: { material: THREE.MeshStandardMaterial; maps: SurfaceMaps } | null = null;
     /** Where the camera is, so the dice on offer can turn toward it. */
@@ -319,6 +328,10 @@ export class DiceView {
         sigil.visible = false;
         this.group.add(sigil);
         return sigil;
+    }
+
+    private markMaterial(color: string): THREE.MeshBasicMaterial {
+        return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.6), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
     }
 
     private poolMaterial(color: string): THREE.MeshBasicMaterial {
@@ -440,6 +453,12 @@ export class DiceView {
                 );
             }
             add(this.furniture, new THREE.Mesh(flatOutline(2.08, 0.8, 0.1, 0.018), this.rackInlay[side]), base.x, RACK_TOP + 0.0015, base.z, 'none');
+            // An outline round each socket, lit while a die dragged in the draft could go there.
+            for (const slot of [0, 1]) {
+                const at = rackSlot(layout, side, slot);
+                const mark = add(this.furniture, new THREE.Mesh(flatOutline(0.9, 0.9, 0.09, 0.045), this.socketMarks[side][slot]), at.x, RACK_TOP + 0.06, at.z, 'none');
+                mark.renderOrder = 2;
+            }
             // A pool of light around the rack of the player whose turn it is.
             const glow = add(this.furniture, new THREE.Mesh(this.kit.decal, this.rackPool[side]), base.x, 0.012, base.z, 'none');
             glow.scale.set(4.4, 1, 2.2);
@@ -682,6 +701,17 @@ export class DiceView {
         this.activeSide = side;
     }
 
+    /**
+     * While a pool die is dragged in the draft, lights `side`'s rack, where
+     * the die will go: its inlay and pool, and the outline of each empty
+     * socket, brighter while the die is held over the rack (`hot`). Null
+     * when the drag ends.
+     */
+    setDropZone(side: PlayerSide | null, hot = false): void {
+        this.dropSide = side;
+        this.dropHot = hot;
+    }
+
     /** A brief surge of light round a side's rack (the Force reaching it). */
     flareRack(side: PlayerSide, amount = 1.6): void {
         this.rackFlare[side] = Math.max(this.rackFlare[side], amount);
@@ -719,7 +749,15 @@ export class DiceView {
             const goal = this.activeSide === side ? 1 : 0;
             this.turnGlow[side] += (goal - this.turnGlow[side]) * Math.min(1, dt * 5);
             this.rackFlare[side] = Math.max(0, this.rackFlare[side] - dt * 1.4);
-            const glow = this.turnGlow[side] + this.rackFlare[side];
+            this.dropGlow[side] += ((this.dropSide === side ? 1 : 0) - this.dropGlow[side]) * Math.min(1, dt * 8);
+            const drop = this.dropGlow[side];
+            const glow = this.turnGlow[side] + this.rackFlare[side] + drop * (this.dropHot ? 1.6 : 0.8);
+            // The empty sockets pulse while a drafted die could go there, and hold bright with it over the rack.
+            const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6);
+            for (const slot of [0, 1]) {
+                const taken = this.list.some(d => d.place === 'rack' && d.owner === side && d.slot === slot);
+                this.socketMarks[side][slot].opacity = taken ? 0 : drop * (this.dropHot ? 1 : 0.35 + 0.4 * pulse);
+            }
             this.rackInlay[side].emissiveIntensity = glow * (side === 'dark' ? 1.5 : 1.1) * (0.85 + 0.15 * breathe);
             this.rackPool[side].opacity = glow * (side === 'dark' ? 0.2 : 0.14) * (0.8 + 0.2 * breathe);
         }
@@ -869,7 +907,7 @@ export class DiceView {
     dispose(): void {
         this.clear();
         this.kit.dispose();
-        for (const m of [this.obsidian, this.gunmetal, this.brass, this.trayInlay, this.rackInlay.light, this.rackInlay.dark, this.rackPool.light, this.rackPool.dark]) m.dispose();
+        for (const m of [this.obsidian, this.gunmetal, this.brass, this.trayInlay, this.rackInlay.light, this.rackInlay.dark, this.rackPool.light, this.rackPool.dark, ...this.socketMarks.light, ...this.socketMarks.dark]) m.dispose();
         if (this.floor) {
             this.floor.material.dispose();
             disposeMaps(this.floor.maps);

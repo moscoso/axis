@@ -792,10 +792,21 @@ export class MeridianWorld {
         return Math.abs(this.groundPoint.x - center.x) <= halfX && Math.abs(this.groundPoint.z - center.z) <= halfZ;
     }
 
-    /** Moves the dragged die to the pointer, held over the table, and previews the square under it. */
+    /**
+     * Moves the dragged die to the pointer, held over the table, and previews
+     * the square under it. In the draft, the drafting side's rack lights up as
+     * where the die goes, brighter with the die held over it.
+     */
     private dragTo(e: PointerEvent): void {
         this.raycaster.setFromCamera(this.ndc(e), this.camera);
         if (this.raycaster.ray.intersectPlane(this.dragPlane, this.dragPoint)) this.dice.setDrag(this.dragging, this.dragPoint);
+        if (this.shown?.phase === 'draft') {
+            const side = this.shown.turn;
+            const rack = this.layout.rack[side];
+            const ground = this.raycaster.ray.intersectPlane(this.groundPlane, this.groundPoint);
+            const over = !!ground && Math.abs(ground.x - rack.x) <= 1.4 && Math.abs(ground.z - rack.z) <= 0.85;
+            this.dice.setDropZone(side, over);
+        }
         const cell = this.cellUnder(e);
         const k = cell ? key(cell) : null;
         if (k !== this.hoverKey) {
@@ -860,6 +871,7 @@ export class MeridianWorld {
         this.press = null;
         this.pointerDown = null;
         this.dice.setDrag(null);
+        this.dice.setDropZone(null);
         this.hoverKey = null;
         this.canvas.style.cursor = '';
         this.callbacks.dragEnd(cell, onTray, onForce);

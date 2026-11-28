@@ -260,7 +260,9 @@ results. Every die is now a choice between the board and the Force.
   Rune 3. Dark: Rune 3"), since taking a die also keeps it from them.
 - **Drafting waits for a confirm too.** A tap picks a die and lights its
   squares; a second tap, or the context button, drafts it.
-- **Drag dice.** Drag a pool die out of the tray to draft it. When acting,
+- **Drag dice.** Drag a pool die out of the tray to draft it: while you
+  drag, your rack lights up with its empty sockets outlined, brighter with
+  the die held over it. When acting,
   drag a die from your rack onto a lit square to make that square's move: the
   board shows the die's moves and previews the square under it, and letting
   go makes the move. Drag half of a chosen pair to play the pair. Let go
