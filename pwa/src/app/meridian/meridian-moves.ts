@@ -1,4 +1,5 @@
 import { Meridian, PlayerSide, Position } from 'axis-models';
+import { Mark, useMark } from './meridian-3d/world/mark-colors';
 
 export const cellKey = (p: Position): number => p.row * 4 + p.col;
 
@@ -41,26 +42,22 @@ export const MOVE_ICON: Record<MoveKind, string> = {
     pass: 'fast_forward',
 };
 
-/** Each move's mark kind (`mark-colors.ts`) for its color, before its target is known. */
-export const MOVE_MARK: Record<MoveKind, string> = {
-    evolve: 'activate',
-    attack: 'strike',
-    rune: 'inscribe',
-    gem: 'resonate',
-    warp: 'transmute',
-    pass: 'push',
+/** Each move's mark (`mark-colors.ts`) for its color, before its target is known. */
+export const MOVE_MARK: Record<MoveKind, Mark> = {
+    evolve: 'evolve-rune',
+    attack: 'attack-gem',
+    rune: 'cast-rune',
+    gem: 'cast-gem',
+    warp: 'warp',
+    pass: 'pass',
 };
 
 /** One legal move in the act phase, with what the HUD needs to offer it. */
 export interface Move {
     action: Meridian.Action;
     kind: MoveKind;
-    /**
-     * Its mark (a target kind from `mark-colors.ts`): 'inscribe' or 'resonate'
-     * on an empty square, the piece's effect ('activate', 'forge', 'strike',
-     * 'shatter', 'crack'), 'transmute' on your Atom, or 'push' for a Pass.
-     */
-    mark: string;
+    /** Its mark (`mark-colors.ts`): what it does to its square. A die on a piece is named by that piece's tier. */
+    mark: Mark;
     /** The dice it spends, by id. */
     dice: number[];
     /** Its square, or null for a Pass. */
@@ -78,19 +75,17 @@ export function toMove(s: Meridian.State, action: Meridian.Action, side: PlayerS
         case 'draft':
             return null;
         case 'pass':
-            return { action, kind: 'pass', mark: 'push', dice: Meridian.heldDice(s, side).map(d => d.id), target: null, id };
-        case 'place':
-            return { action, kind: 'rune', mark: 'inscribe', dice: [action.dieId], target: action.target, id };
-        case 'build':
-            return { action, kind: 'gem', mark: 'resonate', dice: [...action.dieIds], target: action.target, id };
-        case 'transmute':
-            return { action, kind: 'warp', mark: 'transmute', dice: [...action.dieIds], target: action.target, id };
-        case 'target': {
-            const die = s.dice.find(d => d.id === action.dieId);
-            const effect = die ? Meridian.targetEffect(s, side, die.face, s.board[action.target.row][action.target.col]) : null;
-            if (!effect) return null;
-            const kind: MoveKind = effect === 'activate' || effect === 'forge' ? 'evolve' : 'attack';
-            return { action, kind, mark: effect, dice: [action.dieId], target: action.target, id };
+            return { action, kind: 'pass', mark: 'pass', dice: Meridian.heldDice(s, side).map(d => d.id), target: null, id };
+        case 'cast-rune':
+            return { action, kind: 'rune', mark: 'cast-rune', dice: [action.dieId], target: action.target, id };
+        case 'cast-gem':
+            return { action, kind: 'gem', mark: 'cast-gem', dice: [...action.dieIds], target: action.target, id };
+        case 'warp':
+            return { action, kind: 'warp', mark: 'warp', dice: [...action.dieIds], target: action.target, id };
+        case 'evolve':
+        case 'attack': {
+            const piece = s.board[action.target.row][action.target.col].piece;
+            return piece ? { action, kind: action.type, mark: useMark(action.type, piece.tier), dice: [action.dieId], target: action.target, id } : null;
         }
     }
 }
@@ -148,17 +143,17 @@ export function moveTitle(s: Meridian.State, move: Move): string {
         case 'gem':
             return `Cast a Gem on ${at}`;
         case 'warp':
-            return `Warp ${at} · +${s.options.transmuteRift} Force`;
+            return `Warp ${at} · +${s.options.warpForce} Force`;
         default:
             return `${MOVE_NAME[move.kind]} ${at} · ${MARK_RESULT[move.mark] ?? ''}`.replace(/ · $/, '');
     }
 }
 
 /** What a piece's Evolve or Attack does to it. */
-const MARK_RESULT: Record<string, string> = {
-    activate: 'Rune → Gem',
-    forge: 'Gem → Atom',
-    strike: 'Gem → Rune',
-    shatter: 'Rune breaks',
-    crack: 'Atom → Gem',
+const MARK_RESULT: Partial<Record<Mark, string>> = {
+    'evolve-rune': 'Rune → Gem',
+    'evolve-gem': 'Gem → Atom',
+    'attack-atom': 'Atom → Gem',
+    'attack-gem': 'Gem → Rune',
+    'attack-rune': 'Rune breaks',
 };

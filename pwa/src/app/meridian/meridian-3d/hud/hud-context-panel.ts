@@ -3,9 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Meridian } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
 import { diceText, distinctMoves, Move, MOVE_ICON, MOVE_KINDS, MOVE_MARK, MOVE_NAME, MOVE_SHORT, MoveKind, moveTitle } from '../../meridian-moves';
-import { ACTION_COLOR, actionColor } from '../world/mark-colors';
+import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
-import { HudLaneTrack } from './hud-lane-track';
+import { HudForceTrack } from './hud-force-track';
 import { HudMoveSummary } from './hud-move-summary';
 import { dieBrief, dieDetail, faceColor, summarize } from './hud-text';
 
@@ -14,10 +14,10 @@ type Mode = 'draft' | 'act' | 'last';
 /** What each move does, in a line, for the move list. */
 const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
     evolve: () => 'One die: your Rune → Gem or Gem → Atom, on its element. Then it pulses.',
-    attack: o => `One die: their piece one tier down, on its element (a Rune breaks). ${o.strikeRift} Force each.`,
+    attack: o => `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
     rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
     gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
-    warp: o => `Both dice sacrifice your Atom for ${o.transmuteRift} Force.`,
+    warp: o => `Both dice sacrifice your Atom for ${o.warpForce} Force.`,
     pass: o => `Spend every die you hold for ${o.passForce} Force each.`,
 };
 
@@ -48,7 +48,7 @@ const RESULT: Record<string, string> = {
 @Component({
     selector: 'app-hud-context-panel',
     standalone: true,
-    imports: [NgTemplateOutlet, HudFace, HudLaneTrack, HudMoveSummary],
+    imports: [NgTemplateOutlet, HudFace, HudForceTrack, HudMoveSummary],
     templateUrl: './hud-context-panel.html',
     styleUrl: './hud-context-panel.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,7 +58,7 @@ export class HudContextPanel {
 
     readonly faceColor = faceColor;
     readonly faceName = Meridian.faceName;
-    readonly laneText = Meridian.laneText;
+    readonly forceText = Meridian.forceText;
     readonly moveName = MOVE_NAME;
     private readonly canHover = window.matchMedia?.('(hover: hover)').matches ?? true;
 
@@ -68,7 +68,7 @@ export class HudContextPanel {
         const s = this.game.state();
         if (!s) return null;
         if (this.game.canAct() && s.phase === 'draft') return 'draft';
-        if (this.game.canAct() && s.phase === 'inscribe') return 'act';
+        if (this.game.canAct() && s.phase === 'act') return 'act';
         return this.last() ? 'last' : null;
     });
 
@@ -105,7 +105,7 @@ export class HudContextPanel {
     /** Draft: the order the dice will then be used in. */
     readonly actOrder = computed(() => {
         const s = this.game.state();
-        return s ? Meridian.inscribeOrder(s).map(Meridian.sideName).join(' · ') : '';
+        return s ? Meridian.actOrder(s).map(Meridian.sideName).join(' · ') : '';
     });
 
     /** The one die chosen, with what it does, while no move is named. */
@@ -124,7 +124,7 @@ export class HudContextPanel {
             ...k,
             name: MOVE_NAME[k.kind],
             icon: MOVE_ICON[k.kind],
-            color: actionColor(MOVE_MARK[k.kind]) ?? '#ffffff',
+            color: markColor(MOVE_MARK[k.kind]) ?? '#ffffff',
             brief: BRIEF[k.kind](s.options),
         }));
     });
@@ -146,7 +146,7 @@ export class HudContextPanel {
                     square: Meridian.coordName(move.target!),
                     result: RESULT[move.mark] ?? '',
                     faces,
-                    color: actionColor(move.mark) ?? '#ffffff',
+                    color: markColor(move.mark) ?? '#ffffff',
                     staged: move.id === staged,
                     aria: `${moveTitle(s, move)} with ${diceText(s, move)}`,
                 });
@@ -163,7 +163,7 @@ export class HudContextPanel {
         const m = this.game.previewMove();
         if (!s || !m) return null;
         const text = m.kind === 'pass' ? `${moveTitle(s, m)}, spending ${diceText(s, m)}` : `${moveTitle(s, m)} with ${diceText(s, m)}`;
-        return { text, color: m.kind === 'pass' ? ACTION_COLOR.push : (actionColor(m.mark) ?? '#ffffff'), staged: !!this.game.stagedMove() };
+        return { text, color: m.kind === 'pass' ? FORCE_COLOR : (markColor(m.mark) ?? '#ffffff'), staged: !!this.game.stagedMove() };
     });
 
     /** The other moves on the staged move's square, to switch to. */
@@ -173,16 +173,16 @@ export class HudContextPanel {
         return this.game.alternatives().map(move => ({
             move,
             label: `${MOVE_NAME[move.kind]} with ${diceText(s, move)}`,
-            color: actionColor(move.mark) ?? '#ffffff',
+            color: markColor(move.mark) ?? '#ffffff',
         }));
     });
 
     /** The Force track, when the previewed move moves it. */
     readonly forceTrack = computed(() => {
         const s = this.game.state();
-        const rift = this.game.previewRift();
-        if (!s || !this.preview() || rift === null) return null;
-        return { slots: this.game.riftSlots(), value: rift, current: s.rift };
+        const force = this.game.previewForce();
+        if (!s || !this.preview() || force === null) return null;
+        return { slots: this.game.forceSlots(), value: force, current: s.force };
     });
 
     readonly hint = computed(() => {

@@ -363,9 +363,9 @@ export const RUNE_GLOW: Record<PlayerSide, string> = { light: '#ffa443', dark: '
  * violet crescent in a lit violet frame; Exhausted a new moon (an empty dark
  * disc) in a dull grey frame.
  */
-export function runeFaceMaps(side: PlayerSide, state: Meridian.RuneState): SurfaceMaps {
+export function runeFaceMaps(side: PlayerSide, tier: 'rune' | 'gem'): SurfaceMaps {
     const S = 384;
-    const active = state === 'active';
+    const active = tier === 'gem';
     if (side === 'light') {
         const sheet = new Sheet(S, S, {
             albedo: radial(

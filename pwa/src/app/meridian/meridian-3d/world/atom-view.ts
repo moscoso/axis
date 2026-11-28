@@ -8,8 +8,7 @@ import type { RuneKit } from './rune-view';
 import { Animator, ease } from './tween';
 
 /**
- * The Atoms (tier 3; the engine's Crystals): owned pieces that stay on the
- * board until Transmuted.
+ * The Atoms: owned pieces that stay on the board until Attacked or Warped.
  *
  * Each is an atom floating over a metal ring set into its tile: a glowing
  * nucleus (a cluster of particles) inside three elliptical orbits, their
@@ -51,8 +50,8 @@ const ATOM = {
 };
 /** Height of the nucleus above the tile, at rest. */
 const HOVER = 0.52;
-/** Where effects should aim to reach a Crystal: its heart (the nucleus). */
-export const CRYSTAL_CORE_Y = TILE_TOP + HOVER;
+/** Where effects should aim to reach a Atom: its heart (the nucleus). */
+export const ATOM_CORE_Y = TILE_TOP + HOVER;
 /** The atom's turn about the vertical (radians per second); the sides turn opposite ways. */
 const SPIN: Record<PlayerSide, number> = { light: 0.32, dark: -0.28 };
 /** Electron laps per second; the three keep pace, a third of a lap apart. */
@@ -87,7 +86,7 @@ interface Slot {
     yaw: number;
     /** 0…1 (overshooting while it grows). */
     grow: number;
-    /** 0…1 as it comes apart (a Transmute), driven by a tween. */
+    /** 0…1 as it comes apart (a Warp), driven by a tween. */
     burst: number;
     /** Offset from the hover height, driven by tweens. */
     lift: number;
@@ -106,7 +105,7 @@ interface Slot {
     /** True while a tween owns `grow`, `burst` and `lift`; snaps leave it alone. */
     animating: boolean;
     /**
-     * Bumped by every animation that takes the Crystal over, so one that was
+     * Bumped by every animation that takes the Atom over, so one that was
      * cancelled and superseded doesn't reset the pose its successor set.
      */
     anim: number;
@@ -314,18 +313,18 @@ function orbitMaterial(side: PlayerSide): THREE.MeshStandardMaterial {
 
 // ─── The view ───────────────────────────────────────────────────────────────
 
-/** The board's Crystals (drawn as atoms), from `Cell.crystal` and animated by the world. */
-export class CrystalView {
+/** The board's Atoms, from each `Cell.piece` of tier `atom`, animated by the world. */
+export class AtomView {
     readonly group = new THREE.Group();
     private readonly parts: Record<PlayerSide, SideParts>;
     private readonly slots = new Map<number, Slot>();
     /** Allocation-free iteration in `tick`. */
     private readonly list: Slot[] = [];
     private readonly owned: { dispose(): void }[] = [];
-    /** Your Crystals a Transmute could take (they breathe), and the one it would take (it flickers). */
+    /** Your Atoms a Warp could take (they breathe), and the one it would take (it flickers). */
     private highlight: ReadonlySet<number> = new Set();
     private consumed: number | null = null;
-    /** Crystals a previewed pulse would pass through (they glow steadily). */
+    /** Atoms a previewed pulse would pass through (they glow steadily). */
     private conduct: ReadonlySet<number> = new Set();
     /** Counts `appear` calls, so a cancelled intro leaves a newer one alone. */
     private intro = 0;
@@ -433,24 +432,25 @@ export class CrystalView {
 
     // ─── State ──────────────────────────────────────────────────────────────
 
-    /** Makes the Crystals match `board`, at rest. Crystals mid-animation keep their pose. */
+    /** Makes the Atoms match `board`, at rest. Atoms mid-animation keep their pose. */
     setBoard(board: Meridian.Cell[][] | null): void {
         const keep = new Set<number>();
         for (const row of board ?? []) {
             for (const cell of row) {
-                if (!cell.crystal) continue;
+                if (cell.piece?.tier !== 'atom') continue;
+                const { owner } = cell.piece;
                 const k = cell.position.row * 4 + cell.position.col;
                 keep.add(k);
                 const slot = this.slots.get(k);
-                if (slot && slot.owner !== cell.crystal) this.remove(k);
-                this.add(k, cell.crystal);
+                if (slot && slot.owner !== owner) this.remove(k);
+                this.add(k, owner);
             }
         }
         for (const k of [...this.slots.keys()]) if (!keep.has(k)) this.remove(k);
         for (const slot of this.list) if (!slot.animating) this.rest(slot);
     }
 
-    /** Adds a Crystal at rest (or returns the one already there). */
+    /** Adds a Atom at rest (or returns the one already there). */
     add(key: number, owner: PlayerSide, grow = 1): Slot {
         const existing = this.slots.get(key);
         if (existing) return existing;
@@ -459,7 +459,7 @@ export class CrystalView {
             owner,
             x: cellX(key % 4),
             z: cellZ(Math.floor(key / 4)),
-            // Golden-angle turns, so neighbouring Crystals never move in step.
+            // Golden-angle turns, so neighbouring Atoms never move in step.
             yaw: (key * 2.39996) % (Math.PI * 2),
             grow,
             burst: 0,
@@ -487,7 +487,7 @@ export class CrystalView {
     }
 
     /**
-     * The square of the Crystal `raycaster` hits first, if any. Atoms float
+     * The square of the Atom `raycaster` hits first, if any. Atoms float
      * over the squares behind them, so a pointer anywhere on one (an
      * invisible sphere round it) means its square.
      */
@@ -507,12 +507,12 @@ export class CrystalView {
         return best ? { row: Math.floor(best.key / 4), col: best.key % 4 } : null;
     }
 
-    /** The squares (row * 4 + col) holding `side`'s Crystals. */
+    /** The squares (row * 4 + col) holding `side`'s Atoms. */
     keysOf(side: PlayerSide): number[] {
         return this.list.filter(s => s.owner === side).map(s => s.key);
     }
 
-    /** A burst of the Crystal's own light (a pulse passing through it, a hit, the win). */
+    /** A burst of the Atom's own light (a pulse passing through it, a hit, the win). */
     energize(key: number, amount = 1.6): void {
         const slot = this.slots.get(key);
         if (!slot) return;
@@ -521,7 +521,7 @@ export class CrystalView {
         slot.whirl = Math.max(slot.whirl, amount * 2.2);
     }
 
-    /** Every Crystal of `side` flares at once. */
+    /** Every Atom of `side` flares at once. */
     celebrate(side: PlayerSide, amount = 2.4): void {
         for (const slot of this.list) {
             if (slot.owner !== side) continue;
@@ -530,13 +530,13 @@ export class CrystalView {
         }
     }
 
-    /** `highlight`: Crystals a Transmute could take; `consumed`: the one the hovered move takes. */
-    setTransmute(highlight: ReadonlySet<number>, consumed: number | null): void {
+    /** `highlight`: Atoms a Warp could take; `consumed`: the one the hovered move takes. */
+    setWarps(highlight: ReadonlySet<number>, consumed: number | null): void {
         this.highlight = highlight;
         this.consumed = consumed;
     }
 
-    /** Crystals the hovered move's pulse would pass through. */
+    /** Atoms the hovered move's pulse would pass through. */
     setConduct(keys: ReadonlySet<number>): void {
         this.conduct = keys;
     }
@@ -544,11 +544,11 @@ export class CrystalView {
     // ─── Animation ──────────────────────────────────────────────────────────
 
     /**
-     * Hides every Crystal at once, then after `delay` raises them one by one
-     * (a new game's starting Crystals). `onEach` fires as each begins to grow.
+     * Hides every Atom at once, then after `delay` raises them one by one
+     * (a new game's starting Atoms). `onEach` fires as each begins to grow.
      */
     async appear(animator: Animator, reducedMotion: boolean, delay: number, onEach?: (key: number, owner: PlayerSide) => void): Promise<void> {
-        // A newer intro (a new game started during this one) owns the Crystals from then on.
+        // A newer intro (a new game started during this one) owns the Atoms from then on.
         const intro = ++this.intro;
         const slots = [...this.list];
         for (const slot of slots) {
@@ -593,7 +593,7 @@ export class CrystalView {
     }
 
     /**
-     * Transmutation: the atom trembles as its light swells and its electrons
+     * A Warp: the atom trembles as its light swells and its electrons
      * race, then comes apart: the nucleus collapses into light, the orbits
      * swell and break into fragments, the electrons fly off. It is gone
      * afterwards. `onBreak` fires at the moment it breaks.
@@ -681,13 +681,13 @@ export class CrystalView {
             const lean = slot.yaw + t * PRECESS;
             this.axis.set(Math.cos(lean), 0, Math.sin(lean));
             this.qTilt.setFromAxisAngle(this.axis, TILT + tremble * Math.sin(t * 61 + slot.phase));
-            this.qSpin.setFromAxisAngle(CrystalView.UP, slot.spin);
+            this.qSpin.setFromAxisAngle(AtomView.UP, slot.spin);
             this.qAtom.multiplyQuaternions(this.qTilt, this.qSpin);
             const bob = reducedMotion ? 0 : BOB * Math.sin(t * 1.15 + slot.phase);
             this.center.set(slot.x + tremble * 0.3 * Math.sin(t * 47 + slot.phase), TILE_TOP + HOVER + bob + slot.lift, slot.z);
 
             // The nucleus tumbles slowly within the turning atom.
-            this.q.setFromAxisAngle(CrystalView.X, t * 0.5 + slot.phase).premultiply(this.qAtom);
+            this.q.setFromAxisAngle(AtomView.X, t * 0.5 + slot.phase).premultiply(this.qAtom);
             this.s.setScalar(core);
             parts.nucleus.setMatrixAt(i, this.m.compose(this.center, this.q, this.s));
             this.s.setScalar(Math.max(0.0001, Math.min(1, g * 1.4)));
@@ -721,7 +721,7 @@ export class CrystalView {
             // The socket rises with the atom and sinks back into the tile as it comes apart.
             this.p.set(slot.x, TILE_TOP, slot.z);
             this.s.setScalar(Math.max(0.0001, Math.min(1, g * 1.4) * (1 - slot.burst * slot.burst)));
-            this.q.setFromAxisAngle(CrystalView.UP, slot.yaw);
+            this.q.setFromAxisAngle(AtomView.UP, slot.yaw);
             parts.socket.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
 
             // Decals on the tile: a soft contact shadow under the socket, and a

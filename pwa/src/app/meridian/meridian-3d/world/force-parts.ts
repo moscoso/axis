@@ -4,7 +4,7 @@ import { baseStoneMaterial, channelMaterial, darkMetalMaterial, floorMaterial, g
 import { drawGlyph } from './textures';
 
 /**
- * Building blocks of the Force track (the engine's Rift, `rift-view.ts`): a
+ * Building blocks of the Force track (`force-view.ts`): a
  * beveled obsidian housing on a gold-belted plinth, the same as the board's
  * foundation, with a recessed metal-lined slot for the slider; Light's and
  * Dark's end plates; and the energy strip that runs along a slot's floor.
@@ -172,7 +172,7 @@ export interface CoreUniforms {
 }
 
 /** The energy strip on a slot's floor, `halfL` long, at x. */
-export function laneCore(x: number, halfL: number, element: THREE.ColorRepresentation, time: { value: number }): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial & { uniforms: CoreUniforms }> {
+export function trackCore(x: number, halfL: number, element: THREE.ColorRepresentation, time: { value: number }): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial & { uniforms: CoreUniforms }> {
     const uniforms: CoreUniforms = {
         uElement: { value: new THREE.Color(element) },
         uLean: { value: new THREE.Color() },

@@ -5,19 +5,17 @@ import { baseStoneMaterial, diamondShape, floorMaterial, goldMaterial, roundedSh
 import { basaltMaps, glyphMask } from './board-textures';
 import { setTileMaps, tileMaterial, TileUniforms, tileUniforms } from './board-tiles';
 import { CELL, cellX, cellZ, SLAB_HALF, TILE_TOP } from './layout';
-import { ACTION_COLOR } from './mark-colors';
+import { Mark, MARK_COLORS } from './mark-colors';
 import { cellLoops, rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
 import { prepareTerritories, territoryMaps, whenTerritory } from './territory-textures';
 import { Animator, ease } from './tween';
 
 /**
- * How a square is highlighted for the current selection, named for what it
- * would do in the engine's words: Cast (`inscribe` a Rune, or `resonate` a Gem
- * with both dice) on an empty square; Evolve (`activate`, `forge`) or Attack
- * (`strike`, `shatter`, `crack`) a piece; Warp (`transmute`) your Atom.
- * `target` is a plain highlight in the selection's color, for a move without a kind.
+ * How a square is highlighted for the current selection: by the mark of the
+ * move it would make (`mark-colors.ts`). `target` is a plain highlight in the
+ * selection's color, for a move without a mark.
  */
-export type CellMark = 'target' | 'inscribe' | 'resonate' | 'activate' | 'forge' | 'crack' | 'strike' | 'shatter' | 'transmute';
+export type CellMark = 'target' | Exclude<Mark, 'pass'>;
 
 /**
  * Each action's own color (`mark-colors.ts`), so a selection's targets read at
@@ -25,7 +23,7 @@ export type CellMark = 'target' | 'inscribe' | 'resonate' | 'activate' | 'forge'
  * color (`setMarks`).
  */
 export const MARK_COLOR: Partial<Record<CellMark, string>> = Object.fromEntries(
-    Object.entries(ACTION_COLOR).filter(([kind]) => kind !== 'inscribe' && kind !== 'resonate' && kind !== 'push')
+    Object.entries(MARK_COLORS).filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-gem' && mark !== 'pass')
 );
 
 /** The frame's top; the tiles sit lower, in a well, with their tops at TILE_TOP. */

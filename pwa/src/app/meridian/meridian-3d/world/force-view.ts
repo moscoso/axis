@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildHousing, CoreUniforms, endPlate, gateMaterial, laneCore, SIDE_GLOW, sideLabel, TRACK_TOP } from './axis-parts';
+import { buildHousing, CoreUniforms, endPlate, gateMaterial, trackCore, SIDE_GLOW, sideLabel, TRACK_TOP } from './force-parts';
 import { channelMaterial, goldMaterial, roundedShape, slab } from './board-kit';
 import { RIFT_HALF, RIFT_X } from './layout';
 import { glowTexture } from './textures';
@@ -16,12 +16,12 @@ const NEUTRAL = new THREE.Color('#aab3e0');
 const SIDES = ['light', 'dark'] as const;
 
 /**
- * The Force track (the engine's Rift): one recessed channel in an obsidian
+ * The Force track: one recessed channel in an obsidian
  * housing along the board's left edge, from Dark's end (far, violet plate) to
  * Light's end (near, pale gold plate). A crystal orb slides a notch per step
  * the Force moves (an Attack, a Warp, a Pass), with the lean glowing behind it.
  */
-export class RiftView {
+export class ForceView {
     readonly group = new THREE.Group();
     private readonly ticks = new THREE.Group();
     private readonly labels = new THREE.Group();
@@ -47,7 +47,7 @@ export class RiftView {
         this.group.add(buildHousing(RIFT_X, HOUSING_HALF_X, HOUSING_HALF_Z, [{ x: RIFT_X, halfW: SLOT_HW, halfL: SLOT_HL }]));
         const plateHalfX = HOUSING_HALF_X - 0.1;
         this.group.add(endPlate(RIFT_X, plateHalfX, 'light', PLATE_Z0, PLATE_Z1), endPlate(RIFT_X, plateHalfX, 'dark', -PLATE_Z0, -PLATE_Z1));
-        this.core = laneCore(RIFT_X, SLOT_HL - 0.05, NEUTRAL, this.time);
+        this.core = trackCore(RIFT_X, SLOT_HL - 0.05, NEUTRAL, this.time);
         this.core.scale.x = 1.4;
         this.group.add(this.core, this.ticks, this.labels);
 

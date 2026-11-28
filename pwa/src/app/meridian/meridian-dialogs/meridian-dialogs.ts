@@ -4,9 +4,9 @@ import { MeridianController } from '../meridian.controller';
 import { PlaytestRecord } from '../meridian-playtests';
 
 const REASON: Record<Meridian.WinReason, string> = {
-    'rift-break': 'Forcebreak',
-    crystals: 'Atoms',
-    alignment: 'Atommate',
+    forcebreak: 'Forcebreak',
+    atoms: 'Atoms',
+    atommate: 'Atommate',
 };
 
 /** The rules, new-game, playtests and result dialogs. */
@@ -27,7 +27,7 @@ export class MeridianDialogs {
         if (r.winner === 'draw') return 'Draw';
         const side = Meridian.sideName(r.winner);
         const who = r.mode === 'bot' && r.humanSide ? `${r.winner === r.humanSide ? 'You' : 'Bot'} (${side})` : side;
-        const tally = r.reason === 'crystals' ? ` ${r.crystals.light}–${r.crystals.dark}` : '';
+        const tally = r.reason === 'atoms' ? ` ${r.atoms.light}–${r.atoms.dark}` : '';
         // Games recorded under earlier drafts may have been won another way: say it as recorded.
         return `${who} won by ${REASON[r.reason] ?? r.reason}${tally}`;
     }

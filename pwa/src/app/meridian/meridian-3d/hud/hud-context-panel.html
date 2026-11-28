@@ -143,8 +143,8 @@
     @if (forceTrack(); as t) {
         <div class="track-row" style="--el: var(--color-light)">
             <span class="name">Force</span>
-            <app-hud-lane-track [slots]="t.slots" [value]="t.value" [current]="t.current"></app-hud-lane-track>
-            <span class="at">{{ laneText(t.current) }} → {{ laneText(t.value) }}</span>
+            <app-hud-force-track [slots]="t.slots" [value]="t.value" [current]="t.current"></app-hud-force-track>
+            <span class="at">{{ forceText(t.current) }} → {{ forceText(t.value) }}</span>
         </div>
     }
 </ng-template>

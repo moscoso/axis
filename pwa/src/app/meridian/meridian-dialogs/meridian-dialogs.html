@@ -11,16 +11,16 @@
                     } @else {
                         Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.
                     }
-                    {{ o.leadRule === 'rift' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
+                    {{ o.leadRule === 'force' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
                 </li>
                 <li><b>Three tiers</b>: <b>Rune</b> → <b>Gem</b> → <b>Atom</b>. Runes are the lowest, Atoms the highest. <b>Atoms</b> are your points.</li>
                 <li><b>Cast</b> on an empty square{{ o.castOnElement ? " of the die's element (a Wild anywhere)" : '' }}: one die makes a <b>Rune</b>; both dice as a pair (two of an element, or one with a Wild, or two Wilds) make a <b>Gem</b>{{ o.castOnElement ? " on the pair's element (two Wilds anywhere)" : '' }}. You can't Cast an Atom: Evolve into it. What you Cast pulses.</li>
                 <li><b>Pulses</b>: every piece charges along + and attacks along ×. <b>+</b> Evolves your pieces one tier (Rune → Gem → Atom). <b>×</b> attacks their pieces of a <b>lower tier</b> only: a Rune's × does nothing, a Gem's knocks Runes, an Atom's knocks Gems and Runes. {{ o.conduction ? 'Rays pass through your own Atoms; any other piece stops them.' : 'Any piece stops a ray.' }} A piece a pulse changes doesn't pulse in turn.</li>
                 <li><b>A die on a piece</b> (on the die's element; a Wild anywhere): <b>Evolve</b> your Rune or Gem one tier, and it pulses as its new tier; or <b>Attack</b> any enemy piece one tier down, Atoms included (an Atom → Gem, a Gem → Rune, a Rune breaks). Your Atom is already top tier.</li>
-                @if (o.transmuteRift > 0) {
-                    <li><b>Warp:</b> both dice as a pair sacrifice your Atom on the pair's element square (two Wilds: any Atom): {{ o.transmuteRift }} Force toward you.</li>
+                @if (o.warpForce > 0) {
+                    <li><b>Warp:</b> both dice as a pair sacrifice your Atom on the pair's element square (two Wilds: any Atom): {{ o.warpForce }} Force toward you.</li>
                 }
-                <li><b>Force:</b> only attacks{{ o.transmuteRift > 0 && o.passForce > 0 ? ', Warps and Passes' : o.transmuteRift > 0 ? ' and Warps' : o.passForce > 0 ? ' and Passes' : '' }} move it. Every knock-down, by a die or a ray, is {{ o.strikeRift }} Force toward the attacker.</li>
+                <li><b>Force:</b> only attacks{{ o.warpForce > 0 && o.passForce > 0 ? ', Warps and Passes' : o.warpForce > 0 ? ' and Warps' : o.passForce > 0 ? ' and Passes' : '' }} move it. Every knock-down, by a die or a ray, is {{ o.attackForce }} Force toward the attacker.</li>
                 @if (o.passForce > 0) {
                     @if (o.passAnytime) {
                         <li><b>Pass:</b> instead of a move, spend every die you still hold for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). With no move at all it happens by itself.</li>
@@ -28,7 +28,7 @@
                         <li><b>Pass:</b> with no move at all, every die you still hold is spent for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). It happens by itself.</li>
                     }
                 }
-                <li><b>Win</b> at once by <b>Forcebreak</b> when the Force reaches {{ o.riftTarget }} on your side{{ o.alignmentWin ? ', or by Atommate when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.roundCap ? ' or cycle ' + o.roundCap + ' ends' : '' }}; equal Atoms is a draw.</li>
+                <li><b>Win</b> at once by <b>Forcebreak</b> when the Force reaches {{ o.forceTarget }} on your side{{ o.atommate ? ', or by Atommate when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.cycleCap ? ' or cycle ' + o.cycleCap + ' ends' : '' }}; equal Atoms is a draw.</li>
             </ul>
             <div class="row">
                 <button type="button" class="btn primary" (click)="game.rulesOpen.set(false)">Close</button>
@@ -100,24 +100,24 @@
             <div class="field">
                 <span class="label">Force to win</span>
                 <div class="stepper">
-                    <button type="button" aria-label="Less: Force to win" (click)="game.stepOption('riftTarget', -1, 2, 12)">−</button>
-                    <b>{{ o.riftTarget }}</b>
-                    <button type="button" aria-label="More: Force to win" (click)="game.stepOption('riftTarget', 1, 2, 12)">+</button>
+                    <button type="button" aria-label="Less: Force to win" (click)="game.stepOption('forceTarget', -1, 2, 12)">−</button>
+                    <b>{{ o.forceTarget }}</b>
+                    <button type="button" aria-label="More: Force to win" (click)="game.stepOption('forceTarget', 1, 2, 12)">+</button>
                 </div>
             </div>
             <div class="field">
                 <span class="label">Force per knock-down</span>
                 <div class="stepper">
-                    <button type="button" aria-label="Less: Force per knock-down" (click)="game.stepOption('strikeRift', -1, 0, 3)">−</button>
-                    <b>{{ o.strikeRift || 'None' }}</b>
-                    <button type="button" aria-label="More: Force per knock-down" (click)="game.stepOption('strikeRift', 1, 0, 3)">+</button>
+                    <button type="button" aria-label="Less: Force per knock-down" (click)="game.stepOption('attackForce', -1, 0, 3)">−</button>
+                    <b>{{ o.attackForce || 'None' }}</b>
+                    <button type="button" aria-label="More: Force per knock-down" (click)="game.stepOption('attackForce', 1, 0, 3)">+</button>
                 </div>
             </div>
             <div class="field">
                 <span class="label">Four Atoms in a line win (Atommate)</span>
                 <div class="seg">
-                    <button type="button" [class.on]="o.alignmentWin" (click)="game.setOption('alignmentWin', true)">On</button>
-                    <button type="button" [class.on]="!o.alignmentWin" (click)="game.setOption('alignmentWin', false)">Off</button>
+                    <button type="button" [class.on]="o.atommate" (click)="game.setOption('atommate', true)">On</button>
+                    <button type="button" [class.on]="!o.atommate" (click)="game.setOption('atommate', false)">Off</button>
                 </div>
             </div>
             <div class="field">
@@ -145,9 +145,9 @@
             <div class="field">
                 <span class="label">Force per Warp</span>
                 <div class="stepper">
-                    <button type="button" aria-label="Less: Force per Warp" (click)="game.stepOption('transmuteRift', -1, 0, 4)">−</button>
-                    <b>{{ o.transmuteRift || 'Off' }}</b>
-                    <button type="button" aria-label="More: Force per Warp" (click)="game.stepOption('transmuteRift', 1, 0, 4)">+</button>
+                    <button type="button" aria-label="Less: Force per Warp" (click)="game.stepOption('warpForce', -1, 0, 4)">−</button>
+                    <b>{{ o.warpForce || 'Off' }}</b>
+                    <button type="button" aria-label="More: Force per Warp" (click)="game.stepOption('warpForce', 1, 0, 4)">+</button>
                 </div>
             </div>
             <div class="field">
@@ -160,15 +160,15 @@
             <div class="field">
                 <span class="label">Starting Atoms</span>
                 <div class="seg">
-                    <button type="button" [class.on]="o.startCrystals === 'random'" (click)="game.setOption('startCrystals', 'random')">Random</button>
-                    <button type="button" [class.on]="o.startCrystals === 'mirrored'" (click)="game.setOption('startCrystals', 'mirrored')">Mirrored</button>
-                    <button type="button" [class.on]="o.startCrystals === 'none'" (click)="game.setOption('startCrystals', 'none')">None</button>
+                    <button type="button" [class.on]="o.startAtoms === 'random'" (click)="game.setOption('startAtoms', 'random')">Random</button>
+                    <button type="button" [class.on]="o.startAtoms === 'mirrored'" (click)="game.setOption('startAtoms', 'mirrored')">Mirrored</button>
+                    <button type="button" [class.on]="o.startAtoms === 'none'" (click)="game.setOption('startAtoms', 'none')">None</button>
                 </div>
             </div>
             <div class="field">
                 <span class="label">Each cycle, lead goes to</span>
                 <div class="seg">
-                    <button type="button" [class.on]="o.leadRule === 'rift'" (click)="game.setOption('leadRule', 'rift')">The Force</button>
+                    <button type="button" [class.on]="o.leadRule === 'force'" (click)="game.setOption('leadRule', 'force')">The Force</button>
                     <button type="button" [class.on]="o.leadRule === 'alternate'" (click)="game.setOption('leadRule', 'alternate')">Alternate</button>
                 </div>
             </div>
@@ -182,9 +182,9 @@
             <div class="field">
                 <span class="label">Cycle limit</span>
                 <div class="stepper">
-                    <button type="button" aria-label="Less: Cycle limit" (click)="game.stepOption('roundCap', -1, 0, 30)">−</button>
-                    <b>{{ o.roundCap || 'None' }}</b>
-                    <button type="button" aria-label="More: Cycle limit" (click)="game.stepOption('roundCap', 1, 0, 30)">+</button>
+                    <button type="button" aria-label="Less: Cycle limit" (click)="game.stepOption('cycleCap', -1, 0, 30)">−</button>
+                    <b>{{ o.cycleCap || 'None' }}</b>
+                    <button type="button" aria-label="More: Cycle limit" (click)="game.stepOption('cycleCap', 1, 0, 30)">+</button>
                 </div>
             </div>
             <div class="field">
@@ -252,10 +252,10 @@
                                     <td>{{ row.light }}</td>
                                     <td>{{ row.dark }}</td>
                                     <td>{{ row.draws }}</td>
-                                    <td>{{ row.rift }}</td>
-                                    <td>{{ row.alignment }}</td>
-                                    <td>{{ row.crystals }}</td>
-                                    <td>{{ row.avgRounds.toFixed(1) }}</td>
+                                    <td>{{ row.forcebreak }}</td>
+                                    <td>{{ row.atommate }}</td>
+                                    <td>{{ row.atoms }}</td>
+                                    <td>{{ row.avgCycles.toFixed(1) }}</td>
                                     <td>{{ (row.firstLeadWins * 100).toFixed(0) }}%</td>
                                     <td>{{ row.botGames ? row.humanWins + '/' + row.botGames : '—' }}</td>
                                 </tr>
@@ -269,7 +269,7 @@
                     @for (r of recent(); track r.id) {
                         <li>
                             <div class="game-head">
-                                <span><b>{{ resultOf(r) }}</b><span class="muted">&nbsp;· {{ r.rules }} · {{ r.rounds }} cycles · {{ dateOf(r) }}</span></span>
+                                <span><b>{{ resultOf(r) }}</b><span class="muted">&nbsp;· {{ r.rules }} · {{ r.cycles }} cycles · {{ dateOf(r) }}</span></span>
                                 <span class="game-actions">
                                     <button type="button" class="btn small" (click)="game.openPlaytest(r)">Open</button>
                                     <button type="button" class="btn small" [attr.aria-label]="'Delete this game'" (click)="game.deletePlaytest(r.id)">×</button>

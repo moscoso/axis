@@ -14,20 +14,20 @@ fine; volume per cue is set in `sound.ts`.
 
 | File | Plays when | Notes |
 |---|---|---|
-| `dice-throw.wav` | The dice leave the hand at the start of a round | ~0.3 s whoosh |
+| `dice-throw.wav` | The dice leave the hand at the start of a cycle | ~0.3 s whoosh |
 | `dice-hit.wav` | Each time a die hits the tray or another die | One short clack (~50 ms). Played many times per roll at the real collision times, with random pitch and volume by impact. |
 | `die-draft.wav` | A drafted die lifts out of the tray | |
 | `die-select.wav` | You select one of your dice | UI click |
-| `rune-place.wav` | A Rune lands on its square | |
-| `pulse.wav` | A new Rune pulses into its 8 neighbors (also Aim, pitched up) | |
-| `charge.wav` | A Rune flips to Active | Can play several times quickly during a Rally |
-| `exhaust.wav` | A Rune flips to Exhausted (Override plays it lower) | |
-| `shatter.wav` | A Rune shatters | |
-| `overflow.wav` | A charge overflows from an Active Rune | |
-| `rift-move.wav` | The Rift moves one step | Pitch rises as the Rift nears a target |
-| `crux-charge.wav` | A Crux dial turns (v1.3); Rally plays it lower | |
-| `rift-push.wav` | A Light or Dark die pushes the Rift | |
-| `round-start.wav` | A new round begins | |
+| `cast.wav` | A Cast piece (a Rune or a Gem) lands on its square | |
+| `pulse.wav` | A piece pulses | Pitched up when a die is used on a piece |
+| `evolve.wav` | A Rune Evolves into a Gem | Played lower as a Gem gathers itself to become an Atom, and before a Warp |
+| `atom.wav` | A Gem Evolves into an Atom | |
+| `attack.wav` | A Gem is Attacked down to a Rune | Played lower when an Attacked Atom lands as a Gem |
+| `break.wav` | A Rune breaks | Also when an Atom splits: Attacked (higher) or Warped (lower) |
+| `warp.wav` | A pair Warps an Atom | |
+| `force-gain.wav` | Energy flies to the Force: a Warp or a Pass | |
+| `force-move.wav` | The Force moves | Pitch rises as the Force nears an end |
+| `cycle-start.wav` | A new cycle begins | |
 | `win.wav` | You win (or anyone wins, in pass and play) | |
 | `lose.wav` | The bot wins, or a draw | |
 

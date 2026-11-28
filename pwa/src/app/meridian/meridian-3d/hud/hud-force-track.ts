@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 /**
  * A small horizontal track, Dark's end on the left and Light's on the right:
- * the Force (the engine's Rift). The marker sits at `value`; when a preview moves
+ * the Force. The marker sits at `value`; when a preview moves
  * it, a hollow ghost stays at `current`. Decorative: callers label it.
  */
 @Component({
-    selector: 'app-hud-lane-track',
+    selector: 'app-hud-force-track',
     standalone: true,
     template: `
         @for (v of slots(); track v) {
@@ -51,7 +51,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     `,
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class HudLaneTrack {
+export class HudForceTrack {
     /** Positions from Dark's end to Light's, e.g. −3 … 3. */
     readonly slots = input.required<number[]>();
     readonly value = input.required<number>();

@@ -37,8 +37,8 @@ import { MeridianController } from '../meridian.controller';
                     }
                     @if (game.counts(); as c) {
                         <dl class="facts">
-                            <div title="Gems: tier 2"><dt>Gems</dt><dd>{{ c[side()].active }}</dd></div>
-                            <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].exhausted }}</dd></div>
+                            <div title="Gems: tier 2"><dt>Gems</dt><dd>{{ c[side()].gem }}</dd></div>
+                            <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].rune }}</dd></div>
                             <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
                             <div title="Runes broken: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
                         </dl>
@@ -83,7 +83,7 @@ export class MeridianPlayerPanel {
         const s = this.game.state();
         const side = this.side();
         if (!s) return null;
-        const now = Meridian.crystalCount(s)[side];
-        return { value: now, delta: this.game.crystalCounts()[side] - now };
+        const now = Meridian.atomCount(s)[side];
+        return { value: now, delta: this.game.atomCounts()[side] - now };
     });
 }

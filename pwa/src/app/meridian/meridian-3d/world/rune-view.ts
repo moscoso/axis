@@ -179,9 +179,9 @@ export class RuneKit {
 
     private build(side: PlayerSide): THREE.MeshPhysicalMaterial[] {
         const band = runeSideMaps(side);
-        const active = runeFaceMaps(side, 'active');
-        const exhausted = runeFaceMaps(side, 'exhausted');
-        this.maps.push(band, active, exhausted);
+        const lit = runeFaceMaps(side, 'gem');
+        const plain = runeFaceMaps(side, 'rune');
+        this.maps.push(band, lit, plain);
         const dark = side === 'dark';
         const surface = (maps: SurfaceMaps, glow: boolean) =>
             new THREE.MeshPhysicalMaterial({
@@ -203,9 +203,9 @@ export class RuneKit {
         // Tokens clone them and drive their own light in `tick`.
         const bandMaterial = surface(band, true);
         bandMaterial.emissiveIntensity = SEAM_DORMANT;
-        const activeFace = surface(active, true);
-        activeFace.emissiveIntensity = FACE_LIGHT[side] * 0.4;
-        return [bandMaterial, activeFace, surface(exhausted, false)];
+        const litFace = surface(lit, true);
+        litFace.emissiveIntensity = FACE_LIGHT[side] * 0.4;
+        return [bandMaterial, litFace, surface(plain, false)];
     }
 
     dispose(): void {
@@ -237,8 +237,7 @@ function setFade(material: THREE.Material, fade: number, ghost: boolean): void {
 
 /**
  * One Rune or Gem on the board (or flying to it, or a ghost previewing a
- * placement). Engine state 'exhausted' is the Rune (tier 1), 'active' the
- * Gem (tier 2).
+ * placement).
  *
  * Rune: the engraved disc, plain face up, resting flat and still on the tile
  * with its lit face up and a soft glow. Gem: a tall, double-pointed six-sided
@@ -252,11 +251,14 @@ function setFade(material: THREE.Material, fade: number, ghost: boolean): void {
  * small flare. Struck, the shard jolts, its points draw in as its light dims,
  * and it drops back into a disc with a dull settle.
  */
+/** The tiers a stone shows: a Rune, or a Gem with its face lit. An Atom is drawn by `atom-view.ts`. */
+export type StoneTier = 'rune' | 'gem';
+
 export class RuneToken {
     readonly group = new THREE.Group();
     /** Bobs and squashes; holds the disc (the Rune) and the shard (the Gem). */
     readonly body = new THREE.Group();
-    state: Meridian.RuneState;
+    tier: StoneTier;
     private readonly coin: THREE.Mesh;
     /** Holds the shard where it floats; animations kick and drop it. */
     private readonly shard = new THREE.Group();
@@ -298,10 +300,10 @@ export class RuneToken {
     constructor(
         readonly kit: RuneKit,
         readonly owner: PlayerSide,
-        state: Meridian.RuneState,
+        tier: StoneTier,
         private readonly ghost = false
     ) {
-        this.state = state;
+        this.tier = tier;
         const shared = kit.materials[owner];
         this.band = shared[0].clone();
         // A Rune has one look: the lit face (sun or crescent), glowing softly, brighter as a charge gathers in it.
@@ -365,7 +367,7 @@ export class RuneToken {
             this.group.add(this.contact, this.pool, this.halo);
         }
 
-        const gem = state === 'active';
+        const gem = tier === 'gem';
         this.glow = gem ? 1 : 0;
         this.discSize = gem ? 0 : 1;
         this.shardSize = gem ? 1 : 0;
@@ -374,9 +376,9 @@ export class RuneToken {
         this.group.position.y = RUNE_Y;
     }
 
-    /** Snaps to the current state's resting pose. */
+    /** Snaps to the current tier's resting pose. */
     private pose(): void {
-        const gem = this.state === 'active';
+        const gem = this.tier === 'gem';
         this.body.position.y = REST[this.owner];
         this.body.scale.setScalar(1);
         this.coin.position.y = 0;
@@ -405,19 +407,19 @@ export class RuneToken {
     }
 
     /**
-     * Changes the token to `state`. Charging (Rune → Gem): the disc settles,
+     * Changes the token to `tier`. Charging (Rune → Gem): the disc settles,
      * lifts as light gathers in it, and blooms into the shard, ending with a
      * small flare. Struck (Gem → Rune): the shard jolts, draws its points in as
      * its light dims, and drops back into a disc with a dull settle.
      */
-    async flipTo(state: Meridian.RuneState, animator: Animator): Promise<void> {
-        if (state === this.state) return;
-        this.state = state;
+    async flipTo(tier: StoneTier, animator: Animator): Promise<void> {
+        if (tier === this.tier) return;
+        this.tier = tier;
         const glow0 = this.glow;
         this.animating = true;
         if (this.still) {
             // Reduced motion: no lift or drop; the disc and the shard crossfade where they rest.
-            const gem = state === 'active';
+            const gem = tier === 'gem';
             const fade0 = gem ? this.shardFade * this.shardSize : this.discFade * this.discSize;
             this.body.position.y = REST[this.owner];
             this.body.scale.setScalar(1);
@@ -434,7 +436,7 @@ export class RuneToken {
             if (done && gem) this.flare = 0.4;
             return this.settle();
         }
-        if (state === 'active') {
+        if (tier === 'gem') {
             const shard0 = this.shardSize;
             // Gather: the disc settles into the tile as its seam kindles.
             const gathered = await animator.tween(0.13, k => {
@@ -515,14 +517,14 @@ export class RuneToken {
         this.pose();
     }
 
-    /** Snaps to a state with no animation. */
-    setState(state: Meridian.RuneState): void {
-        if (state === this.state && this.animating) return;
-        if (state !== this.state) {
+    /** Snaps to a tier with no animation. */
+    setTier(tier: StoneTier): void {
+        if (tier === this.tier && this.animating) return;
+        if (tier !== this.tier) {
             this.flare = 0;
             this.squash = 0;
         }
-        this.state = state;
+        this.tier = tier;
         this.animating = false;
         this.coin.rotation.z = 0;
         this.pose();
@@ -530,7 +532,7 @@ export class RuneToken {
 
     /** A brief surge of the inner light (a Gem evolving into an Atom, the win). */
     async burst(animator: Animator, amount = 1.5): Promise<void> {
-        await animator.tween(0.45, (_k, t) => (this.pulse = amount * Math.sin(t * Math.PI) * (this.state === 'active' ? 1 : 0.6)), ease.linear);
+        await animator.tween(0.45, (_k, t) => (this.pulse = amount * Math.sin(t * Math.PI) * (this.tier === 'gem' ? 1 : 0.6)), ease.linear);
         this.pulse = 0;
     }
 

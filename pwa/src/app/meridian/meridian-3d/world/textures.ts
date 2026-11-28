@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Meridian, PlayerSide } from 'axis-models';
-import { ACTION_COLOR } from './mark-colors';
+import { ATTACK_COLOR, EVOLVE_COLOR, FORCE_COLOR, Mark, WARP_COLOR } from './mark-colors';
 
 /** The 2D palette from `styles.scss`, as numbers for three.js. */
 export const PALETTE = {
@@ -23,9 +23,8 @@ export const PALETTE = {
  * from `mark-colors.ts`.
  */
 export const FX_COLOR = {
-    charge: ACTION_COLOR.activate,
-    strike: ACTION_COLOR.strike,
-    shatter: ACTION_COLOR.shatter,
+    evolve: EVOLVE_COLOR,
+    attack: ATTACK_COLOR,
 } as const;
 
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -232,27 +231,26 @@ export function ringTexture(): THREE.Texture {
     return toTexture(c);
 }
 
-export type MarkerKind = Meridian.EffectKind;
-
 /**
- * Each effect's chip, in its action's name and color (`mark-colors.ts`): a
+ * Each mark's chip, in its action's name and color (`mark-colors.ts`): a
  * climb is an Evolve (◆ when it makes an Atom), every knock-down an Attack (a
- * Rune it breaks says so).
+ * Rune it breaks says so). A Cast and a Pass have no chip.
  */
-const MARKER: Record<MarkerKind, { text: string; color: string }> = {
-    placed: { text: '', color: '#ffffff' },
-    charged: { text: '+ Evolve', color: ACTION_COLOR.activate },
-    exhausted: { text: '× Attack', color: ACTION_COLOR.strike },
-    shattered: { text: '× Breaks', color: ACTION_COLOR.shatter },
-    crystallized: { text: '◆ Evolve', color: ACTION_COLOR.forge },
-    forged: { text: '◆ Evolve', color: ACTION_COLOR.forge },
-    cracked: { text: '× Attack', color: ACTION_COLOR.crack },
-    transmuted: { text: 'Warp', color: ACTION_COLOR.transmute },
+const MARKER: Record<Mark, { text: string; color: string }> = {
+    'cast-rune': { text: '', color: '#ffffff' },
+    'cast-gem': { text: '', color: '#ffffff' },
+    'evolve-rune': { text: '+ Evolve', color: EVOLVE_COLOR },
+    'evolve-gem': { text: '◆ Evolve', color: EVOLVE_COLOR },
+    'attack-atom': { text: '× Attack', color: ATTACK_COLOR },
+    'attack-gem': { text: '× Attack', color: ATTACK_COLOR },
+    'attack-rune': { text: '× Breaks', color: ATTACK_COLOR },
+    warp: { text: 'Warp', color: WARP_COLOR },
+    pass: { text: '', color: FORCE_COLOR },
 };
 
 /** A pill-shaped chip floating over a square in the move preview. */
-export function markerTexture(kind: MarkerKind): THREE.Texture {
-    const { text, color } = MARKER[kind];
+export function markerTexture(mark: Mark): THREE.Texture {
+    const { text, color } = MARKER[mark];
     const px = 44;
     const font = `800 ${px}px Oxanium, Orbitron, system-ui, sans-serif`;
     const [, mctx] = canvas(4);

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input
 import { Meridian, PlayerSide } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
 import { MOVE_ICON, MOVE_MARK, MOVE_NAME, MOVE_SHORT } from '../../meridian-moves';
-import { ACTION_COLOR, actionColor } from '../world/mark-colors';
+import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { faceColor, ICON } from './hud-text';
 
@@ -158,7 +158,7 @@ export class HudActionBar {
                 ...k,
                 label: MOVE_SHORT[k.kind],
                 icon: MOVE_ICON[k.kind],
-                color: actionColor(MOVE_MARK[k.kind]) ?? '#ffffff',
+                color: markColor(MOVE_MARK[k.kind]) ?? '#ffffff',
                 aria: `${MOVE_NAME[k.kind]}: ${k.count || k.total} ${(k.count || k.total) === 1 ? 'target' : 'targets'}${k.count ? '' : ' with other dice'}`,
             }))
     );
@@ -170,7 +170,7 @@ export class HudActionBar {
     readonly context = computed(() => {
         const c = this.game.contextAction();
         if (!c) return null;
-        const color = c.face ? faceColor(c.face) : (actionColor(c.mark) ?? ACTION_COLOR.push);
+        const color = c.face ? faceColor(c.face) : (markColor(c.mark) ?? FORCE_COLOR);
         return { ...c, color };
     });
 

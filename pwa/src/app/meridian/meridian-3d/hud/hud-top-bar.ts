@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, model, out
 import { MeridianController } from '../../meridian.controller';
 import { ICON } from './hud-text';
 
-/** The 3D HUD's header: the AXIS wordmark, cycle (the engine's round), phase and turn, and the page's buttons. */
+/** The 3D HUD's header: the AXIS wordmark, cycle, phase and turn, and the page's buttons. */
 @Component({
     selector: 'app-hud-top-bar',
     standalone: true,
@@ -15,7 +15,7 @@ import { ICON } from './hud-text';
 
             @if (game.state(); as s) {
                 <div class="status">
-                    <span class="round">Cycle <b>{{ s.round }}</b></span>
+                    <span class="cycle">Cycle <b>{{ s.cycle }}</b></span>
                     <span class="phase" [class.over]="s.phase === 'game-over'">{{ phase() }}</span>
                     @if (s.phase === 'game-over') {
                         <span class="result">{{ game.resultText() }}</span>
@@ -72,7 +72,7 @@ export class HudTopBar {
     /** The phase as the rules name it: a cycle is Roll, Draft and Act. */
     readonly phase = computed(() => {
         const phase = this.game.state()?.phase;
-        return phase === 'draft' ? 'Draft' : phase === 'inscribe' ? 'Act' : phase === 'game-over' ? 'Game over' : '';
+        return phase === 'draft' ? 'Draft' : phase === 'act' ? 'Act' : phase === 'game-over' ? 'Game over' : '';
     });
 
     /** Against the bot: whether the side to move is you or the bot. */

@@ -5,6 +5,7 @@ import {
     countEvents,
     downloadText,
     keepRecent,
+    readPlaytests,
     PlaytestRecord,
     playtestsCsv,
     readJson,
@@ -45,9 +46,9 @@ export type PresetName = keyof typeof Meridian.PRESETS;
 const rulesKey = (o: Meridian.Options): string => JSON.stringify({ ...o, layout: null, draftOrder: null });
 
 const WIN_REASON: Record<Meridian.WinReason, string> = {
-    'rift-break': 'Forcebreak',
-    crystals: 'Atoms',
-    alignment: 'Atommate',
+    forcebreak: 'Forcebreak',
+    atoms: 'Atoms',
+    atommate: 'Atommate',
 };
 
 const BOT_DELAY_MS = 700;
@@ -105,7 +106,7 @@ export class MeridianController {
     /** Named rule sets saved for playtesting. */
     readonly ruleSets = signal<RuleSet[]>(readJson<RuleSet[]>(STORAGE.ruleSets, []).map(r => ({ ...r, options: withDefaults(r.options) })));
     /** Every finished game, oldest first. */
-    readonly playtests = signal<PlaytestRecord[]>(readJson<PlaytestRecord[]>(STORAGE.playtests, []));
+    readonly playtests = signal<PlaytestRecord[]>(readPlaytests());
     readonly playtestsOpen = signal(false);
     readonly playtestSummary = computed(() => summarizePlaytests(this.playtests()));
     /** The current game's record, once it has ended (for its note). */
@@ -190,10 +191,10 @@ export class MeridianController {
         return this.state()?.dice.filter(d => d.owner === side) ?? [];
     }
 
-    /** Dice the acting human can still use this round. */
+    /** Dice the acting human can still use this cycle. */
     readonly heldNow = computed(() => {
         const s = this.state();
-        return s && s.phase === 'inscribe' && this.canAct() ? Meridian.heldDice(s, s.turn) : [];
+        return s && s.phase === 'act' && this.canAct() ? Meridian.heldDice(s, s.turn) : [];
     });
 
     /** The chosen dice still in hand. */
@@ -231,7 +232,7 @@ export class MeridianController {
         if (dragged && !this.selectedPair()?.some(d => d.id === dragged.id)) return Meridian.isElement(dragged.face) ? dragged.face : null;
         const pair = this.selectedPair();
         if (s && pair) {
-            const fits = Meridian.pairOf(s, pair[0].face, pair[1].face);
+            const fits = Meridian.pairOf(pair[0].face, pair[1].face);
             return fits && fits !== 'any' ? fits : null;
         }
         const face = this.selectedDie()?.face;
@@ -239,9 +240,9 @@ export class MeridianController {
     });
 
     /** Atoms each side owns (the hovered move's result while previewing). */
-    readonly crystalCounts = computed(() => {
+    readonly atomCounts = computed(() => {
         const s = this.preview() ?? this.state();
-        return s ? Meridian.crystalCount(s) : { light: 0, dark: 0 };
+        return s ? Meridian.atomCount(s) : { light: 0, dark: 0 };
     });
 
     /** Who would lead the next cycle if it started now (the Force decides). */
@@ -274,8 +275,8 @@ export class MeridianController {
         const s = this.state();
         if (!s) return [];
         const held = s.dice.filter(d => d.owner === side && !d.used);
-        return Meridian.inscriptionsFor(s, side, [...held, { ...die, owner: side, used: false }])
-            .filter(a => (a.type === 'place' || a.type === 'target' ? a.dieId === die.id : 'dieIds' in a && a.dieIds.includes(die.id)))
+        return Meridian.playsFor(s, side, [...held, { ...die, owner: side, used: false }])
+            .filter(a => ('dieId' in a ? a.dieId === die.id : 'dieIds' in a && a.dieIds.includes(die.id)))
             .map(a => toMove(s, a, side))
             .filter((m): m is Move => !!m);
     }
@@ -292,7 +293,7 @@ export class MeridianController {
     /** Every move open to the acting human in the act phase, Pass included. */
     readonly moves = computed<Move[]>(() => {
         const s = this.state();
-        if (!s || s.phase !== 'inscribe' || !this.canAct()) return [];
+        if (!s || s.phase !== 'act' || !this.canAct()) return [];
         return this.legal()
             .map(a => toMove(s, a))
             .filter((m): m is Move => !!m);
@@ -356,12 +357,7 @@ export class MeridianController {
 
     readonly targetKeys = computed<ReadonlySet<number>>(() => new Set(this.targets().keys()));
 
-    /**
-     * What each target square's first move does, as its mark: 'inscribe' (a
-     * Rune) or 'resonate' (a Gem) on an empty square, a piece's effect
-     * ('activate', 'forge', 'strike', 'shatter', 'crack'), or 'transmute' on
-     * your Atom.
-     */
+    /** What each target square's first move does, as its mark (`mark-colors.ts`). */
     readonly targetKinds = computed<ReadonlyMap<number, string>>(() => new Map([...this.squareMoves()].map(([k, list]) => [k, list[0].mark])));
 
     /** The staged move, while it is still open. */
@@ -420,7 +416,7 @@ export class MeridianController {
         const pass = this.passMove();
         if (!pass) return null;
         const force = pass.dice.length * s.options.passForce;
-        return { mode: 'pass', action: pass.action, label: moveTitle(s, pass), short: force > 0 ? `Pass +${force}` : 'Pass', mark: 'push' };
+        return { mode: 'pass', action: pass.action, label: moveTitle(s, pass), short: force > 0 ? `Pass +${force}` : 'Pass', mark: 'pass' };
     });
 
     /** The position after the previewed move, used to show its effects. */
@@ -439,20 +435,20 @@ export class MeridianController {
 
     // ─── Force, counts, log ─────────────────────────────────────────────────
 
-    readonly riftSlots = computed(() => {
-        const t = this.state()?.options.riftTarget ?? 6;
+    readonly forceSlots = computed(() => {
+        const t = this.state()?.options.forceTarget ?? 6;
         return Array.from({ length: 2 * t + 1 }, (_, i) => i - t);
     });
 
-    readonly previewRift = computed(() => {
+    readonly previewForce = computed(() => {
         const p = this.preview();
         const s = this.state();
-        return p && s && p.rift !== s.rift ? p.rift : null;
+        return p && s && p.force !== s.force ? p.force : null;
     });
 
     readonly counts = computed(() => {
         const s = this.state();
-        return s ? Meridian.countRunes(s) : null;
+        return s ? Meridian.pieceCount(s) : null;
     });
 
     /** The log, newest first: a projection of every event so far (undo truncates it with the history). */
@@ -464,7 +460,7 @@ export class MeridianController {
         if (s.phase === 'game-over') return 'Game over';
         const phase = s.phase === 'draft' ? 'Draft' : 'Cast';
         const next = this.nextLead();
-        return `Cycle ${s.round} · ${Meridian.sideName(s.lead)} leads · ${phase}${next ? ` · next cycle: ${Meridian.sideName(next)}` : ''}`;
+        return `Cycle ${s.cycle} · ${Meridian.sideName(s.lead)} leads · ${phase}${next ? ` · next cycle: ${Meridian.sideName(next)}` : ''}`;
     });
 
     readonly prompt = computed(() => {
@@ -506,7 +502,7 @@ export class MeridianController {
         const dice = pair ? ' with the pair' : die ? ` with the ${Meridian.faceName(die.face)} die` : '';
         if (kind) return `${who}: ${MOVE_NAME[kind]}${dice}: ${KIND_PICK[kind]}`;
         if (pair) {
-            const fits = Meridian.pairOf(s, pair[0].face, pair[1].face);
+            const fits = Meridian.pairOf(pair[0].face, pair[1].face);
             const name = fits === 'any' ? 'Wild' : fits ? Meridian.faceName(fits) : '';
             return `${who}: ${name} pair: Cast a Gem or Warp on a lit square. Tap a die to let it go.`;
         }
@@ -534,8 +530,8 @@ export class MeridianController {
     resultDetail(): string {
         const s = this.state();
         if (!s) return '';
-        const crystals = Meridian.crystalCount(s);
-        return `Atoms: Light ${crystals.light}, Dark ${crystals.dark} · Force ${Meridian.laneText(s.rift)} · Lost: Light ${s.lost.light}, Dark ${s.lost.dark}`;
+        const atoms = Meridian.atomCount(s);
+        return `Atoms: Light ${atoms.light}, Dark ${atoms.dark} · Force ${Meridian.forceText(s.force)} · Lost: Light ${s.lost.light}, Dark ${s.lost.dark}`;
     }
 
     // ─── Bot ────────────────────────────────────────────────────────────────
@@ -580,7 +576,7 @@ export class MeridianController {
         const id = this.dragDie();
         const s = this.state();
         if (id === null || !s) return;
-        const move = pos && s.phase === 'inscribe' ? this.squareMoves().get(cellKey(pos))?.[0] : undefined;
+        const move = pos && s.phase === 'act' ? this.squareMoves().get(cellKey(pos))?.[0] : undefined;
         this.dragDie.set(null);
         this.hovered.set(null);
         if (s.phase === 'draft') {
@@ -602,7 +598,7 @@ export class MeridianController {
         const chosen = this.chosenHeld();
         let next: number[];
         if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);
-        else if (chosen.length === 1 && Meridian.pairOf(s, chosen[0].face, die.face)) next = [chosen[0].id, die.id];
+        else if (chosen.length === 1 && Meridian.pairOf(chosen[0].face, die.face)) next = [chosen[0].id, die.id];
         else next = [die.id];
         this.chosenDice.set(next);
         // Drop what the new dice can't do: the staged move, then the move named.
@@ -717,7 +713,7 @@ export class MeridianController {
     }
 
     stepOption(
-        key: 'riftTarget' | 'supply' | 'strikeRift' | 'transmuteRift' | 'passForce' | 'roundCap',
+        key: 'forceTarget' | 'supply' | 'attackForce' | 'warpForce' | 'passForce' | 'cycleCap',
         delta: number,
         min: number,
         max: number
@@ -835,12 +831,12 @@ export class MeridianController {
             ...game,
             finishedAt: new Date().toISOString(),
             winner: s.winner ?? 'draw',
-            reason: s.winReason ?? 'crystals',
+            reason: s.winReason ?? 'atoms',
             ending: (ended?.type === 'Game Ended' ? ended.payload.ending : undefined) ?? null,
-            rounds: s.round,
+            cycles: s.cycle,
             firstLead: this.history()[0]?.lead ?? 'light',
-            crystals: Meridian.crystalCount(s),
-            rift: s.rift,
+            atoms: Meridian.atomCount(s),
+            force: s.force,
             lost: { ...s.lost },
             supply: { ...s.supply },
             counts: countEvents(events),

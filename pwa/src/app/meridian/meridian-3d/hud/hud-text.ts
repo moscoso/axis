@@ -1,13 +1,11 @@
 import { Meridian, PlayerSide } from 'axis-models';
-import { ACTION_COLOR } from '../world/mark-colors';
+import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, WARP_COLOR } from '../world/mark-colors';
 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
- * events. They speak the players' names: the pieces are Runes, Gems and Atoms
- * (the engine's Exhausted Runes, Charged Runes and Crystals); the actions are
- * Cast, Evolve (any climb), Attack (any knock-down), Warp and Pass, each in
- * its color from `mark-colors.ts`. The tug-of-war track (the engine's Rift)
- * is the Force.
+ * events: the pieces are Runes, Gems and Atoms; the actions are Cast, Evolve
+ * (any climb), Attack (any knock-down), Warp and Pass, each in its color from
+ * `mark-colors.ts`; the tug-of-war track is the Force.
  */
 
 /** The Material symbol for each die face, and for each side (their sigils). The Wild is drawn by `HudFace`. */
@@ -30,21 +28,20 @@ const sideColor = (side: PlayerSide): string => `var(--color-${side})`;
 const article = (name: string): string => (/^[AEIOU]/.test(name) ? 'an' : 'a');
 
 const WIN_REASON: Record<Meridian.WinReason, string> = {
-    'rift-break': 'Forcebreak',
-    crystals: 'Atoms',
-    alignment: 'Atommate',
+    forcebreak: 'Forcebreak',
+    atoms: 'Atoms',
+    atommate: 'Atommate',
 };
 
-const { faceName, sideName, coordName, laneText } = Meridian;
+const { faceName, sideName, coordName, forceText } = Meridian;
 
-/** What a die does to the piece it is used on, as the summary's verb. Every climb is an Evolve, every knock-down an Attack. */
-const TARGET_VERB: Record<Meridian.TargetEffect, string> = {
-    activate: 'Evolves',
-    forge: 'Evolves',
-    crack: 'Attacks',
-    strike: 'Attacks',
-    shatter: 'Attacks',
+/** What a die does to the piece it is used on, as the summary's verb. */
+const USE_VERB: Record<Meridian.DieUse, string> = {
+    evolve: 'Evolves',
+    attack: 'Attacks',
 };
+
+const TIER_NAME: Record<Meridian.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
 
 /** One line on what a die does, for lists of dice. */
 export function dieBrief(s: Meridian.State, face: Meridian.Face): string {
@@ -69,39 +66,39 @@ const plain = (text: string): DetailLine => ({ text });
  */
 export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] {
     const o = s.options;
-    const line = (kind: keyof typeof ACTION_COLOR, label: string, text: string): DetailLine => ({ label, color: ACTION_COLOR[kind], text });
+    const line = (color: string, label: string, text: string): DetailLine => ({ label, color, text });
     // " on Fire", or "" for a Wild, which goes anywhere.
     const on = Meridian.isElement(face) ? ` on ${faceName(face)}` : '';
     const where = on || ' anywhere';
     // A Gem needs both of the dice in hand, as a pair.
     const held = s.dice.filter(d => d.owner === s.turn && !d.used);
-    const pair = held.length === 2 ? Meridian.pairOf(s, held[0].face, held[1].face) : null;
+    const pair = held.length === 2 ? Meridian.pairOf(held[0].face, held[1].face) : null;
     const element = o.castOnElement;
     const gemWhere = !element || pair === 'any' ? 'any empty square' : `an empty ${pair ? faceName(pair) : ''} square`;
     const gem =
         held.length !== 2
             ? []
             : pair
-              ? [line('resonate', 'Cast', `a Gem with both dice as a pair, on ${gemWhere}. It pulses.`)]
+              ? [line(CAST_COLOR, 'Cast', `a Gem with both dice as a pair, on ${gemWhere}. It pulses.`)]
               : [plain("Your two dice don't pair, so they can't Cast a Gem (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
     const pass = o.passForce > 0 ? [plain(o.passAnytime ? `Pass: spend every die you hold for ${o.passForce} Force each.` : `Pass: with no move at all, every die you hold is spent for ${o.passForce} Force each.`)] : [];
     const lines: DetailLine[] = [
-        line('inscribe', 'Cast', `a Rune on ${runeWhere}. It pulses.`),
+        line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It pulses.`),
         ...gem,
-        line('activate', 'Evolve', `your Rune or Gem${where} one tier up, then it pulses as its new tier.`),
-        line('strike', 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
+        line(EVOLVE_COLOR, 'Evolve', `your Rune or Gem${where} one tier up, then it pulses as its new tier.`),
+        line(ATTACK_COLOR, 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
         plain(`Pulse: + evolves your pieces; × attacks theirs of a lower tier only (a Rune's × does nothing).${o.conduction ? ' Rays pass through your Atoms.' : ''}`),
-        plain(`Force: ${forceMovers(o)} move it, ${o.strikeRift} a knock-down. ${o.riftTarget} on your side wins (Forcebreak).`),
+        plain(`Force: ${forceMovers(o)} move it, ${o.attackForce} a knock-down. ${o.forceTarget} on your side wins (Forcebreak).`),
         ...pass,
     ];
-    if (o.alignmentWin) lines.push(plain('Atommate: four of your Atoms in a row, column or long diagonal win.'));
+    if (o.atommate) lines.push(plain('Atommate: four of your Atoms in a row, column or long diagonal win.'));
     return lines;
 }
 
 /** What moves the Force under these options: "only attacks", "attacks and Warps", "attacks, Warps and Passes"… */
 function forceMovers(o: Meridian.Options): string {
-    const others = [o.transmuteRift > 0 ? 'Warps' : '', o.passForce > 0 ? 'Passes' : ''].filter(Boolean);
+    const others = [o.warpForce > 0 ? 'Warps' : '', o.passForce > 0 ? 'Passes' : ''].filter(Boolean);
     if (!others.length) return 'only attacks';
     return others.length === 1 ? `attacks and ${others[0]}` : `attacks, ${others[0]} and ${others[1]}`;
 }
@@ -135,9 +132,9 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
         player = who;
         action = text;
     };
-    const strike = (text: string, strong = false) => chips.push({ text, color: ACTION_COLOR.strike, strong });
+    const attack = (text: string, strong = false) => chips.push({ text, color: ATTACK_COLOR, strong });
     for (const e of events) {
-        if (action && (e.type === 'Turn Started' || e.type === 'Round Started')) break;
+        if (action && (e.type === 'Turn Started' || e.type === 'Cycle Started')) break;
         switch (e.type) {
             case 'Die Drafted': {
                 const { player: who, face, forced } = e.payload;
@@ -145,40 +142,42 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
                 else if (forced) chips.push({ text: `${sideName(who)} takes the last die, ${faceName(face)}`, color: faceColor(face) });
                 break;
             }
-            case 'Rune Placed': {
-                const { player: who, position, element, wild, pairDieId } = e.payload;
-                if (pairDieId !== undefined) {
+            case 'Piece Cast': {
+                const { player: who, position, element, wild, tier } = e.payload;
+                if (tier === 'gem') {
                     // A pair Casts a Gem.
                     decide(who, `Casts a Gem on ${coordName(position)}`);
-                    chips.push({ text: `${wild ? 'Two Wilds' : `${faceName(element)} pair`} · both dice · pulses`, color: ACTION_COLOR.resonate, strong: true });
+                    chips.push({ text: `${wild ? 'Two Wilds' : `${faceName(element)} pair`} · both dice · pulses`, color: CAST_COLOR, strong: true });
                     break;
                 }
                 // One die always Casts a Rune.
                 decide(who, `Casts ${wild ? 'a Wild' : faceName(element)} on ${coordName(position)}`);
-                chips.push({ text: 'Rune · pulses', color: ACTION_COLOR.inscribe });
+                chips.push({ text: 'Rune · pulses', color: CAST_COLOR });
                 break;
             }
-            case 'Rune Targeted': {
-                const { player: who, face, position, effect } = e.payload;
-                decide(who, `${TARGET_VERB[effect]} ${coordName(position)} with ${faceName(face)}`);
+            case 'Die Used': {
+                const { player: who, face, position, use } = e.payload;
+                decide(who, `${USE_VERB[use]} ${coordName(position)} with ${faceName(face)}`);
                 break;
             }
-            case 'Rune Crystallized': {
-                const { position, forged } = e.payload;
-                chips.push({ text: forged ? 'Gem → Atom · pulses' : `${coordName(position)} evolves: Gem → Atom`, color: ACTION_COLOR.forge, strong: true });
+            case 'Piece Evolved': {
+                // An Evolve with a die is the action itself, so its chip only says the result.
+                const { cause, position, to } = e.payload;
+                if (to === 'atom') chips.push({ text: cause === 'direct' ? 'Gem → Atom · pulses' : `${coordName(position)} evolves: Gem → Atom`, color: EVOLVE_COLOR, strong: true });
+                else chips.push({ text: cause === 'direct' ? 'Rune → Gem · pulses' : `Evolves ${coordName(position)} · Rune → Gem`, color: EVOLVE_COLOR });
                 break;
             }
-            case 'Crystal Transmuted': {
+            case 'Piece Attacked': {
+                // A die's Attack names its square already; a ray's says where it hit.
+                const { cause, position, from, to } = e.payload;
+                const result = to ? `${TIER_NAME[from]} → ${TIER_NAME[to]}` : 'the Rune breaks';
+                attack(cause === 'direct' ? result.charAt(0).toUpperCase() + result.slice(1) : `Attacks ${coordName(position)} · ${result}`, from !== 'gem');
+                break;
+            }
+            case 'Atom Warped': {
                 const { player: who, element, position } = e.payload;
                 decide(who, `Warps the Atom on ${coordName(position)}`);
-                chips.push({ text: `${faceName(element)} pair · both dice`, color: ACTION_COLOR.transmute });
-                break;
-            }
-            case 'Crystal Cracked': {
-                // A die's Attack on an Atom names its square already; a ray's says where it hit.
-                const { position } = e.payload;
-                const direct = events.some(x => x.type === 'Rune Targeted' && x.payload.effect === 'crack' && x.payload.position.row === position.row && x.payload.position.col === position.col);
-                strike(direct ? 'Atom → Gem' : `Attacks ${coordName(position)} · Atom → Gem`, true);
+                chips.push({ text: `${faceName(element)} pair · both dice`, color: WARP_COLOR });
                 break;
             }
             case 'Pulse Fired': {
@@ -195,31 +194,15 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
                 const { player: who, faces, auto } = e.payload;
                 const dice = faces.length === 1 ? `the ${faceName(faces[0])} die` : `${faces.length} dice`;
                 if (!action) decide(who, auto ? `Passes ${dice}: no move` : `Passes ${dice}`);
-                else chips.push({ text: auto ? `${sideName(who)} has no move: passes ${dice}` : `${sideName(who)} passes ${dice}`, color: ACTION_COLOR.push });
+                else chips.push({ text: auto ? `${sideName(who)} has no move: passes ${dice}` : `${sideName(who)} passes ${dice}`, color: FORCE_COLOR });
                 break;
             }
-            case 'Rune Charged': {
-                // An Evolve with a die is the action itself, so its chip only says the result.
-                const { cause, position } = e.payload;
-                chips.push({ text: cause === 'direct' ? 'Rune → Gem · pulses' : `Evolves ${coordName(position)} · Rune → Gem`, color: ACTION_COLOR.activate });
-                break;
-            }
-            case 'Rune Exhausted': {
-                const { cause, position } = e.payload;
-                strike(cause === 'direct' ? 'Gem → Rune' : `Attacks ${coordName(position)} · Gem → Rune`);
-                break;
-            }
-            case 'Rune Shattered': {
-                const { cause, position } = e.payload;
-                strike(cause === 'direct' ? 'The Rune breaks' : `Attacks ${coordName(position)} · the Rune breaks`, true);
-                break;
-            }
-            case 'Rift Moved':
-                chips.push({ text: `Force → ${laneText(e.payload.to)}`, color: ACTION_COLOR.push });
+            case 'Force Moved':
+                chips.push({ text: `Force → ${forceText(e.payload.to)}`, color: FORCE_COLOR });
                 break;
             case 'Game Ended': {
-                const { winner, reason, crystals: count } = e.payload;
-                const tally = reason === 'crystals' && count ? ` ${count.light}–${count.dark}` : '';
+                const { winner, reason, atoms: count } = e.payload;
+                const tally = reason === 'atoms' && count ? ` ${count.light}–${count.dark}` : '';
                 const text = winner === 'draw' ? `The game is a draw${tally}` : `${sideName(winner)} wins by ${WIN_REASON[reason]}${tally}`;
                 chips.push({ text, color: winner === 'draw' ? undefined : sideColor(winner), strong: true });
                 break;

@@ -15,30 +15,26 @@ export interface RuleSet {
     savedAt: string;
 }
 
-/**
- * How often each kind of move and effect happened in a game. The names are
- * the CSV's columns, kept from earlier builds so exports stay comparable;
- * records saved by those builds may have other counts, or lack some of these.
- */
+/** How often each kind of move and effect happened in a game. The names are the CSV's columns. */
 export interface PlaytestCounts {
     /** Every Cast, a Rune or a Gem. */
     casts: number;
     /** Gems Cast with a pair (also counted in `casts`). */
     gemCasts: number;
     /** Runes Evolved to Gems by a die. */
-    charges: number;
+    runeEvolvesByDie: number;
     /** Gems Evolved to Atoms by a die. */
-    evolvesByDie: number;
+    gemEvolvesByDie: number;
     /** Gems Evolved to Atoms by a pulse. */
-    evolvesByRay: number;
+    gemEvolvesByRay: number;
     /** Gems Attacked down to Runes by a die. */
-    drains: number;
+    gemAttacksByDie: number;
     /** Runes broken by a die. */
-    breaksByDie: number;
+    runeBreaksByDie: number;
     /** Runes broken by a pulse. */
-    breaksBySpike: number;
-    /** Atoms knocked down to Gems, by a die or a pulse. */
-    cracks: number;
+    runeBreaksByRay: number;
+    /** Atoms Attacked down to Gems. */
+    atomAttacks: number;
     warps: number;
     /** Dice spent by Passing (each is Force). */
     passedDice: number;
@@ -60,11 +56,11 @@ export interface PlaytestRecord {
     winner: PlayerSide | 'draw';
     reason: Meridian.WinReason;
     /** Games decided by Atoms: what ended them. */
-    ending: Meridian.CrystalEnding | null;
-    rounds: number;
+    ending: Meridian.Ending | null;
+    cycles: number;
     firstLead: PlayerSide;
-    crystals: Record<PlayerSide, number>;
-    rift: number;
+    atoms: Record<PlayerSide, number>;
+    force: number;
     lost: Record<PlayerSide, number>;
     supply: Record<PlayerSide, number>;
     counts: PlaytestCounts;
@@ -80,14 +76,14 @@ export interface PlaytestSummary {
     light: number;
     dark: number;
     draws: number;
-    rift: number;
-    crystals: number;
-    /** Games won by four Atoms in a line (Atommate). */
-    alignment: number;
+    /** Games won by each of the three ways to win. */
+    forcebreak: number;
+    atoms: number;
+    atommate: number;
     /** Bot games the human won, of bot games played. */
     humanWins: number;
     botGames: number;
-    avgRounds: number;
+    avgCycles: number;
     firstLeadWins: number;
 }
 
@@ -125,7 +121,8 @@ export function writeJson(key: string, value: unknown): void {
  */
 export function withDefaults(options: Partial<Meridian.Options> | undefined): Meridian.Options {
     const defaults = Meridian.DEFAULT_OPTIONS;
-    const old = (options ?? {}) as Record<string, unknown>;
+    const old = renamed((options ?? {}) as Record<string, unknown>, OLD_OPTIONS);
+    if (old['leadRule'] === 'rift') old['leadRule'] = 'force';
     const keys = (Object.keys(defaults) as (keyof Meridian.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);
     const saved = Object.fromEntries(keys.map(k => [k, old[k]])) as Partial<Meridian.Options>;
     // Options saved as a preset (whatever its layout and draft order) stay that preset, with any rule it has gained since.
@@ -138,46 +135,115 @@ export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
     return records.length > MAX_RECORDS ? records.slice(records.length - MAX_RECORDS) : records;
 }
 
+// ─── Records saved before the engine took the rulebook's words ──────────────
+
+const OLD_OPTIONS: Record<string, string> = {
+    riftTarget: 'forceTarget',
+    strikeRift: 'attackForce',
+    alignmentWin: 'atommate',
+    transmuteRift: 'warpForce',
+    startCrystals: 'startAtoms',
+    roundCap: 'cycleCap',
+};
+const OLD_FIELDS: Record<string, string> = { rounds: 'cycles', crystals: 'atoms', rift: 'force' };
+const OLD_COUNTS: Record<string, string> = {
+    charges: 'runeEvolvesByDie',
+    evolvesByDie: 'gemEvolvesByDie',
+    evolvesByRay: 'gemEvolvesByRay',
+    drains: 'gemAttacksByDie',
+    breaksByDie: 'runeBreaksByDie',
+    breaksBySpike: 'runeBreaksByRay',
+    cracks: 'atomAttacks',
+};
+const OLD_REASONS: Record<string, Meridian.WinReason> = { 'rift-break': 'forcebreak', alignment: 'atommate', crystals: 'atoms' };
+const OLD_ACTIONS: Record<string, string> = { place: 'cast-rune', build: 'cast-gem', transmute: 'warp' };
+
+/** `source` with its old keys renamed; a key already under its new name wins. */
+function renamed(source: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(source)) if (!(key in names)) out[key] = value;
+    for (const [key, value] of Object.entries(source)) if (key in names && !(names[key] in out)) out[names[key]] = value;
+    return out;
+}
+
+/**
+ * A record from an earlier build, in today's names. Its old "a die on a
+ * piece" actions did not say Evolve or Attack, so the game is replayed to
+ * find out; actions past a move that no longer replays are left as they were.
+ */
+function upgradeRecord(saved: Record<string, unknown>): PlaytestRecord {
+    const r = renamed(saved, OLD_FIELDS);
+    const options = withDefaults(r['options'] as Partial<Meridian.Options>);
+    const old = (r['actions'] ?? []) as { type: string; target?: { row: number; col: number } }[];
+    const actions: unknown[] = [];
+    try {
+        let s = Meridian.createGame(r['seed'] as number, options);
+        for (const a of old) {
+            const owner = a.target ? s.board[a.target.row]?.[a.target.col]?.piece?.owner : undefined;
+            const type = a.type === 'target' ? (owner === s.turn ? 'evolve' : 'attack') : (OLD_ACTIONS[a.type] ?? a.type);
+            const action = { ...a, type } as Meridian.Action;
+            s = Meridian.applyAction(s, action);
+            actions.push(action);
+        }
+    } catch {
+        actions.push(...old.slice(actions.length));
+    }
+    return {
+        ...r,
+        options,
+        actions,
+        reason: OLD_REASONS[r['reason'] as string] ?? r['reason'],
+        ending: r['ending'] === 'round-cap' ? 'cycle-cap' : r['ending'],
+        counts: renamed((r['counts'] ?? {}) as Record<string, unknown>, OLD_COUNTS),
+    } as unknown as PlaytestRecord;
+}
+
+/** Every saved game, oldest first. Records from earlier builds are brought up to date once and saved back. */
+export function readPlaytests(): PlaytestRecord[] {
+    const saved = readJson<Record<string, unknown>[]>(STORAGE.playtests, []);
+    const isOld = (r: Record<string, unknown>) => 'rounds' in r || 'rift' in r || 'crystals' in r;
+    if (!saved.some(isOld)) return saved as unknown as PlaytestRecord[];
+    const records = saved.map(r => (isOld(r) ? upgradeRecord(r) : (r as unknown as PlaytestRecord)));
+    writeJson(STORAGE.playtests, records);
+    return records;
+}
+
 /** Tallies a game's moves and effects from its events. */
 export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
     const c: PlaytestCounts = {
         casts: 0,
         gemCasts: 0,
-        charges: 0,
-        evolvesByDie: 0,
-        evolvesByRay: 0,
-        drains: 0,
-        breaksByDie: 0,
-        breaksBySpike: 0,
-        cracks: 0,
+        runeEvolvesByDie: 0,
+        gemEvolvesByDie: 0,
+        gemEvolvesByRay: 0,
+        gemAttacksByDie: 0,
+        runeBreaksByDie: 0,
+        runeBreaksByRay: 0,
+        atomAttacks: 0,
         warps: 0,
         passedDice: 0,
     };
     for (const e of events) {
         switch (e.type) {
-            case 'Rune Placed':
+            case 'Piece Cast':
                 c.casts++;
-                if (e.payload.pairDieId !== undefined) c.gemCasts++;
+                if (e.payload.tier === 'gem') c.gemCasts++;
                 break;
-            case 'Rune Targeted': {
-                const effect = e.payload.effect;
-                if (effect === 'activate') c.charges++;
-                else if (effect === 'forge') c.evolvesByDie++;
-                else if (effect === 'strike') c.drains++;
-                else if (effect === 'shatter') c.breaksByDie++;
+            case 'Piece Evolved': {
+                const { to, cause } = e.payload;
+                if (to === 'atom') c[cause === 'direct' ? 'gemEvolvesByDie' : 'gemEvolvesByRay']++;
+                else if (cause === 'direct') c.runeEvolvesByDie++;
                 break;
             }
-            case 'Rune Crystallized':
-                if (!e.payload.forged) c.evolvesByRay++;
+            case 'Piece Attacked': {
+                const { from, cause } = e.payload;
+                if (from === 'atom') c.atomAttacks++;
+                else if (from === 'rune') c[cause === 'direct' ? 'runeBreaksByDie' : 'runeBreaksByRay']++;
+                else if (cause === 'direct') c.gemAttacksByDie++;
                 break;
-            case 'Rune Shattered':
-                if (e.payload.cause === 'pulse') c.breaksBySpike++;
-                break;
-            case 'Crystal Transmuted':
+            }
+            case 'Atom Warped':
                 c.warps++;
-                break;
-            case 'Crystal Cracked':
-                c.cracks++;
                 break;
             case 'Dice Passed':
                 c.passedDice += e.payload.dieIds.length;
@@ -201,12 +267,12 @@ export function summarizePlaytests(records: PlaytestRecord[]): PlaytestSummary[]
                 light: games.filter(g => g.winner === 'light').length,
                 dark: games.filter(g => g.winner === 'dark').length,
                 draws: games.filter(g => g.winner === 'draw').length,
-                rift: games.filter(g => g.reason === 'rift-break').length,
-                crystals: games.filter(g => g.reason === 'crystals').length,
-                alignment: games.filter(g => g.reason === 'alignment').length,
+                forcebreak: games.filter(g => g.reason === 'forcebreak').length,
+                atoms: games.filter(g => g.reason === 'atoms').length,
+                atommate: games.filter(g => g.reason === 'atommate').length,
                 humanWins: bot.filter(g => g.winner === g.humanSide).length,
                 botGames: bot.length,
-                avgRounds: games.reduce((n, g) => n + g.rounds, 0) / games.length,
+                avgCycles: games.reduce((n, g) => n + g.cycles, 0) / games.length,
                 firstLeadWins: decided.length ? decided.filter(g => g.winner === g.firstLead).length / decided.length : 0,
             };
         })
@@ -223,13 +289,13 @@ export function playtestsCsv(records: PlaytestRecord[]): string {
     const optionKeys = Object.keys(Meridian.DEFAULT_OPTIONS) as (keyof Meridian.Options)[];
     const countKeys = Object.keys(countEvents([])) as (keyof PlaytestCounts)[];
     const head = [
-        'id', 'playedAt', 'finishedAt', 'rules', 'mode', 'humanSide', 'seed', 'winner', 'reason', 'ending', 'rounds', 'firstLead',
-        'crystalsLight', 'crystalsDark', 'rift', 'lostLight', 'lostDark', 'supplyLight', 'supplyDark', 'actions',
+        'id', 'playedAt', 'finishedAt', 'rules', 'mode', 'humanSide', 'seed', 'winner', 'reason', 'ending', 'cycles', 'firstLead',
+        'atomsLight', 'atomsDark', 'force', 'lostLight', 'lostDark', 'supplyLight', 'supplyDark', 'actions',
         ...countKeys, 'note', ...optionKeys.map(k => `opt.${k}`),
     ];
     const rows = records.map(r => [
-        r.id, r.playedAt, r.finishedAt, r.rules, r.mode, r.humanSide, r.seed, r.winner, r.reason, r.ending, r.rounds, r.firstLead,
-        r.crystals.light, r.crystals.dark, r.rift, r.lost.light, r.lost.dark, r.supply.light, r.supply.dark, r.actions.length,
+        r.id, r.playedAt, r.finishedAt, r.rules, r.mode, r.humanSide, r.seed, r.winner, r.reason, r.ending, r.cycles, r.firstLead,
+        r.atoms.light, r.atoms.dark, r.force, r.lost.light, r.lost.dark, r.supply.light, r.supply.dark, r.actions.length,
         ...countKeys.map(k => r.counts[k]), r.note, ...optionKeys.map(k => r.options[k]),
     ]);
     return [head, ...rows].map(row => row.map(csvCell).join(',')).join('\n');

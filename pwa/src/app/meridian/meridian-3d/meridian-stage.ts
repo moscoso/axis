@@ -16,7 +16,7 @@ import {
 import { Position } from 'axis-models';
 import { cellKey, MeridianChange, MeridianController } from '../meridian.controller';
 import type { CellMark } from './world/board-view';
-import { ACTION_COLOR } from './world/mark-colors';
+import { CAST_COLOR, MARK_COLORS } from './world/mark-colors';
 import { Interaction, MeridianWorld, PulseShape, WorldChange } from './world/world';
 
 export interface Banner {
@@ -24,10 +24,8 @@ export interface Banner {
     subtitle: string;
 }
 
-/** The target kinds (from `targetKinds`), each with its own mark and color (`mark-colors.ts`). */
-const KIND_MARKS = new Set<string>(['inscribe', 'resonate', 'activate', 'forge', 'strike', 'shatter', 'crack', 'transmute']);
-
-const markOf = (kind: string): CellMark => (KIND_MARKS.has(kind) ? (kind as CellMark) : 'target');
+/** A target's mark as the board draws it: its own (`mark-colors.ts`), or a plain highlight. */
+const markOf = (mark: string): CellMark => (mark in MARK_COLORS && mark !== 'pass' ? (mark as CellMark) : 'target');
 
 const toWorldChange = (change: MeridianChange): WorldChange => ({
     kind: change.kind,
@@ -76,10 +74,10 @@ export class MeridianStage {
         const marks = new Map<number, CellMark>();
         for (const [k, kind] of g.targetKinds()) marks.set(k, markOf(kind));
         // Your Atoms a Warp could take glow on the board.
-        const transmute = new Set<number>();
-        for (const [k, list] of g.squareMoves()) if (list.some(m => m.kind === 'warp')) transmute.add(k);
+        const warps = new Set<number>();
+        for (const [k, list] of g.squareMoves()) if (list.some(m => m.kind === 'warp')) warps.add(k);
         // An empty square is a Cast, whatever the die, so it wears the Cast color.
-        const markColor = ACTION_COLOR.inscribe;
+        const markColor = CAST_COLOR;
 
         const clickableDice = new Set<number>();
         for (const d of s?.dice ?? []) if (g.isPoolDieClickable(d) || g.isHandDieClickable(d)) clickableDice.add(d.id);
@@ -96,7 +94,7 @@ export class MeridianStage {
         }
         return {
             marks,
-            transmute,
+            warps,
             markColor,
             // The staged move's square stays lit as if hovered.
             hovered: g.stagedMove()?.target ?? g.hovered(),
@@ -108,18 +106,17 @@ export class MeridianStage {
                     ? {
                           // A Cast's piece, ghosted on its square: a Rune from one die, a Gem from a pair.
                           ghost:
-                              action.type === 'place' || action.type === 'build'
+                              action.type === 'cast-rune' || action.type === 'cast-gem'
                                   ? {
                                         position: action.target,
                                         owner: s.turn,
-                                        // The piece's state from the engine's own result.
-                                        state: preview.board[action.target.row][action.target.col].rune?.state ?? (action.type === 'build' ? 'active' : 'exhausted'),
+                                        tier: action.type === 'cast-gem' ? 'gem' : 'rune',
                                     }
                                   : null,
                           effects: preview.lastEffects,
-                          rift: g.previewRift(),
+                          force: g.previewForce(),
                           pulse,
-                          consumed: action.type === 'transmute' ? action.target : null,
+                          consumed: action.type === 'warp' ? action.target : null,
                       }
                     : null,
         };

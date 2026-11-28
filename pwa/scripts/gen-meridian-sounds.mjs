@@ -93,7 +93,7 @@ const cues = {
 	'dice-throw': () => normalize(bandpass(render(0.32, t => noise() * Math.sin(Math.PI * Math.min(1, t / 0.32)) ** 2), 300, 1800), 0.5),
 	'die-draft': () => normalize(render(0.16, t => sine(420 + 2600 * t, t) * env(t, 0.005, 0.06)), 0.55),
 	'die-select': () => normalize(render(0.05, t => sine(1250, t) * env(t, 0.001, 0.012)), 0.45),
-	'rune-place': () => normalize(mix(
+	'cast': () => normalize(mix(
 		render(0.25, t => sine(150 - 220 * t, t) * env(t, 0.002, 0.07)),
 		lowpass(render(0.05, t => noise() * env(t, 0.001, 0.01)), 2500),
 	)),
@@ -101,23 +101,23 @@ const cues = {
 		render(0.42, t => sine(196, t) * env(t, 0.03, 0.14)),
 		lowpass(render(0.42, t => 0.35 * noise() * env(t, 0.05, 0.1)), 900),
 	), 0.6),
-	'charge': () => normalize(render(0.45, t => (sine(660, t) + 0.6 * sine(990, t) * (t > 0.06 ? 1 : 0)) * env(t, 0.004, 0.13)), 0.55),
-	'exhaust': () => normalize(render(0.3, t => Math.sign(sine(330 - 420 * t, t)) * 0.3 * env(t, 0.003, 0.08)), 0.45),
-	'shatter': () => normalize(mix(
+	'evolve': () => normalize(render(0.45, t => (sine(660, t) + 0.6 * sine(990, t) * (t > 0.06 ? 1 : 0)) * env(t, 0.004, 0.13)), 0.55),
+	'attack': () => normalize(render(0.3, t => Math.sign(sine(330 - 420 * t, t)) * 0.3 * env(t, 0.003, 0.08)), 0.45),
+	'break': () => normalize(mix(
 		bandpass(render(0.6, t => noise() * env(t, 0.001, 0.12)), 1800, 9000),
 		render(0.6, () => (rnd() > 0.992 ? noise() : 0)),
 	), 0.75),
-	'overflow': () => normalize(mix(
+	'atom': () => normalize(mix(
 		...[0, 0.07, 0.14, 0.21].map((d, k) => render(0.5, t => (t < d ? 0 : sine([1568, 1976, 2349, 3136][k], t) * env(t - d, 0.002, 0.07)))),
 	), 0.45),
-	'rift-move': () => normalize(render(0.9, t => (sine(110, t) + 0.5 * sine(220.6, t) + 0.25 * sine(331.5, t)) * env(t, 0.006, 0.28)), 0.65),
-	'crux-charge': () => normalize(render(0.7, t => (sine(880, t) + 0.6 * sine(1318.5, t) + 0.35 * sine(1760, t)) * env(t, 0.003, 0.2)), 0.5),
-	'rift-push': () => normalize(mix(
+	'force-move': () => normalize(render(0.9, t => (sine(110, t) + 0.5 * sine(220.6, t) + 0.25 * sine(331.5, t)) * env(t, 0.006, 0.28)), 0.65),
+	'warp': () => normalize(render(0.7, t => (sine(880, t) + 0.6 * sine(1318.5, t) + 0.35 * sine(1760, t)) * env(t, 0.003, 0.2)), 0.5),
+	'force-gain': () => normalize(mix(
 		bandpass(render(0.45, t => noise() * Math.sin(Math.PI * Math.min(1, t / 0.45))), 200, 2400),
 		render(0.45, t => 0.4 * sine(110 + 220 * t, t) * env(t, 0.05, 0.2)),
 	), 0.55),
 	'skip': () => normalize(lowpass(render(0.24, t => Math.sign(sine(110, t)) * env(t, 0.005, 0.08)), 1400), 0.35),
-	'round-start': () => normalize(render(1.3, t => (sine(98, t) + 0.6 * sine(98 * 2.76, t) * Math.exp(-t * 3) + 0.4 * sine(98 * 5.4, t) * Math.exp(-t * 6)) * env(t, 0.004, 0.45)), 0.6),
+	'cycle-start': () => normalize(render(1.3, t => (sine(98, t) + 0.6 * sine(98 * 2.76, t) * Math.exp(-t * 3) + 0.4 * sine(98 * 5.4, t) * Math.exp(-t * 6)) * env(t, 0.004, 0.45)), 0.6),
 	'win': () => normalize(mix(
 		...[523.3, 659.3, 784, 1046.5].map((f, k) => render(1.0, t => (t < k * 0.13 ? 0 : sine(f, t) * env(t - k * 0.13, 0.005, k === 3 ? 0.35 : 0.12)))),
 	), 0.6),
