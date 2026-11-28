@@ -80,7 +80,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
 .context-row { display: flex; gap: 6px; }
 .context {
     padding: 0 16px 0 12px;
-    border-color: color-mix(in srgb, var(--el) 60%, transparent);
+    border-color: var(--el);
     color: var(--el);
     &.confirm {
         border-color: var(--el);
@@ -91,10 +91,8 @@ app-hud-face { font-size: 20px; color: var(--el); }
     }
 }
 .back { padding: 0; width: 40px; }
-@keyframes ready {
-    0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--el) 30%, transparent); }
-    50% { box-shadow: 0 0 22px color-mix(in srgb, var(--el) 60%, transparent); }
-}
+// It breathes between its own glow and a brighter one.
+@keyframes ready { 50% { box-shadow: 0 0 24px color-mix(in srgb, var(--el) 60%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .context.confirm { animation: none; } }
 
 @media (max-width: 899px) {
@@ -106,10 +104,9 @@ app-hud-face { font-size: 20px; color: var(--el); }
     .prompt { display: inline; font-size: 0.86rem; }
     .controls { gap: 6px; }
     .btn { padding: 0 10px; font-size: 0.74rem; }
-    .moves { gap: 4px; }
+    // Chips and the context button share one row.
+    .moves { gap: 4px; flex-wrap: nowrap; }
     .chip { padding: 0 8px; gap: 4px; }
-    // Chips and the context button share one row; only five chips at once would wrap.
-    .moves { flex-wrap: nowrap; }
     .context { padding: 0 12px 0 8px; white-space: nowrap; }
 }
 // The narrowest phones: chips keep their icon, with the count as a badge on its
@@ -126,7 +123,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
         padding: 0 4px;
         line-height: 16px;
         font-size: 0.6rem;
-        background: color-mix(in srgb, var(--el) 35%, #0a0c1a);
-        border: 1px solid color-mix(in srgb, var(--el) 60%, transparent);
+        background: #0a0c1a;
+        border: 1px solid var(--el);
     }
 }
