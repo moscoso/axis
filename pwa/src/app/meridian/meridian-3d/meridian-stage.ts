@@ -106,13 +106,14 @@ export class MeridianStage {
             preview:
                 s && action && preview
                     ? {
+                          // A Cast's piece, ghosted on its square: a Rune from one die, a Gem from a pair.
                           ghost:
-                              action.type === 'place'
+                              action.type === 'place' || action.type === 'build'
                                   ? {
                                         position: action.target,
                                         owner: s.turn,
-                                        // The piece's state from the engine's own result (a Rune Cast enters as a Rune).
-                                        state: preview.board[action.target.row][action.target.col].rune?.state ?? 'exhausted',
+                                        // The piece's state from the engine's own result.
+                                        state: preview.board[action.target.row][action.target.col].rune?.state ?? (action.type === 'build' ? 'active' : 'exhausted'),
                                     }
                                   : null,
                           effects: preview.lastEffects,
