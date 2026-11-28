@@ -269,7 +269,7 @@ export class DiceView {
     private readonly brass = new THREE.MeshStandardMaterial({ color: '#a07c3c', metalness: 1, roughness: 0.3 });
     private readonly trayInlay = new THREE.MeshStandardMaterial({ color: '#86652e', metalness: 1, roughness: 0.3, emissive: '#ffae4d', emissiveIntensity: 0 });
     private readonly rackInlay: Record<PlayerSide, THREE.MeshStandardMaterial> = {
-        light: new THREE.MeshStandardMaterial({ color: '#86652e', metalness: 1, roughness: 0.3, emissive: RUNE_GLOW.light, emissiveIntensity: 0 }),
+        light: new THREE.MeshStandardMaterial({ color: '#7f848e', metalness: 1, roughness: 0.3, emissive: RUNE_GLOW.light, emissiveIntensity: 0 }),
         dark: new THREE.MeshStandardMaterial({ color: '#5e5688', metalness: 1, roughness: 0.3, emissive: RUNE_GLOW.dark, emissiveIntensity: 0 }),
     };
     private readonly rackPool: Record<PlayerSide, THREE.MeshBasicMaterial> = {

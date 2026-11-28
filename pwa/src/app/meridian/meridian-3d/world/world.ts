@@ -152,7 +152,7 @@ const QUALITY = [
     { dpr: 1, pixels: 1.5e6 }, // 1: bloom (phones start here)
     { dpr: 1.25, pixels: 2.3e6 }, // 2: bloom
 ];
-const sideColor = (s: PlayerSide) => (s === 'light' ? '#ffe2b0' : PALETTE.dark);
+const sideColor = (s: PlayerSide) => (s === 'light' ? '#dfe6f2' : PALETTE.dark);
 
 /** Coins waiting at a player's edge; one flies to the board with each Place. */
 class SupplyStack {

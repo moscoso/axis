@@ -8,7 +8,7 @@ export const PALETTE = {
     water: '#6abeff',
     earth: '#6ed26a',
     air: '#f2e36a',
-    light: '#f5efe0',
+    light: '#e9edf3',
     dark: '#b19cff',
     /** v3.5's Wild (yin-yang): pale gold, so it reads as neither side's color. */
     wild: '#e9dcb8',

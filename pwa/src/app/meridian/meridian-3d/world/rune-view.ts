@@ -73,8 +73,8 @@ const GHOST_OPACITY = 0.5;
 function gemShardMaterial(side: PlayerSide, environment: THREE.Texture | null): THREE.MeshPhysicalMaterial {
     const light = side === 'light';
     const material = new THREE.MeshPhysicalMaterial({
-        color: light ? '#c46f00' : '#6a34f0',
-        emissive: light ? '#ff9a1f' : '#9466ff',
+        color: light ? '#a9b2c1' : '#6a34f0',
+        emissive: light ? '#c8d0de' : '#9466ff',
         emissiveIntensity: 0,
         roughness: 0.03,
         metalness: 0.15,

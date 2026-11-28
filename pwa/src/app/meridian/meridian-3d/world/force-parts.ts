@@ -16,7 +16,7 @@ export const TRACK_TOP = 0.4;
 export const TRACK_FLOOR = 0.3;
 const TRACK_BASE = 0.12;
 
-export const SIDE_GLOW: Record<PlayerSide, THREE.Color> = { light: new THREE.Color('#ffe2b0'), dark: new THREE.Color('#b19cff') };
+export const SIDE_GLOW: Record<PlayerSide, THREE.Color> = { light: new THREE.Color('#dfe6f2'), dark: new THREE.Color('#b19cff') };
 
 export interface Slot {
     x: number;
@@ -74,7 +74,7 @@ export function sideLabel(side: PlayerSide, text: string, width: number): THREE.
     c.width = W;
     c.height = H;
     const ctx = c.getContext('2d')!;
-    const color = side === 'light' ? '#3b2c12' : '#cbbcff';
+    const color = side === 'light' ? '#262a31' : '#cbbcff';
     ctx.font = `700 64px Orbitron, Oxanium, system-ui, sans-serif`;
     ctx.textBaseline = 'middle';
     const textW = ctx.measureText(text).width;

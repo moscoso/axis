@@ -64,7 +64,7 @@ const BOB = 0.025;
 const NUCLEUS_LIGHT: Record<PlayerSide, number> = { light: 1.25, dark: 1.4 };
 const ORBIT_LIGHT: Record<PlayerSide, number> = { light: 0.8, dark: 1.0 };
 const ELECTRON_LIGHT: Record<PlayerSide, number> = { light: 2.0, dark: 2.4 };
-const ELECTRON_COLOR: Record<PlayerSide, string> = { light: '#ffd9a0', dark: '#b9a2ff' };
+const ELECTRON_COLOR: Record<PlayerSide, string> = { light: '#e2e7f0', dark: '#b9a2ff' };
 /** Above this, light (flares, pulses) rises at under half the rate in the atom's own parts. */
 const KNEE = 1.6;
 
@@ -235,7 +235,7 @@ const glsl = (n: number) => n.toFixed(4);
 function nucleusMaterial(side: PlayerSide): THREE.MeshPhysicalMaterial {
     const light = side === 'light';
     const material = new THREE.MeshPhysicalMaterial({
-        color: light ? '#a87a35' : '#4f2bc4',
+        color: light ? '#9ba2ae' : '#4f2bc4',
         emissive: RUNE_GLOW[side],
         emissiveIntensity: NUCLEUS_LIGHT[side],
         // Reflections held back (and no clearcoat): the room's light panels mirrored at full strength blow out.
@@ -276,7 +276,7 @@ function nucleusMaterial(side: PlayerSide): THREE.MeshPhysicalMaterial {
 function orbitMaterial(side: PlayerSide): THREE.MeshStandardMaterial {
     const light = side === 'light';
     const material = new THREE.MeshStandardMaterial({
-        color: light ? '#9a7438' : '#6a5ab8',
+        color: light ? '#8d949f' : '#6a5ab8',
         metalness: 1,
         roughness: 0.3,
         emissive: RUNE_GLOW[side],

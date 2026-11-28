@@ -353,11 +353,11 @@ function crazing(seed: number) {
 // ─── Runes ──────────────────────────────────────────────────────────────────
 
 /** Light and Dark inner light, as material emissive colors. */
-export const RUNE_GLOW: Record<PlayerSide, string> = { light: '#ffa443', dark: '#8f6bff' };
+export const RUNE_GLOW: Record<PlayerSide, string> = { light: '#cdd5e3', dark: '#8f6bff' };
 
 /**
- * The face of a Rune. Light: an ivory glaze. Active (Charged) shows a
- * gold-inlaid sun lit from within; Exhausted an eclipse (a dark disc in a dull
+ * The face of a Rune. Light: a pearl glaze. Active (Charged) shows a
+ * silver-inlaid sun lit warm-white from within; Exhausted an eclipse (a dark disc in a dull
  * ring, its rays ash) on matte, crazed, ash-grey glaze, a clear step darker.
  * Dark: polished obsidian inside a metal octagon. Active shows a luminous
  * violet crescent in a lit violet frame; Exhausted a new moon (an empty dark
@@ -370,32 +370,33 @@ export function runeFaceMaps(side: PlayerSide, tier: 'rune' | 'gem'): SurfaceMap
         const sheet = new Sheet(S, S, {
             albedo: radial(
                 active
-                    ? [[0, '#f1e4c8'], [0.6, '#e5d3ae'], [1, '#cbb386']]
-                    : [[0, '#7c766b'], [0.6, '#6d675c'], [1, '#58534a']]
+                    ? [[0, '#d0d3d8'], [0.6, '#bfc3ca'], [1, '#959ca7']]
+                    : [[0, '#74777d'], [0.6, '#666a70'], [1, '#52555b']]
             ),
             orm: active ? [1, 0.3, 0] : [0, 0.74, 0],
         });
-        sheet.mottle(11, 40, active ? 'rgba(196,160,100,0.07)' : 'rgba(90,80,60,0.09)', 0.3);
+        sheet.mottle(11, 40, active ? 'rgba(150,160,178,0.07)' : 'rgba(70,74,82,0.09)', 0.3);
         if (active) {
             // Warm light seen through the glaze around the sun.
             sheet.paint(circle(0.95), { emissive: radial([[0, 'rgba(255,255,255,0.12)'], [0.5, 'rgba(255,255,255,0.04)'], [1, 'rgba(255,255,255,0)']], 0.9) });
         } else {
             sheet.paint(crazing(5), { albedo: 'rgba(40,34,26,0.45)', height: 0.62 }, { stroke: 0.007 });
         }
-        // The groove where the face meets the gold bezel.
-        sheet.paint(circle(0.95), active ? { albedo: '#a17b39', height: 0.12, orm: [0, 0.3, 1], emissive: 'rgba(255,255,255,0.35)' } : { albedo: '#4d4130', height: 0.12, orm: [0, 0.6, 0.3] }, { stroke: 0.045 });
-        sheet.paint(circle(0.86), active ? { albedo: '#b8924b', height: 0.45, orm: [0, 0.3, 1] } : { albedo: '#5e5444', height: 0.45, orm: [0, 0.6, 0.2] }, { stroke: 0.012 });
+        // The groove where the face meets the silver bezel.
+        sheet.paint(circle(0.95), active ? { albedo: '#7d8591', height: 0.12, orm: [0, 0.3, 1], emissive: 'rgba(255,255,255,0.35)' } : { albedo: '#3f4248', height: 0.12, orm: [0, 0.6, 0.3] }, { stroke: 0.045 });
+        sheet.paint(circle(0.86), active ? { albedo: '#9ba3ae', height: 0.45, orm: [0, 0.3, 1] } : { albedo: '#4f5258', height: 0.45, orm: [0, 0.6, 0.2] }, { stroke: 0.012 });
         const rays = sunRays(0.38, 0.8, 0.64, 0.1);
         if (active) {
-            const gold = { albedo: '#b87f28', height: 0.2, orm: [0, 0.26, 1] as Orm };
-            sheet.paint(rays, { ...gold, emissive: 'rgba(255,255,255,0.62)' }, { blur: 6 });
-            sheet.paint(circle(0.29), { ...gold, emissive: 'rgba(255,255,255,0.58)' }, { stroke: 0.05, blur: 5 });
-            sheet.paint(circle(0.2), { albedo: '#e0a440', height: 0.35, orm: [0, 0.2, 1], emissive: '#fff' }, { blur: 14 });
+            const silver = { albedo: '#8f97a4', height: 0.2, orm: [0, 0.26, 1] as Orm };
+            sheet.paint(rays, { ...silver, emissive: 'rgba(255,255,255,0.48)' }, { blur: 6 });
+            sheet.paint(circle(0.29), { ...silver, emissive: 'rgba(255,255,255,0.58)' }, { stroke: 0.05, blur: 5 });
+            // The sun's heart keeps a warm-white core, so Light still reads as sunlight.
+            sheet.paint(circle(0.2), { albedo: '#e3d6c4', height: 0.35, orm: [0, 0.2, 1], emissive: '#fff' }, { blur: 14 });
         } else {
             // A dormant sun: the same cut, emptied of gold and light, its heart eclipsed.
-            sheet.paint(rays, { albedo: '#57503f', height: 0.3, orm: [0, 0.85, 0] });
-            sheet.paint(circle(0.29), { albedo: '#4f4434', height: 0.25, orm: [0, 0.6, 0.4] }, { stroke: 0.05 });
-            sheet.paint(circle(0.2), { albedo: '#2c261e', height: 0.18, orm: [0, 0.9, 0] });
+            sheet.paint(rays, { albedo: '#4e5157', height: 0.3, orm: [0, 0.85, 0] });
+            sheet.paint(circle(0.29), { albedo: '#45484e', height: 0.25, orm: [0, 0.6, 0.4] }, { stroke: 0.05 });
+            sheet.paint(circle(0.2), { albedo: '#25272b', height: 0.18, orm: [0, 0.9, 0] });
         }
         return sheet.build({ normalStrength: 2.6, blur: 2, cavity: 0.45 });
     }
@@ -432,7 +433,7 @@ export function runeFaceMaps(side: PlayerSide, tier: 'rune' | 'gem'): SurfaceMap
 
 /**
  * The band around a Rune, painted along the profile (v = 0 bottom, 1 top;
- * u runs around). Light: gold bevels above and below an ivory wall. Dark:
+ * u runs around). Light: silver bevels above and below a pearl wall. Dark:
  * obsidian crown facets above and below a metal girdle. Both have a thin seam
  * at the waist that the inner light shines through (the emissive mask).
  */
@@ -441,13 +442,13 @@ export function runeSideMaps(side: PlayerSide): SurfaceMaps {
     const H = 256;
     const band = (sheet: Sheet, v0: number, v1: number, layers: Layers) => sheet.paintUv(0, v0, 1, v1, layers);
     if (side === 'light') {
-        const gold: Layers = { albedo: '#d2a556', orm: [0, 0.26, 1] };
-        const sheet = new Sheet(W, H, { albedo: '#ece2cc', orm: [0.8, 0.34, 0] });
-        band(sheet, 0, 0.3, gold);
-        band(sheet, 0.7, 1, gold);
-        band(sheet, 0.29, 0.31, { albedo: '#7d6234', orm: [0, 0.4, 1] });
-        band(sheet, 0.69, 0.71, { albedo: '#7d6234', orm: [0, 0.4, 1] });
-        band(sheet, 0.48, 0.52, { albedo: '#8a6a35', orm: [0, 0.3, 1], emissive: '#fff' });
+        const silver: Layers = { albedo: '#a4abb6', orm: [0, 0.26, 1] };
+        const sheet = new Sheet(W, H, { albedo: '#babec6', orm: [0.8, 0.34, 0] });
+        band(sheet, 0, 0.3, silver);
+        band(sheet, 0.7, 1, silver);
+        band(sheet, 0.29, 0.31, { albedo: '#686e78', orm: [0, 0.4, 1] });
+        band(sheet, 0.69, 0.71, { albedo: '#686e78', orm: [0, 0.4, 1] });
+        band(sheet, 0.48, 0.52, { albedo: '#78808b', orm: [0, 0.3, 1], emissive: '#fff' });
         return sheet.build({ normalStrength: 0, anisotropy: 4 });
     }
     const obsidian: Layers = { albedo: '#0b0a11', orm: [1, 0.05, 0] };

@@ -84,13 +84,13 @@ export function floorMaterial(): THREE.MeshStandardMaterial {
     return (floor ??= new THREE.MeshStandardMaterial({ color: '#05060b', metalness: 0.4, roughness: 0.7 }));
 }
 
-/** Light's side: pale polished gold-ivory. */
+/** Light's side: pale polished silver (gold is the table's, and belongs to neither side). */
 export function lightMetalMaterial(): THREE.MeshStandardMaterial {
     return (lightMetal ??= new THREE.MeshStandardMaterial({
-        color: '#b99d63',
+        color: '#a3a9b3',
         metalness: 0.9,
         roughness: 0.4,
-        emissive: '#4a3a1c',
+        emissive: '#30343b',
         emissiveIntensity: 0.3,
     }));
 }

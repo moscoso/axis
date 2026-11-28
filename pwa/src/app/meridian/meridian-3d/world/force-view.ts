@@ -111,7 +111,7 @@ export class ForceView {
         const end = (side: 'light' | 'dark') => {
             const color = SIDE_GLOW[side];
             const mat = new THREE.MeshStandardMaterial({
-                color: side === 'light' ? '#8f8468' : '#2a1a5c',
+                color: side === 'light' ? '#868b94' : '#2a1a5c',
                 emissive: color,
                 emissiveIntensity: 0.4,
                 metalness: side === 'dark' ? 0.7 : 0.3,
