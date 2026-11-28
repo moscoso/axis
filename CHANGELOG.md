@@ -48,9 +48,18 @@ There are no releases yet, so entries are grouped by date. The format follows
   for toning it down.
 - The log tells a chosen Pass ("Light passes 2 dice") from one made with no
   move ("has no move and passes").
+- **The rulebook now says how far a ray reaches:** one square, or the first
+  square past your own Atoms, and an empty square stops it. It used to read
+  as if a ray ran on to the first piece it met. The engine has always played
+  it this way, so no rule changed.
 
 ### Playing
 
+- **Rules by example.** "How to play" now lists each rule with a **Show**
+  button. It plays the rule on a small board: the position, the move, and
+  what changed. The examples are the engine's own (`examples.ts`) and are
+  checked by its tests, so the rules shown are the rules played. If your setup
+  changes a rule, the list says so.
 - **Moves by name first.** The bar shows a chip for each move open now:
   Evolve, Attack, Rune, Gem and Warp. Each chip shows how many squares it can
   reach. Pointing at a chip lights its squares, and choosing it narrows the
@@ -106,7 +115,6 @@ There are no releases yet, so entries are grouped by date. The format follows
   every square still previews and plays.
 - **Phone chips carry their count as a badge**, so five move chips and Pass
   share one row.
-
 ### Fixed
 
 - **The phone bar no longer covers Light's card** when all five moves are

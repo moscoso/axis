@@ -1,0 +1,67 @@
+@let o = options();
+@let d = demo();
+<div class="codex">
+    <div class="list">
+        <p>
+            <b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds).
+            @if (o.draftOrder === 'snake') {
+                Draft lead, other, other, lead; then act lead, other, lead, other.
+            } @else {
+                Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.
+            }
+            {{ o.leadRule === 'force' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
+        </p>
+        <p><b>Three tiers:</b> Rune → Gem → Atom. Runes are the lowest, Atoms the highest. Atoms are your points.</p>
+        @if (changed().length) {
+            <p class="setup">This game's setup changes the standard rules shown here. {{ changed().join(' · ') }}.</p>
+        }
+
+        @for (topic of topics(); track topic.id) {
+            <h3>{{ topic.title }}</h3>
+            <ul>
+                @for (x of topic.examples; track x.example.id) {
+                    <li>
+                        <button type="button" class="rule" [class.on]="selected().id === x.example.id" [attr.aria-pressed]="selected().id === x.example.id" (click)="show(x.example)">
+                            <span>
+                                {{ x.text }}
+                                @if (x.differs) {
+                                    <em>Differs in this setup</em>
+                                }
+                            </span>
+                            <span class="go" aria-hidden="true">Show</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+            @if (topic.id === 'pulse') {
+                <p class="more">A piece a pulse changes doesn't pulse in turn.</p>
+            }
+        }
+        <p class="more">
+            <b>Otherwise</b> the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.cycleCap ? ' or cycle ' + o.cycleCap + ' ends' : '' }}; equal Atoms is a draw.
+        </p>
+    </div>
+
+    <aside class="demo" aria-label="Example">
+        <app-mini-board class="board" [board]="d.board" [target]="d.target" [effects]="d.effects"></app-mini-board>
+        <div class="told" aria-live="polite">
+            <p class="title">{{ d.title }}</p>
+            <p class="held">
+                Light holds
+                @for (face of d.dice; track $index) {
+                    <span class="die" [style.--el]="faceColor(face)"><app-hud-face [face]="face"></app-hud-face>{{ faceName(face) }}</span>
+                }
+            </p>
+            @if (d.summary; as summary) {
+                <app-hud-move-summary [summary]="summary" [showSide]="true"></app-hud-move-summary>
+            } @else {
+                <p class="next">Next: {{ d.move }}</p>
+            }
+            <p class="force">Force: {{ d.force }}</p>
+            <div class="steps" role="group" aria-label="Show the position before or after the move">
+                <button type="button" class="btn" [class.on]="stage() === 'before'" [attr.aria-pressed]="stage() === 'before'" (click)="setStage('before')">Before</button>
+                <button type="button" class="btn" [class.on]="stage() === 'after'" [attr.aria-pressed]="stage() === 'after'" (click)="setStage('after')">After</button>
+            </div>
+        </div>
+    </aside>
+</div>

@@ -1,35 +1,9 @@
 @if (game.rulesOpen()) {
     @let o = game.state()?.options ?? game.setup().options;
     <div class="overlay" (click)="game.rulesOpen.set(false)">
-        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
+        <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
             <h2 id="rules-title">How to play</h2>
-            <ul class="rules">
-                <li>
-                    <b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds).
-                    @if (o.draftOrder === 'snake') {
-                        Draft lead, other, other, lead; then act lead, other, lead, other.
-                    } @else {
-                        Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.
-                    }
-                    {{ o.leadRule === 'force' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
-                </li>
-                <li><b>Three tiers</b>: <b>Rune</b> → <b>Gem</b> → <b>Atom</b>. Runes are the lowest, Atoms the highest. <b>Atoms</b> are your points.</li>
-                <li><b>Cast</b> on an empty square{{ o.castOnElement ? " of the die's element (a Wild anywhere)" : '' }}: one die makes a <b>Rune</b>; both dice as a pair (two of an element, or one with a Wild, or two Wilds) make a <b>Gem</b>{{ o.castOnElement ? " on the pair's element (two Wilds anywhere)" : '' }}. You can't Cast an Atom: Evolve into it. What you Cast pulses.</li>
-                <li><b>Pulses</b>: every piece charges along + and attacks along ×. <b>+</b> Evolves your pieces one tier (Rune → Gem → Atom). <b>×</b> attacks their pieces of a <b>lower tier</b> only: a Rune's × does nothing, a Gem's knocks Runes, an Atom's knocks Gems and Runes. {{ o.conduction ? 'Rays pass through your own Atoms; any other piece stops them.' : 'Any piece stops a ray.' }} A piece a pulse changes doesn't pulse in turn.</li>
-                <li><b>A die on a piece</b> (on the die's element; a Wild anywhere): <b>Evolve</b> your Rune or Gem one tier, and it pulses as its new tier; or <b>Attack</b> any enemy piece one tier down, Atoms included (an Atom → Gem, a Gem → Rune, a Rune breaks). Your Atom is already top tier.</li>
-                @if (o.warpForce > 0) {
-                    <li><b>Warp:</b> both dice as a pair sacrifice your Atom on the pair's element square (two Wilds: any Atom): {{ o.warpForce }} Force toward you.</li>
-                }
-                <li><b>Force:</b> only attacks{{ o.warpForce > 0 && o.passForce > 0 ? ', Warps and Passes' : o.warpForce > 0 ? ' and Warps' : o.passForce > 0 ? ' and Passes' : '' }} move it. Every knock-down, by a die or a ray, is {{ o.attackForce }} Force toward the attacker.</li>
-                @if (o.passForce > 0) {
-                    @if (o.passAnytime) {
-                        <li><b>Pass:</b> instead of a move, spend every die you still hold for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). With no move at all it happens by itself.</li>
-                    } @else {
-                        <li><b>Pass:</b> with no move at all, every die you still hold is spent for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). It happens by itself.</li>
-                    }
-                }
-                <li><b>Win</b> at once by <b>Forcebreak</b> when the Force reaches {{ o.forceTarget }} on your side{{ o.atommate ? ', or by Atommate when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.cycleCap ? ' or cycle ' + o.cycleCap + ' ends' : '' }}; equal Atoms is a draw.</li>
-            </ul>
+            <app-meridian-codex [options]="o"></app-meridian-codex>
             <div class="row">
                 <button type="button" class="btn primary" (click)="game.rulesOpen.set(false)">Close</button>
             </div>

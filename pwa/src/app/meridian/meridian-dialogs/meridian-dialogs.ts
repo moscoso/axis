@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Meridian } from 'axis-models';
+import { MeridianCodex } from '../meridian-codex/meridian-codex';
 import { MeridianController } from '../meridian.controller';
 import { PlaytestRecord } from '../meridian-playtests';
 
@@ -13,6 +14,7 @@ const REASON: Record<Meridian.WinReason, string> = {
 @Component({
     selector: 'app-meridian-dialogs',
     standalone: true,
+    imports: [MeridianCodex],
     templateUrl: './meridian-dialogs.html',
     styleUrls: ['./meridian-dialogs.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
