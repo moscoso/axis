@@ -31,7 +31,7 @@ Light and Dark draft shared dice to place and grow pieces on a 4×4 board. Every
 - **Evolve** lifts a piece one tier: a Rune becomes a Gem, and a Gem becomes an Atom.
 - **Attack** knocks an enemy piece down one tier: an Atom becomes a Gem, and a Gem becomes a Rune. A Rune knocked down **breaks** and is lost for good.
 
-Every piece pulses the same way. Its **+ rays** (the four orthogonal directions) Evolve your pieces. Its **× rays** (the four diagonals) Attack enemy pieces, but **only pieces of a lower tier**:
+Every piece pulses the same way, into the squares next to it. Its **+ rays** (the four orthogonal directions) Evolve your pieces there. Its **× rays** (the four diagonals) Attack enemy pieces there, but **only pieces of a lower tier**:
 - Runes can't attack each other.
 - A Gem's × knocks Runes, but not Gems.
 - An Atom's × knocks Gems and Runes, but not Atoms.
@@ -130,15 +130,15 @@ Sacrifice one of your own Atoms standing on a square of the pair's element (two 
 
 ## 6. Pulses
 
-A pulse sends eight rays from the piece that fires it. Each ray acts on the **first piece** it meets:
+A pulse sends eight rays from the piece that fires it. Each ray reaches **one square**: the next square in its direction. It acts on a piece standing there:
 
 | Ray | Your piece | Their piece |
 | --- | --- | --- |
 | + (orthogonal) | **Evolves** it one tier (an Atom stays an Atom). | nothing |
 | × (diagonal) | nothing | **Attacks** it one tier down, **only if it is a lower tier than the pulser**. |
 
-- **Conduction:** rays pass through your own Atoms and act on the piece beyond.
-- **Stopping:** any other piece stops a ray.
+- **Conduction:** a ray passes through your own Atoms. It runs through any of them in a row and reaches the first square after them instead.
+- **Stopping:** every other square stops a ray, and it goes no further: an empty square, or any other piece, whether the ray acts on it or not.
 - **Atoms as walls:** an enemy Atom always stops a ray untouched, since no pulse can reach it.
 - **No combos:** all rays are read from the board as it stood before the pulse, and pieces a pulse changes never pulse in turn. There are no chains and no overflows.
 
