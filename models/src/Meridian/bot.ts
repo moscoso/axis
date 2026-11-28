@@ -1,8 +1,8 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { crystalCount, LINES, targetEffect } from './crystals';
-import { applyAction, countRunes, heldDice, inscriptionsFor, legalActions, opponent, riftSign, simulateInscription } from './rules';
-import { Action, Die, isElement, State } from './types';
+import { dieUse, hasAtomOf, LINES, pieceCount } from './moves';
+import { applyAction, forceSign, heldDice, legalActions, opponent, playsFor, simulatePlay } from './rules';
+import { Action, Cell, Die, isElement, State } from './types';
 
 const WIN = 1000;
 
@@ -17,22 +17,21 @@ export function evaluate(state: State, me: PlayerSide): number {
 		return state.winner === me ? WIN : -WIN;
 	}
 	const them = opponent(me);
-	const crystals = crystalCount(state);
-	const runes = countRunes(state);
-	const target = state.options.riftTarget;
-	const rift = state.rift * riftSign(me);
+	const pieces = pieceCount(state);
+	const target = state.options.forceTarget;
+	const force = state.force * forceSign(me);
 	return (
-		12 * (crystals[me] - crystals[them]) +
-		5 * rift +
-		(rift === target - 1 ? 8 : 0) -
-		(rift === 1 - target ? 8 : 0) +
-		2.5 * (runes[me].active - runes[them].active) +
-		(runes[me].exhausted - runes[them].exhausted) +
+		12 * (pieces[me].atom - pieces[them].atom) +
+		5 * force +
+		(force === target - 1 ? 8 : 0) -
+		(force === 1 - target ? 8 : 0) +
+		2.5 * (pieces[me].gem - pieces[them].gem) +
+		(pieces[me].rune - pieces[them].rune) +
 		0.4 * (state.supply[me] - state.supply[them]) -
 		exposure(state, me) +
 		exposure(state, them) +
 		1.5 * (gemSetups(state, me) - gemSetups(state, them)) +
-		(state.options.alignmentWin ? lineThreat(state, me) - 1.3 * lineThreat(state, them) : 0)
+		(state.options.atommate ? lineThreat(state, me) - 1.3 * lineThreat(state, them) : 0)
 	);
 }
 
@@ -48,8 +47,8 @@ function lineThreat(state: State, side: PlayerSide): number {
 		let blocked = false;
 		for (const p of line) {
 			const cell = state.board[p.row][p.col];
-			if (cell.crystal === side) atoms++;
-			else if (cell.crystal || (cell.rune && cell.rune.owner !== side)) blocked = true;
+			if (hasAtomOf(cell, side)) atoms++;
+			else if (cell.piece && cell.piece.owner !== side) blocked = true;
 		}
 		if (blocked) continue;
 		total += atoms === 3 ? 9 : atoms === 2 ? 1.5 : 0;
@@ -63,11 +62,11 @@ function lineThreat(state: State, side: PlayerSide): number {
  */
 function exposure(state: State, side: PlayerSide): number {
 	const them = opponent(side);
-	const dice = state.phase === 'inscribe' ? heldDice(state, them) : [];
+	const dice = state.phase === 'act' ? heldDice(state, them) : [];
 	let total = 0;
 	for (const cell of state.board.flat()) {
-		if (cell.rune?.owner !== side || cell.rune.state !== 'exhausted') continue;
-		const reachable = dice.some(d => targetEffect(state, them, d.face, cell) === 'shatter');
+		if (!holds(cell, side, 'rune')) continue;
+		const reachable = dice.some(d => dieUse(them, d.face, cell) === 'attack');
 		total += reachable ? 3 : 0.6;
 	}
 	return total;
@@ -77,15 +76,17 @@ function exposure(state: State, side: PlayerSide): number {
 function gemSetups(state: State, side: PlayerSide): number {
 	let pairs = 0;
 	for (const cell of state.board.flat()) {
-		if (cell.rune?.owner !== side || cell.rune.state !== 'active') continue;
+		if (!holds(cell, side, 'gem')) continue;
 		const { row, col } = cell.position;
 		for (const p of [{ row, col: col + 1 }, { row: row + 1, col }]) {
-			const next = inBounds(p) ? state.board[p.row][p.col].rune : null;
-			if (next?.owner === side && next.state === 'active') pairs++;
+			if (inBounds(p) && holds(state.board[p.row][p.col], side, 'gem')) pairs++;
 		}
 	}
 	return pairs;
 }
+
+/** Whether `cell` holds `side`'s Rune (or Gem). */
+const holds = (cell: Cell, side: PlayerSide, tier: 'rune' | 'gem'): boolean => cell.piece?.owner === side && cell.piece.tier === tier;
 
 /** A one-move-deep greedy bot. `random` only breaks ties. */
 export function chooseBotAction(state: State, random: () => number = Math.random): Action {
@@ -119,8 +120,8 @@ function draftValue(state: State, me: PlayerSide, action: Action): number {
 function bestUse(state: State, player: PlayerSide, die: Die): number {
 	const base = evaluate(state, player);
 	let best = 0;
-	for (const action of inscriptionsFor(state, player, [{ ...die, owner: player, used: false }])) {
-		best = Math.max(best, evaluate(simulateInscription(state, player, die, action), player) - base);
+	for (const action of playsFor(state, player, [{ ...die, owner: player, used: false }])) {
+		best = Math.max(best, evaluate(simulatePlay(state, player, die, action), player) - base);
 	}
 	return best;
 }

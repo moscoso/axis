@@ -1,0 +1,375 @@
+import { PlayerSide } from '../Player/Player';
+import { inBounds } from './board';
+import { cellAt, dieById, draws, emit, faceName, forceSign } from './core';
+import { DieUse, PulseRay } from './events';
+import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position, State, Tier } from './types';
+
+/**
+ * Rules draft v3.8: Runes, Gems and Atoms, and the Force.
+ *
+ * - Pieces stand on three tiers: a Rune, a Gem and an Atom.
+ * - Every die plays on its own element's squares (with `castOnElement`), and
+ *   a Wild anywhere.
+ * - One die Casts a Rune on an empty square; a pair (two of an element, an
+ *   element and a Wild, or two Wilds) Casts a Gem on an empty square of its
+ *   element. What is Cast pulses. Atoms only come by evolving.
+ * - A die on your own Rune or Gem Evolves it a tier, and it pulses as its new
+ *   tier. Your Atom is already the top tier. A die on any enemy piece Attacks
+ *   it down a tier: an Atom to a Gem, a Gem to a Rune, and a Rune breaks.
+ * - A pulse sends eight rays: + rays Evolve your pieces a tier; × rays Attack
+ *   enemy pieces of a lower tier than the pulser only. Rays pass through your
+ *   own Atoms (with `conduction`) and stop at anything else. Pieces a pulse
+ *   changes never pulse in turn.
+ * - Every Attack moves the Force `attackForce` toward the attacker. Warp: a
+ *   pair sacrifices your Atom on the pair's element's square for `warpForce`.
+ *   Pass: every die a player holds moves the Force `passForce` toward them.
+ * - The Force wins at once at ±`forceTarget` (Forcebreak), and so do four of
+ *   a side's Atoms in a line (Atommate, with `atommate`). Otherwise the most
+ *   Atoms wins when a supply runs out (or the board fills, or the cycle cap
+ *   is reached, or nobody could ever act again).
+ */
+
+/** An action that uses dice on the board. */
+export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp' }>;
+
+const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
+	{ row: -1, col: 0 },
+	{ row: 0, col: 1 },
+	{ row: 1, col: 0 },
+	{ row: 0, col: -1 },
+	{ row: -1, col: -1 },
+	{ row: -1, col: 1 },
+	{ row: 1, col: 1 },
+	{ row: 1, col: -1 },
+];
+
+/** The faces a die can roll to look for any possible use (Wild once is enough). */
+const ANY_FACE: Face[] = ['fire', 'water', 'earth', 'air', 'wild'];
+
+/** Each tier's rank. A pulse's × rays reach only pieces of a lower rank. */
+export const RANK: Record<Tier, number> = { rune: 1, gem: 2, atom: 3 };
+
+/** The tier an Evolve lifts a Rune or a Gem to. */
+const TIER_UP: Record<'rune' | 'gem', 'gem' | 'atom'> = { rune: 'gem', gem: 'atom' };
+
+/** The tier an Attack knocks a piece down to; a Rune has none, so it breaks. */
+const TIER_DOWN: Record<Tier, 'gem' | 'rune' | null> = { atom: 'gem', gem: 'rune', rune: null };
+
+export const isEmptySquare = (cell: Cell): boolean => !cell.piece;
+
+/** Whether `cell` holds `side`'s Atom. */
+export const hasAtomOf = (cell: Cell, side: PlayerSide): boolean => cell.piece?.tier === 'atom' && cell.piece.owner === side;
+
+/** The ten lines of four on the board: four rows, four columns and the two long diagonals. */
+export const LINES: ReadonlyArray<ReadonlyArray<Position>> = [
+	...[0, 1, 2, 3].map(row => [0, 1, 2, 3].map(col => ({ row, col }))),
+	...[0, 1, 2, 3].map(col => [0, 1, 2, 3].map(row => ({ row, col }))),
+	[0, 1, 2, 3].map(i => ({ row: i, col: i })),
+	[0, 1, 2, 3].map(i => ({ row: i, col: 3 - i })),
+];
+
+/** A line of four of `side`'s Atoms, if they have one (Atommate). */
+export function atommateOf(state: State, side: PlayerSide): Position[] | null {
+	const line = LINES.find(l => l.every(p => hasAtomOf(state.board[p.row][p.col], side)));
+	return line ? line.map(p => ({ ...p })) : null;
+}
+
+/** Each side's pieces on the board, by tier. */
+export function pieceCount(state: State): Record<PlayerSide, Record<Tier, number>> {
+	const count = { light: { rune: 0, gem: 0, atom: 0 }, dark: { rune: 0, gem: 0, atom: 0 } };
+	for (const cell of state.board.flat()) if (cell.piece) count[cell.piece.owner][cell.piece.tier]++;
+	return count;
+}
+
+/** Atoms each side owns on the board. */
+export function atomCount(state: State): Record<PlayerSide, number> {
+	const count = pieceCount(state);
+	return { light: count.light.atom, dark: count.dark.atom };
+}
+
+/** Whether a die showing `face` may be used on `cell`: a Wild, or the square's own element. */
+export const matchesSquare = (face: Face, cell: Cell): boolean => face === 'wild' || face === cell.element;
+
+/** Whether a die showing `face` may Cast on `cell`: anywhere, or (with `castOnElement`) only on its own element's squares (a Wild anywhere). */
+const castFits = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolean => !state.options.castOnElement || matchesSquare(face, cell);
+
+/**
+ * What `player` using a die showing `face` on `cell`'s piece would do: Evolve
+ * their own Rune or Gem, or Attack any enemy piece. Null when the die can't be
+ * used there: the wrong element, an empty square, or their own Atom, which is
+ * already the top tier.
+ */
+export function dieUse(player: PlayerSide, face: Face, cell: Cell): DieUse | null {
+	if (!cell.piece || !matchesSquare(face, cell)) return null;
+	if (cell.piece.owner !== player) return 'attack';
+	return cell.piece.tier === 'atom' ? null : 'evolve';
+}
+
+/**
+ * What a pair of dice fits: an element (two of it, or it and a Wild), `any`
+ * (two Wilds), or null (no pair).
+ */
+export function pairOf(a: Face, b: Face): Element | 'any' | null {
+	if (a === 'wild' && b === 'wild') return 'any';
+	if (isElement(a) && (b === a || b === 'wild')) return a;
+	if (isElement(b) && a === 'wild') return b;
+	return null;
+}
+
+/** Whether a pair that fits `pair` can be used on `cell` (its square's element, or any square for two Wilds). */
+export const pairFits = (pair: Element | 'any' | null, cell: Cell): boolean => pair !== null && (pair === 'any' || cell.element === pair);
+
+/** Every action `player` could take with `dice` (a Gem and a Warp need both of their dice). */
+export function diceActions(state: State, player: PlayerSide, dice: Die[]): DiceAction[] {
+	const out: DiceAction[] = [];
+	const cells = state.board.flat();
+	for (const die of dice) {
+		if (state.supply[player] > 0) {
+			for (const cell of cells) {
+				if (isEmptySquare(cell) && castFits(state, die.face, cell)) out.push({ type: 'cast-rune', dieId: die.id, target: cell.position });
+			}
+		}
+		for (const cell of cells) {
+			const use = dieUse(player, die.face, cell);
+			if (use) out.push({ type: use, dieId: die.id, target: cell.position });
+		}
+	}
+	if (dice.length === 2) {
+		const pair = pairOf(dice[0].face, dice[1].face);
+		const dieIds: [number, number] = [dice[0].id, dice[1].id];
+		if (pair) {
+			for (const cell of cells) {
+				const fits = pairFits(pair, cell);
+				if (state.supply[player] > 0 && isEmptySquare(cell) && (fits || !state.options.castOnElement)) {
+					out.push({ type: 'cast-gem', dieIds, target: cell.position });
+				}
+				if (state.options.warpForce > 0 && hasAtomOf(cell, player) && fits) out.push({ type: 'warp', dieIds, target: cell.position });
+			}
+		}
+	}
+	return out;
+}
+
+/** Why an action is illegal for `player` holding `held`, or null when it is legal. */
+export function validateDiceAction(state: State, player: PlayerSide, held: Die[], action: Action): string | null {
+	const own = (id: number) => held.find(d => d.id === id);
+	switch (action.type) {
+		case 'cast-rune': {
+			const die = own(action.dieId);
+			if (!die) return 'You do not hold that die.';
+			if (state.supply[player] <= 0) return 'Your supply is empty.';
+			const cell = cellAt(state, action.target);
+			if (!cell || !isEmptySquare(cell)) return 'That square is not empty.';
+			return castFits(state, die.face, cell) ? null : `A ${faceName(die.face)} die can only Cast on ${faceName(die.face)} squares.`;
+		}
+		case 'cast-gem': {
+			const [a, b] = action.dieIds.map(own);
+			if (!a || !b || a.id === b.id) return 'A Gem needs both of your dice.';
+			const pair = pairOf(a.face, b.face);
+			if (!pair) return 'A Gem needs a pair: two of an element, one with a Wild, or two Wilds.';
+			if (state.supply[player] <= 0) return 'Your supply is empty.';
+			const cell = cellAt(state, action.target);
+			if (!cell || !isEmptySquare(cell)) return 'Cast a Gem on an empty square.';
+			if (!state.options.castOnElement) return null;
+			return pairFits(pair, cell) ? null : `That square is not ${faceName(pair as Element)}.`;
+		}
+		case 'evolve':
+		case 'attack': {
+			const die = own(action.dieId);
+			if (!die) return 'You do not hold that die.';
+			const cell = cellAt(state, action.target);
+			if (!cell?.piece) return 'There is no piece there.';
+			if (hasAtomOf(cell, player)) return 'Your Atom is already the top tier.';
+			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only be used on ${faceName(die.face)} squares.`;
+			if (dieUse(player, die.face, cell) === action.type) return null;
+			return action.type === 'evolve' ? 'Evolve one of your own pieces.' : 'Attack an enemy piece.';
+		}
+		case 'warp': {
+			const [a, b] = action.dieIds.map(own);
+			if (state.options.warpForce <= 0) return 'There is no Warp in these rules.';
+			if (!a || !b || a.id === b.id) return 'A Warp needs both of your dice.';
+			const pair = pairOf(a.face, b.face);
+			if (!pair) return 'A Warp needs a pair: two of an element, one with a Wild, or two Wilds.';
+			const cell = cellAt(state, action.target);
+			if (!cell || !hasAtomOf(cell, player)) return 'Warp one of your own Atoms.';
+			return pairFits(pair, cell) ? null : `That Atom is not on a ${faceName(pair as Element)} square.`;
+		}
+		default:
+			return 'That is not a move in these rules.';
+	}
+}
+
+/** Applies a validated action for `player`, emitting its events. */
+export function resolveDiceAction(s: State, player: PlayerSide, action: DiceAction): void {
+	const position = { ...action.target };
+	const cell = cellAt(s, action.target)!;
+	switch (action.type) {
+		case 'cast-rune': {
+			// One die Casts a Rune; it pulses as a Rune.
+			const die = dieById(s, action.dieId);
+			emit(s, 'Piece Cast', {
+				player,
+				dieId: die.id,
+				element: isElement(die.face) ? die.face : cell.element,
+				position,
+				tier: 'rune',
+				...(die.face === 'wild' ? { wild: true } : {}),
+			});
+			firePulse(s, player, position);
+			return;
+		}
+		case 'cast-gem': {
+			// A pair Casts a Gem; it pulses as a Gem.
+			const [a, b] = action.dieIds.map(id => dieById(s, id));
+			const pair = pairOf(a.face, b.face);
+			emit(s, 'Piece Cast', {
+				player,
+				dieId: a.id,
+				pairDieId: b.id,
+				element: pair && pair !== 'any' ? pair : cell.element,
+				position,
+				tier: 'gem',
+				...(pair === 'any' ? { wild: true } : {}),
+			});
+			firePulse(s, player, position);
+			return;
+		}
+		case 'evolve': {
+			// Your Rune or Gem rises a tier, then pulses as its new tier.
+			const die = dieById(s, action.dieId);
+			const tier = cell.piece!.tier as 'rune' | 'gem';
+			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'evolve', tier });
+			emit(s, 'Piece Evolved', { player, position, to: TIER_UP[tier], cause: 'direct' });
+			firePulse(s, player, position);
+			return;
+		}
+		case 'attack': {
+			// Their piece drops a tier. A direct Attack does not pulse.
+			const die = dieById(s, action.dieId);
+			const { owner, tier } = cell.piece!;
+			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'attack', tier });
+			emit(s, 'Piece Attacked', { player, owner, position, from: tier, to: TIER_DOWN[tier], cause: 'direct' });
+			moveForce(s, player, s.options.attackForce, position, 'attack');
+			return;
+		}
+		case 'warp': {
+			emit(s, 'Atom Warped', { player, dieIds: [...action.dieIds], element: cell.element, position });
+			moveForce(s, player, s.options.warpForce, position, 'warp');
+			return;
+		}
+	}
+}
+
+/**
+ * Sends a pulse from `source` for `player`, as the tier of the piece there.
+ * + rays Evolve `player`'s pieces a tier; × rays Attack enemy pieces of a
+ * lower tier (nothing is below a Rune, so a Rune fires only its + rays). Each
+ * ray passes through `player`'s Atoms (with conduction) and acts on at most
+ * the first square after them. Every ray is read from the board as it stands
+ * before any effect, and rays in different directions never share a square, so
+ * applying the effects in turn is the same as applying them at once: pieces a
+ * pulse changes never pulse in turn.
+ */
+export function firePulse(s: State, player: PlayerSide, source: Position): void {
+	const rays: PulseRay[] = [];
+	const hits: { cell: Cell; use: DieUse }[] = [];
+	const tier = cellAt(s, source)!.piece!.tier;
+	for (const direction of DIRECTIONS) {
+		const orthogonal = direction.row === 0 || direction.col === 0;
+		if (tier === 'rune' && !orthogonal) continue;
+		const path: Position[] = [];
+		let p = { row: source.row + direction.row, col: source.col + direction.col };
+		while (inBounds(p) && s.options.conduction && hasAtomOf(s.board[p.row][p.col], player)) {
+			path.push(p);
+			p = { row: p.row + direction.row, col: p.col + direction.col };
+		}
+		if (!inBounds(p)) {
+			rays.push({ direction: { ...direction }, path, end: 'edge' });
+			continue;
+		}
+		const cell = s.board[p.row][p.col];
+		const target = cell.piece;
+		path.push(p);
+		let end: PulseRay['end'];
+		if (!target) end = 'empty';
+		// An Atom is the top tier: no pulse changes one, and it stops the ray.
+		else if (target.tier === 'atom') end = 'blocked';
+		else if (target.owner === player ? orthogonal : !orthogonal && RANK[target.tier] < RANK[tier]) {
+			end = 'effect';
+			hits.push({ cell, use: target.owner === player ? 'evolve' : 'attack' });
+		} else end = 'unaffected';
+		rays.push({ direction: { ...direction }, path, end });
+	}
+	emit(s, 'Pulse Fired', { player, position: { ...source }, rays, tier });
+	for (const hit of hits) {
+		const position = { ...hit.cell.position };
+		const { owner, tier: from } = hit.cell.piece!;
+		if (hit.use === 'evolve') {
+			emit(s, 'Piece Evolved', { player, position, to: TIER_UP[from as 'rune' | 'gem'], cause: 'pulse' });
+			continue;
+		}
+		emit(s, 'Piece Attacked', { player, owner, position, from, to: TIER_DOWN[from], cause: 'pulse' });
+		moveForce(s, player, s.options.attackForce, position, 'attack');
+	}
+}
+
+/** `player` Passes (by choice, or with no move at all when `auto`), spending every die in `held`; the Force moves `passForce` a die toward them. */
+export function passDice(s: State, player: PlayerSide, held: Die[], auto: boolean): void {
+	emit(s, 'Dice Passed', { player, dieIds: held.map(d => d.id), faces: held.map(d => d.face), auto });
+	moveForce(s, player, held.length * s.options.passForce, undefined, 'pass');
+}
+
+/** Moves the Force `steps` toward `player`, held at its ends. */
+function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'attack' | 'warp' | 'pass'): void {
+	if (steps <= 0) return;
+	const limit = s.options.forceTarget;
+	const from = s.force;
+	const to = Math.max(-limit, Math.min(limit, from + steps * forceSign(player)));
+	if (to === from) return;
+	emit(s, 'Force Moved', { player, from, to, ...(position ? { position: { ...position } } : {}), cause });
+}
+
+/** Whether `side` could ever act again with some roll: any single die, or a pair on one of their Atoms (a Warp). */
+export function canEverAct(state: State, side: PlayerSide): boolean {
+	for (const face of ANY_FACE) {
+		if (diceActions(state, side, [{ id: -1, face, owner: side, used: false }]).length > 0) return true;
+	}
+	return state.options.warpForce > 0 && state.board.flat().some(c => hasAtomOf(c, side));
+}
+
+/** Why the game ends at the end of this cycle, or null to play on. */
+export function endingOf(s: State): Ending | null {
+	if (s.supply.light <= 0 || s.supply.dark <= 0) return 'supply';
+	if (s.options.fullBoardEnds && s.board.flat().every(c => !isEmptySquare(c))) return 'full-board';
+	if (s.options.cycleCap > 0 && s.cycle >= s.options.cycleCap) return 'cycle-cap';
+	if (!canEverAct(s, 'light') && !canEverAct(s, 'dark')) return 'deadlock';
+	return null;
+}
+
+/** Who leads the cycle after `s`: the side the Force favors, or (an even Force, or the alternate rule) the other side. */
+export function nextLead(s: State): PlayerSide {
+	if (s.options.leadRule === 'force' && s.force !== 0) return s.force > 0 ? 'light' : 'dark';
+	return s.lead === 'light' ? 'dark' : 'light';
+}
+
+/**
+ * The starting Atoms and cycle 1's lead, drawn from the game's seed from
+ * `cursor` on. Returns how many draws were used.
+ */
+export function dealSetup(
+	seed: number,
+	cursor: number,
+	options: Options
+): { atoms: { position: Position; owner: PlayerSide }[]; lead: PlayerSide; used: number } {
+	const [a, b, c] = draws(seed, cursor, 3);
+	const square = (index: number): Position => ({ row: Math.floor(index / 4), col: index % 4 });
+	const atoms: { position: Position; owner: PlayerSide }[] = [];
+	if (options.startAtoms !== 'none') {
+		const first = Math.floor(a * 16);
+		// Mirrored: the point opposite through the centre (no square is its own mirror on a 4×4 board).
+		const second = options.startAtoms === 'mirrored' ? 15 - first : (first + 1 + Math.floor(b * 15)) % 16;
+		atoms.push({ position: square(first), owner: 'light' }, { position: square(second), owner: 'dark' });
+	}
+	const lead: PlayerSide = options.firstLead === 'random' && c < 0.5 ? 'dark' : 'light';
+	return { atoms, lead, used: 3 };
+}

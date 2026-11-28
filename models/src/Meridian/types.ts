@@ -4,7 +4,7 @@ import type { MeridianEvent } from './events';
 
 export type { Position };
 
-/** The four elements. Each owns four squares of the board (its region). */
+/** The four elements. Each owns four squares of the board. */
 export type Element = 'fire' | 'water' | 'earth' | 'air';
 export const ELEMENTS: Element[] = ['fire', 'water', 'earth', 'air'];
 
@@ -15,26 +15,22 @@ export const FACES: Face[] = ['fire', 'water', 'earth', 'air', 'wild', 'wild'];
 
 export const isElement = (face: Face): face is Element => (ELEMENTS as Face[]).includes(face);
 
-/**
- * A piece's tier below an Atom: `exhausted` is a Rune (tier 1) and `active` a
- * Gem (tier 2). An Atom (tier 3) is a square's `crystal`. The engine keeps
- * these internal names; players see Rune, Gem and Atom.
- */
-export type RuneState = 'active' | 'exhausted';
+/** A piece's tier: a Rune is the lowest, a Gem the middle and an Atom the highest. */
+export type Tier = 'rune' | 'gem' | 'atom';
+/** The tiers from lowest to highest. */
+export const TIERS: Tier[] = ['rune', 'gem', 'atom'];
 
-export interface Rune {
+export interface Piece {
 	owner: PlayerSide;
-	state: RuneState;
+	tier: Tier;
 }
 
 export interface Cell {
 	position: Position;
 	/** The square's element. */
-	region: Element;
-	/** A Rune or Gem on the square. */
-	rune: Rune | null;
-	/** The side that owns an Atom on this square. A square holds a Rune, a Gem, an Atom or nothing. */
-	crystal: PlayerSide | null;
+	element: Element;
+	/** The Rune, Gem or Atom on the square, if any. */
+	piece: Piece | null;
 }
 
 export interface Die {
@@ -45,8 +41,8 @@ export interface Die {
 	used: boolean;
 }
 
-/** `setup`: no game dealt yet (a hosted table waiting for players). `inscribe`: the act phase. */
-export type Phase = 'setup' | 'draft' | 'inscribe' | 'game-over';
+/** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they drafted. */
+export type Phase = 'setup' | 'draft' | 'act' | 'game-over';
 /**
  * The shape of the four regions. Elements are shuffled onto the quadrants or
  * the pinwheel arms (and the arms spin either way); `random` scatters each
@@ -55,18 +51,17 @@ export type Phase = 'setup' | 'draft' | 'inscribe' | 'game-over';
 export type Layout = 'pinwheel' | 'random' | 'quadrants';
 export type DraftOrder = 'alternate' | 'snake';
 /**
- * `rift-break`: Forcebreak, the Force (the engine's Rift) at its end.
- * `alignment`: Atommate, four Atoms in a line. `crystals`: the most Atoms
- * when the game ends.
+ * `forcebreak`: the Force at its end. `atommate`: four Atoms in a line.
+ * `atoms`: the most Atoms when the game ends.
  */
-export type WinReason = 'rift-break' | 'alignment' | 'crystals';
+export type WinReason = 'forcebreak' | 'atommate' | 'atoms';
 /** What ended a game decided by Atoms. */
-export type CrystalEnding = 'supply' | 'round-cap' | 'full-board' | 'deadlock';
+export type Ending = 'supply' | 'cycle-cap' | 'full-board' | 'deadlock';
 
 /** Playtest knobs from the rulebook's open decisions. */
 export interface Options {
-	/** Forcebreak: the Force (the engine's Rift) reaching this on your side wins. */
-	riftTarget: number;
+	/** Forcebreak: the Force reaching this on your side wins. */
+	forceTarget: number;
 	/** Runes per player. */
 	supply: number;
 	layout: Layout;
@@ -75,10 +70,10 @@ export interface Options {
 	 * snake: draft lead, other, other, lead, then act lead, other, lead, other.
 	 */
 	draftOrder: DraftOrder;
-	/** Force steps toward the attacker per knock-down, by a die or a ray. */
-	strikeRift: number;
+	/** Force steps toward the attacker per Attack, by a die or a ray. */
+	attackForce: number;
 	/** Atommate: four of your Atoms in a full row, column or long diagonal win at once. */
-	alignmentWin: boolean;
+	atommate: boolean;
 	/** A die plays only on its own element's squares (a Wild anywhere), a pair's Gem only on its element's (two Wilds anywhere). */
 	castOnElement: boolean;
 	/** Force per die when a player Passes, spending every die they hold. */
@@ -86,17 +81,17 @@ export interface Options {
 	/** A player may Pass on any turn; otherwise only with no move at all. */
 	passAnytime: boolean;
 	/** Warp: a pair sacrifices your Atom on its element's square (two Wilds: any Atom) for this much Force (0: no Warp). */
-	transmuteRift: number;
+	warpForce: number;
 	/** Each side's starting Atom: two random squares, a random square and its mirror, or none. */
-	startCrystals: 'random' | 'mirrored' | 'none';
+	startAtoms: 'random' | 'mirrored' | 'none';
 	/** Pulses pass through their own side's Atoms (otherwise every Atom stops a ray). */
 	conduction: boolean;
 	/** The game ends after this many cycles (0: no limit). */
-	roundCap: number;
+	cycleCap: number;
 	/** The game ends at the end of a cycle with no empty square. */
 	fullBoardEnds: boolean;
 	/** Who leads each cycle: the side the Force favors (alternating while it is even), or always alternate. */
-	leadRule: 'rift' | 'alternate';
+	leadRule: 'force' | 'alternate';
 	/** Who leads cycle 1. */
 	firstLead: 'random' | 'light';
 }
@@ -110,38 +105,43 @@ export interface Options {
  */
 export const PRESETS: Record<'v3.8', Options> = {
 	'v3.8': {
-		riftTarget: 8,
+		forceTarget: 8,
 		supply: 9,
 		layout: 'random',
 		draftOrder: 'snake',
-		strikeRift: 1,
-		alignmentWin: true,
+		attackForce: 1,
+		atommate: true,
 		castOnElement: true,
 		passForce: 1,
 		passAnytime: true,
-		transmuteRift: 2,
-		startCrystals: 'random',
+		warpForce: 2,
+		startAtoms: 'random',
 		conduction: true,
-		roundCap: 12,
+		cycleCap: 12,
 		fullBoardEnds: true,
-		leadRule: 'rift',
+		leadRule: 'force',
 		firstLead: 'light',
 	},
 };
 
 export const DEFAULT_OPTIONS: Options = PRESETS['v3.8'];
 
-/** What happened to a square, for highlights. */
-export type EffectKind = 'placed' | 'charged' | 'exhausted' | 'shattered' | 'crystallized' | 'forged' | 'cracked' | 'transmuted';
+/**
+ * What happened to a square, for highlights: a piece was `cast`, `evolved` a
+ * tier, `attacked` down a tier, `broken` (a Rune attacked) or `warped` away.
+ */
+export type EffectKind = 'cast' | 'evolved' | 'attacked' | 'broken' | 'warped';
 
 /** One thing that happened to one square during the latest action (for UI highlights). */
 export interface CellEffect {
 	position: Position;
 	kind: EffectKind;
+	/** The piece's tier afterwards, when one is left on the square. */
+	tier?: Tier;
 }
 
 export interface LogEntry {
-	round: number;
+	cycle: number;
 	player: PlayerSide | null;
 	text: string;
 }
@@ -150,7 +150,7 @@ export interface State {
 	/** 4×4 grid, indexed board[row][col]. */
 	board: Cell[][];
 	/** The cycle. */
-	round: number;
+	cycle: number;
 	/** The cycle's lead: drafts first. */
 	lead: PlayerSide;
 	phase: Phase;
@@ -164,7 +164,7 @@ export interface State {
 	/** Runes broken: out of the game for good. */
 	lost: Record<PlayerSide, number>;
 	/** The Force: positive toward Light, negative toward Dark. */
-	rift: number;
+	force: number;
 	rngSeed: number;
 	rngCursor: number;
 	options: Options;
@@ -185,13 +185,15 @@ export interface State {
 /** Actions are always taken by `state.turn`. */
 export type Action =
 	| { type: 'draft'; dieId: number }
-	/** Cast a Rune with one die on an empty square. */
-	| { type: 'place'; dieId: number; target: Position }
-	/** A die on a piece: Evolve your Rune or Gem, or Attack any enemy piece. The piece decides which. */
-	| { type: 'target'; dieId: number; target: Position }
-	/** Warp: both dice, as a pair, sacrifice your Atom on `target` to move the Force. */
-	| { type: 'transmute'; dieIds: [number, number]; target: Position }
+	/** Cast a Rune with one die on the empty square `target`. */
+	| { type: 'cast-rune'; dieId: number; target: Position }
 	/** Both dice, as a pair, Cast a Gem on the empty square `target`. */
-	| { type: 'build'; dieIds: [number, number]; target: Position }
-	/** No move at all: every die held is spent for Force. */
+	| { type: 'cast-gem'; dieIds: [number, number]; target: Position }
+	/** Evolve your Rune or Gem on `target` one tier with one die. */
+	| { type: 'evolve'; dieId: number; target: Position }
+	/** Attack the enemy piece on `target` one tier down with one die. */
+	| { type: 'attack'; dieId: number; target: Position }
+	/** Warp: both dice, as a pair, sacrifice your Atom on `target` to move the Force. */
+	| { type: 'warp'; dieIds: [number, number]; target: Position }
+	/** Pass: every die held is spent for Force. `dieId` is any one of them. */
 	| { type: 'pass'; dieId: number };

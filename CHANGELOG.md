@@ -10,6 +10,31 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Code
+
+- **The engine speaks the rulebook's words.** A square holds one `piece` with
+  a tier (`rune`, `gem` or `atom`) instead of a Rune that was Active or
+  Exhausted plus a separate Crystal. The Rift, rounds, inscribing, regions,
+  Alignment and Transmute are now the Force, cycles, acting, elements, Atommate
+  and Warp in every type, option and event.
+- **Fewer events and moves to read.** Every climb is one `Piece Evolved` and
+  every knock-down one `Piece Attacked`, each carrying its tiers, in place of
+  five events. The moves are `cast-rune`, `cast-gem`, `evolve`, `attack`,
+  `warp` and `pass`.
+- **No rule changed.** 360 seeded games (bots and random play, three sets of
+  options) play out identically before and after, event by event.
+- **Saved data is carried over.** Playtests, rule sets and the last setup
+  saved in the browser under the old names are converted when they load.
+  Exported CSV columns have new names: `cycles`, `atomsLight`, `atomsDark`,
+  `force`, the counts (`runeEvolvesByDie`, `gemEvolvesByDie`,
+  `gemEvolvesByRay`, `gemAttacksByDie`, `runeBreaksByDie`,
+  `runeBreaksByRay`, `atomAttacks`) and the options.
+- **Sound files are named for what they play.** `cast.wav`, `evolve.wav`,
+  `atom.wav`, `attack.wav`, `break.wav`, `warp.wav`, `force-gain.wav`,
+  `force-move.wav` and `cycle-start.wav` replace `rune-place`, `charge`,
+  `overflow`, `exhaust`, `shatter`, `crux-charge`, `rift-push`,
+  `rift-move` and `round-start`.
+
 ### Rules (v3.8)
 
 - **Pass on any turn.** Instead of a move, you may spend every die you hold

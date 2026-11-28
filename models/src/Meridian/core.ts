@@ -6,14 +6,14 @@ import { applyEvent } from './evolve';
 import { Cell, Die, Face, Position, State } from './types';
 
 /**
- * The engine's shared plumbing: emitting events and small helpers used by both
- * the rules (`rules.ts`) and the v3.5 Crystal rules (`crystals.ts`).
+ * The engine's shared plumbing: emitting events and small helpers used by the
+ * cycle flow (`rules.ts`) and the moves (`moves.ts`).
  */
 
 export const opponent = (p: PlayerSide): PlayerSide => (p === 'light' ? 'dark' : 'light');
 
-/** +1 for Light, −1 for Dark: the direction a side pushes the Rift. */
-export const riftSign = (p: PlayerSide): number => (p === 'light' ? 1 : -1);
+/** +1 for Light, −1 for Dark: the direction a side moves the Force. */
+export const forceSign = (p: PlayerSide): number => (p === 'light' ? 1 : -1);
 
 export const sideName = (p: PlayerSide): string => (p === 'light' ? 'Light' : 'Dark');
 export const faceName = (f: Face): string => f.charAt(0).toUpperCase() + f.slice(1);

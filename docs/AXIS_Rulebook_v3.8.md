@@ -42,20 +42,23 @@ Every knock-down, by a die or by a ray, is one **Force**: the Force track moves 
 
 ### Terms
 
+The engine uses the same words as this rulebook (`models/src/Meridian`).
+
 | v3.8 | v3.7 | Engine |
 | --- | --- | --- |
-| Rune (tier 1) | Rune | Exhausted Rune |
-| Gem (tier 2) | Gem | Charged (active) Rune |
-| Atom (tier 3) | Atom | Crystal |
-| Cast a Rune (one die, on its element) | Cast (no resonance) | `place` |
-| Cast a Gem (a pair, on its element) | Cast on a matching square (resonance) | `build` with `tiers` |
-| Warp (a pair sacrifices your Atom for Force) | Warp | `transmute`, `transmuteRift` |
-| Pass (every die held for Force, on any turn) | new | `Dice Passed`, `passForce`, `passAnytime` |
-| Evolve (one tier up, by a die or a + ray) | Charge (Rune → Gem) and Evolve (Gem → Atom) | activate, forge (a die); charged, crystallize (a ray) |
-| Attack (one tier down, by a die or a × ray) | Strike | strike, shatter, crack |
-| Force (the tug-of-war track; one step is "1 Force") | the Rift | `rift` |
-| Forcebreak | Rift Break | `rift-break` |
-| Atommate | Alignment | `alignment` |
+| Rune (tier 1) | Rune | a `piece` of tier `rune` |
+| Gem (tier 2) | Gem | a `piece` of tier `gem` |
+| Atom (tier 3) | Atom | a `piece` of tier `atom` |
+| Cast a Rune (one die, on its element) | Cast (no resonance) | `cast-rune`; `Piece Cast` |
+| Cast a Gem (a pair, on its element) | Cast on a matching square (resonance) | `cast-gem`; `Piece Cast` |
+| Warp (a pair sacrifices your Atom for Force) | Warp | `warp`, `warpForce`; `Atom Warped` |
+| Pass (every die held for Force, on any turn) | new | `pass`, `passForce`, `passAnytime`; `Dice Passed` |
+| Evolve (one tier up, by a die or a + ray) | Charge (Rune → Gem) and Evolve (Gem → Atom) | `evolve`; `Piece Evolved` |
+| Attack (one tier down, by a die or a × ray) | Strike | `attack`; `Piece Attacked` |
+| Force (the tug-of-war track; one step is "1 Force") | the Rift | `force`; `Force Moved` |
+| Forcebreak | Rift Break | `forcebreak` |
+| Atommate | Alignment | `atommate` |
+| Cycle | Cycle | `cycle`; `Cycle Started`, `Cycle Ended` |
 
 ## 2. Components and setup
 
@@ -187,18 +190,18 @@ The engine plays only v3.8 (`PRESETS['v3.8']`, also `DEFAULT_OPTIONS`). The setu
 
 | Option | Engine | Default |
 | --- | --- | --- |
-| Force to win | `riftTarget` | 8 |
-| Force per knock-down | `strikeRift` | 1 |
-| Four Atoms in a line win (Atommate) | `alignmentWin` | on |
+| Force to win | `forceTarget` | 8 |
+| Force per knock-down | `attackForce` | 1 |
+| Four Atoms in a line win (Atommate) | `atommate` | on |
 | Dice play only on their element's squares | `castOnElement` | on |
 | Force per die when you Pass | `passForce` | 1 |
 | Pass on any turn (off: only with no move) | `passAnytime` | on |
-| Force per Warp (0: no Warp) | `transmuteRift` | 2 |
+| Force per Warp (0: no Warp) | `warpForce` | 2 |
 | Pulses pass your Atoms | `conduction` | on |
-| Starting Atoms | `startCrystals` | random squares |
+| Starting Atoms | `startAtoms` | random squares |
 | Each cycle, lead goes to | `leadRule` | the side the Force favors |
 | First lead | `firstLead` | Light |
-| Cycle limit (0: none) | `roundCap` | 12 |
+| Cycle limit (0: none) | `cycleCap` | 12 |
 | A full board ends the game | `fullBoardEnds` | on |
 | Runes each | `supply` | 9 |
 | Region layout, draft order | `layout`, `draftOrder` | random, snake |

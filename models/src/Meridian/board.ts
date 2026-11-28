@@ -21,16 +21,16 @@ const PINWHEEL_ARMS = [
 	[3, 2, 2, 2],
 ];
 
-/** How many uniform draws {@link regionMap} uses for a layout. */
-export const regionDraws = (layout: Layout): number => (layout === 'random' ? 15 : layout === 'pinwheel' ? 4 : 3);
+/** How many uniform draws {@link elementMap} uses for a layout. */
+export const elementDraws = (layout: Layout): number => (layout === 'random' ? 15 : layout === 'pinwheel' ? 4 : 3);
 
 /**
  * The element of every square, from uniform draws in [0, 1) ({@link
- * regionDraws} of them). Quadrants and pinwheel arms get the elements in a
+ * elementDraws} of them). Quadrants and pinwheel arms get the elements in a
  * shuffled order, and the arms are mirrored half the time so they spin either
  * way. Random deals each element four squares anywhere.
  */
-export function regionMap(layout: Layout, draws: number[]): Element[][] {
+export function elementMap(layout: Layout, draws: number[]): Element[][] {
 	if (layout === 'random') {
 		const bag = shuffled(ELEMENTS.flatMap(el => [el, el, el, el]), draws);
 		return Array.from({ length: SIZE }, (_, row) => bag.slice(row * SIZE, row * SIZE + SIZE));
@@ -42,8 +42,8 @@ export function regionMap(layout: Layout, draws: number[]): Element[][] {
 }
 
 /** Builds the grid from each square's element. */
-export function buildBoard(regions: Element[][]): Cell[][] {
-	return regions.map((row, r) => row.map((element, c): Cell => ({ position: { row: r, col: c }, region: element, rune: null, crystal: null })));
+export function buildBoard(elements: Element[][]): Cell[][] {
+	return elements.map((row, r) => row.map((element, c): Cell => ({ position: { row: r, col: c }, element, piece: null })));
 }
 
 /** Fisher–Yates using pre-drawn floats so the shuffle is reproducible. */

@@ -37,7 +37,7 @@ export class MeridianBotRunner {
 	private drive(): void {
 		if (this.disposed) return;
 		const state = this.dealer.gameState;
-		if (state.phase !== 'draft' && state.phase !== 'inscribe') return;
+		if (state.phase !== 'draft' && state.phase !== 'act') return;
 		if (!isBotUser(state.players?.[state.turn])) return;
 
 		const action = Meridian.chooseBotAction(state, this.random);

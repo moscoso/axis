@@ -1,6 +1,6 @@
 import { buildBoard } from './board';
 import { MeridianEvent } from './events';
-import { DEFAULT_OPTIONS, State } from './types';
+import { DEFAULT_OPTIONS, Piece, Position, State } from './types';
 
 /**
  * The reducer half of the engine (`applyAction` is the decide half). Every
@@ -12,20 +12,20 @@ import { DEFAULT_OPTIONS, State } from './types';
 export function applyEvent(s: State, e: MeridianEvent): void {
 	switch (e.type) {
 		case 'Game Started': {
-			const { seed, options, regions, crystals, rngCursor, players } = e.payload;
+			const { seed, options, elements, atoms, rngCursor, players } = e.payload;
 			Object.assign(s, emptyState(), { lastEvents: s.lastEvents, lastEffects: s.lastEffects });
 			s.phase = 'draft';
 			s.players = players ? { ...players } : null;
 			s.options = { ...options };
-			s.board = buildBoard(regions);
-			for (const c of crystals) s.board[c.position.row][c.position.col].crystal = c.owner;
+			s.board = buildBoard(elements);
+			for (const a of atoms) s.board[a.position.row][a.position.col].piece = { owner: a.owner, tier: 'atom' };
 			s.supply = { light: options.supply, dark: options.supply };
 			s.rngSeed = seed;
 			s.rngCursor = rngCursor;
 			return;
 		}
-		case 'Round Started':
-			s.round = e.payload.round;
+		case 'Cycle Started':
+			s.cycle = e.payload.cycle;
 			s.lead = e.payload.lead;
 			return;
 		case 'Dice Rolled':
@@ -40,49 +40,38 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 		case 'Die Drafted':
 			die(s, e.payload.dieId).owner = e.payload.player;
 			return;
-		case 'Rune Placed': {
-			const { player, dieId, pairDieId, position, state } = e.payload;
+		case 'Piece Cast': {
+			const { player, dieId, pairDieId, position, tier } = e.payload;
 			die(s, dieId).used = true;
 			if (pairDieId !== undefined) die(s, pairDieId).used = true;
-			s.board[position.row][position.col].rune = { owner: player, state };
+			s.board[position.row][position.col].piece = { owner: player, tier };
 			s.supply[player]--;
 			return;
 		}
-		case 'Rune Targeted':
+		case 'Die Used':
 			die(s, e.payload.dieId).used = true;
 			return;
 		case 'Dice Passed':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			return;
-		case 'Rune Charged':
-			rune(s, e.payload.position).state = 'active';
+		case 'Piece Evolved':
+			piece(s, e.payload.position).tier = e.payload.to;
 			return;
-		case 'Rune Exhausted':
-			rune(s, e.payload.position).state = 'exhausted';
+		case 'Piece Attacked':
+			if (e.payload.to) {
+				piece(s, e.payload.position).tier = e.payload.to;
+			} else {
+				// A Rune has no tier below it: it breaks and is out of the game.
+				s.board[e.payload.position.row][e.payload.position.col].piece = null;
+				s.lost[e.payload.owner]++;
+			}
 			return;
-		case 'Rune Shattered':
-			s.board[e.payload.position.row][e.payload.position.col].rune = null;
-			s.lost[e.payload.owner]++;
-			return;
-		case 'Rune Crystallized': {
-			const cell = s.board[e.payload.position.row][e.payload.position.col];
-			cell.rune = null;
-			cell.crystal = e.payload.owner;
-			return;
-		}
-		case 'Crystal Cracked': {
-			// An Atom knocked down one tier becomes a Gem.
-			const cell = s.board[e.payload.position.row][e.payload.position.col];
-			cell.crystal = null;
-			cell.rune = { owner: e.payload.owner, state: 'active' };
-			return;
-		}
-		case 'Crystal Transmuted':
+		case 'Atom Warped':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
-			s.board[e.payload.position.row][e.payload.position.col].crystal = null;
+			s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
-		case 'Rift Moved':
-			s.rift = e.payload.to;
+		case 'Force Moved':
+			s.force = e.payload.to;
 			return;
 		case 'Game Ended':
 			s.phase = 'game-over';
@@ -90,7 +79,7 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			s.winReason = e.payload.reason;
 			return;
 		case 'Pulse Fired':
-		case 'Round Ended':
+		case 'Cycle Ended':
 			return;
 	}
 }
@@ -114,7 +103,7 @@ export function replay(events: MeridianEvent[]): State {
 export function emptyState(): State {
 	return {
 		board: [],
-		round: 0,
+		cycle: 0,
 		lead: 'light',
 		phase: 'setup',
 		dice: [],
@@ -122,7 +111,7 @@ export function emptyState(): State {
 		step: 0,
 		supply: { light: 0, dark: 0 },
 		lost: { light: 0, dark: 0 },
-		rift: 0,
+		force: 0,
 		rngSeed: 0,
 		rngCursor: 0,
 		options: DEFAULT_OPTIONS,
@@ -137,7 +126,7 @@ export function emptyState(): State {
 export function cloneState(state: State): State {
 	return {
 		...state,
-		board: state.board.map(row => row.map(cell => ({ ...cell, rune: cell.rune ? { ...cell.rune } : null }))),
+		board: state.board.map(row => row.map(cell => ({ ...cell, piece: cell.piece ? { ...cell.piece } : null }))),
 		dice: state.dice.map(d => ({ ...d })),
 		supply: { ...state.supply },
 		lost: { ...state.lost },
@@ -147,4 +136,4 @@ export function cloneState(state: State): State {
 }
 
 const die = (s: State, id: number) => s.dice.find(d => d.id === id)!;
-const rune = (s: State, p: { row: number; col: number }) => s.board[p.row][p.col].rune!;
+const piece = (s: State, p: Position): Piece => s.board[p.row][p.col].piece!;

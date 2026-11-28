@@ -37,7 +37,7 @@ describe('Meridian on the Dealer', () => {
 		expect(s.players).to.deep.equal({ light: 'ana', dark: 'bo' });
 		expect(dealer.gameEvents.map(e => e.type).slice(0, 4)).to.deep.equal([
 			'Game Started',
-			'Round Started',
+			'Cycle Started',
 			'Dice Rolled',
 			'Turn Started',
 		]);
@@ -95,7 +95,7 @@ describe('Meridian on the Dealer', () => {
 
 		dealer.restartGame();
 		expect(dealer.gameState.phase).to.equal('draft');
-		expect(dealer.gameState.round).to.equal(1);
+		expect(dealer.gameState.cycle).to.equal(1);
 	});
 
 	it('still deals the v18 game by default', async () => {
