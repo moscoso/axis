@@ -111,6 +111,7 @@ h1 { margin: 0; font-size: 1.25rem; }
 .sides figcaption { margin-bottom: 4px; font-size: 0.8rem; }
 .sides img { display: block; max-width: min(46vw, 960px); max-height: 80vh; border-radius: 6px; border: 1px solid rgba(214, 198, 160, 0.25); }
 .prompt { margin: 6px 0 0; font-size: 0.8rem; }
+h2.section { margin: 34px 0 0; color: #d8b673; font-size: 1rem; letter-spacing: 0.06em; }
 img.compare { display: block; max-width: 100%; border-radius: 8px; border: 1px solid rgba(214, 198, 160, 0.18); }
 .sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
 .set { display: block; padding: 12px; border-radius: 10px; border: 1px solid rgba(214, 198, 160, 0.18); background: #0f1426; color: inherit; text-decoration: none; }
@@ -124,7 +125,11 @@ function setPage(info, before, after, pairs) {
     const missing = !pairs.length
         ? `<p class="dim">${before && after ? 'The before and after runs share no shots: take both with the same filters.' : `Take the ${before ? 'after' : 'before'} shots with <code>npm run shots -- --evidence ${esc(info.slug)} --${before ? 'after' : 'before'}</code> and the same filters.`}</p>`
         : '';
-    const shots = (pairs.length ? pairs : (before ?? after)?.shots.map(s => ({ [before ? 'before' : 'after']: s })) ?? [])
+    // Shots in only one half: states the change added (only after) or removed (only before).
+    const only = (mine, other, name) => (mine && other ? mine.shots.filter(s => !other.shots.some(o => o.file === s.file)).map(s => ({ [name]: s })) : []);
+    const onlyAfter = only(after, before, 'after');
+    const onlyBefore = only(before, after, 'before');
+    const render = list => list
         .map(p => {
             const s = p.after ?? p.before;
             const side = name => (p[name] ? `<figure><figcaption><b style="color:${name === 'before' ? '#ff8a7a' : '#7dffb0'}">${name.toUpperCase()}</b></figcaption><a href="${name}/${esc(s.file)}"><img src="${name}/${esc(s.file)}" loading="lazy" alt="${name}"></a>${p[name].prompt ? `<p class="prompt dim">Prompt: ${esc(p[name].prompt)}</p>` : ''}</figure>` : '');
@@ -136,6 +141,11 @@ function setPage(info, before, after, pairs) {
             return `<div class="pair">${title}<div class="sides">${side('before')}${side('after')}</div></div>`;
         })
         .join('');
+    const single = !(before && after) ? ((before ?? after)?.shots.map(s => ({ [before ? 'before' : 'after']: s })) ?? []) : [];
+    const shots =
+        render(pairs.length ? pairs : single) +
+        (onlyAfter.length ? `<h2 class="section">New in after (${onlyAfter.length})</h2>${render(onlyAfter)}` : '') +
+        (onlyBefore.length ? `<h2 class="section">Only in before (${onlyBefore.length})</h2>${render(onlyBefore)}` : '');
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(info.title)} · evidence</title><style>${STYLE}</style></head><body>
         <p><a href="../index.html">← All evidence</a> · <a href="../../index.html">Screenshot gallery</a></p>
         <h1>${esc(info.title)}</h1>

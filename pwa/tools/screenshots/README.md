@@ -72,8 +72,10 @@ labelled with their commits. When the shot has a move on a square, a close-up
 of that square is added below each.
 
 Find them in the gallery under **Before-and-after evidence →**, or at
-http://localhost:4420/evidence/. Evidence sets are kept until you delete their
-folders. A normal run never touches them.
+http://localhost:4420/evidence/. Shots of states the change added, which have
+no "before" to compare with, are listed after the pairs under **New in
+after**. Evidence sets are kept until you delete their folders. A normal run
+never touches them.
 
 If the code has already changed, set the change aside to shoot the "before"
 half: `git stash push -- <file>`, run with `--before`, then `git stash pop`
@@ -137,6 +139,8 @@ seeds always give the same positions, until the rules change.
 | `staged:<move>` | A move locked in, waiting for Confirm (`staged:pass` too) |
 | `die`, `pair` | One die chosen, or both as a pair |
 | `alternatives` | Locked in on a square that has other moves |
+| `drag` | A die dragged: from the rack over a target square, or in the draft off the tray |
+| `peek:die`, `pick` | In the draft: pointing at a pool die (its squares lit), and a die picked, waiting for Confirm |
 | `log`, `setup`, `rules`, `playtests` | The log, and each dialog |
 | `victory`, `victory-dismissed` | The result dialog, and the board behind it |
 

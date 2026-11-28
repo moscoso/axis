@@ -67,6 +67,9 @@ const STATE_LABEL = {
     'staged:gem': 'Gem locked in, waiting for Confirm',
     'staged:warp': 'Warp locked in, waiting for Confirm',
     'staged:pass': 'Pass locked in, waiting for Confirm',
+    'peek:die': 'Pointing at a pool die (its squares lit)',
+    pick: 'A pool die picked, waiting for Confirm',
+    drag: 'Dragging a die',
     die: 'One die chosen',
     pair: 'Both dice chosen as a pair',
     alternatives: 'Locked in on a square with other moves',
@@ -86,7 +89,8 @@ const MOVE_ORDER = ['evolve', 'attack', 'rune', 'gem', 'warp'];
  * richest position and a few telling states for the others.
  */
 function statesFor(position, info, suite) {
-    if (position.id === 'draft' || position.id === 'bot-turn') return ['idle'];
+    if (position.id === 'draft') return ['idle', 'peek:die', 'pick', 'drag'];
+    if (position.id === 'bot-turn') return ['idle'];
     if (position.id.startsWith('win-')) return ['victory', 'victory-dismissed'];
     const kinds = MOVE_ORDER.filter(k => info.kinds.includes(k));
     const all = [
@@ -99,6 +103,7 @@ function statesFor(position, info, suite) {
         ...(info.held >= 1 ? ['die'] : []),
         ...(info.pairable ? ['pair'] : []),
         ...(info.alternatives ? ['alternatives'] : []),
+        ...(info.held >= 1 ? ['drag'] : []),
     ];
     if (suite === 'full' || position.id === 'act-rich') return position.id === 'act-rich' ? [...all, 'log', 'setup', 'rules', 'playtests'] : all;
     return ['idle', 'die', ...(info.pairable ? ['pair'] : []), ...kinds.slice(0, 1).map(k => `staged:${k}`)];
@@ -329,6 +334,9 @@ async function inPage({ cmd, position, state, top }) {
         }
     };
     const reset = () => {
+        window.ng.getComponent(stage).world?.dice.setDrag(null);
+        g.dragDie.set(null);
+        g.peekDie.set(null);
         g.chosenDice.set([]);
         g.moveKind.set(null);
         g.peekKind.set(null);
@@ -392,8 +400,43 @@ async function inPage({ cmd, position, state, top }) {
         switch (kind) {
             case 'peek':
                 if (arg === 'pass') g.hoveredMove.set(g.passMove()?.action ?? null);
+                else if (arg === 'die') g.peekDie.set(g.pool()[0]?.id ?? null);
                 else g.peekKind.set(arg);
                 break;
+            case 'pick': {
+                const die = g.pool()[0];
+                if (die) g.onPoolDie(die);
+                break;
+            }
+            case 'drag': {
+                // A drag as a pointer makes it: the die held where the ray to the
+                // pointer meets the drag height, over a target square (or, in the
+                // draft, off the tray toward the rack).
+                const world = window.ng.getComponent(stage).world;
+                const y = -world.dragPlane.constant;
+                const along = ground => {
+                    const cam = world.camera.position;
+                    const t = (y - ground.y) / (cam.y - ground.y);
+                    return ground.clone().lerp(cam, t);
+                };
+                const s = g.state();
+                if (s.phase === 'draft') {
+                    const die = g.pool()[0];
+                    if (!die || !g.startDrag(die.id)) break;
+                    const spot = world.layout.rack[s.turn].clone().lerp(world.layout.tray.center, 0.35);
+                    world.dice.setDrag(die.id, along(spot));
+                } else {
+                    const die = held[0];
+                    if (!die || !g.startDrag(die.id)) break;
+                    const first = [...g.squareMoves().values()][0]?.[0];
+                    const tile = first?.target && world.board.tiles.find(t => t.userData.position?.row === first.target.row && t.userData.position?.col === first.target.col);
+                    if (tile) {
+                        g.hovered.set(first.target);
+                        world.dice.setDrag(die.id, along(tile.getWorldPosition(tile.position.clone())));
+                    }
+                }
+                break;
+            }
             case 'kind':
                 g.chooseKind(arg);
                 break;
