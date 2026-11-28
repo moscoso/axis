@@ -1,30 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { Meridian, PlayerSide } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
+import { MOVE_ICON, MOVE_MARK, MOVE_NAME, MOVE_SHORT } from '../../meridian-moves';
 import { ACTION_COLOR, actionColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { faceColor, ICON } from './hud-text';
 
 /**
- * The chosen die's moves that get a button, by target kind, in the order
- * they're listed. One short name per action (every climb is an Evolve, every
- * knock-down an Attack); the aria label says the result. Colors come from
- * `mark-colors.ts`.
- */
-const DIE_MOVE: Record<string, { label: string; aria: string; icon: string; order: number } | undefined> = {
-    activate: { label: 'Evolve', aria: 'Evolve your Rune into a Gem on', icon: 'arrow_upward', order: 0 },
-    forge: { label: 'Evolve', aria: 'Evolve your Gem into an Atom on', icon: 'arrow_upward', order: 1 },
-    strike: { label: 'Attack', aria: 'Attack the enemy Gem down to a Rune on', icon: 'south', order: 2 },
-    shatter: { label: 'Attack', aria: 'Attack and break the enemy Rune on', icon: 'heart_broken', order: 3 },
-    crack: { label: 'Attack', aria: 'Attack the enemy Atom down to a Gem on', icon: 'south', order: 4 },
-};
-
-/**
- * The one thing to do next, in the acting side's color: who acts, the
- * prompt (or what the scene is animating), and the moves open now as buttons:
- * draft chips, the chosen die's moves on pieces, and Warps. Each move's button
- * wears its action's color (`mark-colors.ts`). Hovering a move's button
- * previews it on the board, as hovering its square does.
+ * The one thing to do next, in the acting side's color: who acts, the prompt
+ * (or what the scene is animating), then the moves open now. In the draft,
+ * a chip per die in the pool. In the act phase, a chip per move by name
+ * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets,
+ * and the context button: it confirms the staged move, or else offers the
+ * Pass. Pointing at a chip shows its targets; pointing at the Pass previews
+ * its Force move. On phones the bar keeps one row of controls: while a move
+ * is staged only its Confirm (and ×) show, with a short label, since the
+ * prompt already names the move.
  */
 @Component({
     selector: 'app-hud-action-bar',
@@ -49,35 +40,51 @@ const DIE_MOVE: Record<string, { label: string; aria: string; icon: string; orde
                             {{ faceName(d.face) }}
                         </button>
                     }
-                    @for (m of dieMoves(); track m.key) {
-                        <button
-                            type="button"
-                            class="btn"
-                            [style.--el]="m.color"
-                            [attr.aria-label]="m.aria"
-                            (click)="game.tapMove('cell:' + m.key, previewCell(m.position), act(game.onCell, m.position))"
-                            (mouseenter)="game.hovered.set(m.position)"
-                            (focus)="game.hovered.set(m.position)"
-                            (mouseleave)="game.hovered.set(null)"
-                            (blur)="game.hovered.set(null)">
-                            <span class="material-symbols-outlined" aria-hidden="true">{{ m.icon }}</span>
-                            {{ m.label }}
-                        </button>
+                    @if (menu().length && !(narrow() && context()?.mode === 'confirm')) {
+                        <div class="moves" role="group" aria-label="Moves">
+                            @for (k of menu(); track k.kind) {
+                                <button
+                                    type="button"
+                                    class="btn chip"
+                                    [class.dim]="!k.count"
+                                    [style.--el]="k.color"
+                                    [attr.aria-pressed]="game.moveKind() === k.kind"
+                                    [attr.aria-label]="k.aria"
+                                    [title]="k.aria"
+                                    (click)="game.chooseKind(k.kind)"
+                                    (mouseenter)="game.peekKind.set(k.kind)"
+                                    (focus)="game.peekKind.set(k.kind)"
+                                    (mouseleave)="game.peekKind.set(null)"
+                                    (blur)="game.peekKind.set(null)">
+                                    <span class="material-symbols-outlined" aria-hidden="true">{{ k.icon }}</span>
+                                    <span class="label">{{ k.label }}</span>
+                                    <b class="n">{{ k.count || k.total }}</b>
+                                </button>
+                            }
+                        </div>
                     }
-                    @for (t of transmutes(); track t.name) {
-                        <button
-                            type="button"
-                            class="btn"
-                            [style.--el]="transmuteColor"
-                            [attr.aria-label]="'Warp your Atom on ' + t.name + ' with both dice'"
-                            (click)="game.tapMove('warp:' + t.name, previewMove(t.action), act(transmute, t.action))"
-                            (mouseenter)="game.hoveredMove.set(t.action)"
-                            (focus)="game.hoveredMove.set(t.action)"
-                            (mouseleave)="game.hoveredMove.set(null)"
-                            (blur)="game.hoveredMove.set(null)">
-                            <span class="material-symbols-outlined" aria-hidden="true">diamond</span>
-                            Warp {{ t.name }}
-                        </button>
+                    @if (context(); as c) {
+                        <div class="context-row">
+                            @if (c.mode === 'confirm') {
+                                <button type="button" class="btn back" aria-label="Put the move down" title="Put the move down (Esc)" (click)="game.back()">
+                                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                                </button>
+                            }
+                            <button
+                                type="button"
+                                class="btn context"
+                                [class.confirm]="c.mode === 'confirm'"
+                                [style.--el]="c.color"
+                                [attr.aria-label]="c.label"
+                                (click)="game.onContext()"
+                                (mouseenter)="peekPass(true)"
+                                (focus)="peekPass(true)"
+                                (mouseleave)="peekPass(false)"
+                                (blur)="peekPass(false)">
+                                <span class="material-symbols-outlined" aria-hidden="true">{{ c.mode === 'confirm' ? 'check' : 'fast_forward' }}</span>
+                                {{ narrow() ? c.short : c.label }}
+                            </button>
+                        </div>
                     }
                 </div>
             }
@@ -90,19 +97,13 @@ export class HudActionBar {
     readonly game = inject(MeridianController);
     /** What the scene is animating, said while it's busy. */
     readonly narration = input('');
-    readonly touchArmed = input(false);
 
     readonly icon = ICON;
     readonly faceColor = faceColor;
     readonly faceName = Meridian.faceName;
-    readonly transmuteColor = ACTION_COLOR.transmute;
 
     /** While the scene animates, say what is happening; otherwise what to do next. */
-    readonly prompt = computed(() => {
-        if (this.game.busy() && this.narration()) return this.narration();
-        const hint = (this.touchArmed() || this.game.tapArmed()) && this.game.hoveredAction() ? ' Tap again to confirm.' : '';
-        return this.game.prompt() + hint;
-    });
+    readonly prompt = computed(() => (this.game.busy() && this.narration() ? this.narration() : this.game.prompt()));
 
     readonly draftChips = computed(() => (this.game.state()?.phase === 'draft' && this.game.canAct() ? this.game.pool() : []));
 
@@ -131,46 +132,35 @@ export class HudActionBar {
     });
 
     /**
-     * A button per move the chosen die can make on a piece (Evolve or
-     * Attack), so every such move can be found and previewed from here.
-     * Casts (a Rune, on an empty square) are left to the board. Hidden on
-     * phones, like the Warps.
+     * A chip per move open now, by name, with its number of targets for the
+     * chosen dice (dimmed, with the count for any dice, when the chosen dice
+     * can't make it). The Pass is the context button's.
      */
-    readonly dieMoves = computed(() => {
-        const s = this.game.state();
-        const die = this.game.selectedDie();
-        if (!s || !die || !this.game.canAct() || this.narrow()) return [];
-        const moves: { key: number; position: { row: number; col: number }; label: string; aria: string; icon: string; color: string; order: number }[] = [];
-        for (const [key, kind] of this.game.targetKinds()) {
-            const move = DIE_MOVE[kind];
-            if (!move) continue;
-            const position = { row: Math.floor(key / 4), col: key % 4 };
-            const name = Meridian.coordName(position);
-            moves.push({
-                key,
-                position,
-                label: `${move.label} ${name}`,
-                aria: `${move.aria} ${name} with your ${Meridian.faceName(die.face)} die`,
-                icon: move.icon,
-                color: actionColor(kind) ?? '#ffffff',
-                order: move.order,
-            });
-        }
-        return moves.sort((a, b) => a.order - b.order || a.key - b.key);
+    readonly menu = computed(() =>
+        this.game
+            .moveMenu()
+            .filter(k => k.kind !== 'pass')
+            .map(k => ({
+                ...k,
+                label: MOVE_SHORT[k.kind],
+                icon: MOVE_ICON[k.kind],
+                color: actionColor(MOVE_MARK[k.kind]) ?? '#ffffff',
+                aria: `${MOVE_NAME[k.kind]}: ${k.count || k.total} ${(k.count || k.total) === 1 ? 'target' : 'targets'}${k.count ? '' : ' with other dice'}`,
+            }))
+    );
+
+    /** The context button: Confirm the staged move (in its action's color), or Pass (in the Force's gold). */
+    readonly context = computed(() => {
+        const c = this.game.contextAction();
+        if (!c) return null;
+        const color = c.mode === 'pass' ? ACTION_COLOR.push : (actionColor(c.move.mark) ?? ACTION_COLOR.push);
+        const force = c.move.dice.length * (this.game.state()?.options.passForce ?? 0);
+        const short = c.mode === 'confirm' ? 'Confirm' : force > 0 ? `Pass +${force}` : 'Pass';
+        return { ...c, color, short };
     });
 
-    /** Phones: the bar has one short row to spare, so a chosen die's long prompt keeps it to itself. */
-    private readonly narrow = signal(window.matchMedia?.('(max-width: 899px)').matches ?? false);
-
-    /**
-     * A button per Atom the dice in hand could Warp, for touch and keyboards.
-     * On phones they show until a die is chosen; after that the marked Atoms
-     * on the board still Warp when tapped.
-     */
-    readonly transmutes = computed(() => {
-        if (!this.game.canAct() || (this.narrow() && this.game.selectedDie())) return [];
-        return this.game.transmutes().map(action => ({ action, name: action.type === 'transmute' ? Meridian.coordName(action.target) : '' }));
-    });
+    /** Phones: one row of controls (see the class comment). */
+    readonly narrow = signal(window.matchMedia?.('(max-width: 899px)').matches ?? false);
 
     constructor() {
         const media = window.matchMedia?.('(max-width: 899px)');
@@ -179,26 +169,12 @@ export class HudActionBar {
         inject(DestroyRef).onDestroy(() => media?.removeEventListener('change', update));
     }
 
-    /** For `tapMove`: previews a square's move, as hovering it does. */
-    previewCell(position: { row: number; col: number }): () => void {
-        return () => this.game.hovered.set(position);
+    /** Pointing at the Pass previews its Force move, as pointing at a square previews its move. */
+    peekPass(on: boolean): void {
+        const c = this.game.contextAction();
+        if (on && c?.mode === 'pass') this.game.hoveredMove.set(c.move.action);
+        else if (!on && this.game.hoveredMove()?.type === 'pass') this.game.hoveredMove.set(null);
     }
 
-    /** For `tapMove`: previews a move made off the board, as hovering its button does. */
-    previewMove(action: Meridian.Action | null): () => void {
-        return () => this.game.hoveredMove.set(action);
-    }
-
-    /** For `tapMove`: `fn` bound to this bar (or the controller) with `arg`. */
-    act<T>(fn: (arg: T) => void, arg?: T): () => void {
-        const owner = fn === this.transmute ? this : this.game;
-        return () => fn.call(owner, arg as T);
-    }
-
-    /** Warps the Atom. The board's targets include Warps with or without a chosen die. */
-    transmute(action: Meridian.Action): void {
-        if (action.type === 'transmute') this.game.onCell(action.target);
-    }
-
-    readonly hasControls = computed(() => this.draftChips().length > 0 || this.dieMoves().length > 0 || this.transmutes().length > 0);
+    readonly hasControls = computed(() => this.draftChips().length > 0 || this.menu().length > 0 || !!this.context());
 }

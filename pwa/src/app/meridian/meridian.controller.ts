@@ -1,5 +1,6 @@
-import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { computed, effect, Injectable, signal, untracked } from '@angular/core';
 import { Meridian, PlayerSide, Position } from 'axis-models';
+import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_NAME, MoveKind, moveId, moveTitle, toMove } from './meridian-moves';
 import {
     countEvents,
     downloadText,
@@ -36,7 +37,7 @@ export type MeridianChange =
     | { kind: 'start'; to: Meridian.State; events: Meridian.MeridianEvent[] }
     | { kind: 'undo'; to: Meridian.State };
 
-export const cellKey = (p: Position): number => p.row * 4 + p.col;
+export { cellKey } from './meridian-moves';
 
 export type PresetName = keyof typeof Meridian.PRESETS;
 
@@ -51,6 +52,16 @@ const WIN_REASON: Record<Meridian.WinReason, string> = {
 
 const BOT_DELAY_MS = 700;
 
+/** What to pick once a move is named. */
+const KIND_PICK: Record<MoveKind, string> = {
+    evolve: 'pick your lit piece.',
+    attack: 'pick their lit piece.',
+    rune: 'pick a lit empty square.',
+    gem: 'pick a lit empty square (both dice).',
+    warp: 'pick your lit Atom (both dice).',
+    pass: 'confirm it.',
+};
+
 /** The setup remembered from the last visit, or the defaults. */
 function storedSetup(): Setup {
     const saved = readJson<Partial<Setup> | null>(STORAGE.setup, null);
@@ -63,7 +74,8 @@ function storedSetup(): Setup {
 
 /**
  * Game flow for a local Meridian game: setup, history and undo, the bot loop,
- * die selection, targets and the hover preview. Provide one per page.
+ * choosing a move (by name, dice or square), its preview and its confirmation.
+ * Provide one per page.
  *
  * The engine stays the only authority: every move goes through
  * `Meridian.applyAction`. A view that animates sets `busy` while it plays a
@@ -125,17 +137,21 @@ export class MeridianController {
     });
     readonly state = computed<Meridian.State | null>(() => this.history().at(-1) ?? null);
 
-    readonly chosenDieId = signal<number | null>(null);
-    /** Both dice in hand chosen together as a pair, for a Gem or a Warp. */
-    readonly pairChosen = signal(false);
+    /** The dice chosen to act with, by id: none, one die, or both as a pair. Each tap on a die toggles it. */
+    readonly chosenDice = signal<number[]>([]);
+    /** The move named first (Evolve, Attack, …): the board narrows to its targets. */
+    readonly moveKind = signal<MoveKind | null>(null);
+    /** A move name pointed at in the HUD: the board shows its targets until the pointer leaves. */
+    readonly peekKind = signal<MoveKind | null>(null);
+    /**
+     * The move waiting for its confirmation. Tapping or clicking a move stages
+     * it: its preview stays up until a second tap on it, or the context button,
+     * confirms it.
+     */
+    readonly staged = signal<Meridian.Action | null>(null);
     readonly hovered = signal<Position | null>(null);
-    /** A move pointed at outside the board (a Warp's button), previewed like a hovered square. */
+    /** A move pointed at outside the board (a button), previewed like a hovered square. */
     readonly hoveredMove = signal<Meridian.Action | null>(null);
-
-    /** Touch: the move a finger's first tap previewed; a second tap on the same move confirms it. */
-    readonly tapArmed = signal<string | null>(null);
-    /** The kind of pointer that pressed last ('mouse', 'touch' or 'pen'). */
-    private lastPointer = 'mouse';
 
     /** True while a view is still animating the latest change. */
     readonly busy = signal(false);
@@ -143,42 +159,6 @@ export class MeridianController {
     botDelayMs = BOT_DELAY_MS;
 
     private readonly listeners = new Set<(change: MeridianChange) => void>();
-
-    constructor() {
-        // Which kind of pointer made the next click, so a finger's tap can preview first.
-        const note = (e: PointerEvent) => (this.lastPointer = e.pointerType || 'mouse');
-        document.addEventListener('pointerdown', note, { capture: true });
-        inject(DestroyRef).onDestroy(() => document.removeEventListener('pointerdown', note, { capture: true }));
-    }
-
-    /**
-     * A tap or click on a move. A mouse acts at once. A finger's (or pen's)
-     * first tap only previews it (`preview`), like hovering with a mouse; a
-     * second tap on the same move (`key`) acts.
-     */
-    tapMove(key: string, preview: () => void, act: () => void): void {
-        if (this.lastPointer === 'mouse') {
-            act();
-            return;
-        }
-        if (this.tapArmed() === key) {
-            this.tapArmed.set(null);
-            act();
-            return;
-        }
-        this.tapArmed.set(key);
-        preview();
-    }
-
-    /** A tap or click on a square (see `tapMove`); squares without a move to preview act at once. */
-    tapCell(pos: Position): void {
-        const target = this.targets().get(cellKey(pos));
-        if (!target) {
-            this.onCell(pos);
-            return;
-        }
-        this.tapMove(`cell:${cellKey(pos)}`, () => this.hovered.set(pos), () => this.onCell(pos));
-    }
 
     // ─── Whose move ─────────────────────────────────────────────────────────
 
@@ -212,32 +192,37 @@ export class MeridianController {
         return s && s.phase === 'inscribe' && this.canAct() ? Meridian.heldDice(s, s.turn) : [];
     });
 
-    /**
-     * Both dice in hand, when they were chosen together as a pair (two of an
-     * element, an element and a Wild, or two Wilds). While a pair is chosen no
-     * single die is, and the board offers only the pair's moves.
-     */
+    /** The chosen dice still in hand. */
+    private readonly chosenHeld = computed(() => this.heldNow().filter(d => this.chosenDice().includes(d.id)));
+
+    /** Both dice in hand, when they were chosen together as a pair (two of an element, an element and a Wild, or two Wilds). */
     readonly selectedPair = computed<Meridian.Die[] | null>(() => {
-        const s = this.state();
-        const held = this.heldNow();
-        if (!s || !this.pairChosen() || held.length !== 2) return null;
-        return Meridian.pairOf(s, held[0].face, held[1].face) ? held : null;
+        const chosen = this.chosenHeld();
+        return chosen.length === 2 ? chosen : null;
     });
 
-    /** Whether `die` is chosen, alone or as half of the pair. */
+    /** The one die chosen, if exactly one is. */
+    readonly selectedDie = computed<Meridian.Die | null>(() => {
+        const chosen = this.chosenHeld();
+        return chosen.length === 1 ? chosen[0] : null;
+    });
+
+    /** The dice that rise and glow: the ones chosen, and the ones the previewed move would spend. */
+    readonly litDice = computed<ReadonlySet<number>>(() => new Set([...this.chosenHeld().map(d => d.id), ...(this.previewMove()?.dice ?? [])]));
+
+    /** Whether `die` is lit: chosen, or spent by the previewed move. */
     isDieSelected(die: Meridian.Die): boolean {
-        return this.selectedDie()?.id === die.id || !!this.selectedPair()?.some(d => d.id === die.id);
+        return this.litDice().has(die.id);
     }
 
-    /** The chosen die, or the only die left in hand (none while a pair is chosen). */
-    readonly selectedDie = computed<Meridian.Die | null>(() => {
-        if (this.selectedPair()) return null;
-        const held = this.heldNow();
-        const chosen = held.find(d => d.id === this.chosenDieId());
-        return chosen ?? (held.length === 1 ? held[0] : null);
-    });
-
+    /** The element whose squares the chosen die (or pair) plays on, which the board brings forward. */
     readonly armedElement = computed(() => {
+        const s = this.state();
+        const pair = this.selectedPair();
+        if (s && pair) {
+            const fits = Meridian.pairOf(s, pair[0].face, pair[1].face);
+            return fits && fits !== 'any' ? fits : null;
+        }
         const face = this.selectedDie()?.face;
         return face && Meridian.isElement(face) ? face : null;
     });
@@ -254,79 +239,123 @@ export class MeridianController {
         return s && s.phase !== 'game-over' ? Meridian.nextLead(s) : null;
     });
 
-    /** The Warps both dice in hand could make now, one per eligible Atom. */
-    readonly transmutes = computed(() => this.legal().filter(a => a.type === 'transmute'));
+    // ─── Moves ──────────────────────────────────────────────────────────────
 
-    /** The Gems both dice in hand could Cast, one per empty square their pair fits. */
-    readonly builds = computed(() => this.legal().filter(a => a.type === 'build'));
-
-    /** Why two dice in hand can't Cast a Gem: they don't pair. Null otherwise. */
-    readonly pairHint = computed(() => {
+    /** Every move open to the acting human in the act phase, Pass included. */
+    readonly moves = computed<Move[]>(() => {
         const s = this.state();
-        const held = this.heldNow();
-        if (!s || held.length !== 2 || this.builds().length || this.transmutes().length) return null;
-        const open = s.supply[s.turn] > 0 && s.board.flat().some(c => !c.rune && !c.crystal);
-        return open && !Meridian.pairOf(s, held[0].face, held[1].face) ? 'A Gem needs a pair: two of an element, or one with a Wild.' : null;
+        if (!s || s.phase !== 'inscribe' || !this.canAct()) return [];
+        return this.legal()
+            .map(a => toMove(s, a))
+            .filter((m): m is Move => !!m);
     });
 
-    // ─── Board targets and preview ──────────────────────────────────────────
+    /** The Pass open now (it spends every die held), if any. */
+    readonly passMove = computed(() => this.moves().find(m => m.kind === 'pass') ?? null);
 
-    readonly targets = computed(() => {
-        const map = new Map<number, Target>();
+    /**
+     * The move menu: each move open now, in order, with how many squares it
+     * can target with the chosen dice (`count`) and with any dice (`total`).
+     * A move the chosen dice can't make shows dimmed; choosing it lets go of
+     * the dice.
+     */
+    readonly moveMenu = computed(() => {
+        const chosen = this.chosenDice();
+        const all = this.moves();
+        const squares = (list: Move[]) => new Set(list.map(m => (m.target ? cellKey(m.target) : -1))).size;
+        return MOVE_KINDS.map(kind => {
+            const of = all.filter(m => m.kind === kind);
+            return { kind, total: squares(of), count: squares(of.filter(m => fitsDice(m, chosen))) };
+        }).filter(e => e.total > 0);
+    });
+
+    /** The moves on the board for the chosen move (or the one pointed at) and dice. */
+    private readonly candidates = computed(() => {
+        const kind = this.moveKind() ?? this.peekKind();
+        const chosen = this.chosenDice();
+        return this.moves().filter(m => m.target && (!kind || m.kind === kind) && fitsDice(m, chosen));
+    });
+
+    /** Each target square's moves, the one a tap makes first (see `compareMoves`). */
+    readonly squareMoves = computed<ReadonlyMap<number, Move[]>>(() => {
         const s = this.state();
-        const die = this.selectedDie();
+        const map = new Map<number, Move[]>();
         if (!s) return map;
-
-        // The square decides the action: empty squares Cast, pieces are Evolved or
-        // Attacked. Your Atoms a Warp could take are open whether or not a die is
-        // chosen, since a Warp spends both dice. With no die chosen, the empty
-        // squares both dice could Cast a Gem on are open too (with one chosen, an
-        // empty square Casts a Rune).
-        if (!this.heldNow().length) return map;
-        for (const a of this.legal()) {
-            if (die && (a.type === 'place' || a.type === 'target') && a.dieId === die.id) map.set(cellKey(a.target), a);
-            else if (a.type === 'transmute' || (!die && a.type === 'build')) map.set(cellKey(a.target), a);
+        for (const m of this.candidates()) {
+            const k = cellKey(m.target!);
+            const list = map.get(k);
+            if (list) list.push(m);
+            else map.set(k, [m]);
         }
+        for (const list of map.values()) list.sort((a, b) => compareMoves(s, a, b));
         return map;
     });
+
+    /** The move a tap on each target square makes first. */
+    readonly targets = computed<ReadonlyMap<number, Target>>(() => new Map([...this.squareMoves()].map(([k, list]) => [k, list[0].action])));
 
     readonly targetKeys = computed<ReadonlySet<number>>(() => new Set(this.targets().keys()));
 
     /**
-     * What each target square would do: 'inscribe' (a Rune) or 'resonate' (a
-     * Gem, both dice) on an empty square, a piece's effect ('activate', 'forge',
-     * 'strike', 'shatter', 'crack'), or 'transmute' on your Atom.
+     * What each target square's first move does, as its mark: 'inscribe' (a
+     * Rune) or 'resonate' (a Gem) on an empty square, a piece's effect
+     * ('activate', 'forge', 'strike', 'shatter', 'crack'), or 'transmute' on
+     * your Atom.
      */
-    readonly targetKinds = computed<ReadonlyMap<number, string>>(() => {
-        const kinds = new Map<number, string>();
+    readonly targetKinds = computed<ReadonlyMap<number, string>>(() => new Map([...this.squareMoves()].map(([k, list]) => [k, list[0].mark])));
+
+    /** The staged move, while it is still open. */
+    readonly stagedMove = computed<Move | null>(() => {
+        const a = this.staged();
+        if (!a) return null;
+        const id = moveId(a);
+        return this.moves().find(m => m.id === id) ?? null;
+    });
+
+    /** The other moves on the staged move's square (another die, a Gem instead of a Rune…), to switch to. */
+    readonly alternatives = computed<Move[]>(() => {
         const s = this.state();
-        const die = this.selectedDie();
-        if (!s) return kinds;
-        for (const [key, action] of this.targets()) {
-            if (action.type === 'transmute') kinds.set(key, 'transmute');
-            else if (action.type === 'build') kinds.set(key, 'resonate');
-            else if (!die) continue;
-            else if (action.type === 'place') kinds.set(key, 'inscribe');
-            else if (action.type === 'target') {
-                const effect = Meridian.targetEffect(s, s.turn, die.face, s.board[action.target.row][action.target.col]);
-                if (effect) kinds.set(key, effect);
-            }
-        }
-        return kinds;
+        const m = this.stagedMove();
+        if (!s || !m?.target) return [];
+        const k = cellKey(m.target);
+        const same = faceKey(s, m);
+        const others = this.moves()
+            .filter(x => x.target && cellKey(x.target) === k && faceKey(s, x) !== same)
+            .sort((a, b) => compareMoves(s, a, b));
+        return distinctMoves(s, others);
     });
 
     /** The move the hovered square (or button) would make, if it makes one. */
     readonly hoveredAction = computed<Meridian.Action | null>(() => {
         const move = this.hoveredMove();
-        if (move && this.legal().some(a => JSON.stringify(a) === JSON.stringify(move))) return move;
+        if (move && this.moves().some(m => m.id === moveId(move))) return move;
         const h = this.hovered();
         return (h ? this.targets().get(cellKey(h)) : undefined) ?? null;
     });
 
-    /** The position after the hovered move, used to preview its effects. */
+    /** The move previewed: the staged one, else the one pointed at. */
+    readonly previewAction = computed<Meridian.Action | null>(() => this.stagedMove()?.action ?? this.hoveredAction());
+
+    readonly previewMove = computed<Move | null>(() => {
+        const s = this.state();
+        const a = this.previewAction();
+        return s && a ? toMove(s, a) : null;
+    });
+
+    /** The context button: it confirms the staged move, or else offers the Pass. */
+    readonly contextAction = computed<{ mode: 'confirm' | 'pass'; move: Move; label: string } | null>(() => {
+        const s = this.state();
+        if (!s) return null;
+        const staged = this.stagedMove();
+        if (staged) return { mode: 'confirm', move: staged, label: `Confirm · ${moveTitle(s, staged)}` };
+        const pass = this.passMove();
+        return pass ? { mode: 'pass', move: pass, label: moveTitle(s, pass) } : null;
+    });
+
+    /** The position after the previewed move, used to show its effects. */
     readonly preview = computed(() => {
         const s = this.state();
-        const action = this.hoveredAction();
+        const action = this.previewAction();
         if (!s || !action) return null;
         try {
             return Meridian.applyAction(s, action);
@@ -374,36 +403,37 @@ export class MeridianController {
         const who = this.setup().mode === 'bot' && !this.isBotTurn() ? 'You' : Meridian.sideName(s.turn);
         if (this.isBotTurn()) return `${Meridian.sideName(s.turn)} (bot) is thinking…`;
         if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
-        return this.diePrompt(s, who, this.selectedDie());
+        return this.actPrompt(s, who);
     });
 
     /**
-     * The prompt for the act phase: one die Casts a Rune, Evolves your piece or Attacks
-     * theirs (on its element's squares; a Wild anywhere); a pair Casts a Gem.
+     * The prompt for the act phase, from the most specific choice down: the
+     * staged move (confirm it), the move named (pick its target), the dice
+     * chosen (what they do), or nothing yet (pick a move).
      */
-    private diePrompt(s: Meridian.State, who: string, die: Meridian.Die | null): string {
+    private actPrompt(s: Meridian.State, who: string): string {
+        const staged = this.stagedMove();
+        if (staged) {
+            const dice = staged.kind === 'pass' ? `, spending ${diceText(s, staged)}` : ` with ${diceText(s, staged)}`;
+            return `${who}: ${moveTitle(s, staged)}${dice}. Confirm it, or pick another move.`;
+        }
+        const kind = this.moveKind();
         const pair = this.selectedPair();
+        const die = this.selectedDie();
+        const dice = pair ? ' with the pair' : die ? ` with the ${Meridian.faceName(die.face)} die` : '';
+        if (kind) return `${who}: ${MOVE_NAME[kind]}${dice}: ${KIND_PICK[kind]}`;
         if (pair) {
-            const fits = Meridian.pairOf(s, pair[0].face, pair[1].face)!;
-            const name = fits === 'any' ? 'Wild' : Meridian.faceName(fits);
-            const where = fits === 'any' || !s.options.castOnElement ? 'an empty square' : `an empty ${name} square`;
-            const moves = [this.builds().length ? `tap ${where} to Cast a Gem` : '', this.transmutes().length ? 'tap a marked Atom to Warp it' : ''].filter(Boolean);
-            const what = moves.length ? `${moves.join(', or ')}.` : `no ${where.replace(/^an /, '')} or Rune left for a Gem.`;
-            return `${who}: ${name} pair: ${what} Tap a die to use it alone.`;
+            const fits = Meridian.pairOf(s, pair[0].face, pair[1].face);
+            const name = fits === 'any' ? 'Wild' : fits ? Meridian.faceName(fits) : '';
+            return `${who}: ${name} pair: Cast a Gem or Warp on a lit square. Tap a die to let it go.`;
         }
-        const held = this.heldNow();
-        const pairable = held.length === 2 && !!Meridian.pairOf(s, held[0].face, held[1].face);
-        if (!die) {
-            const gem = this.builds().length ? ' One die Casts a Rune; tap a marked square to Cast a Gem with both.' : '';
-            const warp = this.transmutes().length ? ' Or tap a marked Atom to Warp it (both dice).' : '';
-            const hint = this.pairHint() ? ` ${this.pairHint()}` : '';
-            return `${who}: choose a die.${gem}${warp}${hint}`;
+        if (die) {
+            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere. Tap it again to let it go.`;
+            const name = Meridian.faceName(die.face);
+            if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Evolve yours or Attack theirs on ${name}.`;
+            return `${who}: ${name}: Cast a Rune, Evolve yours or Attack theirs, on ${name} squares.`;
         }
-        const choosePair = pairable ? ' Tap your other die to Cast a Gem with the pair.' : '';
-        if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere.${choosePair}`;
-        const name = Meridian.faceName(die.face);
-        if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Evolve yours or Attack theirs on ${name}.${choosePair}`;
-        return `${who}: ${name}: Cast a Rune, Evolve yours or Attack theirs, on ${name} squares.${choosePair}`;
+        return `${who}: pick a move, a die or a lit square.`;
     }
 
     readonly showVictory = computed(
@@ -443,25 +473,77 @@ export class MeridianController {
     }
 
     /**
-     * Choosing dice: the die you tap is the one you get. Tapped while your
-     * other die is chosen, it joins it as a pair when the two match (two of an
-     * element, an element and a Wild, or two Wilds), and otherwise takes
-     * its place. Tapping a die of a chosen pair chooses that die alone; tapping
-     * the chosen die alone puts it down.
+     * Each tap on a die toggles it. Tapped while your other die is chosen, it
+     * joins it as a pair when the two match (two of an element, an element
+     * and a Wild, or two Wilds), and otherwise takes its place. Tapping a
+     * chosen die lets it go, back to none.
      */
     onHandDie(die: Meridian.Die): void {
         const s = this.state();
         if (!s || !this.heldNow().some(d => d.id === die.id)) return;
-        const pair = this.selectedPair();
-        const current = this.selectedDie();
-        if (pair) {
-            this.pairChosen.set(false);
-            this.chosenDieId.set(die.id);
-        } else if (current && current.id !== die.id && Meridian.pairOf(s, current.face, die.face)) {
-            this.pairChosen.set(true);
-        } else {
-            this.chosenDieId.set(current?.id === die.id && this.heldNow().length > 1 ? null : die.id);
+        const chosen = this.chosenHeld();
+        let next: number[];
+        if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);
+        else if (chosen.length === 1 && Meridian.pairOf(s, chosen[0].face, die.face)) next = [chosen[0].id, die.id];
+        else next = [die.id];
+        this.chosenDice.set(next);
+        // Drop what the new dice can't do: the staged move, then the move named.
+        const staged = this.stagedMove();
+        if (staged && !fitsDice(staged, next)) this.staged.set(null);
+        const kind = this.moveKind();
+        if (kind && !this.moves().some(m => m.kind === kind && fitsDice(m, next))) this.moveKind.set(null);
+    }
+
+    /**
+     * Names a move first (choosing it again puts it down). Dice that can't make
+     * it are let go; with a single target it is staged at once. A Pass is
+     * staged straight away.
+     */
+    chooseKind(kind: MoveKind | null): void {
+        this.peekKind.set(null);
+        if (kind === 'pass') {
+            const pass = this.passMove();
+            if (pass) this.stage(pass.action);
+            return;
         }
+        if (!kind || this.moveKind() === kind) {
+            this.moveKind.set(null);
+            return;
+        }
+        this.moveKind.set(kind);
+        if (!this.moves().some(m => m.kind === kind && fitsDice(m, this.chosenDice()))) this.chosenDice.set([]);
+        const staged = this.stagedMove();
+        if (staged && staged.kind !== kind) this.staged.set(null);
+        const open = this.candidates();
+        if (open.length === 1) this.stage(open[0].action);
+    }
+
+    /** Stages `action`: its preview stays up until it is confirmed or put down. */
+    stage(action: Meridian.Action): void {
+        if (!this.moves().some(m => m.id === moveId(action))) return;
+        this.staged.set(action);
+        this.hoveredMove.set(null);
+    }
+
+    /** Makes the staged move. */
+    confirm(): void {
+        const m = this.stagedMove();
+        if (m) this.commit(m.action);
+    }
+
+    /** The context button: confirms the staged move, or stages the Pass. */
+    onContext(): void {
+        const c = this.contextAction();
+        if (!c) return;
+        if (c.mode === 'confirm') this.confirm();
+        else this.stage(c.move.action);
+    }
+
+    /** One step back (Esc): puts down the staged move, else the move named, else the dice. */
+    back(): void {
+        if (this.staged()) this.staged.set(null);
+        else if (this.moveKind()) this.moveKind.set(null);
+        else this.chosenDice.set([]);
     }
 
     isHandDieClickable(die: Meridian.Die): boolean {
@@ -472,9 +554,21 @@ export class MeridianController {
         return this.canAct() && this.state()?.phase === 'draft' && die.owner === null;
     }
 
-    onCell(pos: Position): void {
-        const target = this.targets().get(cellKey(pos));
-        if (target) this.commit(target);
+    /**
+     * A tap or click on a square: the staged move's own square confirms it;
+     * another target square stages its first move; any other square puts the
+     * staged move down.
+     */
+    onCell(pos: Position | null): void {
+        const k = pos ? cellKey(pos) : null;
+        const staged = this.stagedMove();
+        if (staged?.target && k !== null && cellKey(staged.target) === k) {
+            this.confirm();
+            return;
+        }
+        const list = k === null ? undefined : this.squareMoves().get(k);
+        if (list) this.stage(list[0].action);
+        else this.staged.set(null);
     }
 
     undo(): void {
@@ -669,10 +763,11 @@ export class MeridianController {
     }
 
     private clearSelection(): void {
-        this.chosenDieId.set(null);
-        this.pairChosen.set(false);
+        this.chosenDice.set([]);
+        this.moveKind.set(null);
+        this.peekKind.set(null);
+        this.staged.set(null);
         this.hovered.set(null);
         this.hoveredMove.set(null);
-        this.tapArmed.set(null);
     }
 }

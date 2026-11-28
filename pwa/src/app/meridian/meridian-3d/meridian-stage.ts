@@ -13,8 +13,8 @@ import {
     signal,
     viewChild,
 } from '@angular/core';
-import { Meridian, Position } from 'axis-models';
-import { cellKey, MeridianChange, MeridianController, Target } from '../meridian.controller';
+import { Position } from 'axis-models';
+import { cellKey, MeridianChange, MeridianController } from '../meridian.controller';
 import type { CellMark } from './world/board-view';
 import { ACTION_COLOR } from './world/mark-colors';
 import { Interaction, MeridianWorld, PulseShape, WorldChange } from './world/world';
@@ -27,7 +27,7 @@ export interface Banner {
 /** The target kinds (from `targetKinds`), each with its own mark and color (`mark-colors.ts`). */
 const KIND_MARKS = new Set<string>(['inscribe', 'resonate', 'activate', 'forge', 'strike', 'shatter', 'crack', 'transmute']);
 
-const markOf = (t: Target | undefined, kind?: string): CellMark | null => (!t ? null : kind && KIND_MARKS.has(kind) ? (kind as CellMark) : 'target');
+const markOf = (kind: string): CellMark => (KIND_MARKS.has(kind) ? (kind as CellMark) : 'target');
 
 const toWorldChange = (change: MeridianChange): WorldChange => ({
     kind: change.kind,
@@ -38,7 +38,8 @@ const toWorldChange = (change: MeridianChange): WorldChange => ({
 /**
  * Owns the 3D canvas. The world renders in its own animation loop, outside
  * Angular change detection; this component feeds it the controller's
- * selection state and every change, and turns taps back into controller calls.
+ * selection state and every change, and turns taps back into controller calls
+ * (a first tap on a square stages its move, a second makes it).
  */
 @Component({
     selector: 'app-meridian-stage',
@@ -64,7 +65,6 @@ export class MeridianStage {
 
     readonly narration = output<string>();
     readonly banner = output<Banner>();
-    readonly touchArmed = output<boolean>();
     readonly failed = output<string>();
 
     private world: MeridianWorld | null = null;
@@ -73,20 +73,18 @@ export class MeridianStage {
     private readonly interaction = computed<Interaction>(() => {
         const g = this.game;
         const s = g.state();
-        const die = g.selectedDie();
         const marks = new Map<number, CellMark>();
-        const kinds = g.targetKinds();
-        for (const [k, t] of g.targets()) marks.set(k, markOf(t, kinds.get(k))!);
-        // Your Atoms a Warp could take are marked even before a die is chosen.
-        const transmute = new Set(this.transmutes().map(a => cellKey(a.target)));
-        if (!die) for (const k of transmute) marks.set(k, 'transmute');
+        for (const [k, kind] of g.targetKinds()) marks.set(k, markOf(kind));
+        // Your Atoms a Warp could take glow on the board.
+        const transmute = new Set<number>();
+        for (const [k, list] of g.squareMoves()) if (list.some(m => m.kind === 'warp')) transmute.add(k);
         // An empty square is a Cast, whatever the die, so it wears the Cast color.
         const markColor = ACTION_COLOR.inscribe;
 
         const clickableDice = new Set<number>();
         for (const d of s?.dice ?? []) if (g.isPoolDieClickable(d) || g.isHandDieClickable(d)) clickableDice.add(d.id);
 
-        const action = g.hoveredAction();
+        const action = g.previewAction();
         const preview = g.preview();
         // The pulse the hovered move fires, ray by ray, straight from the engine's result.
         let pulse: PulseShape | null = null;
@@ -100,11 +98,11 @@ export class MeridianStage {
             marks,
             transmute,
             markColor,
-            hovered: g.hovered(),
+            // The staged move's square stays lit as if hovered.
+            hovered: g.stagedMove()?.target ?? g.hovered(),
             armed: g.armedElement(),
             clickableDice,
-            selectedDie: die?.id ?? null,
-            pairDice: g.selectedPair()?.map(d => d.id) ?? [],
+            litDice: [...g.litDice()],
             preview:
                 s && action && preview
                     ? {
@@ -126,13 +124,6 @@ export class MeridianStage {
         };
     });
 
-    /** The Warps open to the human now (both dice in hand). */
-    private readonly transmutes = computed(() => (this.game.canAct() ? this.game.transmutes() : []));
-
-    private transmuteAt(p: Position): Meridian.Action | null {
-        return this.transmutes().find(a => a.target.row === p.row && a.target.col === p.col) ?? null;
-    }
-
     constructor() {
         const destroyRef = inject(DestroyRef);
         const unsubscribe = this.game.onChange(change => this.world?.enqueue(toWorldChange(change)));
@@ -144,13 +135,11 @@ export class MeridianStage {
                 try {
                     this.world = new MeridianWorld(this.canvas().nativeElement, {
                         busy: b => this.game.busy.set(b),
-                        hoverCell: p => this.onHover(p),
-                        tapCell: p => this.onCell(p),
-                        markAt: p => this.interaction().marks.get(cellKey(p)) ?? null,
+                        hoverCell: p => this.game.hovered.set(p),
+                        tapCell: p => this.game.onCell(p),
                         tapDie: id => this.onDie(id),
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
-                        touchPreview: armed => this.touchArmed.emit(armed),
                     });
                 } catch (e) {
                     console.error('Meridian 3D could not start', e);
@@ -204,24 +193,6 @@ export class MeridianStage {
             this.world = null;
             this.game.busy.set(false);
         });
-    }
-
-    /**
-     * With no die chosen, hovering one of your marked Atoms previews its Warp
-     * (both dice) like any hovered square.
-     */
-    private onHover(p: Position | null): void {
-        const g = this.game;
-        g.hovered.set(p);
-        // With a die chosen the square itself carries the Warp, so only an unchosen hand needs the stand-in.
-        const transmute = p && !g.selectedDie() ? this.transmuteAt(p) : null;
-        if (transmute) g.hoveredMove.set(transmute);
-        else if (g.hoveredMove()?.type === 'transmute') g.hoveredMove.set(null);
-    }
-
-    /** Taps go to the controller (its targets include Warps and Gem Casts with no single die chosen). */
-    private onCell(p: Position): void {
-        this.game.onCell(p);
     }
 
     private onDie(id: number): void {

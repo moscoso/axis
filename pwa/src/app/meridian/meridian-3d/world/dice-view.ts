@@ -217,10 +217,10 @@ class DieMesh {
  * The dice are black stone with gold chamfers; each face's engraved glyph is
  * filled with its element's enamel and light. At rest the rolled face carries
  * the light; while tumbling every face glows dimly; a die you can take
- * breathes, a hovered one rises, the selected one rises further over a
- * turning sigil, and a spent one dims and sinks into its socket. A chosen die
- * (or both dice of a chosen pair) also turns slowly on its top face, sways,
- * and glows through every face with a slow pulse.
+ * breathes, a hovered one rises, a lit one (chosen, or spent by the move
+ * previewed) rises further over a turning sigil, and a spent one dims and
+ * sinks into its socket. A lit die, alone or one of a pair, also turns slowly
+ * on its top face, sways, and glows through every face with a slow pulse.
  */
 export class DiceView {
     readonly group = new THREE.Group();
@@ -235,11 +235,10 @@ export class DiceView {
     private readonly list: DieMesh[] = [];
     private layout!: Layout;
     private clickable = new Set<number>();
-    private selected: number | null = null;
+    /** The lit dice: chosen, or spent by the move previewed. A pair lights both, each over its own sigil. */
+    private lit: ReadonlySet<number> = new Set();
     private readonly swayQ = new THREE.Quaternion();
     private readonly swayE = new THREE.Euler();
-    /** Both dice of a chosen pair: they rise together, without the single die's sigil. */
-    private paired: ReadonlySet<number> = new Set();
     private hovered: number | null = null;
     private time = 0;
     /** Plays the throw and the clatter, timed to the physics. */
@@ -266,13 +265,17 @@ export class DiceView {
         dark: this.poolMaterial(RUNE_GLOW.dark),
     };
     private floor: { material: THREE.MeshStandardMaterial; maps: SurfaceMaps } | null = null;
-    private readonly sigil: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    private sigilFor: DieMesh | null = null;
+    /** One turning sigil per lit die (a hand holds two at most), each easing in and out under its die. */
+    private readonly sigils: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; for: DieMesh | null }[] = [];
 
     constructor() {
         this.computeFaceOrientations();
         this.group.add(this.furniture);
-        this.sigil = new THREE.Mesh(
+        for (let i = 0; i < 2; i++) this.sigils.push({ mesh: this.makeSigil(), for: null });
+    }
+
+    private makeSigil(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+        const sigil = new THREE.Mesh(
             this.kit.decal,
             new THREE.MeshBasicMaterial({
                 map: sigilTexture(),
@@ -286,10 +289,11 @@ export class DiceView {
                 polygonOffsetUnits: -4,
             })
         );
-        this.sigil.scale.setScalar(1.25);
-        this.sigil.renderOrder = 3;
-        this.sigil.visible = false;
-        this.group.add(this.sigil);
+        sigil.scale.setScalar(1.25);
+        sigil.renderOrder = 3;
+        sigil.visible = false;
+        this.group.add(sigil);
+        return sigil;
     }
 
     private poolMaterial(color: string): THREE.MeshBasicMaterial {
@@ -485,7 +489,7 @@ export class DiceView {
 
     private remove(die: DieMesh): void {
         this.group.remove(die.mesh, die.pool, die.shade);
-        if (this.sigilFor === die) this.sigilFor = null;
+        for (const sigil of this.sigils) if (sigil.for === die) sigil.for = null;
         die.dispose();
         this.dice.delete(die.id);
         this.list.splice(this.list.indexOf(die), 1);
@@ -640,11 +644,10 @@ export class DiceView {
         return [...this.dice.values()].map(d => d.mesh);
     }
 
-    setInteraction(clickable: Set<number>, selected: number | null, hovered: number | null, paired: ReadonlySet<number> = new Set()): void {
+    setInteraction(clickable: Set<number>, lit: ReadonlySet<number>, hovered: number | null): void {
         this.clickable = clickable;
-        this.selected = selected;
+        this.lit = lit;
         this.hovered = hovered;
-        this.paired = paired;
     }
 
     /** Lights the rack of the player whose decision it is (null: nobody). */
@@ -672,12 +675,10 @@ export class DiceView {
         this.trayInlay.emissiveIntensity = 0.9 * p;
         if (this.floor) this.floor.material.emissiveIntensity = 0.32 * p;
 
-        let sigilTarget: DieMesh | null = null;
         for (const die of this.list) {
-            const selected = this.selected === die.id || this.paired.has(die.id);
+            const selected = this.lit.has(die.id);
             const clickable = this.clickable.has(die.id);
             const hovered = clickable && this.hovered === die.id;
-            if (this.selected === die.id) sigilTarget = die;
             const bob = selected && !reducedMotion ? Math.sin(this.time * 2.2) * 0.025 : 0;
             const lift = (selected ? 0.3 + bob : hovered ? 0.13 : 0) - (die.used ? 0.2 : 0);
             die.lift += (lift - die.lift) * Math.min(1, dt * 10);
@@ -738,16 +739,26 @@ export class DiceView {
             die.pool.visible = die.pool.material.opacity > 0.003 && die.mesh.visible;
         }
 
-        // A slowly turning sigil under the selected die.
-        if (sigilTarget) this.sigilFor = sigilTarget;
-        const s = this.sigilFor;
-        const mat = this.sigil.material;
-        mat.opacity += ((sigilTarget ? 0.55 : 0) - mat.opacity) * Math.min(1, dt * 8);
-        this.sigil.visible = !!s && mat.opacity > 0.01;
-        if (s) {
-            this.sigil.position.set(s.mesh.position.x, s.floorY + 0.004, s.mesh.position.z);
-            if (!reducedMotion) this.sigil.rotation.y += dt * 0.35;
+        // A slowly turning sigil under each lit die. A sigil stays with its die
+        // while it is lit and fades where it was once it is let go; a newly lit
+        // die takes the faintest free sigil.
+        const isLit = (die: DieMesh | null) => !!die && this.lit.has(die.id) && this.dice.get(die.id) === die;
+        for (const die of this.list) {
+            if (!this.lit.has(die.id) || this.sigils.some(sg => sg.for === die)) continue;
+            const free = this.sigils.filter(sg => !isLit(sg.for)).sort((a, b) => a.mesh.material.opacity - b.mesh.material.opacity)[0];
+            if (free) free.for = die;
         }
+        this.sigils.forEach(sigil => {
+            const on = isLit(sigil.for);
+            const mat = sigil.mesh.material;
+            mat.opacity += ((on ? 0.55 : 0) - mat.opacity) * Math.min(1, dt * 8);
+            const s = sigil.for;
+            sigil.mesh.visible = !!s && mat.opacity > 0.01;
+            if (s) {
+                sigil.mesh.position.set(s.mesh.position.x, s.floorY + 0.004, s.mesh.position.z);
+                if (!reducedMotion) sigil.mesh.rotation.y += dt * 0.35;
+            }
+        });
     }
 
     dispose(): void {
@@ -758,7 +769,9 @@ export class DiceView {
             this.floor.material.dispose();
             disposeMaps(this.floor.maps);
         }
-        this.sigil.material.map?.dispose();
-        this.sigil.material.dispose();
+        for (const { mesh } of this.sigils) {
+            mesh.material.map?.dispose();
+            mesh.material.dispose();
+        }
     }
 }

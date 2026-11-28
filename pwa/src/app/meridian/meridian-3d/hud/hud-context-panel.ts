@@ -1,36 +1,40 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Meridian } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
-import { ACTION_COLOR } from '../world/mark-colors';
+import { diceText, distinctMoves, Move, MOVE_ICON, MOVE_MARK, MOVE_NAME, MoveKind, moveTitle } from '../../meridian-moves';
+import { ACTION_COLOR, actionColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudLaneTrack } from './hud-lane-track';
 import { HudMoveSummary } from './hud-move-summary';
-import { dieBrief, dieDetail, faceColor, gemText, summarize, transmuteText } from './hud-text';
+import { dieBrief, dieDetail, faceColor, summarize } from './hud-text';
 
-type Mode = 'draft' | 'hand' | 'die' | 'last';
+type Mode = 'draft' | 'act' | 'last';
+
+/** What each move does, in a line, for the move list. */
+const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
+    evolve: () => 'One die: your Rune → Gem or Gem → Atom, on its element. Then it pulses.',
+    attack: o => `One die: their piece one tier down, on its element (a Rune breaks). ${o.strikeRift} Force each.`,
+    rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
+    gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
+    warp: o => `Both dice sacrifice your Atom for ${o.transmuteRift} Force.`,
+    pass: o => `Spend every die you hold for ${o.passForce} Force each.`,
+};
+
+/** What an Evolve or Attack does to its piece, for the target list. */
+const RESULT: Record<string, string> = {
+    activate: 'Rune → Gem',
+    forge: 'Gem → Atom',
+    strike: 'Gem → Rune',
+    shatter: 'Rune breaks',
+    crack: 'Atom → Gem',
+};
 
 /**
- * The selected die's target kinds, in the order the legend lists them, each
- * in its action's color (`mark-colors.ts`). Every climb is an Evolve and every
- * knock-down an Attack, with its result; a plain Cast's swatch is dimmed, as
- * its squares are on the board.
- */
-const LEGEND: { kind: string; label: string; color: string; dim?: boolean }[] = [
-    { kind: 'inscribe', label: 'Cast · Rune', color: ACTION_COLOR.inscribe, dim: true },
-    { kind: 'activate', label: 'Evolve · Rune → Gem', color: ACTION_COLOR.activate },
-    { kind: 'forge', label: 'Evolve · Gem → Atom', color: ACTION_COLOR.forge },
-    { kind: 'strike', label: 'Attack · Gem → Rune', color: ACTION_COLOR.strike },
-    { kind: 'shatter', label: 'Attack · breaks', color: ACTION_COLOR.shatter },
-    { kind: 'crack', label: 'Attack · Atom → Gem', color: ACTION_COLOR.crack },
-    { kind: 'transmute', label: 'Warp', color: ACTION_COLOR.transmute },
-];
-
-/**
- * The right-hand panel of the 3D HUD, where the empty tray would be: the dice
- * on offer, the selected die and what it does, the pair's Gem and Warps, and
- * the engine's preview of the hovered move. While the human can't act it
- * shrinks to the last move.
+ * The right-hand panel of the 3D HUD: the dice on offer in the draft; in the
+ * act phase your moves by name, then the chosen move's targets, and the
+ * preview of the move pointed at or staged, with the other moves on its
+ * square to switch to. While the human can't act it shrinks to the last move.
  */
 @Component({
     selector: 'app-hud-context-panel',
@@ -42,14 +46,11 @@ const LEGEND: { kind: string; label: string; color: string; dim?: boolean }[] = 
 })
 export class HudContextPanel {
     readonly game = inject(MeridianController);
-    /** A touch tap previewed a square and waits for a second tap. */
-    readonly touchArmed = input(false);
 
     readonly faceColor = faceColor;
     readonly faceName = Meridian.faceName;
     readonly laneText = Meridian.laneText;
-    /** Warp buttons wear the action's color, whatever the pair's element. */
-    readonly warpColor = ACTION_COLOR.transmute;
+    readonly moveName = MOVE_NAME;
     private readonly canHover = window.matchMedia?.('(hover: hover)').matches ?? true;
 
     readonly last = computed(() => summarize(this.game.state()?.lastEvents));
@@ -58,17 +59,15 @@ export class HudContextPanel {
         const s = this.game.state();
         if (!s) return null;
         if (this.game.canAct() && s.phase === 'draft') return 'draft';
-        if (this.game.canAct() && s.phase === 'inscribe') return this.game.selectedDie() ? 'die' : 'hand';
+        if (this.game.canAct() && s.phase === 'inscribe') return 'act';
         return this.last() ? 'last' : null;
     });
 
-    /** The pool (draft) or the dice in hand, each with what it would do. */
+    /** The pool in the draft, each die with what it would do. */
     readonly choices = computed(() => {
         const s = this.game.state();
-        const mode = this.mode();
-        if (!s || (mode !== 'draft' && mode !== 'hand')) return [];
-        const dice = mode === 'draft' ? this.game.pool() : this.game.heldNow();
-        return dice.map(die => ({ die, name: Meridian.faceName(die.face), brief: dieBrief(s, die.face) }));
+        if (!s || this.mode() !== 'draft') return [];
+        return this.game.pool().map(die => ({ die, name: Meridian.faceName(die.face), brief: dieBrief(s, die.face) }));
     });
 
     /** Draft: the order the dice will then be used in. */
@@ -77,59 +76,73 @@ export class HudContextPanel {
         return s ? Meridian.inscribeOrder(s).map(Meridian.sideName).join(' · ') : '';
     });
 
+    /** The one die chosen, with what it does, while no move is named. */
     readonly die = computed(() => {
         const s = this.game.state();
-        const die = this.mode() === 'die' ? this.game.selectedDie() : null;
+        const die = this.mode() === 'act' && !this.game.moveKind() ? this.game.selectedDie() : null;
         if (!s || !die) return null;
-        return {
-            face: die.face,
-            title: `${Meridian.faceName(die.face)} die`,
-            lines: dieDetail(s, die.face),
-            // The other die in hand, unless it shows the same face.
-            other: this.game.heldNow().find(d => d.id !== die.id && d.face !== die.face) ?? null,
-        };
+        return { face: die.face, title: `${Meridian.faceName(die.face)} die`, lines: dieDetail(s, die.face) };
+    });
+
+    /** Every move open now by name, Pass included, with its count for the chosen dice. */
+    readonly rows = computed(() => {
+        const s = this.game.state();
+        if (!s || this.mode() !== 'act') return [];
+        return this.game.moveMenu().map(k => ({
+            ...k,
+            name: MOVE_NAME[k.kind],
+            icon: MOVE_ICON[k.kind],
+            color: actionColor(MOVE_MARK[k.kind]) ?? '#ffffff',
+            brief: BRIEF[k.kind](s.options),
+        }));
+    });
+
+    /** The named move's targets for the chosen dice, each with the dice it spends. */
+    readonly targets = computed(() => {
+        const s = this.game.state();
+        const kind = this.game.moveKind();
+        if (!s || !kind || this.mode() !== 'act') return [];
+        const staged = this.game.stagedMove()?.id;
+        const list: { move: Move; square: string; result: string; faces: Meridian.Face[]; color: string; staged: boolean; aria: string }[] = [];
+        for (const moves of this.game.squareMoves().values()) {
+            // Two same-faced dice make the same move: list it once.
+            for (const move of distinctMoves(s, moves)) {
+                if (move.kind !== kind) continue;
+                const faces = move.dice.map(id => s.dice.find(d => d.id === id)!.face);
+                list.push({
+                    move,
+                    square: Meridian.coordName(move.target!),
+                    result: RESULT[move.mark] ?? '',
+                    faces,
+                    color: actionColor(move.mark) ?? '#ffffff',
+                    staged: move.id === staged,
+                    aria: `${moveTitle(s, move)} with ${diceText(s, move)}`,
+                });
+            }
+        }
+        return list.sort((a, b) => a.square.localeCompare(b.square) || a.faces.length - b.faces.length);
     });
 
     readonly preview = computed(() => summarize(this.game.preview()?.lastEvents));
 
-    /** The selected die's targets by kind, in the colors of the board's marks. */
-    readonly legend = computed(() => {
-        const die = this.game.selectedDie();
-        if (!die || this.mode() !== 'die') return [];
-        const counts = new Map<string, number>();
-        for (const kind of this.game.targetKinds().values()) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-        return LEGEND.filter(l => counts.get(l.kind)).map(l => ({ ...l, count: counts.get(l.kind)! }));
+    /** The previewed move in words, in its action's color. */
+    readonly previewTitle = computed(() => {
+        const s = this.game.state();
+        const m = this.game.previewMove();
+        if (!s || !m) return null;
+        const text = m.kind === 'pass' ? `${moveTitle(s, m)}, spending ${diceText(s, m)}` : `${moveTitle(s, m)} with ${diceText(s, m)}`;
+        return { text, color: m.kind === 'pass' ? ACTION_COLOR.push : (actionColor(m.mark) ?? '#ffffff'), staged: !!this.game.stagedMove() };
     });
 
-    /** Warps open to the dice in hand (both), one per eligible Atom. */
-    readonly transmute = computed(() => {
+    /** The other moves on the staged move's square, to switch to. */
+    readonly alternatives = computed(() => {
         const s = this.game.state();
-        const list = this.game.canAct() ? this.game.transmutes() : [];
-        if (!s || !list.length || (this.mode() !== 'hand' && this.mode() !== 'die')) return null;
-        const first = list[0];
-        const held = this.game.heldNow();
-        const fits = held.length === 2 ? Meridian.pairOf(s, held[0].face, held[1].face) : null;
-        const element = s.board[first.target.row][first.target.col].region;
-        return {
-            text: transmuteText(s, fits ?? element),
-            targets: list.map(action => ({ action, name: Meridian.coordName(action.target) })),
-        };
-    });
-
-    /**
-     * With no die chosen, how both dice in hand Cast a Gem as a pair. The
-     * board marks every square it fits, so there are no buttons; with one die
-     * chosen the marked squares Cast Runes and the die's own lines say how to
-     * Cast a Gem.
-     */
-    readonly gem = computed(() => {
-        const s = this.game.state();
-        const list = this.game.canAct() ? this.game.builds() : [];
-        if (!s || !list.length || this.mode() !== 'hand') return null;
-        const first = list[0];
-        const held = this.game.heldNow();
-        const fits = held.length === 2 ? Meridian.pairOf(s, held[0].face, held[1].face) : null;
-        return gemText(s, fits ?? s.board[first.target.row][first.target.col].region);
+        if (!s) return [];
+        return this.game.alternatives().map(move => ({
+            move,
+            label: `${MOVE_NAME[move.kind]} with ${diceText(s, move)}`,
+            color: actionColor(move.mark) ?? '#ffffff',
+        }));
     });
 
     /** The Force track, when the previewed move moves it. */
@@ -141,26 +154,21 @@ export class HudContextPanel {
     });
 
     readonly hint = computed(() => {
-        if (!this.die()) return '';
-        if (this.game.targets().size === 0) return 'No square for this die.';
-        if (!this.canHover) return 'Tap a lit square to preview, again to confirm.';
-        return 'Hover a lit square to preview it.';
+        const staged = this.game.stagedMove();
+        if (staged?.kind === 'pass') return this.canHover ? 'Confirm below. Esc puts it down.' : 'Confirm below, or × to put it down.';
+        if (staged) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
+        if (!this.game.targets().size) return this.game.moveKind() ? 'No target for this move with these dice.' : '';
+        return this.canHover ? 'Hover a lit square to preview it, click to choose it.' : 'Tap a lit square to preview it.';
     });
 
-    /** For `tapMove`: previews a Warp, as hovering its button does. */
-    previewMove(action: Meridian.Action): () => void {
-        return () => this.game.hoveredMove.set(action);
-    }
-
-    /** For `tapMove`: makes the Warp. The board's targets include Warps with or without a chosen die. */
-    commit(action: Meridian.Action): () => void {
-        return () => {
-            if (action.type === 'transmute') this.game.onCell(action.target);
-        };
+    /** Pointing at a move's row shows its targets on the board; at the Pass, its Force move. */
+    peek(kind: MoveKind | null): void {
+        this.game.peekKind.set(kind === 'pass' ? null : kind);
+        if (kind === 'pass') this.game.hoveredMove.set(this.game.passMove()?.action ?? null);
+        else if (this.game.hoveredMove()?.type === 'pass') this.game.hoveredMove.set(null);
     }
 
     pick(die: Meridian.Die): void {
-        if (this.mode() === 'draft') this.game.onPoolDie(die);
-        else this.game.onHandDie(die);
+        this.game.onPoolDie(die);
     }
 }

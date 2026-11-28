@@ -18,11 +18,15 @@
                 <li><b>Pulses</b>: every piece charges along + and attacks along ×. <b>+</b> Evolves your pieces one tier (Rune → Gem → Atom). <b>×</b> attacks their pieces of a <b>lower tier</b> only: a Rune's × does nothing, a Gem's knocks Runes, an Atom's knocks Gems and Runes. {{ o.conduction ? 'Rays pass through your own Atoms; any other piece stops them.' : 'Any piece stops a ray.' }} A piece a pulse changes doesn't pulse in turn.</li>
                 <li><b>A die on a piece</b> (on the die's element; a Wild anywhere): <b>Evolve</b> your Rune or Gem one tier, and it pulses as its new tier; or <b>Attack</b> any enemy piece one tier down, Atoms included (an Atom → Gem, a Gem → Rune, a Rune breaks). Your Atom is already top tier.</li>
                 @if (o.transmuteRift > 0) {
-                    <li><b>Warp:</b> both dice as a pair sacrifice your Atom on the pair's element square (two Wilds: any Atom): {{ o.transmuteRift }} Force toward you. Tap a marked Atom.</li>
+                    <li><b>Warp:</b> both dice as a pair sacrifice your Atom on the pair's element square (two Wilds: any Atom): {{ o.transmuteRift }} Force toward you.</li>
                 }
                 <li><b>Force:</b> only attacks{{ o.transmuteRift > 0 && o.passForce > 0 ? ', Warps and Passes' : o.transmuteRift > 0 ? ' and Warps' : o.passForce > 0 ? ' and Passes' : '' }} move it. Every knock-down, by a die or a ray, is {{ o.strikeRift }} Force toward the attacker.</li>
                 @if (o.passForce > 0) {
-                    <li><b>Pass:</b> with no move at all, every die you still hold is spent for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). It happens by itself.</li>
+                    @if (o.passAnytime) {
+                        <li><b>Pass:</b> instead of a move, spend every die you still hold for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). With no move at all it happens by itself.</li>
+                    } @else {
+                        <li><b>Pass:</b> with no move at all, every die you still hold is spent for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). It happens by itself.</li>
+                    }
                 }
                 <li><b>Win</b> at once by <b>Forcebreak</b> when the Force reaches {{ o.riftTarget }} on your side{{ o.alignmentWin ? ', or by Atommate when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.roundCap ? ' or cycle ' + o.roundCap + ' ends' : '' }}; equal Atoms is a draw.</li>
             </ul>
@@ -124,11 +128,18 @@
                 </div>
             </div>
             <div class="field">
-                <span class="label">Force per die when you Pass (no move)</span>
+                <span class="label">Force per die when you Pass</span>
                 <div class="stepper">
                     <button type="button" aria-label="Less: Force per die when you Pass" (click)="game.stepOption('passForce', -1, 0, 2)">−</button>
                     <b>{{ o.passForce || 'Off' }}</b>
                     <button type="button" aria-label="More: Force per die when you Pass" (click)="game.stepOption('passForce', 1, 0, 2)">+</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Pass on any turn</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.passAnytime" (click)="game.setOption('passAnytime', true)">On</button>
+                    <button type="button" [class.on]="!o.passAnytime" (click)="game.setOption('passAnytime', false)">Only with no move</button>
                 </div>
             </div>
             <div class="field">

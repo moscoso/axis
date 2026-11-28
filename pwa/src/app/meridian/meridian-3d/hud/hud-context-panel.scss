@@ -32,6 +32,17 @@ h3 {
     gap: 10px;
     padding: 6px 10px;
     text-align: left;
+    // A move the chosen dice can't make: choosing it lets go of them.
+    &.dim { opacity: 0.5; }
+    .n {
+        margin-left: 4px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--el) 22%, transparent);
+        color: var(--el);
+        font-style: normal;
+        font-size: 0.68rem;
+    }
 }
 .glyph { flex: none; font-size: 26px; color: var(--el); }
 .text {
@@ -64,22 +75,21 @@ h3 {
 .line { font-size: 0.76rem; line-height: 1.4; color: rgba(243, 236, 220, 0.82); & + .line { margin-top: 3px !important; } b { font-weight: 700; } }
 .swap { align-self: flex-start; padding: 0 10px; font-size: 0.7rem; font-weight: 500; }
 
-// What the selected die's lit squares do, in the board marks' colors.
-.legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 0.7rem;
-    color: hud.$dim;
-    li { display: flex; align-items: center; gap: 5px; }
-    i { width: 9px; height: 9px; border: 1.5px solid var(--el); border-radius: 2px; box-shadow: 0 0 6px var(--el); }
-    .dim i { opacity: 0.45; box-shadow: none; }
-    b { color: #fff; }
+// The named move's targets: a square each, with the dice it spends and what it does.
+.targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.target {
+    @include hud.hud-btn;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 6px;
+    border-color: color-mix(in srgb, var(--el) 40%, transparent);
+    b { font: 700 0.9rem var(--font-display); color: var(--el); }
+    small { font-weight: 400; font-size: 0.62rem; letter-spacing: 0.02em; color: hud.$dim; }
+    .faces { display: flex; gap: 2px; font-size: 16px; }
+    &.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 20%, #0a0c1a); box-shadow: 0 0 12px color-mix(in srgb, var(--el) 35%, transparent); }
 }
-.targets { display: flex; flex-wrap: wrap; gap: 6px; }
+.alts { display: flex; flex-wrap: wrap; gap: 6px; }
+.move-title { margin: 0; font: 600 0.86rem var(--font-body); letter-spacing: 0.02em; }
 
 .track-row {
     display: grid;

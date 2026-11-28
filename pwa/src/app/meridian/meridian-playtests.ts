@@ -40,7 +40,7 @@ export interface PlaytestCounts {
     /** Atoms knocked down to Gems, by a die or a pulse. */
     cracks: number;
     warps: number;
-    /** Dice spent by Passing with no move (each is Force). */
+    /** Dice spent by Passing (each is Force). */
     passedDice: number;
 }
 

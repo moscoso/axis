@@ -51,6 +51,7 @@ const store = (key: string, value: string): void => {
     ],
     providers: [MeridianController],
     templateUrl: './meridian-3d.page.html',
+    host: { '(document:keydown)': 'onKey($event)' },
     styleUrls: ['./meridian-3d.page.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -59,7 +60,6 @@ export class Meridian3dPage {
 
     readonly narration = signal('');
     readonly banner = signal<(Banner & { id: number }) | null>(null);
-    readonly touchArmed = signal(false);
     readonly fast = signal(false);
     /** Remembered across visits. */
     readonly soundOn = signal(stored(SOUND_KEY) !== 'off');
@@ -94,6 +94,20 @@ export class Meridian3dPage {
             media.removeEventListener('change', update);
             clearTimeout(this.bannerTimer);
         });
+    }
+
+    /**
+     * Esc steps back (the staged move, then the move named, then the dice);
+     * Enter confirms the staged move when no button has the focus.
+     */
+    onKey(e: KeyboardEvent): void {
+        if (this.game.setupOpen() || this.game.rulesOpen() || this.game.playtestsOpen()) return;
+        const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, button, [contenteditable]');
+        if (e.key === 'Escape') this.game.back();
+        else if (e.key === 'Enter' && !typing && this.game.stagedMove()) {
+            e.preventDefault();
+            this.game.confirm();
+        }
     }
 
     toggleSound(): void {

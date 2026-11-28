@@ -5,7 +5,6 @@
     [muted]="!soundOn()"
     (narration)="narration.set($event)"
     (banner)="showBanner($event)"
-    (touchArmed)="touchArmed.set($event)"
     (failed)="failure.set($event)">
 </app-meridian-stage>
 
@@ -27,7 +26,7 @@
 
         @if (!narrow()) {
             <aside class="side">
-                <app-hud-context-panel class="context" [touchArmed]="touchArmed()"></app-hud-context-panel>
+                <app-hud-context-panel class="context"></app-hud-context-panel>
                 <app-hud-log class="log" [open]="logOpen()" (openChange)="setLog($event)"></app-hud-log>
             </aside>
         } @else if (logOpen()) {
@@ -42,7 +41,7 @@
     }
 
     <div class="bottom">
-        <app-hud-action-bar [narration]="narration()" [touchArmed]="touchArmed()"></app-hud-action-bar>
+        <app-hud-action-bar [narration]="narration()"></app-hud-action-bar>
     </div>
 
     @if (banner(); as b) {

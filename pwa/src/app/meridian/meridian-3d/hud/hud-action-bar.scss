@@ -50,9 +50,52 @@
 .prompt { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.35; color: #f3ecdc; }
 .bar:not(.live) .prompt { color: hud.$dim; }
 
-.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
 .btn { @include hud.hud-btn; padding: 0 14px; border-radius: 999px; }
 app-hud-face { font-size: 20px; color: var(--el); }
+
+// The moves by name: each in its action's color, lit while chosen, dimmed when the chosen dice can't make it.
+.moves { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.chip {
+    padding: 0 12px 0 10px;
+    .n {
+        min-width: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--el) 22%, transparent);
+        color: var(--el);
+        font-size: 0.68rem;
+        line-height: 18px;
+    }
+    &[aria-pressed='true'] {
+        border-color: var(--el);
+        background: color-mix(in srgb, var(--el) 20%, #0a0c1a);
+        color: #fff;
+        box-shadow: 0 0 14px color-mix(in srgb, var(--el) 35%, transparent);
+    }
+    &.dim:not([aria-pressed='true']) { opacity: 0.45; }
+}
+
+// The context button: Pass in the Force's gold, or Confirm in the staged move's color.
+.context-row { display: flex; gap: 6px; }
+.context {
+    padding: 0 16px 0 12px;
+    border-color: color-mix(in srgb, var(--el) 60%, transparent);
+    color: var(--el);
+    &.confirm {
+        border-color: var(--el);
+        background: color-mix(in srgb, var(--el) 24%, #0a0c1a);
+        color: #fff;
+        box-shadow: 0 0 18px color-mix(in srgb, var(--el) 40%, transparent);
+        animation: ready 1.8s ease-in-out infinite;
+    }
+}
+.back { padding: 0; width: 40px; }
+@keyframes ready {
+    0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--el) 30%, transparent); }
+    50% { box-shadow: 0 0 22px color-mix(in srgb, var(--el) 60%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .context.confirm { animation: none; } }
 
 @media (max-width: 899px) {
     :host { width: 100%; }
@@ -63,4 +106,13 @@ app-hud-face { font-size: 20px; color: var(--el); }
     .prompt { display: inline; font-size: 0.86rem; }
     .controls { gap: 6px; }
     .btn { padding: 0 10px; font-size: 0.74rem; }
+    .moves { gap: 4px; }
+    .chip { padding: 0 8px; gap: 4px; }
+    // Chips and the context button share one row; only five chips at once would wrap.
+    .moves { flex-wrap: nowrap; }
+    .context { padding: 0 12px 0 8px; white-space: nowrap; }
+}
+// The narrowest phones: chips keep their icon and count.
+@media (max-width: 560px) {
+    .chip .label { display: none; }
 }

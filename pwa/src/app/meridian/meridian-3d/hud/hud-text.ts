@@ -85,7 +85,7 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
               ? [line('resonate', 'Cast', `a Gem with both dice as a pair, on ${gemWhere}. It pulses.`)]
               : [plain("Your two dice don't pair, so they can't Cast a Gem (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
-    const pass = o.passForce > 0 ? [plain(`Pass: with no move at all, every die you hold is spent for ${o.passForce} Force each.`)] : [];
+    const pass = o.passForce > 0 ? [plain(o.passAnytime ? `Pass: spend every die you hold for ${o.passForce} Force each.` : `Pass: with no move at all, every die you hold is spent for ${o.passForce} Force each.`)] : [];
     const lines: DetailLine[] = [
         line('inscribe', 'Cast', `a Rune on ${runeWhere}. It pulses.`),
         ...gem,
@@ -104,19 +104,6 @@ function forceMovers(o: Meridian.Options): string {
     const others = [o.transmuteRift > 0 ? 'Warps' : '', o.passForce > 0 ? 'Passes' : ''].filter(Boolean);
     if (!others.length) return 'only attacks';
     return others.length === 1 ? `attacks and ${others[0]}` : `attacks, ${others[0]} and ${others[1]}`;
-}
-
-/** What a Warp with the dice in hand does, for the panel (`any`: two Wilds, any Atom). */
-export function transmuteText(s: Meridian.State, element: Meridian.Element | 'any'): string {
-    const name = element === 'any' ? '' : faceName(element);
-    const which = element === 'any' ? 'any Atom of yours' : `your Atom on ${article(name)} ${name} square`;
-    return `Both dice sacrifice ${which}: the Force moves ${s.options.transmuteRift} toward you.`;
-}
-
-/** What Casting a Gem with the pair in hand does, for the panel (`any`: two Wilds). */
-export function gemText(s: Meridian.State, element: Meridian.Element | 'any'): string {
-    const where = !s.options.castOnElement || element === 'any' ? 'any empty square' : `an empty ${faceName(element)} square`;
-    return `Both dice as a pair Cast a Gem on ${where}, and it pulses. Tap a marked square.`;
 }
 
 export interface MoveChip {
@@ -204,11 +191,11 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
                 break;
             }
             case 'Dice Passed': {
-                // No move at all, so every die held is spent for Force.
-                const { player: who, faces } = e.payload;
+                // Every die held is spent for Force: by choice, or by itself with no move at all (`auto`).
+                const { player: who, faces, auto } = e.payload;
                 const dice = faces.length === 1 ? `the ${faceName(faces[0])} die` : `${faces.length} dice`;
-                if (!action) decide(who, `Passes ${dice}: no move`);
-                else chips.push({ text: `${sideName(who)} has no move: passes ${dice}`, color: ACTION_COLOR.push });
+                if (!action) decide(who, auto ? `Passes ${dice}: no move` : `Passes ${dice}`);
+                else chips.push({ text: auto ? `${sideName(who)} has no move: passes ${dice}` : `${sideName(who)} passes ${dice}`, color: ACTION_COLOR.push });
                 break;
             }
             case 'Rune Charged': {

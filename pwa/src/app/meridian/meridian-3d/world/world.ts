@@ -23,16 +23,13 @@ export interface WorldCallbacks {
     /** True from the moment a change is queued until its animation has played. */
     busy(busy: boolean): void;
     hoverCell(position: Position | null): void;
-    tapCell(position: Position): void;
-    /** What tapping a square would do right now, read straight from the controller. */
-    markAt(position: Position): CellMark | null;
+    /** A tap or click on a square, or off the board (null). */
+    tapCell(position: Position | null): void;
     tapDie(dieId: number): void;
     /** A short line describing what is being animated ('' when idle). */
     narrate(text: string): void;
     /** A large, brief title such as "Round 2". */
     banner(title: string, subtitle: string): void;
-    /** On touch screens the first tap on a square previews it; this reports that state. */
-    touchPreview(armed: boolean): void;
 }
 
 /** A change for the world to play: the engine's events and the state they lead to. */
@@ -65,9 +62,8 @@ export interface Interaction {
     hovered: Position | null;
     armed: Meridian.Element | null;
     clickableDice: Set<number>;
-    selectedDie: number | null;
-    /** Both dice chosen together as a pair (a Gem, a Warp); empty otherwise. */
-    pairDice: number[];
+    /** The dice chosen, and the ones the previewed move would spend: they rise and glow. */
+    litDice: number[];
     preview: Preview | null;
     /** Your Atoms a Warp (both dice) could sacrifice. */
     transmute?: ReadonlySet<number>;
@@ -237,8 +233,7 @@ export class MeridianWorld {
     private readonly sound = new SoundBank();
     /** The human's side against the bot (for win/lose sounds); null in pass and play. */
     private humanSide: PlayerSide | null = null;
-    private selectedDie: number | null = null;
-    private pairChosen = false;
+    private litDice: ReadonlySet<number> = new Set();
     private readonly runes = new THREE.Group();
     private readonly tokens = new Map<number, RuneToken>();
     private readonly supplies: Record<PlayerSide, SupplyStack>;
@@ -295,7 +290,6 @@ export class MeridianWorld {
     private interaction: Interaction | null = null;
     private hoverKey: number | null = null;
     private hoverDie: number | null = null;
-    private touchArmedKey: number | null = null;
     private pointerDown: { x: number; y: number; t: number; type: string } | null = null;
 
     constructor(
@@ -697,43 +691,13 @@ export class MeridianWorld {
         if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || performance.now() - down.t > 800) return;
         const { cell, die } = this.pick(e);
         if (die !== null) {
-            this.disarmTouch();
             this.callbacks.tapDie(die);
             return;
         }
-        if (!cell) {
-            this.disarmTouch(true);
-            return;
-        }
-        const k = key(cell);
-        const mark = this.callbacks.markAt(cell);
-        if (e.pointerType === 'mouse' || !mark) {
-            this.disarmTouch(!mark);
-            this.callbacks.tapCell(cell);
-            return;
-        }
-        // Touch: first tap previews, second tap on the same square confirms.
-        if (this.touchArmedKey === k) {
-            this.disarmTouch();
-            this.callbacks.tapCell(cell);
-        } else {
-            this.touchArmedKey = k;
-            this.hoverKey = k;
-            this.callbacks.hoverCell(cell);
-            this.callbacks.touchPreview(true);
-        }
+        // Mouse and touch alike: the controller stages the move a first tap
+        // names and makes it on a second tap (or the context button).
+        this.callbacks.tapCell(cell);
     };
-
-    private disarmTouch(clearHover = false): void {
-        if (this.touchArmedKey !== null) {
-            this.touchArmedKey = null;
-            this.callbacks.touchPreview(false);
-        }
-        if (clearHover && this.hoverKey !== null) {
-            this.hoverKey = null;
-            this.callbacks.hoverCell(null);
-        }
-    }
 
     private readonly onPointerLeave = (e: PointerEvent) => {
         if (e.pointerType !== 'mouse') return;
@@ -749,22 +713,22 @@ export class MeridianWorld {
     setInteraction(interaction: Interaction): void {
         this.interaction = interaction;
         const hovered = interaction.hovered ? key(interaction.hovered) : null;
-        if (this.touchArmedKey !== null && !interaction.marks.has(this.touchArmedKey)) this.disarmTouch();
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
         this.board.setArmed(interaction.armed);
         const consumed = interaction.preview?.consumed;
         this.crystals.setTransmute(interaction.transmute ?? NO_KEYS, consumed ? key(consumed) : null);
-        if (interaction.selectedDie !== null && interaction.selectedDie !== this.selectedDie) this.sound.play('die-select');
-        if (interaction.pairDice.length && !this.pairChosen) this.sound.play('die-select', { rate: 1.2 });
-        this.selectedDie = interaction.selectedDie;
-        this.pairChosen = interaction.pairDice.length > 0;
+        // A chime as a die lights up, higher when it makes a pair.
+        const lit = new Set(interaction.litDice);
+        const added = interaction.litDice.filter(id => !this.litDice.has(id)).length;
+        if (added) this.sound.play('die-select', lit.size > 1 ? { rate: 1.2 } : undefined);
+        this.litDice = lit;
         this.pushDiceInteraction();
         this.showPreview(interaction.preview);
     }
 
     private pushDiceInteraction(): void {
         const i = this.interaction;
-        this.dice.setInteraction(i?.clickableDice ?? new Set(), i?.selectedDie ?? null, this.hoverDie, new Set(i?.pairDice ?? []));
+        this.dice.setInteraction(i?.clickableDice ?? new Set(), this.litDice, this.hoverDie);
     }
 
     private showPreview(preview: Preview | null): void {
@@ -1222,12 +1186,12 @@ export class MeridianWorld {
                 return;
             }
             case 'Dice Passed': {
-                // No move at all, so every die held goes to the Force.
-                const { player, dieIds, faces } = e.payload;
+                // Every die held goes to the Force: by choice, or by itself with no move at all (`auto`).
+                const { player, dieIds, faces, auto } = e.payload;
                 const n = dieIds.length;
                 const dice = n === 1 ? `its ${Meridian.faceName(faces[0])} die` : `its ${n} dice`;
                 const force = (this.shown?.options.passForce ?? 1) * n;
-                this.callbacks.narrate(`${side(player)} has no move and passes ${dice}: ${force} Force toward ${side(player)}.`);
+                this.callbacks.narrate(`${side(player)} ${auto ? 'has no move and passes' : 'passes'} ${dice}: ${force} Force toward ${side(player)}.`);
                 sfx('rift-push');
                 await Promise.all(
                     dieIds.map(id => {
