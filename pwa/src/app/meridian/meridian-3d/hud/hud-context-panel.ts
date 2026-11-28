@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Meridian } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
-import { diceText, distinctMoves, Move, MOVE_ICON, MOVE_MARK, MOVE_NAME, MoveKind, moveTitle } from '../../meridian-moves';
+import { diceText, distinctMoves, Move, MOVE_ICON, MOVE_KINDS, MOVE_MARK, MOVE_NAME, MOVE_SHORT, MoveKind, moveTitle } from '../../meridian-moves';
 import { ACTION_COLOR, actionColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudLaneTrack } from './hud-lane-track';
@@ -20,6 +20,15 @@ const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
     warp: o => `Both dice sacrifice your Atom for ${o.transmuteRift} Force.`,
     pass: o => `Spend every die you hold for ${o.passForce} Force each.`,
 };
+
+/** A pool die's moves in a few words, by kind, counting squares: "Evolve 1 · Attack 2 · Rune 3". */
+function opens(moves: Move[]): string {
+    const parts = MOVE_KINDS.filter(k => k !== 'pass')
+        .map(kind => ({ kind, n: new Set(moves.filter(m => m.kind === kind).map(m => (m.target ? m.target.row * 4 + m.target.col : -1))).size }))
+        .filter(p => p.n > 0)
+        .map(p => `${MOVE_SHORT[p.kind]} ${p.n}`);
+    return parts.length ? parts.join(' · ') : 'nothing now';
+}
 
 /** What an Evolve or Attack does to its piece, for the target list. */
 const RESULT: Record<string, string> = {
@@ -63,11 +72,34 @@ export class HudContextPanel {
         return this.last() ? 'last' : null;
     });
 
-    /** The pool in the draft, each die with what it would do. */
+    /**
+     * The pool in the draft, each die with what it would open on the board now:
+     * for you (with the die you may already hold, so its pairs count), and for
+     * the other side, since taking a die also keeps it from them.
+     */
     readonly choices = computed(() => {
         const s = this.game.state();
         if (!s || this.mode() !== 'draft') return [];
-        return this.game.pool().map(die => ({ die, name: Meridian.faceName(die.face), brief: dieBrief(s, die.face) }));
+        const me = s.turn;
+        const them = me === 'light' ? 'dark' : 'light';
+        const staged = this.game.stagedDraft()?.dieId;
+        return this.game.pool().map(die => ({
+            die,
+            name: Meridian.faceName(die.face),
+            mine: opens(this.game.draftMovesFor(die, me)),
+            theirs: opens(this.game.draftMovesFor(die, them)),
+            them: Meridian.sideName(them),
+            staged: die.id === staged,
+            brief: dieBrief(s, die.face),
+        }));
+    });
+
+    /** Draft: how to pick, with a mouse or a finger. */
+    readonly draftHint = computed(() => {
+        if (this.game.stagedDraft()) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
+        return this.canHover
+            ? 'Point at a die to light its squares; click it to choose it, or drag it out of the tray.'
+            : 'Tap a die to light its squares, tap it again to draft it, or drag it out of the tray.';
     });
 
     /** Draft: the order the dice will then be used in. */

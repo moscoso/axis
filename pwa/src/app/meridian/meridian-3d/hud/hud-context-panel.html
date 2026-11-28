@@ -4,12 +4,28 @@
             <h3>Dice pool</h3>
             <div class="list">
                 @for (c of choices(); track c.die.id) {
-                    <button type="button" class="choice" [style.--el]="faceColor(c.die.face)" [attr.aria-label]="'Draft the ' + c.name + ' die: ' + c.brief" (click)="pick(c.die)">
+                    <button
+                        type="button"
+                        class="choice"
+                        [class.on]="c.staged"
+                        [style.--el]="faceColor(c.die.face)"
+                        [attr.aria-pressed]="c.staged"
+                        [attr.aria-label]="'Draft the ' + c.name + ' die. For you: ' + c.mine + '. For ' + c.them + ': ' + c.theirs + '.'"
+                        (click)="pick(c.die)"
+                        (mouseenter)="game.peekDie.set(c.die.id)"
+                        (focus)="game.peekDie.set(c.die.id)"
+                        (mouseleave)="game.peekDie.set(null)"
+                        (blur)="game.peekDie.set(null)">
                         <app-hud-face class="glyph" [face]="c.die.face"></app-hud-face>
-                        <span class="text"><b>{{ c.name }}</b><small>{{ c.brief }}</small></span>
+                        <span class="text">
+                            <b>{{ c.name }}</b>
+                            <small><i>You:</i> {{ c.mine }}</small>
+                            <small class="theirs"><i>{{ c.them }}:</i> {{ c.theirs }}</small>
+                        </span>
                     </button>
                 }
             </div>
+            <p class="note">{{ draftHint() }}</p>
             <p class="note">Then act in this order: {{ actOrder() }}</p>
         </section>
     }

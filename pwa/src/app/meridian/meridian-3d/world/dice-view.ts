@@ -24,6 +24,10 @@ const NORMALS: THREE.Vector3[] = [
 const UP = new THREE.Vector3(0, 1, 0);
 const AWAY = new THREE.Vector3(0, 0, -1);
 const TRAY_FLOOR = 0.04;
+/** How high the dice on offer float over the tray floor. */
+const OFFER_LIFT = 0.32;
+/** How far a die on offer tips its face from straight up toward the camera (0 none, 1 facing it). */
+const OFFER_TILT = 0.22;
 const CHAMFER = 0.06;
 /** Physics frames that flatten a die at the end of a throw (see dice-physics.ts). */
 const SETTLE_FRAMES = 9;
@@ -144,6 +148,14 @@ class DieMesh {
     chosen = 0;
     /** Its slow turn about the vertical while chosen (radians); it settles back to a whole turn after. */
     turn = 0;
+    /** 0…1: how far into the tray's offering pose (raised, facing the player) it is. */
+    offer = 0;
+    /** Seconds before it rises into the offering, so the dice rise one after another. */
+    offerWait = 0;
+    /** Its place in the offering, eased as the others are drafted. */
+    readonly offerAt = new THREE.Vector3();
+    /** True after a drag until it is back where it rests. */
+    returning = false;
 
     constructor(
         readonly id: number,
@@ -265,6 +277,18 @@ export class DiceView {
         dark: this.poolMaterial(RUNE_GLOW.dark),
     };
     private floor: { material: THREE.MeshStandardMaterial; maps: SurfaceMaps } | null = null;
+    /** Where the camera is, so the dice on offer can turn toward it. */
+    private readonly viewPos = new THREE.Vector3(0, 12, 10);
+    /** The die being dragged and where it is held. */
+    private drag: { id: number; point: THREE.Vector3 } | null = null;
+    // Scratch values for `tick`.
+    private readonly slotAt = new THREE.Vector3();
+    private readonly restAt = new THREE.Vector3();
+    private readonly restQ = new THREE.Quaternion();
+    private readonly offerQ = new THREE.Quaternion();
+    private readonly camDir = new THREE.Vector3();
+    private readonly tiltN = new THREE.Vector3();
+    private readonly tiltQ = new THREE.Quaternion();
     /** One turning sigil per lit die (a hand holds two at most), each easing in and out under its die. */
     private readonly sigils: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; for: DieMesh | null }[] = [];
 
@@ -571,11 +595,13 @@ export class DiceView {
         this.rolling = false;
         if (!done) return;
         apply(frames);
-        dice.forEach(die => {
+        dice.forEach((die, i) => {
             die.home.copy(die.mesh.position);
             die.homeQ.copy(die.mesh.quaternion);
             die.animating = false;
             die.reveal = 1;
+            // A beat after they settle, they rise into the offering one by one.
+            die.offerWait = 0.35 + i * 0.14;
         });
     }
 
@@ -655,6 +681,31 @@ export class DiceView {
         this.activeSide = side;
     }
 
+    /** The camera's position, each frame: the dice on offer turn their faces toward it. */
+    viewFrom(position: THREE.Vector3): void {
+        this.viewPos.copy(position);
+    }
+
+    /** Holds a die at `point` while it is dragged; null lets it go, and it eases back to where it rests. */
+    setDrag(dieId: number | null, point?: THREE.Vector3): void {
+        if (dieId === null || !point) this.drag = null;
+        else if (this.drag?.id === dieId) this.drag.point.copy(point);
+        else this.drag = { id: dieId, point: point.clone() };
+    }
+
+    /**
+     * A die's offering pose in the tray: raised at its slot, bobbing, its
+     * rolled face tipped toward the camera. Sets `slotAt` and `offerQ`.
+     */
+    private offerPose(die: DieMesh, reducedMotion: boolean): void {
+        this.slotAt.copy(die.offerAt);
+        if (!reducedMotion) this.slotAt.y += Math.sin(this.time * 1.5 + die.id * 1.9) * 0.035;
+        this.camDir.copy(this.viewPos).sub(this.slotAt).normalize();
+        this.tiltN.copy(UP).lerp(this.camDir, OFFER_TILT).normalize();
+        this.tiltQ.setFromUnitVectors(UP, this.tiltN);
+        this.offerQ.copy(this.faceQ[die.topSlot]).premultiply(this.tiltQ);
+    }
+
     tick(dt: number, reducedMotion: boolean): void {
         this.time += dt;
         const breathe = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 2.4);
@@ -672,10 +723,36 @@ export class DiceView {
         if (reducedMotion && Math.abs(want - this.presence) < 0.02) this.presence = want;
         const p = this.presence;
         this.trayWalls.scale.y = 0.18 + 0.82 * p;
-        this.trayInlay.emissiveIntensity = 0.9 * p;
-        if (this.floor) this.floor.material.emissiveIntensity = 0.32 * p;
+
+        // The offering: once the throw settles, the dice in the tray rise and
+        // turn their faces toward the player, spaced evenly in the order they
+        // lie; as dice are drafted the rest close up.
+        const offered = this.rolling ? [] : this.list.filter(d => d.place === 'tray' && !d.animating);
+        if (offered.length) {
+            const { center, halfX, halfZ } = this.layout.tray;
+            const alongX = halfX > halfZ;
+            offered.sort((a, b) => (alongX ? a.offerAt.x - b.offerAt.x || a.home.x - b.home.x : a.offerAt.z - b.offerAt.z || a.home.z - b.home.z));
+            offered.forEach((die, i) => {
+                const spread = ((i + 0.5) / offered.length - 0.5) * 2 * ((alongX ? halfX : halfZ) - 0.6);
+                this.slotAt.set(center.x + (alongX ? spread : 0), TRAY_FLOOR + DIE / 2 + OFFER_LIFT, center.z + (alongX ? 0 : spread));
+                if (die.offer < 0.001) die.offerAt.copy(this.slotAt);
+                else die.offerAt.lerp(this.slotAt, Math.min(1, dt * 4));
+            });
+        }
+        // The tray's inlay and floor glow brighter while dice are on offer.
+        let offerGlow = 0;
+        for (const die of offered) offerGlow = Math.max(offerGlow, die.offer);
+        const kindle = 1 + offerGlow * (0.45 + 0.15 * breathe);
+        this.trayInlay.emissiveIntensity = 0.9 * p * kindle;
+        if (this.floor) this.floor.material.emissiveIntensity = 0.32 * p * kindle;
 
         for (const die of this.list) {
+            // A die that leaves the tray drops its offering pose at once (its flight starts from where it was).
+            if (die.place !== 'tray') die.offer = 0;
+            else if (offered.includes(die)) {
+                if (die.offerWait > 0) die.offerWait -= dt;
+                else die.offer += (1 - die.offer) * Math.min(1, dt * (reducedMotion ? 20 : 2.6));
+            }
             const selected = this.lit.has(die.id);
             const clickable = this.clickable.has(die.id);
             const hovered = clickable && this.hovered === die.id;
@@ -709,7 +786,28 @@ export class DiceView {
             if (!die.animating) {
                 const s = Math.sin(die.squash * Math.PI) * die.squash;
                 die.mesh.scale.set(1 + 0.04 * s, 1 - 0.07 * s, 1 + 0.04 * s);
-                die.mesh.position.y = die.home.y + die.lift - (0.07 * s * DIE) / 2;
+                // Where it rests: its home, eased toward its place in the offering, bobbing gently there.
+                this.restAt.copy(die.home);
+                this.restQ.copy(die.homeQ);
+                if (die.offer > 0.001) {
+                    this.offerPose(die, reducedMotion);
+                    this.restAt.lerp(this.slotAt, die.offer);
+                    this.restQ.slerp(this.offerQ, die.offer);
+                }
+                const dragged = this.drag?.id === die.id;
+                if (dragged) {
+                    // In hand: it follows the pointer, held above the table.
+                    die.mesh.position.lerp(this.drag!.point, Math.min(1, dt * 24));
+                    die.returning = true;
+                } else {
+                    // x and z ease (back from a drag, or closing up the offering); y rides the lift.
+                    const follow = Math.min(1, dt * 12);
+                    die.mesh.position.x += (this.restAt.x - die.mesh.position.x) * follow;
+                    die.mesh.position.z += (this.restAt.z - die.mesh.position.z) * follow;
+                    const y = this.restAt.y + die.lift - (0.07 * s * DIE) / 2;
+                    die.mesh.position.y = die.returning ? die.mesh.position.y + (y - die.mesh.position.y) * follow : y;
+                    if (die.returning && die.mesh.position.distanceTo(this.restAt) < 0.02 + die.lift) die.returning = false;
+                }
                 // Chosen: it turns slowly on its top face and sways; let go, it settles back square.
                 if (selected && !reducedMotion) die.turn += dt * 0.8;
                 else {
@@ -723,7 +821,7 @@ export class DiceView {
                     die.turn,
                     0.08 * sway * Math.cos(this.time * 1.25 + die.id * 2.1)
                 );
-                die.mesh.quaternion.copy(die.homeQ).premultiply(this.swayQ.setFromEuler(this.swayE));
+                die.mesh.quaternion.copy(this.restQ).premultiply(this.swayQ.setFromEuler(this.swayE));
             }
 
             // Decals on the surface it rests on, fading as it rises.

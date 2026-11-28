@@ -26,7 +26,10 @@ h3 {
 .note { margin: 0; font-size: 0.74rem; line-height: 1.4; color: hud.$dim; }
 
 .list { display: flex; flex-direction: column; gap: 6px; }
-.choice, .swap { @include hud.hud-btn; }
+// One expansion of the button mixin for every button here (it is large, and the stylesheet has a size budget).
+.choice, .swap, .target { @include hud.hud-btn; }
+// The staged draft pick, or the locked-in move's target.
+.choice.on, .target.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 18%, #0a0c1a); box-shadow: 0 0 12px color-mix(in srgb, var(--el) 32%, transparent); }
 .choice {
     justify-content: flex-start;
     gap: 10px;
@@ -34,6 +37,8 @@ h3 {
     text-align: left;
     // A move the chosen dice can't make: choosing it lets go of them.
     &.dim { opacity: 0.5; }
+    small i { font-style: normal; color: #efe8d8; }
+    small.theirs { opacity: 0.75; }
     .n {
         margin-left: 4px;
         padding: 0 6px;
@@ -49,8 +54,8 @@ h3 {
     display: flex;
     flex-direction: column;
     b { font-size: 0.84rem; }
-    small { font-weight: 400; font-size: 0.7rem; letter-spacing: 0.02em; color: hud.$dim; }
 }
+.text small, .target small { font-weight: 400; font-size: 0.68rem; letter-spacing: 0.02em; color: hud.$dim; }
 
 .die {
     display: flex;
@@ -78,15 +83,11 @@ h3 {
 // The named move's targets: a square each, with the dice it spends and what it does.
 .targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
 .target {
-    @include hud.hud-btn;
     flex-direction: column;
     gap: 1px;
     padding: 5px 6px;
-    border-color: color-mix(in srgb, var(--el) 40%, transparent);
     b { font: 700 0.9rem var(--font-display); color: var(--el); }
-    small { font-weight: 400; font-size: 0.62rem; letter-spacing: 0.02em; color: hud.$dim; }
     .faces { display: flex; gap: 2px; font-size: 16px; }
-    &.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 20%, #0a0c1a); box-shadow: 0 0 12px color-mix(in srgb, var(--el) 35%, transparent); }
 }
 .alts { display: flex; flex-wrap: wrap; gap: 6px; }
 .move-title { margin: 0; font: 600 0.86rem var(--font-body); letter-spacing: 0.02em; }

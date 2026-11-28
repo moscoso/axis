@@ -152,6 +152,10 @@ export class MeridianController {
     readonly hovered = signal<Position | null>(null);
     /** A move pointed at outside the board (a button), previewed like a hovered square. */
     readonly hoveredMove = signal<Meridian.Action | null>(null);
+    /** In the draft: the pool die pointed at (in the tray or the HUD). The board shows what it would open. */
+    readonly peekDie = signal<number | null>(null);
+    /** The die being dragged: a pool die in the draft, a die in hand when acting. */
+    readonly dragDie = signal<number | null>(null);
 
     /** True while a view is still animating the latest change. */
     readonly busy = signal(false);
@@ -207,17 +211,24 @@ export class MeridianController {
         return chosen.length === 1 ? chosen[0] : null;
     });
 
-    /** The dice that rise and glow: the ones chosen, and the ones the previewed move would spend. */
-    readonly litDice = computed<ReadonlySet<number>>(() => new Set([...this.chosenHeld().map(d => d.id), ...(this.previewMove()?.dice ?? [])]));
+    /** The dice that rise and glow: the ones chosen, the ones the previewed move would spend, and a staged draft pick. */
+    readonly litDice = computed<ReadonlySet<number>>(
+        () => new Set([...this.chosenHeld().map(d => d.id), ...(this.previewMove()?.dice ?? []), ...(this.stagedDraft() ? [this.stagedDraft()!.dieId] : [])])
+    );
 
     /** Whether `die` is lit: chosen, or spent by the previewed move. */
     isDieSelected(die: Meridian.Die): boolean {
         return this.litDice().has(die.id);
     }
 
-    /** The element whose squares the chosen die (or pair) plays on, which the board brings forward. */
+    /** The element whose squares the chosen die (or pair, or the pool die in focus) plays on, which the board brings forward. */
     readonly armedElement = computed(() => {
         const s = this.state();
+        const draft = this.draftDie();
+        if (draft) return Meridian.isElement(draft.face) ? draft.face : null;
+        // A die dragged on its own (not as half of the chosen pair) brings its element forward.
+        const dragged = this.heldNow().find(d => d.id === this.dragDie());
+        if (dragged && !this.selectedPair()?.some(d => d.id === dragged.id)) return Meridian.isElement(dragged.face) ? dragged.face : null;
         const pair = this.selectedPair();
         if (s && pair) {
             const fits = Meridian.pairOf(s, pair[0].face, pair[1].face);
@@ -237,6 +248,43 @@ export class MeridianController {
     readonly nextLead = computed<PlayerSide | null>(() => {
         const s = this.state();
         return s && s.phase !== 'game-over' ? Meridian.nextLead(s) : null;
+    });
+
+    // ─── Draft ──────────────────────────────────────────────────────────────
+
+    /** The draft pick waiting for its confirmation, while it is still open. */
+    readonly stagedDraft = computed<{ type: 'draft'; dieId: number } | null>(() => {
+        const a = this.staged();
+        return a?.type === 'draft' && this.legal().some(x => x.type === 'draft' && x.dieId === a.dieId) ? a : null;
+    });
+
+    /** The pool die the board shows in the draft: the one dragged, else the staged pick, else the one pointed at. */
+    readonly draftDie = computed<Meridian.Die | null>(() => {
+        const s = this.state();
+        if (!s || s.phase !== 'draft' || !this.canAct()) return null;
+        const id = this.dragDie() ?? this.stagedDraft()?.dieId ?? this.peekDie();
+        return s.dice.find(d => d.id === id && d.owner === null) ?? null;
+    });
+
+    /**
+     * What a pool die would let `side` do on the board now: its own moves, and
+     * the pairs it would make with the dice `side` already holds.
+     */
+    draftMovesFor(die: Meridian.Die, side: PlayerSide): Move[] {
+        const s = this.state();
+        if (!s) return [];
+        const held = s.dice.filter(d => d.owner === side && !d.used);
+        return Meridian.inscriptionsFor(s, side, [...held, { ...die, owner: side, used: false }])
+            .filter(a => (a.type === 'place' || a.type === 'target' ? a.dieId === die.id : 'dieIds' in a && a.dieIds.includes(die.id)))
+            .map(a => toMove(s, a, side))
+            .filter((m): m is Move => !!m);
+    }
+
+    /** The moves of the pool die in focus, for the side drafting: the board marks their squares. */
+    readonly draftMoves = computed<Move[]>(() => {
+        const s = this.state();
+        const die = this.draftDie();
+        return s && die ? this.draftMovesFor(die, s.turn) : [];
     });
 
     // ─── Moves ──────────────────────────────────────────────────────────────
@@ -269,19 +317,31 @@ export class MeridianController {
         }).filter(e => e.total > 0);
     });
 
-    /** The moves on the board for the chosen move (or the one pointed at) and dice. */
+    /**
+     * The moves on the board for the chosen move (or the one pointed at) and
+     * dice. While a die is dragged, that die's moves instead: alone, or as
+     * the pair when it is half of the chosen pair.
+     */
     private readonly candidates = computed(() => {
+        const drag = this.dragDie();
+        if (drag !== null) {
+            const withPair = !!this.selectedPair()?.some(d => d.id === drag);
+            return this.moves().filter(m => m.target && m.dice.includes(drag) && (!withPair || m.dice.length === 2));
+        }
         const kind = this.moveKind() ?? this.peekKind();
         const chosen = this.chosenDice();
         return this.moves().filter(m => m.target && (!kind || m.kind === kind) && fitsDice(m, chosen));
     });
 
-    /** Each target square's moves, the one a tap makes first (see `compareMoves`). */
+    /**
+     * Each target square's moves, the one a tap makes first (see
+     * `compareMoves`). In the draft, the squares of the pool die in focus.
+     */
     readonly squareMoves = computed<ReadonlyMap<number, Move[]>>(() => {
         const s = this.state();
         const map = new Map<number, Move[]>();
         if (!s) return map;
-        for (const m of this.candidates()) {
+        for (const m of s.phase === 'draft' ? this.draftMoves() : this.candidates()) {
             const k = cellKey(m.target!);
             const list = map.get(k);
             if (list) list.push(m);
@@ -342,14 +402,25 @@ export class MeridianController {
         return s && a ? toMove(s, a) : null;
     });
 
-    /** The context button: it confirms the staged move, or else offers the Pass. */
-    readonly contextAction = computed<{ mode: 'confirm' | 'pass'; move: Move; label: string } | null>(() => {
+    /**
+     * The context button: it confirms the staged move or draft pick, or else
+     * offers the Pass. `mark` is the action's color key (`mark-colors.ts`);
+     * `short` is the phone label.
+     */
+    readonly contextAction = computed<{ mode: 'confirm' | 'pass'; action: Meridian.Action; label: string; short: string; mark: string; face?: Meridian.Face } | null>(() => {
         const s = this.state();
         if (!s) return null;
+        const draft = this.stagedDraft();
+        if (draft) {
+            const face = s.dice.find(d => d.id === draft.dieId)!.face;
+            return { mode: 'confirm', action: draft, label: `Confirm · Draft the ${Meridian.faceName(face)} die`, short: 'Confirm', mark: 'draft', face };
+        }
         const staged = this.stagedMove();
-        if (staged) return { mode: 'confirm', move: staged, label: `Confirm · ${moveTitle(s, staged)}` };
+        if (staged) return { mode: 'confirm', action: staged.action, label: `Confirm · ${moveTitle(s, staged)}`, short: 'Confirm', mark: staged.mark };
         const pass = this.passMove();
-        return pass ? { mode: 'pass', move: pass, label: moveTitle(s, pass) } : null;
+        if (!pass) return null;
+        const force = pass.dice.length * s.options.passForce;
+        return { mode: 'pass', action: pass.action, label: moveTitle(s, pass), short: force > 0 ? `Pass +${force}` : 'Pass', mark: 'push' };
     });
 
     /** The position after the previewed move, used to show its effects. */
@@ -402,9 +473,20 @@ export class MeridianController {
         if (s.phase === 'game-over') return this.resultText();
         const who = this.setup().mode === 'bot' && !this.isBotTurn() ? 'You' : Meridian.sideName(s.turn);
         if (this.isBotTurn()) return `${Meridian.sideName(s.turn)} (bot) is thinking…`;
-        if (s.phase === 'draft') return `${who}: draft a die from the pool.`;
+        if (s.phase === 'draft') return this.draftPrompt(s, who);
         return this.actPrompt(s, who);
     });
+
+    /** The prompt for the draft: drop the dragged die, confirm the staged pick, or pick one. */
+    private draftPrompt(s: Meridian.State, who: string): string {
+        if (this.dragDie() !== null) return `${who}: drop it away from the tray to draft it.`;
+        const staged = this.stagedDraft();
+        if (staged) {
+            const face = s.dice.find(d => d.id === staged.dieId)!.face;
+            return `${who}: draft the ${Meridian.faceName(face)} die? Its squares are lit. Confirm it, or pick another.`;
+        }
+        return `${who}: draft a die from the pool. Point at one, or tap it, to see its squares.`;
+    }
 
     /**
      * The prompt for the act phase, from the most specific choice down: the
@@ -412,6 +494,7 @@ export class MeridianController {
      * chosen (what they do), or nothing yet (pick a move).
      */
     private actPrompt(s: Meridian.State, who: string): string {
+        if (this.dragDie() !== null) return `${who}: drop it on a lit square to make that move.`;
         const staged = this.stagedMove();
         if (staged) {
             const dice = staged.kind === 'pass' ? `, spending ${diceText(s, staged)}` : ` with ${diceText(s, staged)}`;
@@ -468,8 +551,43 @@ export class MeridianController {
 
     // ─── Interaction ────────────────────────────────────────────────────────
 
+    /** A tap on a pool die stages it as the pick, lighting its squares; a second tap on it drafts it. */
     onPoolDie(die: Meridian.Die): void {
-        if (this.canAct() && this.state()?.phase === 'draft') this.commit({ type: 'draft', dieId: die.id });
+        if (!this.isPoolDieClickable(die)) return;
+        if (this.stagedDraft()?.dieId === die.id) this.commit({ type: 'draft', dieId: die.id });
+        else this.stage({ type: 'draft', dieId: die.id });
+    }
+
+    /** Starts dragging a die: a pool die in the draft, a die in hand when acting. False when it can't be dragged now. */
+    startDrag(dieId: number): boolean {
+        const s = this.state();
+        const die = s?.dice.find(d => d.id === dieId);
+        if (!s || !die || !(this.isPoolDieClickable(die) || this.isHandDieClickable(die))) return false;
+        this.staged.set(null);
+        this.hoveredMove.set(null);
+        this.peekDie.set(null);
+        this.dragDie.set(dieId);
+        return true;
+    }
+
+    /**
+     * Drops the dragged die over `pos` (null: off the board). In the draft,
+     * anywhere off the tray drafts it. When acting, a lit square makes that
+     * square's move for the die, as a second tap would: the drag itself was
+     * the preview. Anywhere else it goes back.
+     */
+    dropDie(pos: Position | null, onTray: boolean): void {
+        const id = this.dragDie();
+        const s = this.state();
+        if (id === null || !s) return;
+        const move = pos && s.phase === 'inscribe' ? this.squareMoves().get(cellKey(pos))?.[0] : undefined;
+        this.dragDie.set(null);
+        this.hovered.set(null);
+        if (s.phase === 'draft') {
+            if (!onTray && this.legal().some(a => a.type === 'draft' && a.dieId === id)) this.commit({ type: 'draft', dieId: id });
+            return;
+        }
+        if (move) this.commit(move.action);
     }
 
     /**
@@ -520,23 +638,23 @@ export class MeridianController {
 
     /** Stages `action`: its preview stays up until it is confirmed or put down. */
     stage(action: Meridian.Action): void {
-        if (!this.moves().some(m => m.id === moveId(action))) return;
+        if (!this.legal().some(a => moveId(a) === moveId(action))) return;
         this.staged.set(action);
         this.hoveredMove.set(null);
     }
 
-    /** Makes the staged move. */
+    /** Makes the staged move or draft pick. */
     confirm(): void {
-        const m = this.stagedMove();
-        if (m) this.commit(m.action);
+        const a = this.stagedMove()?.action ?? this.stagedDraft();
+        if (a) this.commit(a);
     }
 
-    /** The context button: confirms the staged move, or stages the Pass. */
+    /** The context button: confirms the staged move or pick, or stages the Pass. */
     onContext(): void {
         const c = this.contextAction();
         if (!c) return;
         if (c.mode === 'confirm') this.confirm();
-        else this.stage(c.move.action);
+        else this.stage(c.action);
     }
 
     /** One step back (Esc): puts down the staged move, else the move named, else the dice. */
@@ -769,5 +887,7 @@ export class MeridianController {
         this.staged.set(null);
         this.hovered.set(null);
         this.hoveredMove.set(null);
+        this.peekDie.set(null);
+        this.dragDie.set(null);
     }
 }

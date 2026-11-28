@@ -9,13 +9,13 @@ import { faceColor, ICON } from './hud-text';
 /**
  * The one thing to do next, in the acting side's color: who acts, the prompt
  * (or what the scene is animating), then the moves open now. In the draft,
- * a chip per die in the pool. In the act phase, a chip per move by name
- * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets,
- * and the context button: it confirms the staged move, or else offers the
- * Pass. Pointing at a chip shows its targets; pointing at the Pass previews
- * its Force move. On phones the bar keeps one row of controls: while a move
- * is staged only its Confirm (and ×) show, with a short label, since the
- * prompt already names the move.
+ * a chip per die in the pool: pointing at one shows its squares on the board,
+ * and a tap stages it as the pick. In the act phase, a chip per move by name
+ * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets.
+ * Then the context button: it confirms the staged move or pick, or else
+ * offers the Pass. Pointing at the Pass previews its Force move. On phones the
+ * bar keeps one row of controls: while something is staged only its Confirm
+ * (and ×) show, with a short label, since the prompt already names it.
  */
 @Component({
     selector: 'app-hud-action-bar',
@@ -34,11 +34,25 @@ import { faceColor, ICON } from './hud-text';
             </div>
             @if (hasControls()) {
                 <div class="controls">
-                    @for (d of draftChips(); track d.id) {
-                        <button type="button" class="btn" [style.--el]="faceColor(d.face)" [attr.aria-label]="'Draft the ' + faceName(d.face) + ' die'" (click)="game.onPoolDie(d)">
-                            <app-hud-face [face]="d.face"></app-hud-face>
-                            {{ faceName(d.face) }}
-                        </button>
+                    @if (draftChips().length && !(narrow() && context()?.mode === 'confirm')) {
+                        <div class="moves" role="group" aria-label="Dice to draft">
+                            @for (d of draftChips(); track d.id) {
+                                <button
+                                    type="button"
+                                    class="btn chip"
+                                    [style.--el]="faceColor(d.face)"
+                                    [attr.aria-pressed]="game.stagedDraft()?.dieId === d.id"
+                                    [attr.aria-label]="'Draft the ' + faceName(d.face) + ' die'"
+                                    (click)="game.onPoolDie(d)"
+                                    (mouseenter)="game.peekDie.set(d.id)"
+                                    (focus)="game.peekDie.set(d.id)"
+                                    (mouseleave)="game.peekDie.set(null)"
+                                    (blur)="game.peekDie.set(null)">
+                                    <app-hud-face [face]="d.face"></app-hud-face>
+                                    <span class="label">{{ faceName(d.face) }}</span>
+                                </button>
+                            }
+                        </div>
                     }
                     @if (menu().length && !(narrow() && context()?.mode === 'confirm')) {
                         <div class="moves" role="group" aria-label="Moves">
@@ -149,14 +163,15 @@ export class HudActionBar {
             }))
     );
 
-    /** The context button: Confirm the staged move (in its action's color), or Pass (in the Force's gold). */
+    /**
+     * The context button: Confirm the staged move (in its action's color) or
+     * draft pick (in its die's color), or Pass (in the Force's gold).
+     */
     readonly context = computed(() => {
         const c = this.game.contextAction();
         if (!c) return null;
-        const color = c.mode === 'pass' ? ACTION_COLOR.push : (actionColor(c.move.mark) ?? ACTION_COLOR.push);
-        const force = c.move.dice.length * (this.game.state()?.options.passForce ?? 0);
-        const short = c.mode === 'confirm' ? 'Confirm' : force > 0 ? `Pass +${force}` : 'Pass';
-        return { ...c, color, short };
+        const color = c.face ? faceColor(c.face) : (actionColor(c.mark) ?? ACTION_COLOR.push);
+        return { ...c, color };
     });
 
     /** Phones: one row of controls (see the class comment). */
@@ -172,7 +187,7 @@ export class HudActionBar {
     /** Pointing at the Pass previews its Force move, as pointing at a square previews its move. */
     peekPass(on: boolean): void {
         const c = this.game.contextAction();
-        if (on && c?.mode === 'pass') this.game.hoveredMove.set(c.move.action);
+        if (on && c?.mode === 'pass') this.game.hoveredMove.set(c.action);
         else if (!on && this.game.hoveredMove()?.type === 'pass') this.game.hoveredMove.set(null);
     }
 

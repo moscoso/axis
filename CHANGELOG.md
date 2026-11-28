@@ -55,6 +55,21 @@ There are no releases yet, so entries are grouped by date. The format follows
   chips and Pass. Once a move is locked in, it shows only × and Confirm. The
   other moves on a square aren't listed on phones; cancel, then choose a die
   or a chip first.
+- **The draft is an offering.** Once the throw settles, the dice rise in the
+  tray one by one, line up, and tip their faces toward you. As dice are
+  drafted, the rest close up, and the tray glows while dice are on offer.
+- **A pool die shows what it opens.** Pointing at a die in the tray or its
+  chip lights its element's squares and marks every move it would open for
+  you, counting pairs with the die you already hold. The side panel says the
+  same for each die, for you and for the other side ("Fire. You: Attack 1 ·
+  Rune 3. Dark: Rune 3"), since taking a die also keeps it from them.
+- **Drafting waits for a confirm too.** A tap picks a die and lights its
+  squares; a second tap, or the context button, drafts it.
+- **Drag dice.** Drag a pool die out of the tray to draft it. When acting,
+  drag a die from your rack onto a lit square to make that square's move: the
+  board shows the die's moves and previews the square under it, and letting
+  go makes the move. Drag half of a chosen pair to play the pair. Let go
+  anywhere else and the die goes back.
 
 ### Fixed
 

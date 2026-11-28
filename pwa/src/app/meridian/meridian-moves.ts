@@ -1,4 +1,4 @@
-import { Meridian, Position } from 'axis-models';
+import { Meridian, PlayerSide, Position } from 'axis-models';
 
 export const cellKey = (p: Position): number => p.row * 4 + p.col;
 
@@ -71,14 +71,14 @@ export interface Move {
 
 export const moveId = (a: Meridian.Action): string => JSON.stringify(a);
 
-/** `action` as a `Move` for `s.turn`, or null for a draft. */
-export function toMove(s: Meridian.State, action: Meridian.Action): Move | null {
+/** `action` as a `Move` for `side` (the side to act, unless asked about the other), or null for a draft. */
+export function toMove(s: Meridian.State, action: Meridian.Action, side: PlayerSide = s.turn): Move | null {
     const id = moveId(action);
     switch (action.type) {
         case 'draft':
             return null;
         case 'pass':
-            return { action, kind: 'pass', mark: 'push', dice: Meridian.heldDice(s, s.turn).map(d => d.id), target: null, id };
+            return { action, kind: 'pass', mark: 'push', dice: Meridian.heldDice(s, side).map(d => d.id), target: null, id };
         case 'place':
             return { action, kind: 'rune', mark: 'inscribe', dice: [action.dieId], target: action.target, id };
         case 'build':
@@ -87,7 +87,7 @@ export function toMove(s: Meridian.State, action: Meridian.Action): Move | null 
             return { action, kind: 'warp', mark: 'transmute', dice: [...action.dieIds], target: action.target, id };
         case 'target': {
             const die = s.dice.find(d => d.id === action.dieId);
-            const effect = die ? Meridian.targetEffect(s, s.turn, die.face, s.board[action.target.row][action.target.col]) : null;
+            const effect = die ? Meridian.targetEffect(s, side, die.face, s.board[action.target.row][action.target.col]) : null;
             if (!effect) return null;
             const kind: MoveKind = effect === 'activate' || effect === 'forge' ? 'evolve' : 'attack';
             return { action, kind, mark: effect, dice: [action.dieId], target: action.target, id };

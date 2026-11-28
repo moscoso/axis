@@ -26,6 +26,12 @@ export interface WorldCallbacks {
     /** A tap or click on a square, or off the board (null). */
     tapCell(position: Position | null): void;
     tapDie(dieId: number): void;
+    /** The pointer is over a die (null: over none). */
+    hoverDie(dieId: number | null): void;
+    /** A die is picked up to drag; false when it can't be dragged now. */
+    dragStart(dieId: number): boolean;
+    /** The dragged die is let go over `position` (null: off the board); `onTray` when it is over the dice tray. */
+    dragEnd(position: Position | null, onTray: boolean): void;
     /** A short line describing what is being animated ('' when idle). */
     narrate(text: string): void;
     /** A large, brief title such as "Round 2". */
@@ -70,6 +76,10 @@ export interface Interaction {
 }
 
 const key = (p: Position) => p.row * 4 + p.col;
+/** How high a dragged die is held over the table: above every piece. */
+const DRAG_Y = TILE_TOP + 1.0;
+/** How far (px) a press on a die must travel before it becomes a drag. */
+const DRAG_START = 10;
 const NO_KEYS: ReadonlySet<number> = new Set();
 
 /** What a die does to the piece it lands on, as the narration says it: the action, then its result. */
@@ -291,6 +301,14 @@ export class MeridianWorld {
     private hoverKey: number | null = null;
     private hoverDie: number | null = null;
     private pointerDown: { x: number; y: number; t: number; type: string } | null = null;
+    /** A press on a die that can be dragged: it becomes a drag once it moves far enough. */
+    private press: { dieId: number; x: number; y: number } | null = null;
+    /** The die being dragged. */
+    private dragging: number | null = null;
+    private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DRAG_Y);
+    private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    private readonly dragPoint = new THREE.Vector3();
+    private readonly groundPoint = new THREE.Vector3();
 
     constructor(
         private readonly canvas: HTMLCanvasElement,
@@ -369,6 +387,7 @@ export class MeridianWorld {
         canvas.addEventListener('pointerdown', this.onPointerDown);
         canvas.addEventListener('pointerup', this.onPointerUp);
         canvas.addEventListener('pointerleave', this.onPointerLeave);
+        canvas.addEventListener('pointercancel', this.onPointerCancel);
         window.addEventListener('pointermove', this.onWindowPointer, { passive: true });
 
         this.setupComposer();
@@ -609,6 +628,7 @@ export class MeridianWorld {
             .addScaledVector(right, drift * (this.parallax.x * 0.45 + Math.sin(this.time * 0.25) * 0.08))
             .addScaledVector(up, drift * (this.parallax.y * 0.3 + Math.cos(this.time * 0.2) * 0.05));
         this.camera.lookAt(this.baseTarget);
+        this.dice.viewFrom(this.camera.position);
 
         if (this.composer) this.composer.render(dt);
         else this.renderer.render(this.scene, this.camera);
@@ -662,7 +682,52 @@ export class MeridianWorld {
         this.parallaxGoal.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
     };
 
+    /** The square under the pointer, ignoring the dice (a dragged die is under it too). */
+    private cellUnder(e: PointerEvent): Position | null {
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        const crystal = this.crystals.pick(this.raycaster);
+        if (crystal) return crystal;
+        const tileHit = this.raycaster.intersectObjects(this.board.tiles, false)[0];
+        return tileHit ? (tileHit.object.userData['position'] as Position) : null;
+    }
+
+    /** Whether the pointer is over the dice tray (where the table under it lies inside the tray). */
+    private overTray(e: PointerEvent): boolean {
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        if (!this.raycaster.ray.intersectPlane(this.groundPlane, this.groundPoint)) return false;
+        const { center, halfX, halfZ } = this.layout.tray;
+        return Math.abs(this.groundPoint.x - center.x) <= halfX && Math.abs(this.groundPoint.z - center.z) <= halfZ;
+    }
+
+    /** Moves the dragged die to the pointer, held over the table, and previews the square under it. */
+    private dragTo(e: PointerEvent): void {
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        if (this.raycaster.ray.intersectPlane(this.dragPlane, this.dragPoint)) this.dice.setDrag(this.dragging, this.dragPoint);
+        const cell = this.cellUnder(e);
+        const k = cell ? key(cell) : null;
+        if (k !== this.hoverKey) {
+            this.hoverKey = k;
+            this.callbacks.hoverCell(cell);
+        }
+    }
+
     private readonly onPointerMove = (e: PointerEvent) => {
+        // A press on a die turns into a drag once it moves far enough, with a mouse or a finger.
+        if (this.press && this.dragging === null && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > DRAG_START) {
+            const id = this.press.dieId;
+            this.press = null;
+            if (this.callbacks.dragStart(id)) {
+                this.dragging = id;
+                this.canvas.setPointerCapture?.(e.pointerId);
+                this.canvas.style.cursor = 'grabbing';
+                this.setHoverDie(null);
+                this.sound.play('die-select');
+            }
+        }
+        if (this.dragging !== null) {
+            this.dragTo(e);
+            return;
+        }
         if (e.pointerType !== 'mouse') return;
         const { cell, die } = this.pick(e);
         this.setHoverDie(die);
@@ -671,21 +736,47 @@ export class MeridianWorld {
             this.hoverKey = k;
             this.callbacks.hoverCell(cell);
         }
-        const clickable = (die !== null && this.interaction?.clickableDice.has(die)) || (k !== null && this.interaction?.marks.has(k));
-        this.canvas.style.cursor = clickable ? 'pointer' : '';
+        const dieClickable = die !== null && !!this.interaction?.clickableDice.has(die);
+        this.canvas.style.cursor = dieClickable ? 'grab' : k !== null && this.interaction?.marks.has(k) ? 'pointer' : '';
     };
 
     private setHoverDie(die: number | null): void {
         if (die === this.hoverDie) return;
         this.hoverDie = die;
         this.pushDiceInteraction();
+        this.callbacks.hoverDie(die);
     }
 
     private readonly onPointerDown = (e: PointerEvent) => {
         this.pointerDown = { x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
+        const { die } = this.pick(e);
+        this.press = die !== null && this.interaction?.clickableDice.has(die) ? { dieId: die, x: e.clientX, y: e.clientY } : null;
+    };
+
+    /** Ends a drag: lets the die go and tells the controller where (a cancelled drag drops nowhere). */
+    private endDrag(e: PointerEvent | null): void {
+        const cell = e ? this.cellUnder(e) : null;
+        const onTray = e ? this.overTray(e) : true;
+        this.dragging = null;
+        this.press = null;
+        this.pointerDown = null;
+        this.dice.setDrag(null);
+        this.hoverKey = null;
+        this.canvas.style.cursor = '';
+        this.callbacks.dragEnd(cell, onTray);
+    }
+
+    private readonly onPointerCancel = () => {
+        if (this.dragging !== null) this.endDrag(null);
+        this.press = null;
     };
 
     private readonly onPointerUp = (e: PointerEvent) => {
+        if (this.dragging !== null) {
+            this.endDrag(e);
+            return;
+        }
+        this.press = null;
         const down = this.pointerDown;
         this.pointerDown = null;
         if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || performance.now() - down.t > 800) return;
@@ -700,7 +791,8 @@ export class MeridianWorld {
     };
 
     private readonly onPointerLeave = (e: PointerEvent) => {
-        if (e.pointerType !== 'mouse') return;
+        // A drag keeps the pointer captured, so leaving the canvas doesn't end it.
+        if (e.pointerType !== 'mouse' || this.dragging !== null) return;
         this.setHoverDie(null);
         if (this.hoverKey !== null) {
             this.hoverKey = null;
@@ -1317,6 +1409,7 @@ export class MeridianWorld {
         this.canvas.removeEventListener('pointerdown', this.onPointerDown);
         this.canvas.removeEventListener('pointerup', this.onPointerUp);
         this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
+        this.canvas.removeEventListener('pointercancel', this.onPointerCancel);
         window.removeEventListener('pointermove', this.onWindowPointer);
         window.matchMedia('(prefers-reduced-motion: reduce)').removeEventListener('change', this.onMotionPreference);
         // First: the environment owns textures held only in shader uniforms and instancing buffers, which the sweep misses.

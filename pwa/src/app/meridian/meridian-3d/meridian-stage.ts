@@ -139,6 +139,9 @@ export class MeridianStage {
                         hoverCell: p => this.game.hovered.set(p),
                         tapCell: p => this.game.onCell(p),
                         tapDie: id => this.onDie(id),
+                        hoverDie: id => this.onHoverDie(id),
+                        dragStart: id => this.game.startDrag(id),
+                        dragEnd: (p, onTray) => this.game.dropDie(p, onTray),
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
                     });
@@ -194,6 +197,12 @@ export class MeridianStage {
             this.world = null;
             this.game.busy.set(false);
         });
+    }
+
+    /** Pointing at a pool die in the draft shows its squares on the board. */
+    private onHoverDie(id: number | null): void {
+        const die = id === null ? null : this.game.state()?.dice.find(d => d.id === id);
+        this.game.peekDie.set(die && die.owner === null ? die.id : null);
     }
 
     private onDie(id: number): void {
