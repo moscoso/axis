@@ -23,26 +23,18 @@ function mulberry32(seed) {
 /** The moves open to the side to act, by name, as the HUD names them. */
 export function kindsOf(s) {
     const kinds = new Set();
-    for (const a of Meridian.legalActions(s)) {
-        if (a.type === 'place') kinds.add('rune');
-        else if (a.type === 'build') kinds.add('gem');
-        else if (a.type === 'transmute') kinds.add('warp');
-        else if (a.type === 'pass') kinds.add('pass');
-        else if (a.type === 'target') {
-            const face = s.dice.find(d => d.id === a.dieId).face;
-            const effect = Meridian.targetEffect(s, s.turn, face, s.board[a.target.row][a.target.col]);
-            kinds.add(effect === 'activate' || effect === 'forge' ? 'evolve' : 'attack');
-        }
-    }
+    // The action types name the moves; only a Cast needs mapping to the HUD's name.
+    const KIND = { 'cast-rune': 'rune', 'cast-gem': 'gem', evolve: 'evolve', attack: 'attack', warp: 'warp', pass: 'pass' };
+    for (const a of Meridian.legalActions(s)) if (KIND[a.type]) kinds.add(KIND[a.type]);
     return kinds;
 }
 
 const held = s => Meridian.heldDice(s, s.turn);
 const pairs = s => {
     const h = held(s);
-    return h.length === 2 && !!Meridian.pairOf(s, h[0].face, h[1].face);
+    return h.length === 2 && !!Meridian.pairOf(h[0].face, h[1].face);
 };
-const acting = s => s.phase === 'inscribe';
+const acting = s => s.phase === 'act';
 
 /** Every state of one bot game, with the actions between them. */
 function playOut(seed, options) {
@@ -65,22 +57,22 @@ function playOut(seed, options) {
  * the shot is of the bot's turn.
  */
 const WANTED = [
-    { id: 'draft', label: 'Draft: cycle 1, the pool on offer', test: s => s.phase === 'draft' && s.round === 1, human: 'turn' },
-    { id: 'act-split', label: 'Act: two dice that do not pair', test: s => acting(s) && s.round === 1 && held(s).length === 2 && !pairs(s), human: 'turn' },
-    { id: 'act-pair', label: 'Act: two dice that pair (Gem open)', test: s => acting(s) && s.round <= 2 && pairs(s) && kindsOf(s).has('gem'), human: 'turn' },
+    { id: 'draft', label: 'Draft: cycle 1, the pool on offer', test: s => s.phase === 'draft' && s.cycle === 1, human: 'turn' },
+    { id: 'act-split', label: 'Act: two dice that do not pair', test: s => acting(s) && s.cycle === 1 && held(s).length === 2 && !pairs(s), human: 'turn' },
+    { id: 'act-pair', label: 'Act: two dice that pair (Gem open)', test: s => acting(s) && s.cycle <= 2 && pairs(s) && kindsOf(s).has('gem'), human: 'turn' },
     {
         id: 'act-rich',
         label: 'Act: mid-game, every move open',
         // Every move but Pass, from cycle 2 on; the richest found if none has them all.
-        score: s => (acting(s) && s.round >= 2 && held(s).length === 2 ? kindsOf(s).size + (pairs(s) ? 0.5 : 0) : -1),
+        score: s => (acting(s) && s.cycle >= 2 && held(s).length === 2 ? kindsOf(s).size + (pairs(s) ? 0.5 : 0) : -1),
         target: 6.5,
         human: 'turn',
     },
-    { id: 'last-die', label: 'Act: one die left in hand', test: s => acting(s) && s.round >= 2 && held(s).length === 1 && kindsOf(s).has('evolve'), human: 'turn' },
-    { id: 'bot-turn', label: "The bot's turn, with your last move shown", test: s => acting(s) && s.round >= 2 && s.lastEvents.some(e => e.type === 'Rune Targeted'), human: 'other' },
-    { id: 'win-forcebreak', label: 'Game over: Forcebreak', test: s => s.phase === 'game-over' && s.winReason === 'rift-break', human: 'winner' },
-    { id: 'win-atommate', label: 'Game over: Atommate', test: s => s.phase === 'game-over' && s.winReason === 'alignment', human: 'winner' },
-    { id: 'win-atoms', label: 'Game over: most Atoms', test: s => s.phase === 'game-over' && s.winReason === 'crystals' && s.winner !== 'draw', human: 'winner' },
+    { id: 'last-die', label: 'Act: one die left in hand', test: s => acting(s) && s.cycle >= 2 && held(s).length === 1 && kindsOf(s).has('evolve'), human: 'turn' },
+    { id: 'bot-turn', label: "The bot's turn, with your last move shown", test: s => acting(s) && s.cycle >= 2 && s.lastEvents.some(e => e.type === 'Die Used'), human: 'other' },
+    { id: 'win-forcebreak', label: 'Game over: Forcebreak', test: s => s.phase === 'game-over' && s.winReason === 'forcebreak', human: 'winner' },
+    { id: 'win-atommate', label: 'Game over: Atommate', test: s => s.phase === 'game-over' && s.winReason === 'atommate', human: 'winner' },
+    { id: 'win-atoms', label: 'Game over: most Atoms', test: s => s.phase === 'game-over' && s.winReason === 'atoms' && s.winner !== 'draw', human: 'winner' },
 ];
 
 /**
@@ -123,11 +115,11 @@ export function findPositions({ options = {}, maxSeeds = 400 } = {}) {
             actions: hit.actions,
             human,
             facts: {
-                round: s.round,
+                cycle: s.cycle,
                 phase: s.phase,
-                force: Meridian.laneText(s.rift),
-                held: s.phase === 'inscribe' ? held(s).map(d => d.face) : [],
-                moves: s.phase === 'inscribe' ? [...kindsOf(s)] : [],
+                force: Meridian.forceText(s.force),
+                held: s.phase === 'act' ? held(s).map(d => d.face) : [],
+                moves: s.phase === 'act' ? [...kindsOf(s)] : [],
             },
         });
     }

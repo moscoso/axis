@@ -194,7 +194,7 @@ function render() {
         const mine = shown.filter(s => s.position === p.id);
         if (!mine.length) continue;
         const f = p.facts;
-        const facts = 'seed ' + p.seed + ' · ' + p.actions + ' actions · cycle ' + f.round + ' · Force ' + f.force + (f.held.length ? ' · dice ' + f.held.join(', ') : '') + (f.moves.length ? ' · moves ' + f.moves.join(', ') : '') + ' · you play ' + p.human;
+        const facts = 'seed ' + p.seed + ' · ' + p.actions + ' actions · cycle ' + (f.cycle ?? f.round) + ' · Force ' + f.force + (f.held.length ? ' · dice ' + f.held.join(', ') : '') + (f.moves.length ? ' · moves ' + f.moves.join(', ') : '') + ' · you play ' + p.human;
         const sec = el('section', { className: 'position' }, el('h2', {}, p.label, el('small', { textContent: facts })));
         const states = [...new Set(mine.map(s => s.state))];
         for (const st of states) {
