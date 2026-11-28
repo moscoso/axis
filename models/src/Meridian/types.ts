@@ -81,8 +81,10 @@ export interface Options {
 	alignmentWin: boolean;
 	/** A die plays only on its own element's squares (a Wild anywhere), a pair's Gem only on its element's (two Wilds anywhere). */
 	castOnElement: boolean;
-	/** Force per die when a player with no move at all Passes, spending every die they hold. */
+	/** Force per die when a player Passes, spending every die they hold. */
 	passForce: number;
+	/** A player may Pass on any turn; otherwise only with no move at all. */
+	passAnytime: boolean;
 	/** Warp: a pair sacrifices your Atom on its element's square (two Wilds: any Atom) for this much Force (0: no Warp). */
 	transmuteRift: number;
 	/** Each side's starting Atom: two random squares, a random square and its mirror, or none. */
@@ -116,6 +118,7 @@ export const PRESETS: Record<'v3.8', Options> = {
 		alignmentWin: true,
 		castOnElement: true,
 		passForce: 1,
+		passAnytime: true,
 		transmuteRift: 2,
 		startCrystals: 'random',
 		conduction: true,

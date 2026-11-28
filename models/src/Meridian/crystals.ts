@@ -309,7 +309,7 @@ export function crystalPulse(s: State, player: PlayerSide, source: Position): vo
 	}
 }
 
-/** `player` has no move at all and Passes, spending every die in `held`; the Force moves `passForce` a die toward them. */
+/** `player` Passes (by choice, or with no move at all when `auto`), spending every die in `held`; the Force moves `passForce` a die toward them. */
 export function passDice(s: State, player: PlayerSide, held: Die[], auto: boolean): void {
 	emit(s, 'Dice Passed', { player, dieIds: held.map(d => d.id), faces: held.map(d => d.face), auto });
 	moveRiftBy(s, player, held.length * s.options.passForce, undefined, 'pass');

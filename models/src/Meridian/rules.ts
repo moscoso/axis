@@ -80,7 +80,8 @@ export function legalActions(state: State): Action[] {
 	if (state.phase !== 'inscribe') return [];
 	const held = heldDice(state, state.turn);
 	const actions = inscriptionsFor(state, state.turn, held);
-	if (actions.length === 0 && held.length > 0) return [{ type: 'pass', dieId: held[0].id }];
+	// A Pass spends every die held, so one Pass action stands for them all.
+	if (held.length > 0 && (actions.length === 0 || state.options.passAnytime)) return [...actions, { type: 'pass', dieId: held[0].id }];
 	return actions;
 }
 
@@ -103,6 +104,7 @@ export function validateAction(state: State, action: Action): string | null {
 	const held = heldDice(state, player);
 	if (action.type === 'pass') {
 		if (!held.some(d => d.id === action.dieId)) return 'You do not hold that die.';
+		if (state.options.passAnytime) return null;
 		return inscriptionsFor(state, player, held).length > 0 ? 'You can only Pass with no move at all.' : null;
 	}
 	return validateCrystalAction(state, player, held, action);
@@ -237,7 +239,7 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, endin
 
 function resolveInscription(s: State, player: PlayerSide, action: InscribeAction, auto = false): void {
 	if (action.type === 'pass') {
-		// With no move at all, every die held is passed for Force.
+		// A Pass spends every die held for Force.
 		passDice(s, player, heldDice(s, player), auto);
 		return;
 	}

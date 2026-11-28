@@ -11,7 +11,7 @@
 > - **Every die plays on its own element's squares**: a Water die Casts, Evolves and Attacks only on Water. A Wild goes anywhere.
 > - A die can **Attack** any enemy piece, Atoms included.
 > - **Only attacks move the Force**, the tug-of-war track (formerly the Rift).
-> - A player with **no move at all Passes**: every die they hold is spent for 1 Force each, toward them.
+> - Instead of a move, a player may **Pass**: every die they hold is spent for 1 Force each, toward them. A player with no move at all Passes by themselves.
 > - **Warp** stays: a pair sacrifices your Atom for 2 Force. Build and the Wild push are gone.
 >
 > The two instant wins are now called **Forcebreak** and **Atommate**. v3.8 is
@@ -38,7 +38,7 @@ Every piece pulses the same way. Its **+ rays** (the four orthogonal directions)
 
 To knock down an Atom, you have to Attack it directly with a die.
 
-Every knock-down, by a die or by a ray, is one **Force**: the Force track moves one step toward the attacker. Two other things move it: a **Warp**, where a pair of dice sacrifices one of your Atoms for 2 Force, and a **Pass**, where a player with no move at all spends their dice for 1 Force each. Reach 8 on your side and you win at once (**Forcebreak**). Four of your Atoms in a row, column or long diagonal also win at once (**Atommate**). Otherwise the most Atoms wins when the match ends.
+Every knock-down, by a die or by a ray, is one **Force**: the Force track moves one step toward the attacker. Two other things move it: a **Warp**, where a pair of dice sacrifices one of your Atoms for 2 Force, and a **Pass**, where a player spends every die they hold for 1 Force each instead of a move. Reach 8 on your side and you win at once (**Forcebreak**). Four of your Atoms in a row, column or long diagonal also win at once (**Atommate**). Otherwise the most Atoms wins when the match ends.
 
 ### Terms
 
@@ -50,7 +50,7 @@ Every knock-down, by a die or by a ray, is one **Force**: the Force track moves 
 | Cast a Rune (one die, on its element) | Cast (no resonance) | `place` |
 | Cast a Gem (a pair, on its element) | Cast on a matching square (resonance) | `build` with `tiers` |
 | Warp (a pair sacrifices your Atom for Force) | Warp | `transmute`, `transmuteRift` |
-| Pass (no move at all: dice for Force) | new | `Dice Passed`, `passForce` |
+| Pass (every die held for Force, on any turn) | new | `Dice Passed`, `passForce`, `passAnytime` |
 | Evolve (one tier up, by a die or a + ray) | Charge (Rune → Gem) and Evolve (Gem → Atom) | activate, forge (a die); charged, crystallize (a ray) |
 | Attack (one tier down, by a die or a × ray) | Strike | strike, shatter, crack |
 | Force (the tug-of-war track; one step is "1 Force") | the Rift | `rift` |
@@ -84,9 +84,11 @@ The side the Force favors leads the next cycle. While the Force is even, the lea
 
 ### Pass
 
-If, when your action comes, you have **no move at all** with the dice you hold, you **Pass**. Every die you still hold is spent, and each moves the Force 1 step toward you: 1 Force for one die, 2 for two. A Pass happens by itself, since there is nothing else to do, and it can win by Forcebreak.
+When your action comes, you may **Pass** instead of making a move. Every die you still hold is spent, and each moves the Force 1 step toward you: 1 Force for one die, 2 for two. A Pass can win by Forcebreak.
 
-With the element rule, a die has no move only when every square of its element holds your own Atom, or is empty while your supply is out. Any other piece there can be Evolved or Attacked. So a Pass is rare: bots met one in about 1 game in 100.
+If you have **no move at all** with the dice you hold, the Pass happens by itself. With the element rule that is rare: a die has no move only when every square of its element holds your own Atom, or is empty while your supply is out.
+
+The setup option **Pass on any turn** can be turned off, so that a player Passes only with no move at all (the first v3.8 rule).
 
 ## 5. Actions
 
@@ -150,7 +152,7 @@ When pulses fire:
 
 ## 7. The Force
 
-The Force is the old Rift track, renamed. Every knock-down moves it one step (1 Force) toward the attacker, whether a die or a ray did it. A Warp moves it 2, and a Pass 1 a die. Nothing else moves it: there is no Wild push and no Connect.
+The Force is the old Rift track, renamed. Every knock-down moves it one step (1 Force) toward the attacker, whether a die or a ray did it. A Warp moves it 2, and a Pass 1 a die held. Nothing else moves it: there is no Wild push and no Connect.
 
 The Force stops at its ends, ±8. The side it favors leads the next cycle.
 
@@ -173,7 +175,7 @@ The Force stops at its ends, ±8. The side it favors leads the next cycle.
 | One die (its element, or a Wild) | an empty square | Cast a Rune. It pulses: + Evolves. |
 | A pair (its element, or two Wilds) | an empty square | Cast a Gem. It pulses: + Evolves, × attacks Runes. |
 | A pair (its element, or two Wilds) | your Atom | Warp: the Atom is sacrificed for 2 Force. |
-| Every die you hold, with no move at all | | Pass: 1 Force a die toward you. |
+| Every die you hold, instead of a move | | Pass: 1 Force a die toward you. |
 | One die (its element, or a Wild) | your Rune or Gem | Evolve it one tier, then it pulses as that tier. |
 | One die (its element, or a Wild) | any enemy piece | Attack it one tier down: 1 Force. |
 
@@ -190,6 +192,7 @@ The engine plays only v3.8 (`PRESETS['v3.8']`, also `DEFAULT_OPTIONS`). The setu
 | Four Atoms in a line win (Atommate) | `alignmentWin` | on |
 | Dice play only on their element's squares | `castOnElement` | on |
 | Force per die when you Pass | `passForce` | 1 |
+| Pass on any turn (off: only with no move) | `passAnytime` | on |
 | Force per Warp (0: no Warp) | `transmuteRift` | 2 |
 | Pulses pass your Atoms | `conduction` | on |
 | Starting Atoms | `startCrystals` | random squares |
@@ -208,13 +211,14 @@ These are one-move bots playing themselves, 300 games per row (seeded, so the ru
 
 | Rules | Light | Dark | Draw | Forcebreak | Atommate | Most Atoms | Cycles |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Defaults (Force 8, Warp 2)** | 135 | 147 | 18 | 47% | 25% | 28% | 9.9 |
-| No Warp | 138 | 150 | 12 | 42% | 24% | 34% | 10.2 |
-| Force to win 10 | 138 | 143 | 19 | 27% | 31% | 42% | 10.4 |
+| **Defaults (Force 8, Warp 2, Pass on any turn)** | 138 | 147 | 15 | 63% | 4% | 33% | 9.3 |
+| Pass only with no move | 142 | 140 | 18 | 49% | 21% | 30% | 10.0 |
 
-On the defaults, an average game takes 7.1 Rune Casts, 1.7 Gem Casts, 9.1 Evolves by a die and 18.4 Attacks by a die, and makes 21.4 Force steps. The bots Warp rarely (about once in 17 games): an Atom is worth more to them than 2 Force, except at the edge of a Forcebreak. They never needed to Pass.
+**Pass on any turn changes the bots' game a lot.** They Pass about 8.5 times a game (13.7 dice), and spend those dice on Force instead of pieces: Rune Casts fall from 7.3 to 2.8 a game, Evolves from 9.0 to 5.0 and Attacks from 18.5 to 11.6. Fewer pieces means fewer Atoms (2.9 on the board at the end, down from 4.5), so Atommate almost disappears (4% of games, down from 21%) and Forcebreak takes most games (63%).
 
-The element rule keeps Atoms scarce (about 4.5 on the board at the end), so Forcebreak is the most common ending. A Force target of 10 shifts games toward Atoms and Atommate.
+With Pass only on no move, an average game takes 7.3 Rune Casts, 1.8 Gem Casts, 9.0 Evolves by a die and 18.5 Attacks by a die, and makes 21.5 Force steps. The bots never needed to Pass. Either way they Warp rarely (under once in 12 games): an Atom is worth more to them than 2 Force, except at the edge of a Forcebreak.
+
+The element rule keeps Atoms scarce, so Forcebreak is the most common ending.
 
 ### What to watch in human playtests
 
@@ -224,6 +228,6 @@ The element rule keeps Atoms scarce (about 4.5 on the board at the end), so Forc
   - raising the Force target.
 - **Dark wins slightly more** (about 52 to 48 of decided games at the default), as in v3.7 with Alignment on. Light leading cycle 1 doesn't offset it.
 - **Warp is a finisher.** Watch whether players hold a pair for the last 2 Force, and whether that makes the end of a close game feel decided by the draft.
-- **A Pass almost never happens** with the element rule, since a die stuck with no move is rare. If Passing for Force should be a real choice, it would have to be allowed with moves left, or for a die that has no Cast.
+- **Pass on any turn may be too strong.** 1 Force a die, with no piece at risk, is as much Force as a direct Attack and safer. The bots Pass most cycles. If it crowds out building, try Passing for 1 Force in all (not per die), Passing only one die, or Passing only with no move.
 - **Gem Casts are rare** for the bot (about 2 a game). A pair is a whole turn, while a Rune plus an Evolve (on a matching square) gives the same Gem with two pulses.
 - **Atommate needs Atoms on a line**, and Atoms only come by Evolve. Watch whether players race to line them up, and whether an Atom on a line draws an Attack every cycle.

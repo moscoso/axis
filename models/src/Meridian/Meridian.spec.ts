@@ -334,20 +334,30 @@ describe('Meridian', () => {
 		const WATER_ATOMS: Piece[] = [['C1', 'light', 'crystal'], ['D1', 'light', 'crystal'], ['C2', 'light', 'crystal'], ['D2', 'light', 'crystal']];
 		const opts = { transmuteRift: 0 };
 
-		it('spends every die held when there is no move at all, for 1 Force each', () => {
+		it('spends every die held, for 1 Force each', () => {
 			const s = position({ step: 0, dice: [{ face: 'water', owner: 'light' }, SPENT, { face: 'water', owner: 'light' }, SPENT], pieces: WATER_ATOMS, options: opts });
 			expect(legalActions(s)).to.deep.equal([{ type: 'pass', dieId: 0 }]);
 			const next = applyAction(s, { type: 'pass', dieId: 0 });
 			expect(only(next, 'Dice Passed')[0]).to.deep.equal({ player: 'light', dieIds: [0, 2], faces: ['water', 'water'], auto: false });
 			expect(only(next, 'Rift Moved')[0]).to.include({ cause: 'pass', from: 0, to: 2 });
-			expect(logOf(next.lastEvents)[0].text).to.equal('Light has no move and passes 2 dice (Water, Water). Force Light 2.');
-			expect(validateAction(lightWith('fire'), { type: 'pass', dieId: 0 })).to.match(/no move at all/);
+			expect(logOf(next.lastEvents)[0].text).to.equal('Light passes 2 dice (Water, Water). Force Light 2.');
+		});
+
+		it('can be chosen on any turn, or only with no move at all', () => {
+			const free = lightWith('fire');
+			expect(legalActions(free).at(-1)).to.deep.equal({ type: 'pass', dieId: 0 });
+			expect(legalActions(free).filter(a => a.type === 'pass')).to.have.length(1);
+			expect(applyAction(free, { type: 'pass', dieId: 0 }).rift).to.equal(1);
+			const stuck = lightWith('fire', [], { passAnytime: false });
+			expect(legalActions(stuck).some(a => a.type === 'pass')).to.equal(false);
+			expect(validateAction(stuck, { type: 'pass', dieId: 0 })).to.match(/no move at all/);
 		});
 
 		it("happens by itself when a player's turn comes with no move, and can win by Forcebreak", () => {
 			const dice: DieSpec[] = [{ ...SPENT, owner: 'light' }, { face: 'fire', owner: 'dark' }, { face: 'water', owner: 'light' }, SPENT];
 			const next = applyAction(position({ step: 1, dice, pieces: WATER_ATOMS, options: opts }), place('A1', 1));
 			expect(only(next, 'Dice Passed')[0]).to.include({ player: 'light', auto: true });
+			expect(logOf(next.lastEvents).some(l => l.text.startsWith('Light has no move and passes the Water die.'))).to.equal(true);
 			expect(next.rift).to.equal(1);
 			const win = applyAction(position({ step: 1, dice, pieces: WATER_ATOMS, options: opts, rift: 7 }), place('A1', 1));
 			expect(win).to.include({ phase: 'game-over', winner: 'light', winReason: 'rift-break' });

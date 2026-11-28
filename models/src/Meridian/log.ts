@@ -65,9 +65,9 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Dice Passed': {
-				const { player, faces } = e.payload;
+				const { player, faces, auto } = e.payload;
 				const dice = faces.length === 1 ? `the ${faceName(faces[0])} die` : `${faces.length} dice (${faces.map(faceName).join(', ')})`;
-				line(player, `${sideName(player)} has no move and passes ${dice}.`, true);
+				line(player, `${sideName(player)} ${auto ? 'has no move and passes' : 'passes'} ${dice}.`, true);
 				break;
 			}
 			case 'Crystal Cracked':
