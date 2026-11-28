@@ -256,6 +256,7 @@ export class DiceView {
     /** Plays the throw and the clatter, timed to the physics. */
     sound: SoundBank | null = null;
     private activeSide: PlayerSide | null = null;
+    private readonly rackFlare: Record<PlayerSide, number> = { light: 0, dark: 0 };
     private turnGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
     /** 1 while the tray holds dice (or is being thrown into); 0 folds it away. */
     private presence = 0;
@@ -681,6 +682,11 @@ export class DiceView {
         this.activeSide = side;
     }
 
+    /** A brief surge of light round a side's rack (the Force reaching it). */
+    flareRack(side: PlayerSide, amount = 1.6): void {
+        this.rackFlare[side] = Math.max(this.rackFlare[side], amount);
+    }
+
     /** The camera's position, each frame: the dice on offer turn their faces toward it. */
     viewFrom(position: THREE.Vector3): void {
         this.viewPos.copy(position);
@@ -712,7 +718,8 @@ export class DiceView {
         for (const side of SIDES) {
             const goal = this.activeSide === side ? 1 : 0;
             this.turnGlow[side] += (goal - this.turnGlow[side]) * Math.min(1, dt * 5);
-            const glow = this.turnGlow[side];
+            this.rackFlare[side] = Math.max(0, this.rackFlare[side] - dt * 1.4);
+            const glow = this.turnGlow[side] + this.rackFlare[side];
             this.rackInlay[side].emissiveIntensity = glow * (side === 'dark' ? 1.5 : 1.1) * (0.85 + 0.15 * breathe);
             this.rackPool[side].opacity = glow * (side === 'dark' ? 0.2 : 0.14) * (0.8 + 0.2 * breathe);
         }

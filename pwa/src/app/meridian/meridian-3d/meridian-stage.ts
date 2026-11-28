@@ -16,8 +16,10 @@ import {
 import { Position } from 'axis-models';
 import { cellKey, MeridianChange, MeridianController } from '../meridian.controller';
 import type { CellMark } from './world/board-view';
+import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
+import { forceTuning } from './world/force-tuning';
 import { CAST_COLOR, MARK_COLORS } from './world/mark-colors';
-import { Interaction, MeridianWorld, PulseShape, WorldChange } from './world/world';
+import { ForceAnchor, Interaction, MeridianWorld, PulseShape, WorldChange } from './world/world';
 
 export interface Banner {
     title: string;
@@ -42,7 +44,23 @@ const toWorldChange = (change: MeridianChange): WorldChange => ({
 @Component({
     selector: 'app-meridian-stage',
     standalone: true,
-    template: `<canvas #canvas aria-label="Meridian board in 3D" role="img"></canvas>`,
+    imports: [HudForceStatus],
+    template: `
+        <canvas #canvas aria-label="Meridian board in 3D" role="img"></canvas>
+        @if (game.state(); as s) {
+            <app-hud-force-status
+                #status
+                [style.visibility]="placed() ? 'visible' : 'hidden'"
+                [value]="forceShown()"
+                [target]="s.options.forceTarget"
+                [leadByForce]="s.options.leadRule === 'force'"
+                [lead]="s.lead"
+                [over]="s.phase === 'game-over'"
+                [preview]="game.previewForce()"
+                [notice]="notice()">
+            </app-hud-force-status>
+        }
+    `,
     styles: `
         :host { position: fixed; inset: 0; z-index: 0; display: block; }
         canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
@@ -50,7 +68,7 @@ const toWorldChange = (change: MeridianChange): WorldChange => ({
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MeridianStage {
-    private readonly game = inject(MeridianController);
+    readonly game = inject(MeridianController);
     private readonly zone = inject(NgZone);
     private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
 
@@ -67,6 +85,19 @@ export class MeridianStage {
 
     private world: MeridianWorld | null = null;
     private readonly ready = signal(false);
+
+    /** The Force as the track shows it (it lags the engine while the marble moves). */
+    readonly forceShown = signal(0);
+    readonly notice = signal<ForceNotice | null>(null);
+    /** Hidden until the label has been placed once. */
+    readonly placed = signal(false);
+    private readonly status = viewChild('status', { read: ElementRef<HTMLElement> });
+    private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    private lastAnchor: ForceAnchor | null = null;
+    private slotRect: DOMRect | null = null;
+    /** The player cards' boxes, which the label keeps clear of; read at most once a second. */
+    private cards: DOMRect[] = [];
+    private cardsAt = -Infinity;
 
     private readonly interaction = computed<Interaction>(() => {
         const g = this.game;
@@ -131,7 +162,12 @@ export class MeridianStage {
         const destroyRef = inject(DestroyRef);
         const unsubscribe = this.game.onChange(change => this.world?.enqueue(toWorldChange(change)));
         let observer: ResizeObserver | null = null;
-        const onResize = () => this.world?.resize(this.slot()?.getBoundingClientRect() ?? null);
+        const onResize = () => {
+            this.slotRect = this.slot()?.getBoundingClientRect() ?? null;
+            this.world?.resize(this.slotRect);
+        };
+        // The label's size and colors follow the tuning.
+        const unTune = forceTuning.subscribe(() => this.styleStatus());
 
         afterNextRender(() => {
             this.zone.runOutsideAngular(() => {
@@ -147,6 +183,9 @@ export class MeridianStage {
                         tapForce: () => this.game.onForceTrack(),
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
+                        forceShown: value => this.forceShown.set(value),
+                        forceAnchor: anchor => this.placeStatus(anchor),
+                        forceNotice: (text, side) => this.showNotice(text, side),
                     });
                 } catch (e) {
                     console.error('Meridian 3D could not start', e);
@@ -192,14 +231,80 @@ export class MeridianStage {
             this.world?.setPerspective(mode === 'bot' ? humanSide : null);
         });
 
+        effect(() => {
+            // Style the label once it exists, and place it where the track last was.
+            if (!this.status()) return;
+            this.styleStatus();
+            if (this.lastAnchor) this.placeStatus(this.lastAnchor);
+        });
+
         destroyRef.onDestroy(() => {
             unsubscribe();
+            unTune();
+            clearTimeout(this.noticeTimer);
             observer?.disconnect();
             window.removeEventListener('resize', onResize);
             this.world?.dispose();
             this.world = null;
             this.game.busy.set(false);
         });
+    }
+
+    private styleStatus(): void {
+        const el = this.status()?.nativeElement;
+        if (!el) return;
+        const t = forceTuning.value;
+        el.style.setProperty('--s', String(t.labelSize));
+        el.style.setProperty('--force-light', t.lightColor);
+        el.style.setProperty('--force-dark', t.darkColor);
+    }
+
+    /**
+     * Hangs the status label beside the track, level with the marble, when
+     * there is room on the track's outer side; otherwise (a narrow screen)
+     * above the track's far end. It stays inside the HUD's free area. Called
+     * from the render loop, so it writes the transform directly.
+     */
+    private placeStatus(anchor: ForceAnchor): void {
+        this.lastAnchor = anchor;
+        const el = this.status()?.nativeElement;
+        if (!el) return;
+        const gap = forceTuning.value.labelOffset;
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const slot = this.slotRect ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+        const now = performance.now();
+        if (now - this.cardsAt > 1000) {
+            this.cardsAt = now;
+            this.cards = [...document.querySelectorAll('app-meridian-player-panel')].map(c => c.getBoundingClientRect());
+        }
+        // The free stretch, top to bottom, round height `at` for a label from x to x + w: within the HUD's free area, between the cards.
+        const fit = (x: number, at: number): number | null => {
+            let lo = slot.top;
+            let hi = slot.bottom;
+            for (const c of this.cards) {
+                if (c.right < x || c.left > x + w) continue;
+                if (c.bottom <= at) lo = Math.max(lo, c.bottom);
+                else if (c.top >= at) hi = Math.min(hi, c.top);
+            }
+            if (hi - lo < h + 8) return null;
+            return Math.max(lo + 4, Math.min(hi - h - 4, at - h / 2));
+        };
+        let x = anchor.x - gap - w;
+        let y = x >= 4 ? fit(x, anchor.y) : null;
+        if (y === null) {
+            // No room beside the track: above its far end.
+            x = Math.max(4, Math.min(window.innerWidth - w - 4, anchor.farX));
+            y = fit(x, anchor.farY - h / 2 - gap / 2) ?? Math.max(slot.top + 4, anchor.farY - h - gap / 2);
+        }
+        el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        if (!this.placed()) this.placed.set(true);
+    }
+
+    private showNotice(text: string, side: 'light' | 'dark' | null): void {
+        clearTimeout(this.noticeTimer);
+        this.notice.set({ text, side, id: Date.now() });
+        this.noticeTimer = setTimeout(() => this.notice.set(null), 2500);
     }
 
     /** Pointing at a pool die in the draft shows its squares on the board. */

@@ -11,10 +11,11 @@ import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment } from './environment';
 import { Fx } from './fx';
-import { CELL, cellCenter, computeLayout, Layout, RUNE_Y, TILE_TOP } from './layout';
+import { CELL, cellCenter, computeLayout, Layout, RACK_TOP, RUNE_Y, TILE_TOP } from './layout';
 import { FACE_GLOW } from './piece-textures';
 import { RayLine, RayPreview } from './ray-preview';
 import { ForceView } from './force-view';
+import { ForceDemo, forceTuning } from './force-tuning';
 import { RuneKit, RuneToken, StoneTier } from './rune-view';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
 import { FX_COLOR, glowTexture, markerTexture, PALETTE, ringTexture } from './textures';
@@ -39,7 +40,23 @@ export interface WorldCallbacks {
     narrate(text: string): void;
     /** A large, brief title such as "Cycle 2". */
     banner(title: string, subtitle: string): void;
+    /** The Force as the track shows it: after each move lands, and on every snap. */
+    forceShown?(value: number): void;
+    /** Where the Force's status label hangs, in canvas pixels; called when it moves. */
+    forceAnchor?(anchor: ForceAnchor): void;
+    /** A short notice about the Force, such as a side taking the lead. */
+    forceNotice?(text: string, side: PlayerSide | null): void;
 }
+
+/** Points on screen (canvas pixels) for the Force's status label: beside the marble, and above the track's far end. */
+export interface ForceAnchor {
+    x: number;
+    y: number;
+    farX: number;
+    farY: number;
+}
+
+type ForceMoved = Extract<Meridian.MeridianEvent, { type: 'Force Moved' }>;
 
 /** A change for the world to play: the engine's events and the state they lead to. */
 export interface WorldChange {
@@ -206,6 +223,8 @@ const QUALITY = [
     { dpr: 1.25, pixels: 2.3e6 }, // 2: bloom
 ];
 const sideColor = (s: PlayerSide) => (s === 'light' ? '#dfe6f2' : PALETTE.dark);
+/** A side's energy on the Force track. */
+const forceColor = (s: PlayerSide) => (s === 'light' ? forceTuning.value.lightColor : forceTuning.value.darkColor);
 
 /** Coins waiting at a player's edge; one flies to the board with each Place. */
 class SupplyStack {
@@ -344,6 +363,13 @@ export class MeridianWorld {
     private slowWindows = 0;
     private quality = 2;
     private disposed = false;
+    /** Energy has already flown to the marble for the Force move about to play (a broken Rune, a Warp, a Pull). */
+    private forceFed = false;
+    /** A debug animation preview is playing on the Force track. */
+    private demoing = false;
+    private readonly unDemo: () => void;
+    private readonly anchorPoint = new THREE.Vector3();
+    private readonly anchor: ForceAnchor = { x: NaN, y: NaN, farX: NaN, farY: NaN };
 
     private interaction: Interaction | null = null;
     private hoverKey: number | null = null;
@@ -426,6 +452,7 @@ export class MeridianWorld {
         }
 
         this.force.setTarget(Meridian.DEFAULT_OPTIONS.forceTarget);
+        this.unDemo = forceTuning.onDemo(demo => void this.playDemo(demo));
 
         const media = window.matchMedia('(prefers-reduced-motion: reduce)');
         this.setReducedMotion(media.matches);
@@ -680,8 +707,25 @@ export class MeridianWorld {
 
         if (this.composer) this.composer.render(dt);
         else this.renderer.render(this.scene, this.camera);
+        this.reportForceAnchor();
         this.adaptQuality(raw);
     };
+
+    /** Tells the HUD where the Force's status label goes, when that has moved by half a pixel or more. */
+    private reportForceAnchor(): void {
+        if (!this.callbacks.forceAnchor) return;
+        const p = this.anchorPoint;
+        this.force.statusAnchor(p).project(this.camera);
+        const x = ((p.x + 1) / 2) * this.width;
+        const y = ((1 - p.y) / 2) * this.height;
+        this.force.farAnchor(p).project(this.camera);
+        const farX = ((p.x + 1) / 2) * this.width;
+        const farY = ((1 - p.y) / 2) * this.height;
+        const a = this.anchor;
+        if (Math.abs(a.x - x) < 0.5 && Math.abs(a.y - y) < 0.5 && Math.abs(a.farX - farX) < 0.5 && Math.abs(a.farY - farY) < 0.5) return;
+        Object.assign(a, { x, y, farX, farY });
+        this.callbacks.forceAnchor({ ...a });
+    }
 
     /**
      * Steps quality down (pixel ratio, then bloom) after two slow stretches in a
@@ -885,7 +929,7 @@ export class MeridianWorld {
     private showPreview(preview: Preview | null): void {
         for (const ghost of this.ghosts.values()) ghost.group.visible = false;
         for (const m of this.markers) m.visible = false;
-        this.force.setPreview(preview?.force ?? null);
+        this.force.setPreview(preview?.force ?? null, this.shown?.turn ?? null);
         this.showPulsePreview(preview?.pulse ?? null);
         if (!preview) return;
         if (preview.ghost) {
@@ -1028,10 +1072,17 @@ export class MeridianWorld {
                     (next.type === 'Force Moved' ? forceMoves : effects).push(next);
                 }
                 await this.playPulse(event.payload, effects);
-                for (const forceMove of forceMoves) {
-                    if (generation !== this.animator.generation) return;
-                    await this.playEvent(forceMove);
-                }
+                if (generation !== this.animator.generation) return;
+                // Every knock-down of the pulse moves the Force: one move, the whole way.
+                if (forceMoves.length) await this.playForce(forceMoves as ForceMoved[]);
+                continue;
+            }
+            if (event.type === 'Force Moved') {
+                // Force moves in a row play as one.
+                const moves: ForceMoved[] = [event];
+                while (i + 1 < events.length && events[i + 1].type === 'Force Moved') moves.push(events[++i] as ForceMoved);
+                await this.playForce(moves);
+                if (generation !== this.animator.generation) return;
                 continue;
             }
             await this.playEvent(event);
@@ -1109,6 +1160,114 @@ export class MeridianWorld {
         }
     }
 
+    /**
+     * The Force moves: any square that moved it flares and sends a streak to
+     * the marble (unless energy already flew there), the marble pulses and
+     * runs notch by notch with a tick at each, lands, and then the track says
+     * what changed: a side taking the lead sends a wave to its rack; reaching
+     * an end blazes.
+     */
+    private async playForce(moves: ForceMoved[]): Promise<void> {
+        const a = this.animator;
+        const generation = a.generation;
+        const last = moves[moves.length - 1].payload;
+        const from = this.force.current;
+        const to = last.to;
+        const target = this.force.forceTarget;
+        const toward: PlayerSide = to > from ? 'light' : 'dark';
+        const color = forceColor(toward);
+        this.callbacks.narrate(`Force ${to === 0 ? 'back to 0' : `${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}`}.`);
+        if (!this.forceFed) {
+            const streaks: Promise<void>[] = [];
+            for (const m of moves) {
+                if (!m.payload.position) continue;
+                const at = cellCenter(m.payload.position, RUNE_Y + 0.25);
+                this.fx.flash(at, color, 1.1, 0.35);
+                streaks.push(this.fx.mote(at, this.force.orbPosition(), color, a, 0.45));
+            }
+            await Promise.all(streaks);
+            if (generation !== a.generation) return;
+        }
+        this.forceFed = false;
+        const steps = Math.abs(to - from);
+        this.sound.play('force-move', { rate: 1 + Math.min(0.3, (Math.abs(to) / Math.max(1, target)) * 0.3) });
+        const moved = await this.force.moveTo(to, a, {
+            cross: v => {
+                this.sound.play('force-tick', { rate: 1 + (Math.abs(v) / Math.max(1, target)) * 0.6 });
+                if (v === 0) this.fx.flash(this.force.orbPosition(), '#ffffff', 1.3, 0.3);
+            },
+            land: v => {
+                this.sound.play('force-arrive', { rate: 1 + (Math.abs(v) / Math.max(1, target)) * 0.25, volume: Math.min(1, 0.7 + steps * 0.1) });
+                const at = this.force.orbPosition();
+                this.fx.flash(at, color, 1.2 + Math.min(3, steps) * 0.3, 0.4);
+                this.fx.sparks(at, color, 6 + Math.min(4, steps) * 4, 1.1 + steps * 0.15, 0.45);
+            },
+        });
+        if (!moved) return;
+        this.callbacks.forceShown?.(to);
+        const before = Math.sign(from);
+        const after = Math.sign(to);
+        if (Math.abs(to) >= target) {
+            // Forcebreak: the marble reaches the end, and the end blazes.
+            const side: PlayerSide = to > 0 ? 'light' : 'dark';
+            this.force.win(side);
+            this.sound.play('force-victory');
+            const end = this.force.endPosition(side);
+            this.fx.flash(end, forceColor(side), 2.1, 0.8);
+            this.fx.sparks(end, forceColor(side), 24, 2.2, 0.9);
+            void this.fx.ringWave(end.clone().setY(0.42), forceColor(side), 1.4, a, 0.7);
+            this.environment.surge(forceColor(side), 0.55);
+            await a.wait(0.35);
+        } else if (after !== 0 && after !== before) {
+            // A side takes the lead: a wave runs from the marble to its rack.
+            const side: PlayerSide = after > 0 ? 'light' : 'dark';
+            this.force.seize(side);
+            this.sound.play('force-shift');
+            const rack = this.layout.rack[side].clone().setY(RACK_TOP + 0.3);
+            void this.fx.mote(this.force.orbPosition(), rack, forceColor(side), a, 0.5).then(() => {
+                this.dice.flareRack(side);
+                this.fx.flash(rack, forceColor(side), 2.2, 0.5);
+            });
+            if (this.force.leadByForce) this.callbacks.forceNotice?.(`${side === 'light' ? 'Light' : 'Dark'} seizes the Force`, side);
+        } else if (after === 0 && before !== 0) {
+            this.callbacks.forceNotice?.('The Force is even', null);
+        }
+    }
+
+    /** A debug animation preview: the track alone plays a move, then returns to the game's value. The game is not touched. */
+    private async playDemo(demo: ForceDemo): Promise<void> {
+        if (this.running || this.demoing) return;
+        this.demoing = true;
+        const a = this.animator;
+        const real = this.force.current;
+        const target = this.force.forceTarget;
+        const clamp = (v: number) => Math.max(-target, Math.min(target, v));
+        // A move of n notches from the game's value, turned back if it would run off the end.
+        const step = (n: number): [number, number] => {
+            const dir = real >= 0 ? 1 : -1;
+            const to = Math.abs(real + n * dir) > target ? real - n * dir : real + n * dir;
+            return [real, clamp(to)];
+        };
+        const [from, to]: [number, number] =
+            demo === 'one' ? step(1) : demo === 'two' ? step(2) : demo === 'cross' ? [-1, 1] : demo === 'seize' ? [0, -1] : [target - 2, target];
+        try {
+            this.force.setValue(from);
+            this.callbacks.forceShown?.(from);
+            if (!(await a.wait(0.3))) return;
+            this.forceFed = true;
+            const player: PlayerSide = to > from ? 'light' : 'dark';
+            await this.playForce([{ type: 'Force Moved', payload: { player, from, to, cause: 'pull' } } as ForceMoved]);
+            await a.wait(1.4);
+        } finally {
+            this.forceFed = false;
+            this.demoing = false;
+            if (!this.running) {
+                this.force.setValue(this.shown?.force ?? real);
+                this.callbacks.forceShown?.(this.shown?.force ?? real);
+            }
+        }
+    }
+
     /** Animates one engine event and updates the scene's model to match it. */
     private async playEvent(e: Meridian.MeridianEvent): Promise<void> {
         const a = this.animator;
@@ -1129,6 +1288,12 @@ export class MeridianWorld {
                           : ' · the Force is even';
                 this.callbacks.banner(`Cycle ${cycle}`, `${side(lead)} leads${why}`);
                 sfx('cycle-start');
+                if (why.includes('favors')) {
+                    // The Force hands over the lead: a wave from the marble to the leader's rack.
+                    const rack = this.layout.rack[lead].clone().setY(RACK_TOP + 0.3);
+                    this.force.seize(lead);
+                    void this.fx.mote(this.force.orbPosition(), rack, forceColor(lead), a, 0.55).then(() => this.dice.flareRack(lead, 1.2));
+                }
                 this.callbacks.narrate(`Cycle ${cycle}: ${side(lead)} leads.`);
                 await a.wait(0.5);
                 return;
@@ -1301,6 +1466,7 @@ export class MeridianWorld {
                     }
                     if (!(await a.wait(0.2))) return;
                     // Every knock-down moves the Force: the broken Rune's energy flies to it.
+                    this.forceFed = true;
                     await this.fx.mote(at.clone().setY(RUNE_Y + 0.3), this.force.orbPosition(), FX_COLOR.attack, a, 0.55);
                     return;
                 }
@@ -1332,23 +1498,19 @@ export class MeridianWorld {
                 if (!broke) return;
                 // Its energy runs to the Force.
                 sfx('force-gain');
+                this.forceFed = true;
                 await this.fx.mote(at, this.force.orbPosition(), color, a, 0.6);
                 return;
             }
-            case 'Force Moved': {
-                const { to } = e.payload;
-                this.callbacks.narrate(`Force ${to === 0 ? 'back to 0' : `${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}`}.`);
-                sfx('force-move', { rate: 1 + Math.min(0.4, Math.abs(to) * 0.06) });
-                const moved = this.force.moveTo(to, a);
-                this.fx.flash(this.force.orbPosition(), to > 0 ? PALETTE.light : PALETTE.dark, 1.8);
-                await moved;
+            case 'Force Moved':
+                await this.playForce([e]);
                 return;
-            }
             case 'Die Pulled': {
                 // The die's light runs to the Force and pulls it toward its side.
                 const { player, dieId, face, force } = e.payload;
                 this.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${Meridian.faceName(face)}.`);
                 sfx('force-gain');
+                this.forceFed = true;
                 const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
                 void this.dice.use(dieId, a);
                 await this.fx.mote(from, this.force.orbPosition(), FACE_GLOW[face], a, 0.6);
@@ -1421,8 +1583,12 @@ export class MeridianWorld {
             this.board.setRegions(regions);
             this.boardSignature = signature;
         }
+        this.force.leadByForce = state.options.leadRule === 'force';
         this.force.setTarget(state.options.forceTarget);
-        this.force.setValue(state.force);
+        if (!this.demoing) {
+            this.force.setValue(state.force);
+            this.callbacks.forceShown?.(state.force);
+        }
         this.atoms.setBoard(state.board);
 
         for (const row of state.board) {
@@ -1476,6 +1642,8 @@ export class MeridianWorld {
         // First: the environment owns textures held only in shader uniforms and instancing buffers, which the sweep misses.
         this.environment.dispose();
         this.atoms.dispose();
+        this.unDemo();
+        this.force.dispose();
         this.rayPreview.dispose();
         this.scene.traverse(o => {
             if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {

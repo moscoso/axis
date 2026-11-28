@@ -5,6 +5,7 @@ import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
 import { MeridianPlayerPanel } from '../meridian-player-panel/meridian-player-panel';
 import { HudActionBar } from './hud/hud-action-bar';
 import { HudContextPanel } from './hud/hud-context-panel';
+import { HudForceDebug } from './hud/hud-force-debug';
 import { HudLog } from './hud/hud-log';
 import { HudMoveSummary } from './hud/hud-move-summary';
 import { summarize } from './hud/hud-text';
@@ -48,6 +49,7 @@ const store = (key: string, value: string): void => {
         HudContextPanel,
         HudLog,
         HudMoveSummary,
+        HudForceDebug,
     ],
     providers: [MeridianController],
     templateUrl: './meridian-3d.page.html',
@@ -68,6 +70,8 @@ export class Meridian3dPage {
     readonly topView = signal(stored(VIEW_KEY) === 'top');
     readonly failure = signal<string | null>(null);
     readonly narrow = signal(false);
+    /** The Force track's debug panel: ` toggles it, and ?debug opens it. */
+    readonly debugOpen = signal(new URLSearchParams(location.search).has('debug'));
 
     /**
      * The cards follow the table: Light's rack is always on the near side and
@@ -103,7 +107,8 @@ export class Meridian3dPage {
     onKey(e: KeyboardEvent): void {
         if (this.game.setupOpen() || this.game.rulesOpen() || this.game.playtestsOpen()) return;
         const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, button, [contenteditable]');
-        if (e.key === 'Escape') this.game.back();
+        if (e.key === '`' && !typing) this.debugOpen.update(open => !open);
+        else if (e.key === 'Escape') this.game.back();
         else if (e.key === 'Enter' && !typing && this.game.stagedMove()) {
             e.preventDefault();
             this.game.confirm();

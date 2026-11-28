@@ -10,6 +10,54 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Playing: the Force track
+
+The Force track is rebuilt as an instrument: a glowing marble in an obsidian
+channel. No rule changed. Evidence: `pwa/screenshots/evidence/force-track/`.
+
+- **Every value has its place.**
+  - A seat on the channel's floor and a number on the housing mark each
+    value the Force can take: 17 for a Force target of 8, set from the game's
+    options.
+  - 0 is a bright ring with a diamond. Each end has its side's color and
+    glyph.
+  - Light's Sun stands at the near end and Dark's Moon at the far end.
+- **The marble** is glass with swirling energy round a bright core. It is
+  silver-white while the Force is even, warm ivory and amber when it favors
+  Light, and violet when it favors Dark. It grows stronger near either end.
+- **The channel shows who leads.**
+  - It lights from 0 to the marble in the leading side's color, with motes
+    running toward the marble.
+  - It gets brighter as the marble nears a Forcebreak, and the leading
+    side's emblem glows.
+- **A status label beside the track** reads, for example, "Light +2 · Leads
+  next cycle · 6 to Forcebreak". On a phone it sits above the track's far
+  end.
+- **Moves you can feel.**
+  - The square that moved the Force flares and sends a streak to the marble.
+  - The marble speeds up, ticks over each notch, overshoots a little and
+    settles with a chime. Several knock-downs from one pulse play as one
+    move.
+  - Crossing 0 flashes white.
+  - A side taking the lead sends a wave to its rack and shows "Light seizes
+    the Force".
+  - A Forcebreak blazes at its end.
+  - Fast mode, undo and reduced motion work as before.
+- **A ghost marble in previews.** Pointing at a move that moves the Force
+  shows a ghost marble where it would land, chevrons along the way and a
+  "+1 FORCE" tag. The tag says "TAKES THE LEAD" or "FORCEBREAK" when the move
+  would do that, and the status label adds the same line.
+- **New sounds:** a glass tick per notch, a deep chime on landing, a chord
+  that shifts when the lead changes, and a crescendo for a Forcebreak.
+  `force-move.wav` is now a rising glass resonance.
+- **A debug panel for the track.** Press ` (or open `/meridian-3d?debug`).
+  - It has sliders for the marble, channel, glow, particles, timing, easing,
+    label and colors.
+  - Buttons play a move of one, a move of two, crossing 0, taking the lead
+    and a victory. They play on the track alone and never touch the game.
+  - The panel can reset, export and import its settings, and keeps them in
+    `localStorage`.
+
 ### Rules (v3.9)
 
 The [v3.9 rulebook](./docs/AXIS_Rulebook_v3.9.md) has the full rules and bot

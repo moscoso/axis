@@ -1,7 +1,8 @@
 // Generates the Meridian placeholder sound cues as 16-bit mono WAV files, from
 // sine tones and seeded noise only, so the output is the same on every run.
-// Usage (from pwa/): node scripts/gen-meridian-sounds.mjs public/sounds/meridian
-// This overwrites every cue, including any you have replaced with a real sound.
+// Usage (from pwa/): node scripts/gen-meridian-sounds.mjs public/sounds/meridian [cue …]
+// This overwrites every cue (or only the cues named), including any you have
+// replaced with a real sound.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -43,6 +44,16 @@ function bandpass(data, lo, hi) {
 }
 
 const env = (t, attack, decay) => (t < attack ? t / attack : Math.exp(-(t - attack) / decay));
+
+/**
+ * A struck glass or bell tone: inharmonic partials (ratios to `f`), each
+ * with its own level and decay, the higher ones dying faster.
+ */
+const glass = (f, partials, t, attack = 0.002) =>
+	partials.reduce((sum, [ratio, level, decay]) => sum + level * Math.sin(2 * Math.PI * f * ratio * t) * env(t, attack, decay), 0);
+/** The partials of a small glass bowl and of a deep bell. */
+const BOWL = [[1, 1, 0.5], [2.32, 0.45, 0.3], [4.25, 0.22, 0.16], [6.63, 0.1, 0.09]];
+const BELL = [[0.5, 0.55, 1.1], [1, 1, 0.85], [1.19, 0.35, 0.6], [1.5, 0.3, 0.5], [2, 0.42, 0.4], [2.51, 0.16, 0.25], [3.01, 0.1, 0.18]];
 const sine = (f, t) => Math.sin(2 * Math.PI * f * t);
 const mix = (...parts) => {
 	const n = Math.max(...parts.map(p => p.length));
@@ -110,7 +121,12 @@ const cues = {
 	'atom': () => normalize(mix(
 		...[0, 0.07, 0.14, 0.21].map((d, k) => render(0.5, t => (t < d ? 0 : sine([1568, 1976, 2349, 3136][k], t) * env(t - d, 0.002, 0.07)))),
 	), 0.45),
-	'force-move': () => normalize(render(0.9, t => (sine(110, t) + 0.5 * sine(220.6, t) + 0.25 * sine(331.5, t)) * env(t, 0.006, 0.28)), 0.65),
+	// The Force starts to move: a glass resonance that swells and rises.
+	'force-move': () => normalize(render(0.6, t => {
+		const phase = 520 * (t + (0.3 * t * t) / (2 * 0.6));
+		const shimmer = 1 + 0.12 * Math.sin(2 * Math.PI * 9 * t);
+		return BOWL.reduce((s, [r, l]) => s + l * Math.sin(2 * Math.PI * phase * r), 0) * env(t, 0.09, 0.2) * shimmer;
+	}), 0.5),
 	'warp': () => normalize(render(0.7, t => (sine(880, t) + 0.6 * sine(1318.5, t) + 0.35 * sine(1760, t)) * env(t, 0.003, 0.2)), 0.5),
 	'force-gain': () => normalize(mix(
 		bandpass(render(0.45, t => noise() * Math.sin(Math.PI * Math.min(1, t / 0.45))), 200, 2400),
@@ -124,12 +140,41 @@ const cues = {
 	'lose': () => normalize(mix(
 		...[392, 311.1, 261.6].map((f, k) => render(1.0, t => (t < k * 0.18 ? 0 : sine(f, t) * env(t - k * 0.18, 0.01, k === 2 ? 0.4 : 0.14)))),
 	), 0.55),
+	// The marble crosses a notch: a soft glass tick.
+	'force-tick': () => {
+		seed = 4242;
+		return normalize(mix(
+			render(0.2, t => glass(2093, [[1, 1, 0.045], [2.76, 0.35, 0.025], [5.4, 0.15, 0.012]], t, 0.0008)),
+			bandpass(render(0.02, t => 0.3 * noise() * env(t, 0.0005, 0.004)), 3000, 9000),
+		), 0.42);
+	},
+	// The marble lands: a deep bell, struck softly, over a low thump.
+	'force-arrive': () => normalize(mix(
+		render(1.5, t => glass(220, BELL, t, 0.003)),
+		render(0.2, t => 0.6 * sine(70 - 40 * t, t) * env(t, 0.002, 0.05)),
+	), 0.62),
+	// A side takes the lead: one glass chord gives way to another, a step up.
+	'force-shift': () => normalize(mix(
+		...[523.3, 659.3, 784].map(f => render(1.0, t => 0.5 * glass(f, BOWL, t, 0.01) * (t < 0.3 ? 1 : Math.exp(-(t - 0.3) / 0.08)))),
+		...[587.3, 740, 880, 1174.7].map(f => render(1.2, t => (t < 0.22 ? 0 : 0.45 * glass(f, BOWL, t - 0.22, 0.03)))),
+	), 0.55),
+	// Forcebreak: a rising glass arpeggio over a shimmering swell, then a low bell.
+	'force-victory': () => {
+		seed = 9091;
+		return normalize(mix(
+			...[523.3, 784, 1046.5, 1318.5, 1568, 2093].map((f, k) => render(2.4, t => (t < k * 0.11 ? 0 : 0.55 * glass(f, BOWL, t - k * 0.11)))),
+			bandpass(render(2.4, t => 0.35 * noise() * Math.pow(Math.min(1, t / 1.1), 2) * Math.exp(-Math.max(0, t - 1.1) / 0.35)), 2500, 7500),
+			render(2.4, t => (t < 0.66 ? 0 : 0.8 * glass(130.8, BELL, t - 0.66, 0.004))),
+		), 0.7);
+	},
 };
 
 let total = 0;
+const only = process.argv.slice(3);
 for (const [name, make] of Object.entries(cues)) {
+	if (only.length && !only.includes(name)) continue;
 	const bytes = wav(make());
 	writeFileSync(join(out, `${name}.wav`), bytes);
 	total += bytes.length;
 }
-console.log(`wrote ${Object.keys(cues).length} cues, ${(total / 1024).toFixed(0)} KiB`);
+console.log(`wrote ${only.length || Object.keys(cues).length} cues, ${(total / 1024).toFixed(0)} KiB`);

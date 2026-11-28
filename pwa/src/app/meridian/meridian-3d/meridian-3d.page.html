@@ -61,4 +61,8 @@
     }
 </div>
 
+@if (debugOpen()) {
+    <app-hud-force-debug (closed)="debugOpen.set(false)"></app-hud-force-debug>
+}
+
 <app-meridian-dialogs></app-meridian-dialogs>

@@ -25,8 +25,12 @@ fine; volume per cue is set in `sound.ts`.
 | `attack.wav` | A Gem is Attacked down to a Rune | Played lower when an Attacked Atom lands as a Gem |
 | `break.wav` | A Rune breaks | Also when an Atom splits: Attacked (higher) or Warped (lower) |
 | `warp.wav` | A pair Warps an Atom | |
-| `force-gain.wav` | Energy flies to the Force: a Warp or a Pass | |
-| `force-move.wav` | The Force moves | Pitch rises as the Force nears an end |
+| `force-gain.wav` | Energy flies to the Force: a Warp or a Pull | |
+| `force-move.wav` | The Force marble starts to move | A rising glass resonance; pitched up as the Force nears an end |
+| `force-tick.wav` | The marble crosses a notch | A soft glass tick, higher toward either end |
+| `force-arrive.wav` | The marble settles on its notch | A deep, soft bell |
+| `force-shift.wav` | A side takes the lead on the Force | One glass chord gives way to another |
+| `force-victory.wav` | The marble reaches an end (Forcebreak) | A rising arpeggio over a shimmering swell, ending on a low bell |
 | `cycle-start.wav` | A new cycle begins | |
 | `win.wav` | You win (or anyone wins, in pass and play) | |
 | `lose.wav` | The bot wins, or a draw | |
