@@ -15,14 +15,9 @@ export const cellX = (col: number): number => (col - 1.5) * CELL;
 export const cellZ = (row: number): number => (row - 1.5) * CELL;
 export const cellCenter = (p: Position, y = TILE_TOP): THREE.Vector3 => new THREE.Vector3(cellX(p.col), y, cellZ(p.row));
 
-/** The Rift channel runs along the board's left edge: Dark's end far, Light's end near. */
+/** The Force track (the engine's Rift) runs along the board's left edge: Dark's end far, Light's end near. */
 export const RIFT_X = -3.55;
 export const RIFT_HALF = 2.6;
-
-/** The Axis (regions map) takes the Rift's place: four lanes side by side, Dark's end far, Light's end near. */
-export const AXIS_X = -3.95;
-export const AXIS_HALF = 2.4;
-export const LANE_GAP = 0.34;
 
 /**
  * Where the dice tray, racks and supplies sit. Landscape puts the tray beside
@@ -36,23 +31,15 @@ export interface Layout {
     supply: Record<PlayerSide, THREE.Vector3>;
     /** Everything that must stay on screen while dice are in the tray. */
     bounds: THREE.Box3;
-    /** The board, Rift and both racks: what to frame while the tray is empty. */
+    /** The board, the Force track and both racks: what to frame while the tray is empty. */
     focus: THREE.Box3;
 }
 
-/**
- * What the board is dressed for: `lines` (v1.x: Cruxes and the Rift),
- * `regions` (v2.0: territories and the Axis) or `crystals` (v3.5: territories,
- * Crystals and the Rift).
- */
-export type SceneMode = 'lines' | 'regions' | 'crystals';
-
-/** The Axis (regions) reaches further left than the Rift (lines and crystals), so it is framed wider. */
-export function computeLayout(aspect: number, mode: SceneMode = 'lines'): Layout {
+export function computeLayout(aspect: number): Layout {
     const portrait = aspect < 1.05;
     const rackZ = 3.7;
-    // Left edge of the track housing: the Axis or the Rift.
-    const minX = mode === 'regions' ? -4.9 : -4.1;
+    // Left edge of the Force track's housing.
+    const minX = -4.1;
     const focus = new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
     const rack = { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) };
     const supply = { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, rackZ) };

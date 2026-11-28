@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { PlayerSide } from 'axis-models';
 import { MeridianController } from '../meridian.controller';
 import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
@@ -14,6 +13,7 @@ import { Banner, MeridianStage } from './meridian-stage';
 
 const SOUND_KEY = 'axis.meridian.sound';
 const LOG_KEY = 'axis.meridian.log';
+const VIEW_KEY = 'axis.meridian.view';
 
 const stored = (key: string): string | null => {
     try {
@@ -31,8 +31,8 @@ const store = (key: string, value: string): void => {
 };
 
 /**
- * Meridian in 3D: the same game flow as the 2D page (one `MeridianController`),
- * drawn by a three.js scene that animates the engine's events. The HUD is
+ * Meridian in 3D: the game flow of one `MeridianController`, drawn by a
+ * three.js scene that animates the engine's events. The HUD is
  * plain DOM over the canvas; `#slot` is the area it leaves free, which the
  * camera frames the board into.
  */
@@ -40,7 +40,6 @@ const store = (key: string, value: string): void => {
     selector: 'app-meridian-3d-page',
     standalone: true,
     imports: [
-        RouterLink,
         MeridianStage,
         MeridianDialogs,
         MeridianPlayerPanel,
@@ -65,6 +64,8 @@ export class Meridian3dPage {
     /** Remembered across visits. */
     readonly soundOn = signal(stored(SOUND_KEY) !== 'off');
     readonly logOpen = signal(stored(LOG_KEY) === 'open');
+    /** The camera straight above the board (a flat view) rather than tilted. */
+    readonly topView = signal(stored(VIEW_KEY) === 'top');
     readonly failure = signal<string | null>(null);
     readonly narrow = signal(false);
 
@@ -76,12 +77,12 @@ export class Meridian3dPage {
     readonly far = computed<PlayerSide>(() => (this.near() === 'light' ? 'dark' : 'light'));
 
     /** Portrait: the hovered move's consequences float above the action bar. */
-    readonly preview = computed(() => (this.narrow() ? summarize(this.game.preview()?.lastEvents, this.game.crystals()) : null));
+    readonly preview = computed(() => (this.narrow() ? summarize(this.game.preview()?.lastEvents) : null));
 
     private bannerTimer: ReturnType<typeof setTimeout> | undefined;
 
     constructor() {
-        // Animations already pace the bot, so it can answer sooner than on the 2D page.
+        // Animations already pace the bot, so it can answer sooner than the controller's default.
         this.game.botDelayMs = 350;
         const media = window.matchMedia('(max-width: 899px)');
         const update = () => this.narrow.set(media.matches);
@@ -99,6 +100,11 @@ export class Meridian3dPage {
         const on = !this.soundOn();
         this.soundOn.set(on);
         store(SOUND_KEY, on ? 'on' : 'off');
+    }
+
+    setTopView(top: boolean): void {
+        this.topView.set(top);
+        store(VIEW_KEY, top ? 'top' : 'tilt');
     }
 
     setLog(open: boolean): void {

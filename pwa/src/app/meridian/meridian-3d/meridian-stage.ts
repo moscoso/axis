@@ -17,7 +17,6 @@ import { Meridian, Position } from 'axis-models';
 import { cellKey, MeridianChange, MeridianController, Target } from '../meridian.controller';
 import type { CellMark } from './world/board-view';
 import { ACTION_COLOR } from './world/mark-colors';
-import { FX_COLOR, PALETTE } from './world/textures';
 import { Interaction, MeridianWorld, PulseShape, WorldChange } from './world/world';
 
 export interface Banner {
@@ -25,19 +24,10 @@ export interface Banner {
     subtitle: string;
 }
 
-/** v3.5+'s target kinds (from `targetKinds`), each with its own mark and color (`mark-colors.ts`). */
-const KIND_MARKS = new Set<string>(['inscribe', 'resonate', 'activate', 'detonate', 'forge', 'strike', 'shatter', 'crack', 'transmute', 'build']);
+/** The target kinds (from `targetKinds`), each with its own mark and color (`mark-colors.ts`). */
+const KIND_MARKS = new Set<string>(['inscribe', 'resonate', 'activate', 'forge', 'strike', 'shatter', 'crack', 'transmute']);
 
-const markOf = (t: Target | undefined, kind?: string): CellMark | null =>
-    !t
-        ? null
-        : t === 'override-source'
-          ? 'override-source'
-          : t.type === 'aim'
-            ? 'aim'
-            : kind && KIND_MARKS.has(kind)
-              ? (kind as CellMark)
-              : 'target';
+const markOf = (t: Target | undefined, kind?: string): CellMark | null => (!t ? null : kind && KIND_MARKS.has(kind) ? (kind as CellMark) : 'target');
 
 const toWorldChange = (change: MeridianChange): WorldChange => ({
     kind: change.kind,
@@ -68,6 +58,8 @@ export class MeridianStage {
     /** The HUD's free area; the camera frames the table inside it. */
     readonly slot = input<HTMLElement | null>(null);
     readonly fast = input(false);
+    /** Look straight down on the board instead of from the tabletop tilt. */
+    readonly topView = input(false);
     readonly muted = input(false);
 
     readonly narration = output<string>();
@@ -85,33 +77,22 @@ export class MeridianStage {
         const marks = new Map<number, CellMark>();
         const kinds = g.targetKinds();
         for (const [k, t] of g.targets()) marks.set(k, markOf(t, kinds.get(k))!);
-        // v3.5: your Crystals a Transmute could take are marked even before a die is chosen.
+        // Your Atoms a Warp could take are marked even before a die is chosen.
         const transmute = new Set(this.transmutes().map(a => cellKey(a.target)));
         if (!die) for (const k of transmute) marks.set(k, 'transmute');
-        let markColor = '#ffffff';
-        // v3.5+: an empty square is a Cast, whatever the die, so it wears the Cast color.
-        if (s && Meridian.isCrystals(s)) markColor = ACTION_COLOR.inscribe;
-        else if (die && s && g.overrideMode()) markColor = FX_COLOR.override;
-        else if (die?.face === 'wild') markColor = PALETTE.wild;
-        else if (die && s && !Meridian.isElement(die.face)) markColor = die.face === s.turn ? FX_COLOR.charge : FX_COLOR.strike;
+        // An empty square is a Cast, whatever the die, so it wears the Cast color.
+        const markColor = ACTION_COLOR.inscribe;
 
         const clickableDice = new Set<number>();
         for (const d of s?.dice ?? []) if (g.isPoolDieClickable(d) || g.isHandDieClickable(d)) clickableDice.add(d.id);
 
-        // Regions: the lanes a Light/Dark die can push, lit in the color it pushes toward.
-        const lanes = g.lanes();
-        const pickableLanes = new Set(lanes.filter(l => l.action).map(l => l.element));
-        const laneColor = die && !Meridian.isElement(die.face) ? (die.face === 'light' ? '#ffe2b0' : '#b19cff') : '#ffffff';
-        const resonant = new Set([...g.resonantKeys()].filter(k => marks.has(k)));
-
         const action = g.hoveredAction();
         const preview = g.preview();
-        const changedLanes = lanes.filter(l => l.value !== l.current).map(l => ({ element: l.element, value: l.value }));
-        // v3.5: the pulse the hovered move fires, ray by ray, straight from the engine's result.
+        // The pulse the hovered move fires, ray by ray, straight from the engine's result.
         let pulse: PulseShape | null = null;
         for (const e of preview?.lastEvents ?? []) {
-            if (e.type === 'Pulse Fired' && e.payload.rays) {
-                pulse = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays, queen: e.payload.queen };
+            if (e.type === 'Pulse Fired') {
+                pulse = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays };
                 break;
             }
         }
@@ -121,10 +102,6 @@ export class MeridianStage {
             markColor,
             hovered: g.hovered(),
             armed: g.armedElement(),
-            resonant,
-            pickableLanes,
-            laneColor,
-            hoveredLane: g.hoveredLane(),
             clickableDice,
             selectedDie: die?.id ?? null,
             pairDice: g.selectedPair()?.map(d => d.id) ?? [],
@@ -136,13 +113,12 @@ export class MeridianStage {
                                   ? {
                                         position: action.target,
                                         owner: s.turn,
-                                        // The entering state from the engine's own result, so Resonance previews correctly.
-                                        state: preview.board[action.target.row][action.target.col].rune?.state ?? s.options.runesEnter,
+                                        // The piece's state from the engine's own result (a Rune Cast enters as a Rune).
+                                        state: preview.board[action.target.row][action.target.col].rune?.state ?? 'exhausted',
                                     }
                                   : null,
                           effects: preview.lastEffects,
                           rift: g.previewRift(),
-                          lanes: changedLanes.length ? changedLanes : null,
                           pulse,
                           consumed: action.type === 'transmute' ? action.target : null,
                       }
@@ -150,7 +126,7 @@ export class MeridianStage {
         };
     });
 
-    /** v3.5: the Transmutations open to the human now (both dice in hand). */
+    /** The Warps open to the human now (both dice in hand). */
     private readonly transmutes = computed(() => (this.game.canAct() ? this.game.transmutes() : []));
 
     private transmuteAt(p: Position): Meridian.Action | null {
@@ -175,8 +151,6 @@ export class MeridianStage {
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
                         touchPreview: armed => this.touchArmed.emit(armed),
-                        hoverLane: element => this.game.hoveredLane.set(element),
-                        tapLane: element => this.game.onLane(element),
                     });
                 } catch (e) {
                     console.error('Meridian 3D could not start', e);
@@ -204,6 +178,10 @@ export class MeridianStage {
             if (this.ready()) this.world?.setFast(fast);
         });
         effect(() => {
+            const top = this.topView();
+            if (this.ready()) this.world?.setTopView(top);
+        });
+        effect(() => {
             // While a change animates, keep lighting whoever was acting; switch once it lands.
             const s = this.game.state();
             const busy = this.game.busy();
@@ -229,19 +207,19 @@ export class MeridianStage {
     }
 
     /**
-     * v3.5: with no die chosen, hovering one of your marked Crystals previews
-     * its Transmutation (both dice) like any hovered square.
+     * With no die chosen, hovering one of your marked Atoms previews its Warp
+     * (both dice) like any hovered square.
      */
     private onHover(p: Position | null): void {
         const g = this.game;
         g.hovered.set(p);
-        // With a die chosen the square itself carries the Transmute, so only an unchosen hand needs the stand-in.
+        // With a die chosen the square itself carries the Warp, so only an unchosen hand needs the stand-in.
         const transmute = p && !g.selectedDie() ? this.transmuteAt(p) : null;
         if (transmute) g.hoveredMove.set(transmute);
         else if (g.hoveredMove()?.type === 'transmute') g.hoveredMove.set(null);
     }
 
-    /** Taps go to the controller (its targets include Warps and Builds with no single die chosen). */
+    /** Taps go to the controller (its targets include Warps and Gem Casts with no single die chosen). */
     private onCell(p: Position): void {
         this.game.onCell(p);
     }

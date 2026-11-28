@@ -4,8 +4,8 @@ import { brushedRoughness, obsidianMaps } from './board-textures';
 /**
  * The board's shared material language: obsidian stone, brushed gold inlay,
  * dark channel metal and the two side metals (pale gold for Light, violet
- * for Dark), plus helpers that extrude beveled stone pieces. The board, the
- * Axis and the Rift all build from these, so they read as one artifact.
+ * for Dark), plus helpers that extrude beveled stone pieces. The board and the
+ * Force track both build from these, so they read as one artifact.
  *
  * Materials are created once and shared. Stone pieces are extruded, which
  * gives them UVs in world units, so the stone texture keeps one scale

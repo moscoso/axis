@@ -1,25 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Meridian, PlayerSide } from 'axis-models';
 import { HudFace } from '../meridian-3d/hud/hud-face';
-import { faceColor } from '../meridian-3d/hud/hud-text';
-import { FACE_ICON, MeridianDie } from '../meridian-die/meridian-die';
+import { faceColor, ICON } from '../meridian-3d/hud/hud-text';
 import { MeridianController } from '../meridian.controller';
 
-/** One element's standing for a side: claimed (or Crux held), leaning its way, or neither. */
-interface Pip {
-    element: Meridian.Element;
-    state: 'claimed' | 'leaning' | 'none';
-    label: string;
-}
-
-/** One side's supply, Rune counts and dice. Clicking a held die selects it. */
+/** The 3D HUD's card for one side: Atoms as the headline, supply, piece counts and dice. Clicking a held die selects it. */
 @Component({
     selector: 'app-meridian-player-panel',
     standalone: true,
-    imports: [MeridianDie, HudFace],
+    imports: [HudFace],
     template: `
         @if (game.state(); as s) {
-            @if (compact()) {
                 <section
                     class="card"
                     [attr.data-side]="side()"
@@ -32,7 +23,7 @@ interface Pip {
                             <span class="tag">{{ side() === game.setup().humanSide ? 'You' : 'Bot' }}</span>
                         }
                         @if (s.lead === side()) {
-                            <span class="tag lead" [attr.title]="game.crystals() ? 'Leads this cycle' : null">Lead</span>
+                            <span class="tag lead" title="Leads this cycle">Lead</span>
                         }
                         @if (game.nextLead() === side()) {
                             <span class="tag next" title="Would lead the next cycle if it began now: the Force decides">Next</span>
@@ -40,30 +31,17 @@ interface Pip {
                     </div>
                     @if (headline(); as h) {
                         <div class="headline">
-                            <b>{{ h.value }}@if (h.of) {<span>/{{ h.of }}</span>}@if (h.delta) {<em [attr.aria-label]="'preview ' + h.delta">{{ h.delta > 0 ? '+' : '' }}{{ h.delta }}</em>}</b>
-                            <small>{{ h.label }}</small>
+                            <b>{{ h.value }}@if (h.delta) {<em [attr.aria-label]="'preview ' + h.delta">{{ h.delta > 0 ? '+' : '' }}{{ h.delta }}</em>}</b>
+                            <small>Atoms</small>
                         </div>
                     }
                     @if (game.counts(); as c) {
                         <dl class="facts">
-                            @if (headline()?.label !== 'Gems') {
-                                <div title="Gems: tier 2"><dt>Gems</dt><dd>{{ c[side()].active }}</dd></div>
-                            }
+                            <div title="Gems: tier 2"><dt>Gems</dt><dd>{{ c[side()].active }}</dd></div>
                             <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].exhausted }}</dd></div>
                             <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
-                            @if (game.crystals()) {
-                                <div title="Pieces broken or burst: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
-                            }
+                            <div title="Runes broken: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
                         </dl>
-                    }
-                    @if (pips().length) {
-                        <ul class="pips" [attr.aria-label]="game.regions() ? 'Elements' : 'Cruxes'">
-                            @for (p of pips(); track p.element) {
-                                <li [attr.data-state]="p.state" [style.--el]="'var(--color-' + p.element + ')'" [attr.title]="p.label" [attr.aria-label]="p.label" role="img">
-                                    <span class="material-symbols-outlined" aria-hidden="true">{{ icon[p.element] }}</span>
-                                </li>
-                            }
-                        </ul>
                     }
                     @if (showDice() && game.diceOf(side()).length) {
                         <div class="dice">
@@ -84,117 +62,28 @@ interface Pip {
                         </div>
                     }
                 </section>
-            } @else {
-            <section
-                class="panel player"
-                [attr.data-side]="side()"
-                [class.turn]="s.turn === side() && s.phase !== 'game-over'">
-                <h2>
-                    {{ game.sideName(side()) }}
-                    @if (game.setup().mode === 'bot') {
-                        <small>{{ side() === game.setup().humanSide ? 'You' : 'Bot' }}</small>
-                    }
-                    @if (s.lead === side()) {
-                        <small>Lead</small>
-                    }
-                </h2>
-                @if (game.counts(); as c) {
-                    <div class="stats">
-                        <span>Supply <b>{{ s.supply[side()] }}</b></span>
-                        @if (game.crystals()) {
-                            <span>Atoms <b>{{ game.crystalCounts()[side()] }}</b></span>
-                        }
-                        <span>Gems <b>{{ c[side()].active }}</b></span>
-                        <span>Runes <b>{{ c[side()].exhausted }}</b></span>
-                        @if (game.crystals()) {
-                            <span>Lost <b>{{ s.lost[side()] }}</b></span>
-                        } @else if (game.regions()) {
-                            <span>Claimed <b>{{ game.claimCount(side()) }}/{{ s.options.claimsToWin }}</b></span>
-                        } @else if (s.options.overflowTo === 'crux') {
-                            <span>Cruxes <b>{{ game.heldCount(side()) }}</b></span>
-                        }
-                        @if (game.score(side()) !== null) {
-                            <span>Score <b>{{ game.score(side()) }}</b></span>
-                        }
-                    </div>
-                }
-                @if (showDice()) {
-                    <div class="dice">
-                        @for (d of game.diceOf(side()); track d.id) {
-                            <app-meridian-die
-                                [face]="d.face"
-                                [used]="d.used"
-                                [selected]="game.isDieSelected(d)"
-                                [clickable]="game.isHandDieClickable(d)"
-                                (picked)="game.onHandDie(d)">
-                            </app-meridian-die>
-                        } @empty {
-                            <span class="muted">No dice yet</span>
-                        }
-                    </div>
-                }
-            </section>
-            }
         }
     `,
-    styleUrls: ['./meridian-player-panel.scss', './meridian-player-card.scss'],
+    styleUrl: './meridian-player-card.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MeridianPlayerPanel {
     readonly game = inject(MeridianController);
     readonly side = input.required<PlayerSide>();
-    /** A card with one headline number, for the 3D HUD. */
-    readonly compact = input(false);
     readonly showDice = input(true);
 
-    readonly icon = FACE_ICON;
+    readonly icon = ICON;
     readonly faceName = Meridian.faceName;
 
-    /** A face's color for the compact card's dice (the Wild has no side color). */
+    /** A face's color for the card's dice (the Wild has no side color). */
     readonly faceColor = faceColor;
 
-    /**
-     * The number that decides the game: Atoms (v3.5+, with the hovered
-     * move's change as `delta`), claims (regions), score (points scoring) or
-     * Gems.
-     */
+    /** The number that decides the game: Atoms, with the hovered move's change as `delta`. */
     readonly headline = computed(() => {
         const s = this.game.state();
         const side = this.side();
         if (!s) return null;
-        if (Meridian.isCrystals(s)) {
-            const now = Meridian.crystalCount(s)[side];
-            return { value: now, of: 0, label: 'Atoms', delta: this.game.crystalCounts()[side] - now };
-        }
-        if (Meridian.isRegions(s)) return { value: this.game.claimCount(side), of: s.options.claimsToWin, label: 'Claimed', delta: 0 };
-        const score = this.game.score(side);
-        if (score !== null) return { value: score, of: 0, label: 'Score', delta: 0 };
-        return { value: Meridian.countRunes(s)[side].active, of: 0, label: 'Gems', delta: 0 };
-    });
-
-    /** Regions: each element claimed by this side or leaning its way. Lines (v1.3): each Crux it holds. v3.5: none. */
-    readonly pips = computed<Pip[]>(() => {
-        const s = this.game.state();
-        const side = this.side();
-        if (!s || Meridian.isCrystals(s)) return [];
-        const name = Meridian.faceName;
-        if (Meridian.isRegions(s)) {
-            return Meridian.ELEMENTS.map(element => {
-                const claim = s.claims[element];
-                const lane = s.lanes[element];
-                const leaning = !claim && Meridian.laneHolder(s, element) === side;
-                const label = claim
-                    ? `${name(element)}: claimed by ${Meridian.sideName(claim)}`
-                    : `${name(element)}: ${Meridian.laneText(lane)}`;
-                return { element, state: claim === side ? 'claimed' : leaning ? 'leaning' : 'none', label };
-            });
-        }
-        if (s.options.overflowTo !== 'crux') return [];
-        return s.cruxes.map(({ element }) => {
-            const dial = s.cruxDials[element];
-            const held = Meridian.cruxHolder(s, element) === side;
-            const label = `${name(element)} Crux: ${dial === 0 ? 'neutral' : Meridian.laneText(dial)}${held ? ', held' : ''}`;
-            return { element, state: held ? 'claimed' : 'none', label };
-        });
+        const now = Meridian.crystalCount(s)[side];
+        return { value: now, delta: this.game.crystalCounts()[side] - now };
     });
 }

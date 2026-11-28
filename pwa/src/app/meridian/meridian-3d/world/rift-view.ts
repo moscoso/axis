@@ -16,10 +16,10 @@ const NEUTRAL = new THREE.Color('#aab3e0');
 const SIDES = ['light', 'dark'] as const;
 
 /**
- * The Rift (lines map): one recessed channel in an obsidian housing along the
- * board's left edge, from Dark's end (far, violet plate) to Light's end (near,
- * pale gold plate), built from the same parts as the Axis. A crystal orb
- * slides one notch per Overflow or Shatter, with the lean glowing behind it.
+ * The Force track (the engine's Rift): one recessed channel in an obsidian
+ * housing along the board's left edge, from Dark's end (far, violet plate) to
+ * Light's end (near, pale gold plate). A crystal orb slides a notch per step
+ * the Force moves (an Attack, a Warp, a Pass), with the lean glowing behind it.
  */
 export class RiftView {
     readonly group = new THREE.Group();
@@ -51,7 +51,7 @@ export class RiftView {
         this.core.scale.x = 1.4;
         this.group.add(this.core, this.ticks, this.labels);
 
-        // The axis line across the channel.
+        // The zero line across the channel.
         const zero = new THREE.Mesh(
             new THREE.BoxGeometry(HOUSING_HALF_X * 2 - 0.14, 0.012, 0.03),
             new THREE.MeshStandardMaterial({ color: '#d9b26a', metalness: 1, roughness: 0.35, emissive: '#ffcf87', emissiveIntensity: 0.45 })
@@ -59,7 +59,7 @@ export class RiftView {
         zero.position.set(RIFT_X, TRACK_TOP + 0.006, 0);
         this.group.add(zero);
 
-        // Gates at the Rift Break thresholds.
+        // Gates at the Forcebreak thresholds.
         const gateGeo = new THREE.BoxGeometry(SLOT_HW * 2 + 0.08, 0.016, 0.035);
         this.gates = { light: gateMaterial('light'), dark: gateMaterial('dark') };
         for (const side of ['light', 'dark'] as const) {
@@ -130,7 +130,7 @@ export class RiftView {
         this.ends = { light: end('light'), dark: end('dark') };
     }
 
-    /** The Rift's position as shown (after any move already animated). */
+    /** The Force's position as shown (after any move already animated). */
     get current(): number {
         return this.value;
     }

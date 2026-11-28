@@ -5,7 +5,7 @@ import { CELL } from './layout';
  * Continuous lit outlines: one closed loop around each 4-connected group of
  * squares, inset and rounded at every corner (convex and concave), drawn as a
  * flat ribbon with a thin bright core and a soft halo. The same ribbon draws
- * the board's lit trim and the Axis lanes' pick rims.
+ * the board's lit trim.
  *
  * Loops are lists of corners in world (x, z), wound so that the inside lies
  * to the left of each edge in (x, z), i.e. along (−dz, dx).

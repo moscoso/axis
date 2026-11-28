@@ -10,13 +10,9 @@ import { Animator, ease } from './tween';
 /**
  * The canonical die: material slots 0–5 are the faces +X, −X, +Y, −Y, +Z, −Z
  * (slot 6 is the chamfered edges). Opposite faces pair up as on a real die:
- * Fire/Water, Earth/Air, and Light/Dark (v1.x, v2.0) or the two Wilds (v3.5).
+ * Fire/Water, Earth/Air and the two Wilds.
  */
-const FACE_SETS = {
-    classic: ['fire', 'water', 'earth', 'air', 'light', 'dark'],
-    crystals: ['fire', 'water', 'earth', 'air', 'wild', 'wild'],
-} as const satisfies Record<string, readonly Meridian.Face[]>;
-type FaceSet = keyof typeof FACE_SETS;
+const SLOT_FACES: readonly Meridian.Face[] = ['fire', 'water', 'earth', 'air', 'wild', 'wild'];
 const NORMALS: THREE.Vector3[] = [
     new THREE.Vector3(1, 0, 0),
     new THREE.Vector3(-1, 0, 0),
@@ -234,8 +230,6 @@ export class DiceView {
     private readonly kit = new DiceKit();
     /** For each material slot, the orientation that shows it on top, upright from the camera. */
     private readonly faceQ: THREE.Quaternion[] = [];
-    /** The faces the dice carry: the elements with Light and Dark, or with two Wilds (v3.5). */
-    private faceSet: FaceSet = 'classic';
     private dice = new Map<number, DieMesh>();
     /** The same dice as `dice`, for allocation-free iteration in `tick`. */
     private readonly list: DieMesh[] = [];
@@ -255,8 +249,6 @@ export class DiceView {
     /** 1 while the tray holds dice (or is being thrown into); 0 folds it away. */
     private presence = 0;
     private rolling = false;
-    /** Reduced motion, as last passed to `tick`. */
-    private still = false;
     /** Set by a layout change so the next snap re-tidies the tray. */
     private relaid = false;
 
@@ -428,21 +420,8 @@ export class DiceView {
         if (state) this.snap(state);
     }
 
-    /**
-     * Chooses the faces the dice carry for a rule set. Dice already on the
-     * table were made with the other set, so they go (the next snap or roll
-     * brings them back).
-     */
-    setFaceSet(crystals: boolean): void {
-        const set: FaceSet = crystals ? 'crystals' : 'classic';
-        if (set === this.faceSet) return;
-        this.faceSet = set;
-        this.clear();
-    }
-
     /** Places every die where `state` says, with no animation. */
     snap(state: Meridian.State): void {
-        this.setFaceSet(state.options.map === 'regions' && state.options.crystals);
         const ids = new Set(state.dice.map(d => d.id));
         for (const [id, die] of this.dice) {
             if (!ids.has(id) || die.face !== state.dice.find(d => d.id === id)!.face) {
@@ -497,7 +476,7 @@ export class DiceView {
     }
 
     private add(id: number, face: Meridian.Face): DieMesh {
-        const die = new DieMesh(id, face, this.kit, FACE_SETS[this.faceSet]);
+        const die = new DieMesh(id, face, this.kit, SLOT_FACES);
         this.dice.set(id, die);
         this.list.push(die);
         this.group.add(die.mesh, die.pool, die.shade);
@@ -532,9 +511,6 @@ export class DiceView {
      * they tumble every face glows dimly; as each settles, its rolled face lights.
      */
     async roll(faces: Meridian.Face[], animator: Animator, reducedMotion: boolean): Promise<void> {
-        // The faces rolled tell the rule sets apart even before a snap has.
-        if (faces.includes('wild')) this.setFaceSet(true);
-        else if (faces.includes('light') || faces.includes('dark')) this.setFaceSet(false);
         this.clear();
         this.relaid = false;
         this.rolling = true;
@@ -642,22 +618,6 @@ export class DiceView {
         await animator.tween(0.35, k => die.setDim(k));
     }
 
-    /** A die with no legal use shakes, then dims. */
-    async skip(dieId: number, animator: Animator): Promise<void> {
-        const die = this.dice.get(dieId);
-        if (!die) return;
-        const x = die.home.x;
-        const shake = this.still ? 0 : 0.08;
-        die.animating = true;
-        const done = await animator.tween(0.45, (_k, t) => {
-            die.mesh.position.x = x + Math.sin(t * Math.PI * 8) * shake * (1 - t);
-        }, ease.linear);
-        if (!done) return;
-        die.mesh.position.x = x;
-        die.animating = false;
-        await this.use(dieId, animator);
-    }
-
     /** End of round: the spent dice sink out of sight. */
     async sinkAll(animator: Animator): Promise<void> {
         const dice = [...this.dice.values()];
@@ -671,7 +631,7 @@ export class DiceView {
         if (done) this.clear();
     }
 
-    /** World position of a die (for Aim beams). */
+    /** World position of a die (where its light leaves for the board or the Force). */
     positionOf(dieId: number): THREE.Vector3 | null {
         return this.dice.get(dieId)?.mesh.position.clone() ?? null;
     }
@@ -694,7 +654,6 @@ export class DiceView {
 
     tick(dt: number, reducedMotion: boolean): void {
         this.time += dt;
-        this.still = reducedMotion;
         const breathe = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 2.4);
         for (const side of SIDES) {
             const goal = this.activeSide === side ? 1 : 0;

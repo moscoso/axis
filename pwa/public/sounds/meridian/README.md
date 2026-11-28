@@ -27,7 +27,6 @@ fine; volume per cue is set in `sound.ts`.
 | `rift-move.wav` | The Rift moves one step | Pitch rises as the Rift nears a target |
 | `crux-charge.wav` | A Crux dial turns (v1.3); Rally plays it lower | |
 | `rift-push.wav` | A Light or Dark die pushes the Rift | |
-| `skip.wav` | A die with no legal use is skipped | |
 | `round-start.wav` | A new round begins | |
 | `win.wav` | You win (or anyone wins, in pass and play) | |
 | `lose.wav` | The bot wins, or a draw | |

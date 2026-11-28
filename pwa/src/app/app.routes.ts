@@ -9,12 +9,13 @@ export const routes: Routes = [
         canActivate: [authGuard],
         loadComponent: () => import('./game/game.page').then(m => m.GamePage),
     },
-    /** AXIS v19 (Meridian) playtest: local play against a bot or pass-and-play, no account needed. */
-    {
-        path: 'meridian',
-        loadComponent: () => import('./meridian/meridian.page').then(m => m.MeridianPage),
-    },
-    /** The same playtest in 3D (three.js). Lazy, so three.js and the physics stay out of the initial bundle. */
+    /** The old 2D board's address; the 3D board's top view replaces it. */
+    { path: 'meridian', pathMatch: 'full', redirectTo: 'meridian-3d' },
+    /**
+     * AXIS v19 (Meridian) playtest in 3D (three.js): local play against a bot or
+     * pass-and-play, no account needed. Lazy, so three.js and the physics stay
+     * out of the initial bundle.
+     */
     {
         path: 'meridian-3d',
         loadComponent: () => import('./meridian/meridian-3d/meridian-3d.page').then(m => m.Meridian3dPage),

@@ -3,108 +3,29 @@
     <div class="overlay" (click)="game.rulesOpen.set(false)">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
             <h2 id="rules-title">How to play</h2>
-            @if (o.map === 'regions' && o.crystals && o.ladder && o.tiers) {
-            <ul class="rules">
-                <li><b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds). Draft lead, other, other, lead; then act lead, other, lead, other. {{ o.leadRule === 'rift' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}</li>
-                <li><b>Three tiers</b>: <b>Rune</b> → <b>Gem</b> → <b>Atom</b>. Runes are the lowest, Atoms the highest. <b>Atoms</b> are your points.</li>
-                <li><b>Cast</b> on an empty square{{ o.castOnElement ? " of the die's element (a Wild anywhere)" : '' }}: one die makes a <b>Rune</b>; both dice as a pair (two of an element, or one with a Wild{{ o.wildAny ? ', or two Wilds' : '' }}) make a <b>Gem</b>{{ o.castOnElement ? " on the pair's element (two Wilds anywhere)" : '' }}. You can't Cast an Atom: Evolve into it. What you Cast pulses.</li>
-                <li><b>Pulses</b>: every piece charges along + and attacks along ×. <b>+</b> Evolves your pieces one tier (Rune → Gem → Atom). <b>×</b> attacks their pieces of a <b>lower tier</b> only: a Rune's × does nothing, a Gem's knocks Runes, an Atom's knocks Gems and Runes. {{ o.conduction ? 'Rays pass through your own Atoms; any other piece stops them.' : 'Any piece stops a ray.' }} A piece a pulse changes doesn't pulse in turn.</li>
-                <li><b>A die on a piece</b> (on the die's element; a Wild anywhere): <b>Evolve</b> your Rune or Gem one tier, and it pulses as its new tier; or <b>Attack</b> any enemy piece one tier down, Atoms included (an Atom → Gem, a Gem → Rune, a Rune breaks). Your Atom is already top tier.</li>
-                <li><b>Force:</b> only attacks{{ o.passForce ? ' and Passes' : '' }} move it. Every knock-down, by a die or a ray, is {{ o.strikeRift }} Force toward the attacker.</li>
-                @if (o.passForce) {
-                    <li><b>Pass:</b> with no move at all, every die you still hold is spent for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). It happens by itself.</li>
-                }
-                <li><b>Win</b> at once by <b>Forcebreak</b> when the Force reaches {{ o.riftTarget }} on your side{{ o.alignmentWin ? ', or by Atommate when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.roundCap ? ' or cycle ' + o.roundCap + ' ends' : '' }}; equal Atoms is a draw.</li>
-            </ul>
-            } @else if (o.map === 'regions' && o.crystals && o.ladder) {
-            <ul class="rules">
-                <li><b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds). Draft lead, other, other, lead; then act lead, other, lead, other. {{ o.leadRule === 'rift' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}</li>
-                <li><b>Three tiers</b>: <b>Rune</b> → <b>Gem</b> → <b>Atom</b>. A charge lifts a piece one tier; a strike knocks one down a tier, and a Rune knocked down breaks (lost for good). <b>Atoms</b> are your points.</li>
-                <li><b>Pulses</b> by tier: a Rune's charges along + (4 rays); a Gem's charges along + and strikes along ×; an Atom's charges yours and strikes theirs on all 8 rays. {{ o.conduction ? 'Rays pass through your own Atoms; any other piece stops them.' : 'Any piece stops a ray.' }}</li>
-                <li><b>Cast</b> a die on an empty square: on its own element's square it resonates and makes a <b>Gem</b>; anywhere else a <b>Rune</b>. {{ o.wildAny ? 'A Wild counts as any element, so it always makes a Gem.' : 'A Wild always makes a Rune.' }} {{ o.runePulse ? 'Either way it pulses.' : 'Only a Gem pulses.' }}</li>
-                <li><b>A die on a piece</b> (on the die's element; a Wild anywhere): <b>Charge</b> your Rune → Gem; <b>Evolve</b> your Gem → Atom; <b>Strike</b> an enemy piece one tier down: Gem → Rune{{ o.directShatter ? ', Rune breaks' : '' }}, Atom → Gem. A piece you lift pulses.</li>
-                <li><b>The Force:</b> every knock-down, by a die or a ray, moves it {{ o.strikeRift }} toward the attacker.
-                    @if (o.crystalRift) { <b>Connect:</b> each of your Atoms {{ o.connectRunes ? 'a pulse' : "an Atom's pulse" }} reaches moves it {{ o.crystalRift }} toward you{{ o.crystalRiftCap ? ' (at most ' + o.crystalRiftCap + ' a pulse)' : '' }}. }</li>
-                @if (o.build) {
-                    <li><b>Build:</b> both dice as a pair (two of an element, or an element and a Wild{{ o.wildAny ? '; two Wilds fit any square' : '' }}) make your Atom on an empty square of that element at once. It uses a Rune from supply and pulses on all 8 rays. With no die chosen, tap a marked square.</li>
-                }
-                <li><b>Warp:</b> a pair sacrifices your Atom on its element's square{{ o.wildAny ? ' (two Wilds: any Atom)' : '' }}: the Force moves {{ o.transmuteRift }} toward you. Tap a marked Atom.</li>
-                @if (o.wildPush) {
-                    <li><b>Push:</b> spend a Wild to move the Force {{ o.wildPush }} toward you.</li>
-                }
-                <li><b>Win</b> at once (Forcebreak) when the Force reaches {{ o.riftTarget }} on your side{{ o.alignmentWin ? ', or (Atommate) when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.roundCap ? ' or cycle ' + o.roundCap + ' ends' : '' }}; equal Atoms is a draw.</li>
-            </ul>
-            } @else if (o.map === 'regions' && o.crystals) {
-            <ul class="rules">
-                <li><b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds). Draft lead, other, other, lead; then act lead, other, lead, other. {{ o.leadRule === 'rift' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}</li>
-                <li><b>Pieces</b>: <b>Rune</b> → <b>Gem</b> → <b>Atom</b>. A charge lifts a piece one tier; a Gem charged becomes your <b>Atom</b>{{ o.crystalReturnsRune ? ' (its Rune returns to your supply)' : '' }}. Atoms are your points.</li>
-                <li><b>Cast</b> a die on an empty square: on its own element's square it resonates and makes a <b>Gem</b>, which pulses. {{ o.wildAny ? 'A Wild counts as any element, so it always makes a Gem. An element die elsewhere makes a Rune, with no pulse.' : 'Anything else (every Wild too) makes a Rune, with no pulse.' }}</li>
-                <li><b>A die on a piece</b> (on the die's element; a Wild anywhere): <b>Charge</b> your Rune → Gem (it pulses); @if (o.forge) {<b>Evolve</b> your Gem → Atom (it pulses); } @else {<b>Burst</b> your Gem (lost; it pulses from its square); }<b>Strike</b> an enemy Gem → Rune{{ o.directShatter ? ', or an enemy Rune, which breaks' : '' }}.</li>
-                <li><b>Pulse:</b> + rays charge your pieces one tier up; × rays strike enemy Gems down to Runes and break Runes.
-                    @if (o.queenPulse) { An <b>Atom pulse</b> (after a Build or an Evolve) charges and strikes on all 8 rays. }
-                    @if (o.crackCrystals) { A striking ray that reaches an enemy Atom knocks it down to a Rune and stops there. }
-                    {{ o.conduction ? 'Rays pass through your own Atoms; any other piece stops them.' : 'Any Atom stops a ray.' }}</li>
-                <li><b>The Force:</b> a ray that breaks a Rune moves it {{ o.shatterRift }} toward you; {{ o.directShatterRift ? 'a die that breaks one moves it ' + o.directShatterRift + '.' : 'a die that breaks one does not move it.' }}
-                    @if (o.crystalRift) { <b>Connect:</b> each of your Atoms {{ o.connectRunes ? 'a pulse' : "an Atom's pulse" }} reaches moves it {{ o.crystalRift }} toward you{{ o.crystalRiftCap ? ' (at most ' + o.crystalRiftCap + ' a pulse)' : '' }}, after the pulse's other effects. }</li>
-                @if (o.build) {
-                    <li><b>Build:</b> both dice as a pair (two of an element, or an element and a Wild{{ o.wildAny ? '; two Wilds fit any square' : '' }}) make your Atom on an empty square of that element at once. It uses a Rune from supply, and the Atom pulses. With no die chosen, tap a marked square.</li>
-                }
-                <li><b>Warp:</b> a pair sacrifices your Atom on its element's square{{ o.wildAny ? ' (two Wilds: any Atom)' : '' }}: the Force moves {{ o.transmuteRift }} toward you. Tap a marked Atom.</li>
-                @if (o.wildPush) {
-                    <li><b>Push:</b> spend a Wild to move the Force {{ o.wildPush }} toward you.</li>
-                }
-                <li><b>Win</b> at once (Forcebreak) when the Force reaches {{ o.riftTarget }} on your side{{ o.alignmentWin ? ', or (Atommate) when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.roundCap ? ' or cycle ' + o.roundCap + ' ends' : '' }}; equal Atoms is a draw.</li>
-            </ul>
-            } @else if (o.map === 'regions') {
             <ul class="rules">
                 <li>
-                    <b>Each cycle</b> roll 4 dice.
+                    <b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds).
                     @if (o.draftOrder === 'snake') {
                         Draft lead, other, other, lead; then act lead, other, lead, other.
                     } @else {
                         Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.
                     }
+                    {{ o.leadRule === 'rift' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
                 </li>
-                <li><b>Element die:</b> cast on any empty square. On a square of its own element it <b>resonates</b> and enters as a Gem; anywhere else as a Rune.</li>
-                <li><b>Pulse +</b> (orthogonal) charges your Runes into Gems. A Gem overflows instead.</li>
-                <li><b>Pulse ×</b> (diagonal) strikes enemy Gems down to Runes. Only a resonant piece's pulse breaks a Rune.</li>
-                <li><b>The Axis</b> has one lane per element. An Overflow or a break on a square moves that element's lane 1 toward whoever caused it.</li>
-                <li><b>Light / Dark die:</b> move any unclaimed lane 1 toward the die's color. Taking your opponent's color still helps them, but you choose the lane.</li>
-                <li><b>Claim</b> an element when its lane reaches your end ({{ o.laneLength }} steps); it locks there. Claim {{ o.claimsToWin }} to win by <b>Dominion</b>.</li>
-                <li><b>Rally:</b> two dice of the same element turn all your Runes in its region into Gems. Uses both actions.</li>
-                <li><b>Attrition:</b> when the board fills or a supply runs out, the side with more lanes leaning its way wins; then the total lean; then Gems.</li>
+                <li><b>Three tiers</b>: <b>Rune</b> → <b>Gem</b> → <b>Atom</b>. Runes are the lowest, Atoms the highest. <b>Atoms</b> are your points.</li>
+                <li><b>Cast</b> on an empty square{{ o.castOnElement ? " of the die's element (a Wild anywhere)" : '' }}: one die makes a <b>Rune</b>; both dice as a pair (two of an element, or one with a Wild, or two Wilds) make a <b>Gem</b>{{ o.castOnElement ? " on the pair's element (two Wilds anywhere)" : '' }}. You can't Cast an Atom: Evolve into it. What you Cast pulses.</li>
+                <li><b>Pulses</b>: every piece charges along + and attacks along ×. <b>+</b> Evolves your pieces one tier (Rune → Gem → Atom). <b>×</b> attacks their pieces of a <b>lower tier</b> only: a Rune's × does nothing, a Gem's knocks Runes, an Atom's knocks Gems and Runes. {{ o.conduction ? 'Rays pass through your own Atoms; any other piece stops them.' : 'Any piece stops a ray.' }} A piece a pulse changes doesn't pulse in turn.</li>
+                <li><b>A die on a piece</b> (on the die's element; a Wild anywhere): <b>Evolve</b> your Rune or Gem one tier, and it pulses as its new tier; or <b>Attack</b> any enemy piece one tier down, Atoms included (an Atom → Gem, a Gem → Rune, a Rune breaks). Your Atom is already top tier.</li>
+                @if (o.transmuteRift > 0) {
+                    <li><b>Warp:</b> both dice as a pair sacrifice your Atom on the pair's element square (two Wilds: any Atom): {{ o.transmuteRift }} Force toward you. Tap a marked Atom.</li>
+                }
+                <li><b>Force:</b> only attacks{{ o.transmuteRift > 0 && o.passForce > 0 ? ', Warps and Passes' : o.transmuteRift > 0 ? ' and Warps' : o.passForce > 0 ? ' and Passes' : '' }} move it. Every knock-down, by a die or a ray, is {{ o.strikeRift }} Force toward the attacker.</li>
+                @if (o.passForce > 0) {
+                    <li><b>Pass:</b> with no move at all, every die you still hold is spent for {{ o.passForce }} Force each toward you (one die: {{ o.passForce }}, two: {{ o.passForce * 2 }}). It happens by itself.</li>
+                }
+                <li><b>Win</b> at once by <b>Forcebreak</b> when the Force reaches {{ o.riftTarget }} on your side{{ o.alignmentWin ? ', or by Atommate when four of your Atoms fill a row, column or long diagonal' : '' }}. Otherwise the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.roundCap ? ' or cycle ' + o.roundCap + ' ends' : '' }}; equal Atoms is a draw.</li>
             </ul>
-            } @else {
-            <ul class="rules">
-                <li><b>Each cycle</b> roll 4 dice. Draft one at a time: lead, other, lead, other. Then act one die at a time in the opposite order.</li>
-                <li><b>Element die:</b> cast ({{ o.runesEnter === 'active' ? 'it enters as a Gem' : 'it enters as a Rune' }}) in that element's row or column. It pulses.</li>
-                <li><b>Pulse +</b> (orthogonal) charges your Runes into Gems. A Gem overflows instead.</li>
-                @if (o.overflowTo === 'crux') {
-                    <li><b>Overflow</b> runs on along the line it came from, into that line's Crux, turning its dial 1 toward you (up to {{ o.cruxDial }}). A Crux is yours while its dial leans your way.</li>
-                } @else {
-                    <li><b>Overflow</b> moves the Force 1 toward you.</li>
-                }
-                <li><b>Pulse ×</b> (diagonal) strikes enemy pieces: Gem → Rune, and a Rune breaks, moving the Force 1 toward you.</li>
-                <li>
-                    <b>Light / Dark die:</b> Aim. Your color charges one of your {{ o.overflowTo === 'crux' ? 'Runes' : 'pieces' }}; the other color strikes one of theirs.
-                    @if (o.riftPush === 'own') { Your own color can push the Force 1 toward you instead. }
-                    @if (o.riftPush === 'either') { Either color can push the Force 1 toward you instead. }
-                </li>
-                <li><b>Rally:</b> two dice of the same element turn all your Runes in its lines into Gems. Uses both actions.</li>
-                <li><b>Override:</b> drop one of your Gems to a Rune to cast anywhere.</li>
-                @if (o.wildCrux && o.overflowTo === 'crux') {
-                    <li><b>Held Cruxes:</b> dice of an element whose Crux you hold can be cast anywhere.</li>
-                }
-                <li><b>Win</b> by pushing the Force to {{ o.riftTarget }} on your side.</li>
-                @if (o.cruxLock && o.overflowTo === 'crux') {
-                    <li><b>Crux Lock:</b> win if you still hold 3 Cruxes right after your opponent acts.</li>
-                }
-                <li>
-                    <b>Attrition:</b> when the board fills or a supply runs out,
-                    {{ o.scoring === 'points' ? 'the higher score wins: Gems + 2 per Crux held + Force steps on your side.' : 'the most Gems wins; the Force breaks ties.' }}
-                </li>
-            </ul>
-            }
             <div class="row">
                 <button type="button" class="btn primary" (click)="game.rulesOpen.set(false)">Close</button>
             </div>
@@ -117,18 +38,12 @@
     <div class="overlay">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <h2 id="setup-title">New game</h2>
-            <p class="muted">AXIS playtest build. v3.8 is the current draft: one die Casts a Rune, a pair a Gem, and pieces Evolve up to Atoms. Every pulse evolves along + and attacks along ×, but only a lower tier; a die can Attack any piece. Only attacks move the Force. Win by Forcebreak or Atommate, or with the most Atoms. v3.7 is the first tier ladder, v3.6 and v3.5 the earlier Atom drafts, v2.0 the Axis design, v1.3 and v1.2 the first builds.</p>
+            <p class="muted">AXIS playtest build of the v3.8 rules draft: one die Casts a Rune, a pair a Gem, and pieces Evolve up to Atoms. Every pulse evolves along + and attacks along ×, but only a lower tier; a die can Attack any piece. Only attacks, Warps and Passes move the Force. Win by Forcebreak or Atommate, or with the most Atoms. Earlier drafts live in git history.</p>
 
             <div class="field">
                 <span class="label">Rules</span>
                 <div class="seg">
                     <button type="button" [class.on]="game.preset() === 'v3.8'" (click)="game.applyPreset('v3.8')">v3.8</button>
-                    <button type="button" [class.on]="game.preset() === 'v3.7'" (click)="game.applyPreset('v3.7')">v3.7</button>
-                    <button type="button" [class.on]="game.preset() === 'v3.6'" (click)="game.applyPreset('v3.6')">v3.6</button>
-                    <button type="button" [class.on]="game.preset() === 'v3.5'" (click)="game.applyPreset('v3.5')">v3.5</button>
-                    <button type="button" [class.on]="game.preset() === 'v2.0'" (click)="game.applyPreset('v2.0')">v2.0</button>
-                    <button type="button" [class.on]="game.preset() === 'v1.3'" (click)="game.applyPreset('v1.3')">v1.3</button>
-                    <button type="button" [class.on]="game.preset() === 'v1.2'" (click)="game.applyPreset('v1.2')">v1.2</button>
                     @if (game.preset() === 'custom') {
                         <button type="button" class="on" disabled>Custom</button>
                     }
@@ -171,314 +86,103 @@
                 <div class="field">
                     <span class="label">You play</span>
                     <div class="seg">
-                        <button type="button" [class.on]="game.setup().humanSide === 'light'" (click)="game.setHumanSide('light')">Light{{ o.map === 'regions' && o.crystals && o.firstLead === 'random' ? '' : ' (leads cycle 1)' }}</button>
+                        <button type="button" [class.on]="game.setup().humanSide === 'light'" (click)="game.setHumanSide('light')">Light{{ o.firstLead === 'random' ? '' : ' (leads cycle 1)' }}</button>
                         <button type="button" [class.on]="game.setup().humanSide === 'dark'" (click)="game.setHumanSide('dark')">Dark</button>
                     </div>
                 </div>
             }
 
             <h3 class="group">Rules options</h3>
-            @if (o.map === 'regions' && o.crystals) {
-                <div class="field">
-                    <span class="label">Force to win</span>
-                    <div class="stepper">
-                        <button type="button" aria-label="Less: Force to win" (click)="game.stepOption('riftTarget', -1, 2, 8)">−</button>
-                        <b>{{ o.riftTarget }}</b>
-                        <button type="button" aria-label="More: Force to win" (click)="game.stepOption('riftTarget', 1, 2, 8)">+</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Four Atoms in a line win (Atommate)</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.alignmentWin" (click)="game.setOption('alignmentWin', true)">On</button>
-                        <button type="button" [class.on]="!o.alignmentWin" (click)="game.setOption('alignmentWin', false)">Off</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Tier ladder (Rune → Gem → Atom)</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.ladder" (click)="game.setOption('ladder', true)">On</button>
-                        <button type="button" [class.on]="!o.ladder" (click)="game.setOption('ladder', false)">Off</button>
-                    </div>
-                </div>
-                @if (o.ladder) {
-                    <div class="field">
-                        <span class="label">Tiers: attacks only reach a lower tier; a pair Casts a Gem (v3.8)</span>
-                        <div class="seg">
-                            <button type="button" [class.on]="o.tiers" (click)="game.setOption('tiers', true)">On</button>
-                            <button type="button" [class.on]="!o.tiers" (click)="game.setOption('tiers', false)">Off</button>
-                        </div>
-                    </div>
-                    @if (o.tiers) {
-                        <div class="field">
-                            <span class="label">Dice play only on their element's squares (v3.8)</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.castOnElement" (click)="game.setOption('castOnElement', true)">On</button>
-                                <button type="button" [class.on]="!o.castOnElement" (click)="game.setOption('castOnElement', false)">Off</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Force per die when you Pass (no move)</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Less: Force per die when you Pass" (click)="game.stepOption('passForce', -1, 0, 2)">−</button>
-                                <b>{{ o.passForce || 'Off' }}</b>
-                                <button type="button" aria-label="More: Force per die when you Pass" (click)="game.stepOption('passForce', 1, 0, 2)">+</button>
-                            </div>
-                        </div>
-                    }
-                    <div class="field">
-                        <span class="label">Force per knock-down</span>
-                        <div class="stepper">
-                            <button type="button" aria-label="Less: Force per knock-down" (click)="game.stepOption('strikeRift', -1, 0, 3)">−</button>
-                            <b>{{ o.strikeRift || 'None' }}</b>
-                            <button type="button" aria-label="More: Force per knock-down" (click)="game.stepOption('strikeRift', 1, 0, 3)">+</button>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <span class="label">Runes pulse when Cast</span>
-                        <div class="seg">
-                            <button type="button" [class.on]="o.runePulse" (click)="game.setOption('runePulse', true)">On</button>
-                            <button type="button" [class.on]="!o.runePulse" (click)="game.setOption('runePulse', false)">Off</button>
-                        </div>
-                    </div>
-                } @else {
-                    <div class="field">
-                        <span class="label">Force per break by a ray</span>
-                        <div class="stepper">
-                            <button type="button" aria-label="Less: Force per break by a ray" (click)="game.stepOption('shatterRift', -1, 1, 3)">−</button>
-                            <b>{{ o.shatterRift }}</b>
-                            <button type="button" aria-label="More: Force per break by a ray" (click)="game.stepOption('shatterRift', 1, 1, 3)">+</button>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <span class="label">Force per break by a die</span>
-                        <div class="stepper">
-                            <button type="button" aria-label="Less: Force per break by a die" (click)="game.stepOption('directShatterRift', -1, 0, 3)">−</button>
-                            <b>{{ o.directShatterRift || 'None' }}</b>
-                            <button type="button" aria-label="More: Force per break by a die" (click)="game.stepOption('directShatterRift', 1, 0, 3)">+</button>
-                        </div>
-                    </div>
-                }
-                <div class="field">
-                    <span class="label">A Wild pushes the Force</span>
-                    <div class="stepper">
-                        <button type="button" aria-label="Less: Wild push" (click)="game.stepOption('wildPush', -1, 0, 2)">−</button>
-                        <b>{{ o.wildPush || 'Off' }}</b>
-                        <button type="button" aria-label="More: Wild push" (click)="game.stepOption('wildPush', 1, 0, 2)">+</button>
-                    </div>
-                </div>
-                @if (!o.ladder) {
-                    <div class="field">
-                        <span class="label">A die on your Gem</span>
-                        <div class="seg">
-                            <button type="button" [class.on]="o.forge" (click)="game.setOption('forge', true)">Evolve</button>
-                            <button type="button" [class.on]="!o.forge" (click)="game.setOption('forge', false)">Burst</button>
-                        </div>
-                    </div>
-                }
-                <div class="field">
-                    <span class="label">Wilds count as any element</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.wildAny" (click)="game.setOption('wildAny', true)">On</button>
-                        <button type="button" [class.on]="!o.wildAny" (click)="game.setOption('wildAny', false)">Off</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">{{ o.tiers ? 'A pair Casts a Gem' : 'A pair Builds an Atom' }}</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.build" (click)="game.setOption('build', true)">On</button>
-                        <button type="button" [class.on]="!o.build" (click)="game.setOption('build', false)">Off</button>
-                    </div>
-                </div>
-                @if (!o.ladder) {
-                    <div class="field">
-                        <span class="label">Atom pulses charge and strike on every ray</span>
-                        <div class="seg">
-                            <button type="button" [class.on]="o.queenPulse" (click)="game.setOption('queenPulse', true)">On</button>
-                            <button type="button" [class.on]="!o.queenPulse" (click)="game.setOption('queenPulse', false)">Off</button>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <span class="label">Rays knock enemy Atoms down</span>
-                        <div class="seg">
-                            <button type="button" [class.on]="o.crackCrystals" (click)="game.setOption('crackCrystals', true)">On</button>
-                            <button type="button" [class.on]="!o.crackCrystals" (click)="game.setOption('crackCrystals', false)">Off</button>
-                        </div>
-                    </div>
-                }
-                <div class="field">
-                    <span class="label">Connect: Force per Atom reached</span>
-                    <div class="stepper">
-                        <button type="button" aria-label="Less: Connect, Force per Atom reached" (click)="game.stepOption('crystalRift', -1, 0, 2)">−</button>
-                        <b>{{ o.crystalRift || 'Off' }}</b>
-                        <button type="button" aria-label="More: Connect, Force per Atom reached" (click)="game.stepOption('crystalRift', 1, 0, 2)">+</button>
-                    </div>
-                </div>
-                @if (o.crystalRift) {
-                    <div class="field">
-                        <span class="label">Connect: most Force per pulse</span>
-                        <div class="stepper">
-                            <button type="button" aria-label="Less: Connect, most Force per pulse" (click)="game.stepOption('crystalRiftCap', -1, 0, 4)">−</button>
-                            <b>{{ o.crystalRiftCap || 'No limit' }}</b>
-                            <button type="button" aria-label="More: Connect, most Force per pulse" (click)="game.stepOption('crystalRiftCap', 1, 0, 4)">+</button>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <span class="label">Rune and Gem pulses Connect too</span>
-                        <div class="seg">
-                            <button type="button" [class.on]="o.connectRunes" (click)="game.setOption('connectRunes', true)">On</button>
-                            <button type="button" [class.on]="!o.connectRunes" (click)="game.setOption('connectRunes', false)">Off</button>
-                        </div>
-                    </div>
-                }
-                @if (!o.tiers) {
-                    <div class="field">
-                        <span class="label">Force per Warp</span>
-                        <div class="stepper">
-                            <button type="button" aria-label="Less: Force per Warp" (click)="game.stepOption('transmuteRift', -1, 1, 4)">−</button>
-                            <b>{{ o.transmuteRift }}</b>
-                            <button type="button" aria-label="More: Force per Warp" (click)="game.stepOption('transmuteRift', 1, 1, 4)">+</button>
-                        </div>
-                    </div>
-                }
-                <div class="field">
-                    <span class="label">Pulses pass your Atoms</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.conduction" (click)="game.setOption('conduction', true)">On</button>
-                        <button type="button" [class.on]="!o.conduction" (click)="game.setOption('conduction', false)">Off</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">A die can Attack a Rune (it breaks)</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.directShatter" (click)="game.setOption('directShatter', true)">On</button>
-                        <button type="button" [class.on]="!o.directShatter" (click)="game.setOption('directShatter', false)">Off</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Evolving returns a Rune to supply</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.crystalReturnsRune" (click)="game.setOption('crystalReturnsRune', true)">Yes</button>
-                        <button type="button" [class.on]="!o.crystalReturnsRune" (click)="game.setOption('crystalReturnsRune', false)">No</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Starting Atoms</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.startCrystals === 'random'" (click)="game.setOption('startCrystals', 'random')">Random</button>
-                        <button type="button" [class.on]="o.startCrystals === 'mirrored'" (click)="game.setOption('startCrystals', 'mirrored')">Mirrored</button>
-                        <button type="button" [class.on]="o.startCrystals === 'none'" (click)="game.setOption('startCrystals', 'none')">None</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Each cycle, lead goes to</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.leadRule === 'rift'" (click)="game.setOption('leadRule', 'rift')">The Force</button>
-                        <button type="button" [class.on]="o.leadRule === 'alternate'" (click)="game.setOption('leadRule', 'alternate')">Alternate</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">First lead</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.firstLead === 'random'" (click)="game.setOption('firstLead', 'random')">Random</button>
-                        <button type="button" [class.on]="o.firstLead === 'light'" (click)="game.setOption('firstLead', 'light')">Light</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Cycle limit</span>
-                    <div class="stepper">
-                        <button type="button" aria-label="Less: Cycle limit" (click)="game.stepOption('roundCap', -1, 0, 30)">−</button>
-                        <b>{{ o.roundCap || 'None' }}</b>
-                        <button type="button" aria-label="More: Cycle limit" (click)="game.stepOption('roundCap', 1, 0, 30)">+</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">A full board ends the game</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', true)">On</button>
-                        <button type="button" [class.on]="!o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', false)">Off</button>
-                    </div>
-                </div>
-            } @else if (o.map === 'regions') {
-                <div class="field">
-                    <span class="label">Lane length</span>
-                    <div class="stepper">
-                        <button type="button" aria-label="Shorter lanes" (click)="game.stepOption('laneLength', -1, 2, 5)">−</button>
-                        <b>{{ o.laneLength }}</b>
-                        <button type="button" aria-label="Longer lanes" (click)="game.stepOption('laneLength', 1, 2, 5)">+</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Claims to win</span>
-                    <div class="stepper">
-                        <button type="button" aria-label="Fewer claims to win" (click)="game.stepOption('claimsToWin', -1, 1, 4)">−</button>
-                        <b>{{ o.claimsToWin }}</b>
-                        <button type="button" aria-label="More claims to win" (click)="game.stepOption('claimsToWin', 1, 1, 4)">+</button>
-                    </div>
-                </div>
-            } @else {
             <div class="field">
-                <span class="label">A Cast enters as</span>
-                <div class="seg">
-                    <button type="button" [class.on]="o.runesEnter === 'active'" (click)="game.setOption('runesEnter', 'active')">Gem</button>
-                    <button type="button" [class.on]="o.runesEnter === 'exhausted'" (click)="game.setOption('runesEnter', 'exhausted')">Rune</button>
-                </div>
-            </div>
-            <div class="field">
-                <span class="label">Overflow feeds</span>
-                <div class="seg">
-                    <button type="button" [class.on]="o.overflowTo === 'crux'" (click)="game.setOption('overflowTo', 'crux')">Cruxes</button>
-                    <button type="button" [class.on]="o.overflowTo === 'rift'" (click)="game.setOption('overflowTo', 'rift')">Force</button>
-                </div>
-            </div>
-            @if (o.overflowTo === 'crux') {
-                <div class="field">
-                    <span class="label">Crux Lock (3 Cruxes)</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.cruxLock" (click)="game.setOption('cruxLock', true)">On</button>
-                        <button type="button" [class.on]="!o.cruxLock" (click)="game.setOption('cruxLock', false)">Off</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Held Crux makes its dice wild</span>
-                    <div class="seg">
-                        <button type="button" [class.on]="o.wildCrux" (click)="game.setOption('wildCrux', true)">On</button>
-                        <button type="button" [class.on]="!o.wildCrux" (click)="game.setOption('wildCrux', false)">Off</button>
-                    </div>
-                </div>
-                <div class="field">
-                    <span class="label">Crux dial reach</span>
-                    <div class="stepper">
-                        <button type="button" aria-label="Shorter Crux dial" (click)="game.stepOption('cruxDial', -1, 1, 4)">−</button>
-                        <b>{{ o.cruxDial }}</b>
-                        <button type="button" aria-label="Longer Crux dial" (click)="game.stepOption('cruxDial', 1, 1, 4)">+</button>
-                    </div>
-                </div>
-            }
-            <div class="field">
-                <span class="label">Light/Dark dice push the Force</span>
-                <div class="seg">
-                    <button type="button" [class.on]="o.riftPush === 'own'" (click)="game.setOption('riftPush', 'own')">Own color</button>
-                    <button type="button" [class.on]="o.riftPush === 'either'" (click)="game.setOption('riftPush', 'either')">Either</button>
-                    <button type="button" [class.on]="o.riftPush === 'off'" (click)="game.setOption('riftPush', 'off')">Off</button>
-                </div>
-            </div>
-            <div class="field">
-                <span class="label">Attrition winner</span>
-                <div class="seg">
-                    <button type="button" [class.on]="o.scoring === 'points'" (click)="game.setOption('scoring', 'points')">Points</button>
-                    <button type="button" [class.on]="o.scoring === 'active'" (click)="game.setOption('scoring', 'active')">Most Gems</button>
-                </div>
-            </div>
-            <div class="field">
-                <span class="label">Force target</span>
+                <span class="label">Force to win</span>
                 <div class="stepper">
-                    <button type="button" aria-label="Lower Force target" (click)="game.stepOption('riftTarget', -1, 3, 10)">−</button>
+                    <button type="button" aria-label="Less: Force to win" (click)="game.stepOption('riftTarget', -1, 2, 12)">−</button>
                     <b>{{ o.riftTarget }}</b>
-                    <button type="button" aria-label="Raise Force target" (click)="game.stepOption('riftTarget', 1, 3, 10)">+</button>
+                    <button type="button" aria-label="More: Force to win" (click)="game.stepOption('riftTarget', 1, 2, 12)">+</button>
                 </div>
             </div>
-            }
+            <div class="field">
+                <span class="label">Force per knock-down</span>
+                <div class="stepper">
+                    <button type="button" aria-label="Less: Force per knock-down" (click)="game.stepOption('strikeRift', -1, 0, 3)">−</button>
+                    <b>{{ o.strikeRift || 'None' }}</b>
+                    <button type="button" aria-label="More: Force per knock-down" (click)="game.stepOption('strikeRift', 1, 0, 3)">+</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Four Atoms in a line win (Atommate)</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.alignmentWin" (click)="game.setOption('alignmentWin', true)">On</button>
+                    <button type="button" [class.on]="!o.alignmentWin" (click)="game.setOption('alignmentWin', false)">Off</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Dice play only on their element's squares</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.castOnElement" (click)="game.setOption('castOnElement', true)">On</button>
+                    <button type="button" [class.on]="!o.castOnElement" (click)="game.setOption('castOnElement', false)">Off</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Force per die when you Pass (no move)</span>
+                <div class="stepper">
+                    <button type="button" aria-label="Less: Force per die when you Pass" (click)="game.stepOption('passForce', -1, 0, 2)">−</button>
+                    <b>{{ o.passForce || 'Off' }}</b>
+                    <button type="button" aria-label="More: Force per die when you Pass" (click)="game.stepOption('passForce', 1, 0, 2)">+</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Force per Warp</span>
+                <div class="stepper">
+                    <button type="button" aria-label="Less: Force per Warp" (click)="game.stepOption('transmuteRift', -1, 0, 4)">−</button>
+                    <b>{{ o.transmuteRift || 'Off' }}</b>
+                    <button type="button" aria-label="More: Force per Warp" (click)="game.stepOption('transmuteRift', 1, 0, 4)">+</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Pulses pass your Atoms</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.conduction" (click)="game.setOption('conduction', true)">On</button>
+                    <button type="button" [class.on]="!o.conduction" (click)="game.setOption('conduction', false)">Off</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Starting Atoms</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.startCrystals === 'random'" (click)="game.setOption('startCrystals', 'random')">Random</button>
+                    <button type="button" [class.on]="o.startCrystals === 'mirrored'" (click)="game.setOption('startCrystals', 'mirrored')">Mirrored</button>
+                    <button type="button" [class.on]="o.startCrystals === 'none'" (click)="game.setOption('startCrystals', 'none')">None</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Each cycle, lead goes to</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.leadRule === 'rift'" (click)="game.setOption('leadRule', 'rift')">The Force</button>
+                    <button type="button" [class.on]="o.leadRule === 'alternate'" (click)="game.setOption('leadRule', 'alternate')">Alternate</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">First lead</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.firstLead === 'random'" (click)="game.setOption('firstLead', 'random')">Random</button>
+                    <button type="button" [class.on]="o.firstLead === 'light'" (click)="game.setOption('firstLead', 'light')">Light</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">Cycle limit</span>
+                <div class="stepper">
+                    <button type="button" aria-label="Less: Cycle limit" (click)="game.stepOption('roundCap', -1, 0, 30)">−</button>
+                    <b>{{ o.roundCap || 'None' }}</b>
+                    <button type="button" aria-label="More: Cycle limit" (click)="game.stepOption('roundCap', 1, 0, 30)">+</button>
+                </div>
+            </div>
+            <div class="field">
+                <span class="label">A full board ends the game</span>
+                <div class="seg">
+                    <button type="button" [class.on]="o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', true)">On</button>
+                    <button type="button" [class.on]="!o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', false)">Off</button>
+                </div>
+            </div>
 
             <h3 class="group">Table</h3>
             <div class="field">
@@ -489,12 +193,10 @@
                 </div>
             </div>
             <div class="field">
-                <span class="label">{{ o.map === 'regions' ? 'Regions' : 'Crux layout' }}</span>
+                <span class="label">Regions</span>
                 <div class="seg">
-                    @if (o.map === 'regions') {
-                        <button type="button" [class.on]="o.layout === 'quadrants'" (click)="game.setOption('layout', 'quadrants')">Quadrants</button>
-                    }
-                    <button type="button" [class.on]="o.layout === 'pinwheel' || (o.map !== 'regions' && o.layout === 'quadrants')" (click)="game.setOption('layout', 'pinwheel')">Pinwheel</button>
+                    <button type="button" [class.on]="o.layout === 'quadrants'" (click)="game.setOption('layout', 'quadrants')">Quadrants</button>
+                    <button type="button" [class.on]="o.layout === 'pinwheel'" (click)="game.setOption('layout', 'pinwheel')">Pinwheel</button>
                     <button type="button" [class.on]="o.layout === 'random'" (click)="game.setOption('layout', 'random')">Random</button>
                 </div>
             </div>

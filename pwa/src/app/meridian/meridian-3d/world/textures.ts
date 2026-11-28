@@ -17,19 +17,15 @@ export const PALETTE = {
     bg2: '#141a33',
 } as const;
 
-export const faceColor = (f: Meridian.Face): THREE.Color => new THREE.Color(PALETTE[f]);
-
 /**
- * Effect colors shared by the preview markers and the live effects. A charge
- * (+ rays) and an attack (× rays, every knock-down) wear their actions' colors
- * from `mark-colors.ts`; Overflow and Override are v1.x's own.
+ * Effect colors shared by the preview markers and the live effects. An Evolve
+ * (+ rays) and an Attack (× rays, every knock-down) wear their actions' colors
+ * from `mark-colors.ts`.
  */
 export const FX_COLOR = {
     charge: ACTION_COLOR.activate,
-    overflow: '#ffd25a',
     strike: ACTION_COLOR.strike,
     shatter: ACTION_COLOR.shatter,
-    override: '#c78bff',
 } as const;
 
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -58,11 +54,15 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 // ─── Glyphs ─────────────────────────────────────────────────────────────────
-// Procedural outlines of the faces, in a [-1, 1] box with y pointing down.
+// Procedural outlines of the die faces and of the sides' sun (Light) and moon
+// (Dark), in a [-1, 1] box with y pointing down.
 
 type GlyphPainter = (ctx: CanvasRenderingContext2D) => void;
 
-const GLYPHS: Record<Meridian.Face, GlyphPainter> = {
+/** A die face or a side. */
+export type Glyph = Meridian.Face | PlayerSide;
+
+const GLYPHS: Record<Glyph, GlyphPainter> = {
     fire: ctx => {
         ctx.beginPath();
         ctx.moveTo(0, 0.92);
@@ -179,7 +179,7 @@ const GLYPHS: Record<Meridian.Face, GlyphPainter> = {
 /** Strokes `face`'s glyph centred at (cx, cy), `size` px across. */
 export function drawGlyph(
     ctx: CanvasRenderingContext2D,
-    face: Meridian.Face,
+    face: Glyph,
     cx: number,
     cy: number,
     size: number,
@@ -203,148 +203,7 @@ export function drawGlyph(
     ctx.restore();
 }
 
-// ─── Dice ───────────────────────────────────────────────────────────────────
-
-export interface FaceTextures {
-    map: THREE.Texture;
-    emissiveMap: THREE.Texture;
-}
-
-/** A die face: dark tile tinted with the element, glowing border and glyph. */
-export function dieFaceTextures(face: Meridian.Face): FaceTextures {
-    const S = 256;
-    const color = PALETTE[face];
-    const [c, ctx] = canvas(S);
-    ctx.fillStyle = PALETTE.bg1;
-    ctx.fillRect(0, 0, S, S);
-    const tint = ctx.createRadialGradient(S / 2, S / 2, S * 0.1, S / 2, S / 2, S * 0.7);
-    tint.addColorStop(0, color + '55');
-    tint.addColorStop(1, color + '14');
-    ctx.fillStyle = tint;
-    ctx.fillRect(0, 0, S, S);
-    roundRect(ctx, 14, 14, S - 28, S - 28, 34);
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-    drawGlyph(ctx, face, S / 2, S / 2, S * 0.56, color, 15, 18);
-
-    const [e, ex] = canvas(S);
-    ex.fillStyle = '#000';
-    ex.fillRect(0, 0, S, S);
-    roundRect(ex, 14, 14, S - 28, S - 28, 34);
-    ex.lineWidth = 5;
-    ex.strokeStyle = color + 'aa';
-    ex.stroke();
-    drawGlyph(ex, face, S / 2, S / 2, S * 0.56, color, 13, 10);
-    return { map: toTexture(c), emissiveMap: toTexture(e) };
-}
-
-// ─── Runes ──────────────────────────────────────────────────────────────────
-
-/** Deterministic crack lines so every Exhausted Rune of a side looks alike. */
-function cracks(ctx: CanvasRenderingContext2D, S: number, color: string): void {
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 6; i++) {
-        let x = S / 2 + (rnd() - 0.5) * S * 0.2;
-        let y = S / 2 + (rnd() - 0.5) * S * 0.2;
-        const a0 = (i / 6) * Math.PI * 2 + rnd() * 0.6;
-        ctx.lineWidth = 3 + rnd() * 2;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        for (let k = 0; k < 5; k++) {
-            const a = a0 + (rnd() - 0.5) * 0.9;
-            const len = S * (0.06 + rnd() * 0.06);
-            x += Math.cos(a) * len;
-            y += Math.sin(a) * len;
-            ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-    }
-    ctx.restore();
-}
-
-/** One cap of a Rune token: the bright Active side or the dim, cracked Exhausted side. */
-export function runeFaceTextures(side: PlayerSide, state: Meridian.RuneState): FaceTextures {
-    const S = 256;
-    const light = side === 'light';
-    const active = state === 'active';
-    const glyph = light ? '#ffb347' : '#d6c8ff';
-    const [c, ctx] = canvas(S);
-    const g = ctx.createRadialGradient(S / 2, S * 0.42, S * 0.05, S / 2, S / 2, S * 0.55);
-    if (light) {
-        g.addColorStop(0, active ? '#efe2c4' : '#8f897d');
-        g.addColorStop(1, active ? '#c9b48a' : '#4d4941');
-    } else {
-        g.addColorStop(0, active ? '#3a2a6e' : '#17122a');
-        g.addColorStop(1, active ? '#140c2c' : '#08060f');
-    }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, S, S);
-    ctx.beginPath();
-    ctx.arc(S / 2, S / 2, S * 0.42, 0, Math.PI * 2);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = active ? glyph : glyph + '55';
-    ctx.stroke();
-    drawGlyph(ctx, side, S / 2, S / 2, S * 0.5, active ? glyph : glyph + '66', 14, active ? 14 : 0);
-    if (!active) cracks(ctx, S, light ? '#2b2822cc' : '#000000cc');
-
-    const [e, ex] = canvas(S);
-    ex.fillStyle = '#000';
-    ex.fillRect(0, 0, S, S);
-    if (active) {
-        ex.beginPath();
-        ex.arc(S / 2, S / 2, S * 0.42, 0, Math.PI * 2);
-        ex.lineWidth = 5;
-        ex.strokeStyle = glyph;
-        ex.stroke();
-        drawGlyph(ex, side, S / 2, S / 2, S * 0.5, glyph, 13, 8);
-    } else {
-        drawGlyph(ex, side, S / 2, S / 2, S * 0.5, glyph + '30', 12);
-    }
-    return { map: toTexture(c), emissiveMap: toTexture(e) };
-}
-
 // ─── Board dressing ─────────────────────────────────────────────────────────
-
-/** Crux pedestal top: the element glyph etched in its color. */
-export function cruxTopTexture(element: Meridian.Element): THREE.Texture {
-    const S = 256;
-    const color = PALETTE[element];
-    const [c, ctx] = canvas(S);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, S, S);
-    ctx.beginPath();
-    ctx.arc(S / 2, S / 2, S * 0.44, 0, Math.PI * 2);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-    drawGlyph(ctx, element, S / 2, S / 2, S * 0.52, color, 12, 10);
-    return toTexture(c);
-}
-
-/** White-on-transparent text, for edge coordinates and the Rift ends. */
-export function labelTexture(text: string, color = '#ffffff', px = 96, weight = 700): THREE.Texture {
-    const font = `${weight} ${px}px Orbitron, Oxanium, system-ui, sans-serif`;
-    const [, mctx] = canvas(4);
-    mctx.font = font;
-    const w = Math.ceil(mctx.measureText(text).width + px * 0.6);
-    const h = Math.ceil(px * 1.4);
-    const [c, ctx] = canvas(w, h);
-    ctx.font = font;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = px * 0.2;
-    ctx.fillText(text, w / 2, h / 2);
-    const t = toTexture(c);
-    t.userData = { aspect: w / h };
-    return t;
-}
 
 /** A soft round glow, used for halos, motes and sparks. */
 export function glowTexture(): THREE.Texture {
@@ -373,40 +232,22 @@ export function ringTexture(): THREE.Texture {
     return toTexture(c);
 }
 
-/** A glowing rounded-square outline the size of a square, for targets and hover. */
-export function frameTexture(): THREE.Texture {
-    const S = 256;
-    const [c, ctx] = canvas(S);
-    ctx.shadowColor = '#fff';
-    ctx.shadowBlur = 18;
-    roundRect(ctx, 20, 20, S - 40, S - 40, 30);
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
-    return toTexture(c);
-}
-
-export type MarkerKind = Meridian.EffectKind | 'rift';
+export type MarkerKind = Meridian.EffectKind;
 
 /**
  * Each effect's chip, in its action's name and color (`mark-colors.ts`): a
- * charge is a Charge, every knock-down a Strike (a Rune it breaks says so),
- * a Gem charged again an Evolve. The Rift's chip wears the Rift gold of Push.
+ * climb is an Evolve (◆ when it makes an Atom), every knock-down an Attack (a
+ * Rune it breaks says so).
  */
 const MARKER: Record<MarkerKind, { text: string; color: string }> = {
     placed: { text: '', color: '#ffffff' },
-    charged: { text: '+ Charge', color: ACTION_COLOR.activate },
-    overflow: { text: 'Overflow', color: FX_COLOR.overflow },
-    exhausted: { text: '× Strike', color: ACTION_COLOR.strike },
+    charged: { text: '+ Evolve', color: ACTION_COLOR.activate },
+    exhausted: { text: '× Attack', color: ACTION_COLOR.strike },
     shattered: { text: '× Breaks', color: ACTION_COLOR.shatter },
-    override: { text: 'Override', color: FX_COLOR.override },
     crystallized: { text: '◆ Evolve', color: ACTION_COLOR.forge },
     forged: { text: '◆ Evolve', color: ACTION_COLOR.forge },
-    built: { text: '◆ Build', color: ACTION_COLOR.build },
-    cracked: { text: '× Strike', color: ACTION_COLOR.crack },
-    detonated: { text: 'Burst', color: ACTION_COLOR.detonate },
+    cracked: { text: '× Attack', color: ACTION_COLOR.crack },
     transmuted: { text: 'Warp', color: ACTION_COLOR.transmute },
-    rift: { text: 'Force', color: ACTION_COLOR.push },
 };
 
 /** A pill-shaped chip floating over a square in the move preview. */

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 /**
  * A small horizontal track, Dark's end on the left and Light's on the right:
- * an Axis lane or the Rift. The marker sits at `value`; when a preview moves
+ * the Force (the engine's Rift). The marker sits at `value`; when a preview moves
  * it, a hollow ghost stays at `current`. Decorative: callers label it.
  */
 @Component({

@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { MeridianController } from '../../meridian.controller';
 import { ICON } from './hud-text';
 
@@ -7,7 +6,6 @@ import { ICON } from './hud-text';
 @Component({
     selector: 'app-hud-top-bar',
     standalone: true,
-    imports: [RouterLink],
     template: `
         <header class="top">
             <div class="brand">
@@ -34,7 +32,9 @@ import { ICON } from './hud-text';
             }
 
             <nav class="actions" aria-label="Game">
-                <a class="btn" routerLink="/meridian" title="Open the 2D board" aria-label="Open the 2D board">2D</a>
+                <button type="button" class="btn" title="Top view: look straight down on the board" aria-label="Top view" [attr.aria-pressed]="topView()" (click)="topView.set(!topView())">
+                    <span class="material-symbols-outlined" aria-hidden="true">{{ topView() ? 'view_in_ar' : 'grid_view' }}</span><span class="lbl">{{ topView() ? '3D' : 'Top' }}</span>
+                </button>
                 <button type="button" class="btn" title="Fast animations" aria-label="Fast animations" [attr.aria-pressed]="fast()" (click)="fast.set(!fast())">
                     <span class="material-symbols-outlined" aria-hidden="true">fast_forward</span><span class="lbl">Fast</span>
                 </button>
@@ -62,17 +62,17 @@ import { ICON } from './hud-text';
 export class HudTopBar {
     readonly game = inject(MeridianController);
     readonly fast = model(false);
+    readonly topView = model(false);
     readonly logOpen = model(false);
     readonly soundOn = input(true);
     readonly soundToggle = output<void>();
 
     readonly icon = ICON;
 
-    /** The phase as the rules name it: v3.5 rounds are Roll, Draft and Act. */
+    /** The phase as the rules name it: a cycle is Roll, Draft and Act. */
     readonly phase = computed(() => {
         const phase = this.game.state()?.phase;
-        const act = this.game.crystals() ? 'Act' : 'Cast';
-        return phase === 'draft' ? 'Draft' : phase === 'inscribe' ? act : phase === 'game-over' ? 'Game over' : '';
+        return phase === 'draft' ? 'Draft' : phase === 'inscribe' ? 'Act' : phase === 'game-over' ? 'Game over' : '';
     });
 
     /** Against the bot: whether the side to move is you or the bot. */

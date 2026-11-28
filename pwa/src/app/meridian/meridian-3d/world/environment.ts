@@ -42,7 +42,7 @@ export interface EnvironmentOptions {
  * `tick` every frame, and reports match progress and major events.
  *
  * Coordinates: the board is centred on the origin; the whole play area
- * (board, Axis lanes, racks, dice tray, supplies) stands on the platform's top
+ * (board, Force track, racks, dice tray, supplies) stands on the platform's top
  * at y = 0, within x −5.6…7.0, z −4.9…4.9. Dark's side is −z (far from the
  * camera), Light's is +z (near). The platform's prow reaches z 7.3 so the
  * portrait dice tray (below Light's rack, to z ≈ 6.5) stands on it too.

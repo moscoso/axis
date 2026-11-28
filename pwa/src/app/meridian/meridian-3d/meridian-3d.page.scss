@@ -75,7 +75,6 @@
     padding: 22px;
     text-align: center;
     @include hud.glass;
-    .btn { display: inline-block; margin-top: 8px; padding: 10px 16px; border-radius: 10px; border: 1px solid hud.$gold-soft; color: hud.$gold; text-decoration: none; }
 }
 
 @media (max-width: 899px) {

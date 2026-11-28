@@ -1,13 +1,15 @@
 @use '../meridian-hud' as hud;
 
 // The 3D HUD's card: one headline number that decides the game, everything else small.
+:host { display: block; }
+.dice { @include hud.dice-row; }
 .card {
     --side: var(--color-light);
     @include hud.glass;
     position: relative;
     display: grid;
     grid-template-columns: auto 1fr auto;
-    grid-template-areas: 'sigil who head' 'facts facts facts' 'pips pips pips' 'dice dice dice';
+    grid-template-areas: 'sigil who head' 'facts facts facts' 'dice dice dice';
     align-items: center;
     gap: 8px 10px;
     padding: 12px 14px;
@@ -41,7 +43,7 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: hud.$dim;
-    // v3.5: this round's lead is solid; who would lead the next round, dashed.
+    // This cycle's lead is solid; who would lead the next cycle, dashed.
     &.lead { border-color: var(--side); color: var(--side); }
     &.next { border-style: dashed; }
 }
@@ -50,7 +52,6 @@
     text-align: right;
     line-height: 1;
     b { font: 700 1.9rem var(--font-display); }
-    b span { font-size: 0.85rem; color: hud.$dim; }
     em { margin-left: 3px; font: 700 0.8rem var(--font-body); color: #ffe08a; }
     small { display: block; margin-top: 3px; font-size: 0.56rem; letter-spacing: 0.16em; text-transform: uppercase; color: hud.$dim; }
 }
@@ -69,31 +70,6 @@
     dt { color: hud.$dim; }
     dd { margin: 0; font-weight: 700; font-size: 0.95rem; color: #fff; }
 }
-.pips {
-    grid-area: pips;
-    display: flex;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    li {
-        display: grid;
-        place-items: center;
-        width: 30px;
-        height: 30px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        color: rgba(255, 255, 255, 0.22);
-        .material-symbols-outlined { font-size: 18px; }
-    }
-    [data-state='leaning'] { border-color: color-mix(in srgb, var(--el) 35%, transparent); color: color-mix(in srgb, var(--el) 70%, transparent); }
-    [data-state='claimed'] {
-        border-color: var(--el);
-        background: color-mix(in srgb, var(--el) 22%, transparent);
-        color: var(--el);
-        box-shadow: 0 0 10px color-mix(in srgb, var(--el) 35%, transparent);
-    }
-}
 .die {
     display: grid;
     place-items: center;
@@ -110,14 +86,20 @@
     &:hover:not(:disabled) { background: color-mix(in srgb, var(--el) 16%, #0a0c1a); }
     &:focus-visible { outline: 2px solid hud.$gold; outline-offset: 2px; }
     &.used { opacity: 0.3; }
-    &.selected { border-color: hud.$gold; box-shadow: 0 0 0 2px hud.$gold, 0 0 14px color-mix(in srgb, var(--el) 50%, transparent); }
+    &.selected { border-color: hud.$gold; box-shadow: 0 0 0 2px hud.$gold, 0 0 14px color-mix(in srgb, var(--el) 50%, transparent); animation: chosen 2.6s ease-in-out infinite; }
 }
+// A chosen die sways and its light swells and ebbs (the 3D dice turn and glow the same way).
+@keyframes chosen {
+    0%, 100% { transform: rotate(-5deg) scale(1.06); filter: brightness(1.05); }
+    50% { transform: rotate(5deg) scale(1.06); filter: brightness(1.4); }
+}
+@media (prefers-reduced-motion: reduce) { .die.selected { animation: none; } }
 
 // Portrait phones: a two-line strip.
 @media (max-width: 899px) {
     .card {
-        grid-template-columns: auto 1fr auto auto;
-        grid-template-areas: 'sigil who pips head' 'sigil facts facts head';
+        grid-template-columns: auto 1fr auto;
+        grid-template-areas: 'sigil who head' 'sigil facts head';
         gap: 2px 8px;
         padding: 5px 10px;
         border-radius: 12px;
@@ -127,5 +109,4 @@
     .headline b { font-size: 1.4rem; }
     .facts { justify-content: flex-start; min-width: 0; padding: 0; border: 0; gap: 0 8px; letter-spacing: 0.04em; div { flex-direction: row; gap: 3px; } dd { font-size: inherit; } }
     .headline small { letter-spacing: 0.08em; }
-    .pips { gap: 3px; li { width: 20px; height: 20px; border-radius: 5px; .material-symbols-outlined { font-size: 13px; } } }
 }

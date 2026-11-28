@@ -444,9 +444,8 @@ function* obsidianBake(): Bake<SurfaceMaps> {
 let basalt: SurfaceMaps | null = null;
 
 /**
- * Lines-map tiles (and the regions map's tiles until their territory is
- * ready): deep blue-black basalt with fine grain, so the element lines inlaid
- * across them carry the color.
+ * The tiles before the first game, and each territory's tiles until its
+ * surface is ready: deep blue-black basalt with fine grain.
  */
 export function basaltMaps(): SurfaceMaps {
     return (basalt ??= bakeNow(basaltBake()));

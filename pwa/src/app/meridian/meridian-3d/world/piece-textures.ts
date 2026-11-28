@@ -462,14 +462,12 @@ export function runeSideMaps(side: PlayerSide): SurfaceMaps {
 
 // ─── Dice ───────────────────────────────────────────────────────────────────
 
-/** Each face's light: the element palette, with Light warmed toward gold so it isn't plain white. */
+/** Each face's light: the element palette, and the Wild's pale gold. */
 export const FACE_GLOW: Record<Meridian.Face, string> = {
     fire: PALETTE.fire,
     water: PALETTE.water,
     earth: PALETTE.earth,
     air: PALETTE.air,
-    light: '#ffd28a',
-    dark: PALETTE.dark,
     wild: PALETTE.wild,
 };
 

@@ -20,7 +20,7 @@ import {
 } from './board-textures';
 
 /**
- * Procedural surfaces for the four elemental territories (regions map). Each
+ * Procedural surfaces for the four elemental territories. Each
  * set tiles every `TERRITORY_SPAN` world units and is sampled in world space,
  * so a territory's pattern runs on unbroken across its tiles.
  *

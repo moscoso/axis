@@ -15,26 +15,32 @@ export interface RuleSet {
     savedAt: string;
 }
 
-/** How often each kind of move and effect happened in a game. */
+/**
+ * How often each kind of move and effect happened in a game. The names are
+ * the CSV's columns, kept from earlier builds so exports stay comparable;
+ * records saved by those builds may have other counts, or lack some of these.
+ */
 export interface PlaytestCounts {
+    /** Every Cast, a Rune or a Gem. */
     casts: number;
-    resonantCasts: number;
-    /** v3.8: Gems Cast with a pair (also counted in `casts`). */
+    /** Gems Cast with a pair (also counted in `casts`). */
     gemCasts: number;
+    /** Runes Evolved to Gems by a die. */
     charges: number;
+    /** Gems Evolved to Atoms by a die. */
     evolvesByDie: number;
+    /** Gems Evolved to Atoms by a pulse. */
     evolvesByRay: number;
-    bursts: number;
+    /** Gems Attacked down to Runes by a die. */
     drains: number;
+    /** Runes broken by a die. */
     breaksByDie: number;
+    /** Runes broken by a pulse. */
     breaksBySpike: number;
-    builds: number;
-    warps: number;
-    wildPushes: number;
+    /** Atoms knocked down to Gems, by a die or a pulse. */
     cracks: number;
-    connectSteps: number;
-    skipped: number;
-    /** v3.8: dice spent by Passing with no move (each is Force). */
+    warps: number;
+    /** Dice spent by Passing with no move (each is Force). */
     passedDice: number;
 }
 
@@ -53,7 +59,7 @@ export interface PlaytestRecord {
     humanSide: PlayerSide | null;
     winner: PlayerSide | 'draw';
     reason: Meridian.WinReason;
-    /** Games decided by Crystals: what ended them. */
+    /** Games decided by Atoms: what ended them. */
     ending: Meridian.CrystalEnding | null;
     rounds: number;
     firstLead: PlayerSide;
@@ -76,7 +82,7 @@ export interface PlaytestSummary {
     draws: number;
     rift: number;
     crystals: number;
-    /** Games won by four Atoms in a line (v3.7). */
+    /** Games won by four Atoms in a line (Atommate). */
     alignment: number;
     /** Bot games the human won, of bot games played. */
     humanWins: number;
@@ -112,23 +118,21 @@ export function writeJson(key: string, value: unknown): void {
 }
 
 /**
- * Saved options brought up to date: any option added since they were saved
- * takes the current default, except v3.8's rules (`tiers`, `castOnElement`,
- * `passForce`), which take their "off" values so custom rules saved before
- * they existed keep meaning what they did. Options that match a preset are
- * that preset.
+ * Saved options, from this build or an earlier one, as a valid rule set: an
+ * option keeps its saved value (when it is of the right type) and otherwise
+ * takes its default, and options that no longer exist are dropped, so setups
+ * and rule sets saved under earlier drafts still load.
  */
 export function withDefaults(options: Partial<Meridian.Options> | undefined): Meridian.Options {
-    if (!options) return { ...Meridian.DEFAULT_OPTIONS };
+    const defaults = Meridian.DEFAULT_OPTIONS;
+    const old = (options ?? {}) as Record<string, unknown>;
+    const keys = (Object.keys(defaults) as (keyof Meridian.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);
+    const saved = Object.fromEntries(keys.map(k => [k, old[k]])) as Partial<Meridian.Options>;
     // Options saved as a preset (whatever its layout and draft order) stay that preset, with any rule it has gained since.
-    const keys = (Object.keys(options) as (keyof Meridian.Options)[]).filter(k => k !== 'layout' && k !== 'draftOrder');
-    const preset = Object.values(Meridian.PRESETS).find(p => keys.every(k => p[k] === options[k]));
-    if (preset) return { ...preset, ...options };
-    return { ...Meridian.DEFAULT_OPTIONS, ...BEFORE_V38, ...options };
+    const rules = keys.filter(k => k !== 'layout' && k !== 'draftOrder');
+    const preset = Object.values(Meridian.PRESETS).find(p => rules.every(k => p[k] === saved[k]));
+    return { ...(preset ?? defaults), ...saved };
 }
-
-/** v3.8's rules, off: what custom options saved before they existed meant. */
-const BEFORE_V38: Partial<Meridian.Options> = { tiers: false, castOnElement: false, passForce: 0 };
 
 export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
     return records.length > MAX_RECORDS ? records.slice(records.length - MAX_RECORDS) : records;
@@ -138,35 +142,27 @@ export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
 export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
     const c: PlaytestCounts = {
         casts: 0,
-        resonantCasts: 0,
         gemCasts: 0,
         charges: 0,
         evolvesByDie: 0,
         evolvesByRay: 0,
-        bursts: 0,
         drains: 0,
         breaksByDie: 0,
         breaksBySpike: 0,
-        builds: 0,
-        warps: 0,
-        wildPushes: 0,
         cracks: 0,
-        connectSteps: 0,
-        skipped: 0,
+        warps: 0,
         passedDice: 0,
     };
     for (const e of events) {
         switch (e.type) {
             case 'Rune Placed':
                 c.casts++;
-                if (e.payload.resonant) c.resonantCasts++;
                 if (e.payload.pairDieId !== undefined) c.gemCasts++;
                 break;
             case 'Rune Targeted': {
                 const effect = e.payload.effect;
                 if (effect === 'activate') c.charges++;
                 else if (effect === 'forge') c.evolvesByDie++;
-                else if (effect === 'detonate') c.bursts++;
                 else if (effect === 'strike') c.drains++;
                 else if (effect === 'shatter') c.breaksByDie++;
                 break;
@@ -177,23 +173,11 @@ export function countEvents(events: Meridian.MeridianEvent[]): PlaytestCounts {
             case 'Rune Shattered':
                 if (e.payload.cause === 'pulse') c.breaksBySpike++;
                 break;
-            case 'Crystal Built':
-                c.builds++;
-                break;
             case 'Crystal Transmuted':
                 c.warps++;
                 break;
-            case 'Rift Pushed':
-                if (e.payload.face === 'wild') c.wildPushes++;
-                break;
             case 'Crystal Cracked':
                 c.cracks++;
-                break;
-            case 'Rift Moved':
-                if (e.payload.cause === 'crystal') c.connectSteps += Math.abs(e.payload.to - e.payload.from);
-                break;
-            case 'Die Skipped':
-                c.skipped++;
                 break;
             case 'Dice Passed':
                 c.passedDice += e.payload.dieIds.length;

@@ -5,14 +5,11 @@ import { PlaytestRecord } from '../meridian-playtests';
 
 const REASON: Record<Meridian.WinReason, string> = {
     'rift-break': 'Forcebreak',
-    'crux-lock': 'Crux Lock',
-    dominion: 'Dominion',
-    attrition: 'Attrition',
     crystals: 'Atoms',
     alignment: 'Atommate',
 };
 
-/** The rules, new-game, playtests and result dialogs, shared by the 2D and 3D pages. */
+/** The rules, new-game, playtests and result dialogs. */
 @Component({
     selector: 'app-meridian-dialogs',
     standalone: true,
@@ -31,7 +28,8 @@ export class MeridianDialogs {
         const side = Meridian.sideName(r.winner);
         const who = r.mode === 'bot' && r.humanSide ? `${r.winner === r.humanSide ? 'You' : 'Bot'} (${side})` : side;
         const tally = r.reason === 'crystals' ? ` ${r.crystals.light}–${r.crystals.dark}` : '';
-        return `${who} won by ${REASON[r.reason]}${tally}`;
+        // Games recorded under earlier drafts may have been won another way: say it as recorded.
+        return `${who} won by ${REASON[r.reason] ?? r.reason}${tally}`;
     }
 
     dateOf(r: PlaytestRecord): string {

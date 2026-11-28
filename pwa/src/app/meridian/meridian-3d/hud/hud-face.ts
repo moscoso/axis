@@ -3,9 +3,9 @@ import { Meridian } from 'axis-models';
 import { ICON } from './hud-text';
 
 /**
- * A die face's symbol at the current font size: the Material symbol for the
- * elements and sides, and a drawn yin-yang for v3.5's Wild (one half filled
- * in the current color, each half holding an eye of the other).
+ * A die face's symbol at the current font size: the Material symbol for an
+ * element, and a drawn yin-yang for the Wild (one half filled in the current
+ * color, each half holding an eye of the other).
  */
 @Component({
     selector: 'app-hud-face',

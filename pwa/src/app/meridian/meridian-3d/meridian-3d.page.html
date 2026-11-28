@@ -1,6 +1,7 @@
 <app-meridian-stage
     [slot]="slot"
     [fast]="fast()"
+    [topView]="topView()"
     [muted]="!soundOn()"
     (narration)="narration.set($event)"
     (banner)="showBanner($event)"
@@ -12,6 +13,8 @@
     <app-hud-top-bar
         class="top"
         [(fast)]="fast"
+        [topView]="topView()"
+        (topViewChange)="setTopView($event)"
         [soundOn]="soundOn()"
         (soundToggle)="toggleSound()"
         [logOpen]="logOpen()"
@@ -19,8 +22,8 @@
     </app-hud-top-bar>
 
     @if (game.state()) {
-        <app-meridian-player-panel class="card far" [side]="far()" [compact]="true" [showDice]="!narrow()"></app-meridian-player-panel>
-        <app-meridian-player-panel class="card near" [side]="near()" [compact]="true" [showDice]="!narrow()"></app-meridian-player-panel>
+        <app-meridian-player-panel class="card far" [side]="far()" [showDice]="!narrow()"></app-meridian-player-panel>
+        <app-meridian-player-panel class="card near" [side]="near()" [showDice]="!narrow()"></app-meridian-player-panel>
 
         @if (!narrow()) {
             <aside class="side">
@@ -54,7 +57,7 @@
     @if (failure()) {
         <div class="failure" role="alert">
             <p>The 3D board couldn't start on this device ({{ failure() }}).</p>
-            <a class="btn" routerLink="/meridian">Play on the 2D board</a>
+            <p>Try another browser, or turn on hardware acceleration in this one.</p>
         </div>
     }
 </div>

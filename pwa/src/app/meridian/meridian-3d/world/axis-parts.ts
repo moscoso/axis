@@ -4,9 +4,9 @@ import { baseStoneMaterial, channelMaterial, darkMetalMaterial, floorMaterial, g
 import { drawGlyph } from './textures';
 
 /**
- * Building blocks shared by the Axis (regions map) and the Rift (lines map):
- * a beveled obsidian housing on a gold-belted plinth, the same as the board's
- * foundation, with recessed metal-lined slots for the sliders; Light's and
+ * Building blocks of the Force track (the engine's Rift, `rift-view.ts`): a
+ * beveled obsidian housing on a gold-belted plinth, the same as the board's
+ * foundation, with a recessed metal-lined slot for the slider; Light's and
  * Dark's end plates; and the energy strip that runs along a slot's floor.
  */
 
@@ -100,7 +100,7 @@ export function sideLabel(side: PlayerSide, text: string, width: number): THREE.
     return mesh;
 }
 
-/** A small gate bar across a slot at a claim threshold, in the side's metal with a lit edge. */
+/** A small gate bar across a slot at a Forcebreak threshold, in the side's metal with a lit edge. */
 export function gateMaterial(side: PlayerSide): THREE.MeshStandardMaterial {
     const base = side === 'light' ? lightMetalMaterial() : darkMetalMaterial();
     const m = base.clone();
@@ -123,12 +123,9 @@ const CORE_VERT = /* glsl */ `
 const CORE_FRAG = /* glsl */ `
     uniform vec3 uElement;
     uniform vec3 uLean;
-    uniform vec3 uClaimColor;
     uniform vec3 uPickColor;
     uniform float uValueZ;
-    uniform float uClaim;
     uniform float uFlash;
-    uniform float uPick;
     uniform float uPreview;
     uniform float uPreviewZ;
     uniform float uTime;
@@ -138,17 +135,15 @@ const CORE_FRAG = /* glsl */ `
         float across = abs(vUv.x - 0.5) * 2.0;
         float core = 1.0 - smoothstep(0.15, 1.0, across);
         float line = 1.0 - smoothstep(0.05, 0.4, across);
-        // At rest: a dim thread of the element's color.
+        // At rest: a dim thread of the strip's color.
         vec3 col = uElement * (0.05 * core + 0.1 * line);
-        // Between the axis line and the slider: the lean, in the leaning side's color, flowing toward the slider.
+        // Between the zero line and the slider: the lean, in the leaning side's color, flowing toward the slider.
         float lo = min(0.0, uValueZ);
         float hi = max(0.0, uValueZ);
         float inFill = smoothstep(lo - 0.01, lo + 0.03, vZ) * (1.0 - smoothstep(hi - 0.03, hi + 0.01, vZ));
         float toward = uValueZ >= 0.0 ? 1.0 : -1.0;
         float flow = 0.5 + 0.5 * sin(vZ * toward * 9.0 - uTime * 4.0);
         col += uLean * inFill * (core * 0.3 + line * 0.38) * (0.75 + 0.35 * flow + uFlash * 1.4);
-        // Claimed: the whole channel carries the claimer's color.
-        col = mix(col, uClaimColor * (core * 0.22 + line * 0.4) * (0.8 + 0.25 * flow), uClaim);
         // Preview: chevrons run from the slider to where it would land.
         float plo = min(uValueZ, uPreviewZ);
         float phi = max(uValueZ, uPreviewZ);
@@ -157,8 +152,6 @@ const CORE_FRAG = /* glsl */ `
         float chev = fract(vZ * dir * 5.0 - across * 0.45 - uTime * 2.2);
         chev = smoothstep(0.0, 0.12, chev) * (1.0 - smoothstep(0.32, 0.46, chev));
         col += uPickColor * inPrev * chev * core * 1.6;
-        // Pickable: the channel brightens a little.
-        col += uPickColor * uPick * line * 0.12;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -169,12 +162,10 @@ export interface CoreUniforms {
     [name: string]: THREE.IUniform;
     uElement: { value: THREE.Color };
     uLean: { value: THREE.Color };
-    uClaimColor: { value: THREE.Color };
+    /** The preview chevrons' color. */
     uPickColor: { value: THREE.Color };
     uValueZ: { value: number };
-    uClaim: { value: number };
     uFlash: { value: number };
-    uPick: { value: number };
     uPreview: { value: number };
     uPreviewZ: { value: number };
     uTime: { value: number };
@@ -185,12 +176,9 @@ export function laneCore(x: number, halfL: number, element: THREE.ColorRepresent
     const uniforms: CoreUniforms = {
         uElement: { value: new THREE.Color(element) },
         uLean: { value: new THREE.Color() },
-        uClaimColor: { value: new THREE.Color() },
         uPickColor: { value: new THREE.Color('#ffffff') },
         uValueZ: { value: 0 },
-        uClaim: { value: 0 },
         uFlash: { value: 0 },
-        uPick: { value: 0 },
         uPreview: { value: 0 },
         uPreviewZ: { value: 0 },
         uTime: time,

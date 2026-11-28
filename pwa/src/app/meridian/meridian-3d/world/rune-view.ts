@@ -274,7 +274,7 @@ export class RuneToken {
     private readonly halo: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
     /** 0 Rune … 1 Gem: the steady inner light. */
     private glow: number;
-    /** Transient light (a charge landing, an overflow), decaying in `tick`. */
+    /** Transient light (a charge landing), decaying in `tick`. */
     private flare = 0;
     /** Light from `burst`, driven by its tween. */
     private pulse = 0;
@@ -528,7 +528,7 @@ export class RuneToken {
         this.pose();
     }
 
-    /** A brief surge of the inner light (charge, overflow, the win). */
+    /** A brief surge of the inner light (a Gem evolving into an Atom, the win). */
     async burst(animator: Animator, amount = 1.5): Promise<void> {
         await animator.tween(0.45, (_k, t) => (this.pulse = amount * Math.sin(t * Math.PI) * (this.state === 'active' ? 1 : 0.6)), ease.linear);
         this.pulse = 0;
