@@ -122,6 +122,8 @@ function combosFor(suite, positionId, state) {
 
 async function run() {
     const started = Date.now();
+    // The commit, and whether the app or the engine had uncommitted changes (the tools themselves don't count).
+    const source = { commit: git('rev-parse --short HEAD'), dirty: !!git('status --porcelain -- src ../models/src') };
     const suite = value('suite', 'core');
     const only = { viewports: list('viewports'), views: list('views'), positions: list('positions'), states: list('states') };
     const png = flag('png');
@@ -207,9 +209,8 @@ async function run() {
 
         const meta = {
             takenAt: new Date().toISOString(),
-            commit: git('rev-parse --short HEAD'),
-            // Uncommitted changes to the app or the engine (the tools themselves don't count).
-            dirty: !!git('status --porcelain -- src ../models/src'),
+            // The code as it was built, read before the build (a commit made during a long run doesn't relabel it).
+            ...source,
             url: value('url', null) ?? 'development build',
             suite,
             seconds: Math.round((Date.now() - started) / 1000),
