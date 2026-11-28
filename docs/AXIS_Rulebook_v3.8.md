@@ -12,11 +12,12 @@
 > - A die can **Attack** any enemy piece, Atoms included.
 > - **Only attacks move the Force**, the tug-of-war track (formerly the Rift).
 > - A player with **no move at all Passes**: every die they hold is spent for 1 Force each, toward them.
-> - Warp, Build and the Wild push are gone.
+> - **Warp** stays: a pair sacrifices your Atom for 2 Force. Build and the Wild push are gone.
 >
-> The two instant wins are now called **Forcebreak** and **Atommate**. v3.7
-> stays available as a preset, and every rule below that is in question is a
-> setup option. See section 10 for the options and the bot results.
+> The two instant wins are now called **Forcebreak** and **Atommate**. v3.8 is
+> the only rule set the engine plays: earlier drafts are in git history (tag
+> `meridian-all-presets`). Every rule below that is in question is a setup
+> option. See section 10 for the options and the bot results.
 
 **Light vs. Dark • Runes, Gems and Atoms • The Force**
 **2 players | Rune-based match length | Experimental ruleset (bot-tested only)**
@@ -37,7 +38,7 @@ Every piece pulses the same way. Its **+ rays** (the four orthogonal directions)
 
 To knock down an Atom, you have to Attack it directly with a die.
 
-Every knock-down, by a die or by a ray, is one **Force**: the Force track moves one step toward the attacker. The only other thing that moves it is a **Pass**: a player with no move at all spends their dice for 1 Force each. Reach 8 on your side and you win at once (**Forcebreak**). Four of your Atoms in a row, column or long diagonal also win at once (**Atommate**). Otherwise the most Atoms wins when the match ends.
+Every knock-down, by a die or by a ray, is one **Force**: the Force track moves one step toward the attacker. Two other things move it: a **Warp**, where a pair of dice sacrifices one of your Atoms for 2 Force, and a **Pass**, where a player with no move at all spends their dice for 1 Force each. Reach 8 on your side and you win at once (**Forcebreak**). Four of your Atoms in a row, column or long diagonal also win at once (**Atommate**). Otherwise the most Atoms wins when the match ends.
 
 ### Terms
 
@@ -48,6 +49,7 @@ Every knock-down, by a die or by a ray, is one **Force**: the Force track moves 
 | Atom (tier 3) | Atom | Crystal |
 | Cast a Rune (one die, on its element) | Cast (no resonance) | `place` |
 | Cast a Gem (a pair, on its element) | Cast on a matching square (resonance) | `build` with `tiers` |
+| Warp (a pair sacrifices your Atom for Force) | Warp | `transmute`, `transmuteRift` |
 | Pass (no move at all: dice for Force) | new | `Dice Passed`, `passForce` |
 | Evolve (one tier up, by a die or a + ray) | Charge (Rune → Gem) and Evolve (Gem → Atom) | activate, forge (a die); charged, crystallize (a ray) |
 | Attack (one tier down, by a die or a × ray) | Strike | strike, shatter, crack |
@@ -117,6 +119,10 @@ Use a die on **any** enemy piece standing on its element's square (a Wild anywhe
 
 This is the only way to knock down an Atom. A direct Attack does not pulse.
 
+### Warp (both dice, as a pair, on your Atom)
+
+Sacrifice one of your own Atoms standing on a square of the pair's element (two Wilds: any of your Atoms). It leaves the board, and the Force moves 2 steps toward you. Use it to close out a Forcebreak, at the cost of a point.
+
 ## 6. Pulses
 
 A pulse sends eight rays from the piece that fires it. Each ray acts on the **first piece** it meets:
@@ -144,7 +150,7 @@ When pulses fire:
 
 ## 7. The Force
 
-The Force is the old Rift track, renamed. Every knock-down moves it one step (1 Force) toward the attacker, whether a die or a ray did it. The only other thing that moves it is a Pass, 1 Force a die. There is no Warp, no Wild push and no Connect.
+The Force is the old Rift track, renamed. Every knock-down moves it one step (1 Force) toward the attacker, whether a die or a ray did it. A Warp moves it 2, and a Pass 1 a die. Nothing else moves it: there is no Wild push and no Connect.
 
 The Force stops at its ends, ±8. The side it favors leads the next cycle.
 
@@ -166,6 +172,7 @@ The Force stops at its ends, ±8. The side it favors leads the next cycle.
 | --- | --- | --- |
 | One die (its element, or a Wild) | an empty square | Cast a Rune. It pulses: + Evolves. |
 | A pair (its element, or two Wilds) | an empty square | Cast a Gem. It pulses: + Evolves, × attacks Runes. |
+| A pair (its element, or two Wilds) | your Atom | Warp: the Atom is sacrificed for 2 Force. |
 | Every die you hold, with no move at all | | Pass: 1 Force a die toward you. |
 | One die (its element, or a Wild) | your Rune or Gem | Evolve it one tier, then it pulses as that tier. |
 | One die (its element, or a Wild) | any enemy piece | Attack it one tier down: 1 Force. |
@@ -174,39 +181,40 @@ The Force stops at its ends, ±8. The side it favors leads the next cycle.
 
 ### Options
 
-The `v3.8` preset is v3.7 plus `tiers: true`, `castOnElement: true`, `passForce: 1`, `wildPush: 0` and `queenPulse: false`. The setup dialog shows three v3.8 switches while the tier ladder is on:
-- **"Tiers: attacks only reach a lower tier; a pair Casts a Gem (v3.8)"** (`tiers`).
-- **"Dice play only on their element's squares (v3.8)"** (`castOnElement`). Off, a die Casts a Rune and a pair a Gem on any empty square.
-- **"Force per die when you Pass (no move)"** (`passForce`, 0–2). Off, a die with no use is skipped, as before.
+The engine plays only v3.8 (`PRESETS['v3.8']`, also `DEFAULT_OPTIONS`). The setup dialog lists every option:
 
-With `tiers` on:
-- One die always Casts a Rune.
-- The **build** switch ("A pair Casts a Gem") Casts a Gem with a pair.
-- Every pulse is + Evolve, × Attack, limited by tier.
-- Warp is gone.
+| Option | Engine | Default |
+| --- | --- | --- |
+| Force to win | `riftTarget` | 8 |
+| Force per knock-down | `strikeRift` | 1 |
+| Four Atoms in a line win (Atommate) | `alignmentWin` | on |
+| Dice play only on their element's squares | `castOnElement` | on |
+| Force per die when you Pass | `passForce` | 1 |
+| Force per Warp (0: no Warp) | `transmuteRift` | 2 |
+| Pulses pass your Atoms | `conduction` | on |
+| Starting Atoms | `startCrystals` | random squares |
+| Each cycle, lead goes to | `leadRule` | the side the Force favors |
+| First lead | `firstLead` | Light |
+| Cycle limit (0: none) | `roundCap` | 12 |
+| A full board ends the game | `fullBoardEnds` | on |
+| Runes each | `supply` | 9 |
+| Region layout, draft order | `layout`, `draftOrder` | random, snake |
 
-These still apply:
-- **Force per knock-down** (`strikeRift`, 1).
-- **Force to win** (`riftTarget`, 8).
-- **Runes pulse when Cast** (`runePulse`, on).
-- **Four Atoms in a line win** (`alignmentWin`, on).
-- **Wilds count as any element** (`wildAny`, on).
-- Conduction, the cycle limit, the supply, starting Atoms, the lead rule and the first lead.
+Everything else from the earlier drafts (the tier switch, resonance, Build, the Wild push, Connect, Burst, the lines map and the Axis) is gone from the engine.
 
 ### Bot playtest data
 
-These are one-move bots playing themselves, 300 games per row on the defaults (seeded, so the runs repeat):
+These are one-move bots playing themselves, 300 games per row (seeded, so the runs repeat):
 
 | Rules | Light | Dark | Draw | Forcebreak | Atommate | Most Atoms | Cycles |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Force to win 6 | 129 | 159 | 12 | 64% | 13% | 24% | 9.1 |
-| **Force to win 8 (default)** | 136 | 154 | 10 | 54% | 18% | 28% | 10.1 |
-| Force to win 10 | 147 | 147 | 6 | 27% | 34% | 38% | 10.4 |
-| Force to win 8, dice play anywhere | 142 | 155 | 3 | 37% | 43% | 21% | 9.1 |
+| **Defaults (Force 8, Warp 2)** | 135 | 147 | 18 | 47% | 25% | 28% | 9.9 |
+| No Warp | 138 | 150 | 12 | 42% | 24% | 34% | 10.2 |
+| Force to win 10 | 138 | 143 | 19 | 27% | 31% | 42% | 10.4 |
 
-On the defaults, an average game takes 7.2 Rune Casts, 1.8 Gem Casts, 9.1 Evolves by a die and 18.9 Attacks by a die, and makes 21.9 Force steps. The bots never Passed in these 300 games; in a 100-game check, one die once had no move.
+On the defaults, an average game takes 7.1 Rune Casts, 1.7 Gem Casts, 9.1 Evolves by a die and 18.4 Attacks by a die, and makes 21.4 Force steps. The bots Warp rarely (about once in 17 games): an Atom is worth more to them than 2 Force, except at the edge of a Forcebreak. They never needed to Pass.
 
-The element rule makes Atoms harder to gather: 4.5 on the board at the end, against 6.2 when dice play anywhere. So Atommate falls from 43% to 18%, and Forcebreak rises to 54%. A Force target of 10 evens the endings out and, in this run, the sides too (147 each).
+The element rule keeps Atoms scarce (about 4.5 on the board at the end), so Forcebreak is the most common ending. A Force target of 10 shifts games toward Atoms and Atommate.
 
 ### What to watch in human playtests
 
@@ -214,7 +222,8 @@ The element rule makes Atoms harder to gather: 4.5 on the board at the end, agai
   - limiting direct Attacks to Gems and Atoms,
   - making a die Attack break a Rune without Force, or
   - raising the Force target.
-- **Dark wins slightly more** in most rows (about 53 to 47 of decided games at the default), as in v3.7 with Alignment on. Light leading cycle 1 doesn't offset it; at a Force target of 10 the sides came out even.
+- **Dark wins slightly more** (about 52 to 48 of decided games at the default), as in v3.7 with Alignment on. Light leading cycle 1 doesn't offset it.
+- **Warp is a finisher.** Watch whether players hold a pair for the last 2 Force, and whether that makes the end of a close game feel decided by the draft.
 - **A Pass almost never happens** with the element rule, since a die stuck with no move is rare. If Passing for Force should be a real choice, it would have to be allowed with moves left, or for a die that has no Cast.
 - **Gem Casts are rare** for the bot (about 2 a game). A pair is a whole turn, while a Rune plus an Evolve (on a matching square) gives the same Gem with two pulses.
 - **Atommate needs Atoms on a line**, and Atoms only come by Evolve. Watch whether players race to line them up, and whether an Atom on a line draws an Attack every cycle.

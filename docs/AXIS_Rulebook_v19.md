@@ -5,10 +5,10 @@
 
 > **v19 is a design draft for playtesting.** The online game in `server/` and
 > `pwa/` still runs [v18](./AXIS_Rulebook_v18.md). v19 has its own rules engine
-> in `models/src/Meridian/` and local playtest pages at `/meridian` (2D) and
-> `/meridian-3d` in the PWA. This file matches Meridian rules draft **v1.3**;
-> the previous draft (v1.2) is still available as a preset on the setup screen.
-> The engine's default is now **[v3.8](./AXIS_Rulebook_v3.8.md)** (the tiers: + evolves, × attacks a lower tier, only attacks move the Force); [v3.7](./AXIS_Rulebook_v3.7.md), [v3.6](./AXIS_Rulebook_v3.6.md), [v3.5 (Crystals and the Rift)](./AXIS_Rulebook_v3.5.md) and [v2.0 (regions and the Axis)](./AXIS_Rules_v2.0.md) are also presets.
+> in `models/src/Meridian/` and a local playtest page at `/meridian-3d` in the
+> PWA (with a top view; `/meridian` redirects there). This file matches Meridian rules draft **v1.3**;
+> the previous draft was v1.2.
+> The engine now plays only **[v3.8](./AXIS_Rulebook_v3.8.md)** (the tiers: + evolves, × attacks a lower tier; attacks, Warps and Passes move the Force). Earlier drafts, this one included, are in git history (tag `meridian-all-presets`): [v3.7](./AXIS_Rulebook_v3.7.md), [v3.6](./AXIS_Rulebook_v3.6.md), [v3.5 (Crystals and the Rift)](./AXIS_Rulebook_v3.5.md) and [v2.0 (regions and the Axis)](./AXIS_Rules_v2.0.md).
 
 ---
 

@@ -12,14 +12,13 @@ import { DEFAULT_OPTIONS, State } from './types';
 export function applyEvent(s: State, e: MeridianEvent): void {
 	switch (e.type) {
 		case 'Game Started': {
-			const { seed, options, cruxes, regions, crystals, rngCursor, players } = e.payload;
+			const { seed, options, regions, crystals, rngCursor, players } = e.payload;
 			Object.assign(s, emptyState(), { lastEvents: s.lastEvents, lastEffects: s.lastEffects });
 			s.phase = 'draft';
 			s.players = players ? { ...players } : null;
 			s.options = { ...options };
-			s.cruxes = cruxes.map(c => ({ ...c, position: { ...c.position } }));
-			s.board = buildBoard(s.cruxes, regions ?? null);
-			for (const c of crystals ?? []) s.board[c.position.row][c.position.col].crystal = c.owner;
+			s.board = buildBoard(regions);
+			for (const c of crystals) s.board[c.position.row][c.position.col].crystal = c.owner;
 			s.supply = { light: options.supply, dark: options.supply };
 			s.rngSeed = seed;
 			s.rngCursor = rngCursor;
@@ -49,17 +48,10 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			s.supply[player]--;
 			return;
 		}
-		case 'Rune Aimed':
-		case 'Rift Pushed':
-		case 'Lane Pushed':
 		case 'Rune Targeted':
-		case 'Die Skipped':
 			die(s, e.payload.dieId).used = true;
 			return;
 		case 'Dice Passed':
-			for (const id of e.payload.dieIds) die(s, id).used = true;
-			return;
-		case 'Rallied':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			return;
 		case 'Rune Charged':
@@ -72,46 +64,25 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			s.board[e.payload.position.row][e.payload.position.col].rune = null;
 			s.lost[e.payload.owner]++;
 			return;
-		case 'Rune Detonated':
-			s.board[e.payload.position.row][e.payload.position.col].rune = null;
-			s.lost[e.payload.player]++;
-			return;
 		case 'Rune Crystallized': {
 			const cell = s.board[e.payload.position.row][e.payload.position.col];
 			cell.rune = null;
 			cell.crystal = e.payload.owner;
-			if (e.payload.returned) s.supply[e.payload.owner]++;
-			return;
-		}
-		case 'Crystal Built': {
-			for (const id of e.payload.dieIds) die(s, id).used = true;
-			const cell = s.board[e.payload.position.row][e.payload.position.col];
-			cell.crystal = e.payload.player;
-			s.supply[e.payload.player]--;
 			return;
 		}
 		case 'Crystal Cracked': {
+			// An Atom knocked down one tier becomes a Gem.
 			const cell = s.board[e.payload.position.row][e.payload.position.col];
 			cell.crystal = null;
-			// v3.7 knocks an Atom down one tier, to a Gem; v3.6 all the way to a Rune.
-			cell.rune = { owner: e.payload.owner, state: e.payload.to ?? 'exhausted' };
+			cell.rune = { owner: e.payload.owner, state: 'active' };
 			return;
 		}
 		case 'Crystal Transmuted':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].crystal = null;
 			return;
-		case 'Crux Charged':
-			s.cruxDials[e.payload.element] = e.payload.to;
-			return;
 		case 'Rift Moved':
 			s.rift = e.payload.to;
-			return;
-		case 'Lane Moved':
-			s.lanes[e.payload.element] = e.payload.to;
-			return;
-		case 'Element Claimed':
-			s.claims[e.payload.element] = e.payload.player;
 			return;
 		case 'Game Ended':
 			s.phase = 'game-over';
@@ -119,7 +90,6 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 			s.winReason = e.payload.reason;
 			return;
 		case 'Pulse Fired':
-		case 'Overflow':
 		case 'Round Ended':
 			return;
 	}
@@ -144,7 +114,6 @@ export function replay(events: MeridianEvent[]): State {
 export function emptyState(): State {
 	return {
 		board: [],
-		cruxes: [],
 		round: 0,
 		lead: 'light',
 		phase: 'setup',
@@ -154,9 +123,6 @@ export function emptyState(): State {
 		supply: { light: 0, dark: 0 },
 		lost: { light: 0, dark: 0 },
 		rift: 0,
-		cruxDials: { fire: 0, water: 0, earth: 0, air: 0 },
-		lanes: { fire: 0, water: 0, earth: 0, air: 0 },
-		claims: { fire: null, water: null, earth: null, air: null },
 		rngSeed: 0,
 		rngCursor: 0,
 		options: DEFAULT_OPTIONS,
@@ -175,9 +141,6 @@ export function cloneState(state: State): State {
 		dice: state.dice.map(d => ({ ...d })),
 		supply: { ...state.supply },
 		lost: { ...state.lost },
-		cruxDials: { ...state.cruxDials },
-		lanes: { ...state.lanes },
-		claims: { ...state.claims },
 		lastEvents: [],
 		lastEffects: [],
 	};

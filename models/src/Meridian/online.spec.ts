@@ -64,7 +64,7 @@ describe('Meridian on the Dealer', () => {
 		const count = dealer.gameEvents.length;
 		const other = s.turn === 'light' ? 'dark' : 'light';
 		expect(dealer.executeGameCommand(act(other, { type: 'draft', dieId: 0 })).isFailure).to.equal(true);
-		expect(dealer.executeGameCommand(act(s.turn, { type: 'push', dieId: 0 })).isFailure).to.equal(true);
+		expect(dealer.executeGameCommand(act(s.turn, { type: 'pass', dieId: 0 })).isFailure).to.equal(true);
 		expect(dealer.gameEvents.length).to.equal(count);
 	});
 

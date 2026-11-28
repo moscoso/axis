@@ -1,6 +1,6 @@
 # AXIS — Rules Draft v3.7
 
-> **Superseded.** [v3.8](./AXIS_Rulebook_v3.8.md) supersedes this draft and is now the engine's default: every piece pulses + and ×, attacks only reach a lower tier, a pair Casts a Gem, and only attacks move the Force (the Rift, renamed). v3.7 stays available as a preset.
+> **Superseded.** [v3.8](./AXIS_Rulebook_v3.8.md) supersedes this draft and is now the engine's default: every piece pulses + and ×, attacks only reach a lower tier, a pair Casts a Gem, and only attacks move the Force (the Rift, renamed). The engine no longer plays v3.7: it is in git history (tag `meridian-all-presets`).
 
 > **Build note.** This is the rules source for the engine's `v3.7` preset, the
 > engine's default for new games on `/meridian` and `/meridian-3d`. It is

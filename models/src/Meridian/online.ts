@@ -73,7 +73,7 @@ export type MeridianActParams = {
 	action: Action;
 };
 
-/** One player decision (draft, place, aim, push, rally or skip), validated by the engine. */
+/** One player decision (draft, Cast, Evolve or Attack, a Gem, a Warp, or a Pass), validated by the engine. */
 export class MeridianAct implements MeridianCommand<MeridianActParams> {
 	constructor(public name: string, public params: MeridianActParams) {}
 

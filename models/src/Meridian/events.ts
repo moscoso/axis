@@ -1,11 +1,15 @@
 import { PlayerSide } from '../Player/Player';
-import { CellEffect, CrystalEnding, Crux, Element, Face, Options, Position, RuneState, WinReason } from './types';
+import { CellEffect, CrystalEnding, Element, Face, Options, Position, RuneState, WinReason } from './types';
 
 /**
  * Meridian domain events, in the style of `GAME_EVENT_TYPES`: when Meridian goes
  * online, each one becomes an `AppEvent<MeridianEventType, Payload>` subclass
  * 1:1 (same `type` string, same `payload`). The store assigns `eventNumber`,
  * `aggregateID` and `timestamp`, so the engine leaves them out.
+ *
+ * Internal names: a Rune is an Exhausted Rune, a Gem a Charged (active) Rune,
+ * an Atom a Crystal, and the Force the Rift. "Charged" and "Crystallized" are
+ * Evolves; "Exhausted", "Shattered" and "Cracked" are knock-downs.
  */
 export const MERIDIAN_EVENT_TYPES = [
 	'Game Started',
@@ -15,25 +19,14 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Die Drafted',
 	'Rune Placed',
 	'Pulse Fired',
-	'Rune Aimed',
-	'Rift Pushed',
-	'Rallied',
 	'Rune Charged',
-	'Overflow',
-	'Crux Charged',
 	'Rune Exhausted',
 	'Rune Shattered',
 	'Rift Moved',
-	'Lane Pushed',
-	'Lane Moved',
-	'Element Claimed',
 	'Rune Targeted',
-	'Rune Detonated',
 	'Rune Crystallized',
 	'Crystal Transmuted',
-	'Crystal Built',
 	'Crystal Cracked',
-	'Die Skipped',
 	'Dice Passed',
 	'Round Ended',
 	'Game Ended',
@@ -41,16 +34,20 @@ export const MERIDIAN_EVENT_TYPES = [
 
 export type MeridianEventType = (typeof MERIDIAN_EVENT_TYPES)[number];
 
-/** What made a Rune move on its ladder. `direct`: a die used on it (v3.5 Activate, Strike, Shatter). */
-export type EffectCause = 'pulse' | 'aim' | 'rally' | 'direct';
-
-/** v3.5: what a die does to the Rune it is used on, decided by the Rune. */
-/** `crack` (v3.7): a die on an enemy Atom knocks it down to a Gem. */
-export type TargetEffect = 'activate' | 'detonate' | 'forge' | 'strike' | 'shatter' | 'crack';
+/** What changed a piece: a pulse's ray, or a die used on it directly. */
+export type EffectCause = 'pulse' | 'direct';
 
 /**
- * v3.5: one ray of a pulse. `path` runs outward from the source: any of the
- * pulser's Crystals it passed through, then the square it stopped on (absent
+ * What a die does to the piece it is used on, decided by the piece:
+ * `activate` Evolves your Rune to a Gem, `forge` your Gem to an Atom;
+ * `strike` knocks an enemy Gem to a Rune, `shatter` breaks an enemy Rune and
+ * `crack` knocks an enemy Atom to a Gem.
+ */
+export type TargetEffect = 'activate' | 'forge' | 'strike' | 'shatter' | 'crack';
+
+/**
+ * One ray of a pulse. `path` runs outward from the source: any of the
+ * pulser's Atoms it passed through, then the square it stopped on (absent
  * when it ran off the board). `end` says why it stopped.
  */
 export interface PulseRay {
@@ -61,21 +58,19 @@ export interface PulseRay {
 
 interface Payloads {
 	/**
+	 * `regions`: each square's element. `crystals`: the starting Atoms.
 	 * `rngCursor`: draws already used to lay out the board.
-	 * `regions`: each square's element on the regions map (`cruxes` is then
-	 * empty); absent on the lines map.
 	 * `players`: who plays each side at a hosted table; null in local play.
 	 */
 	'Game Started': {
 		seed: number;
 		options: Options;
-		cruxes: Crux[];
-		regions?: Element[][];
-		/** v3.5: the starting Crystals. */
-		crystals?: { position: Position; owner: PlayerSide }[];
+		regions: Element[][];
+		crystals: { position: Position; owner: PlayerSide }[];
 		rngCursor: number;
 		players: Record<PlayerSide, string> | null;
 	};
+	/** A new cycle. */
 	'Round Started': { round: number; lead: PlayerSide };
 	/** `faces[i]` is the face of die `i`. `rngCursor` is the cursor after the roll. */
 	'Dice Rolled': { round: number; faces: Face[]; rngCursor: number };
@@ -84,134 +79,72 @@ interface Payloads {
 	/** `forced`: the last die in the pool, handed to the player whose pick it was. */
 	'Die Drafted': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
 	/**
-	 * `override` is the player's Rune exhausted to place off-line (see its Rune
-	 * Exhausted). `resonant` (regions map): the die matched the square's
-	 * element, so the Rune entered Active and its pulse can shatter.
-	 * `wild` (v3.5): placed with a Wild, so `element` is the square's element; it
-	 * never resonates.
+	 * A Cast: a Rune (`exhausted`) with one die, or a Gem (`active`) with a
+	 * pair (`pairDieId` is its second die). `element` is the die's (or the
+	 * pair's) element; with `wild` (a Wild, or two Wilds) the square's. A Pulse
+	 * Fired follows.
 	 */
 	'Rune Placed': {
 		player: PlayerSide;
 		dieId: number;
-		/** v3.8: the second die of a pair that Cast a Gem. */
 		pairDieId?: number;
 		element: Element;
 		position: Position;
 		state: RuneState;
-		override?: Position;
-		resonant?: boolean;
 		wild?: boolean;
 	};
 	/**
-	 * A pulse: `+` to orthogonal friends, `×` to diagonal enemies. Effects follow.
-	 * `rays` (v3.5): each ray's path through the pulser's Crystals and why it stopped.
+	 * A pulse: `+` rays Evolve the pulser's pieces, `×` rays attack enemy pieces
+	 * of a lower tier than `shape`, the tier that fired it. `rays`: each ray's
+	 * path through the pulser's Atoms and why it stopped. Effects follow.
 	 */
-	/** `queen` (v3.6): fired from a Crystal, so every ray both charges and attacks. */
-	/** `shape` (v3.7): the tier that fired it: a Rune (+ charges only), a Gem (+ charges, × attacks) or an Atom (`queen`: both, all rays). */
-	'Pulse Fired': { player: PlayerSide; position: Position; rays?: PulseRay[]; queen?: boolean; shape?: 'rune' | 'gem' | 'atom' };
-	/** A Light or Dark die used on one Rune. Its single effect follows. */
-	'Rune Aimed': { player: PlayerSide; dieId: number; face: PlayerSide; position: Position };
-	/** A Light or Dark die spent on the Rift instead of a Rune. A Rift Moved follows. */
-	/** A Light/Dark die (lines) or a Wild (v3.6) spent to push the Rift. A Rift Moved follows. */
-	'Rift Pushed': { player: PlayerSide; dieId: number; face: PlayerSide | 'wild' };
-	/** Two same-element dice. A Rune Charged follows for each flipped Rune. */
-	'Rallied': { player: PlayerSide; dieIds: [number, number]; element: Element; flipped: number };
+	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; shape: 'rune' | 'gem' | 'atom' };
+	/** A Rune Evolved into a Gem. */
 	'Rune Charged': { player: PlayerSide; position: Position; cause: EffectCause };
+	/** A Gem knocked down to a Rune. `player` caused it; `owner` owns the piece. A Rift Moved follows. */
+	'Rune Exhausted': { player: PlayerSide; owner: PlayerSide; position: Position; cause: EffectCause };
+	/** A Rune knocked down: it breaks and is out of the game. A Rift Moved follows. */
+	'Rune Shattered': { player: PlayerSide; owner: PlayerSide; position: Position; cause: EffectCause };
 	/**
-	 * An already Active Rune charged again. With `element` set, the energy runs
-	 * down that line into its Crux and a Crux Charged follows; otherwise a Rift
-	 * Moved follows.
-	 */
-	'Overflow': { player: PlayerSide; position: Position; cause: Exclude<EffectCause, 'rally'>; element?: Element };
-	/**
-	 * A Crux dial turned toward `player` (`to` equals `from` when it was already
-	 * at its limit). Positive is toward Light. `position` is the Crux square.
-	 */
-	'Crux Charged': { player: PlayerSide; element: Element; position: Position; from: number; to: number };
-	/** `player` caused it; `owner` owns the Rune (the same side for an Override). */
-	'Rune Exhausted': {
-		player: PlayerSide;
-		owner: PlayerSide;
-		position: Position;
-		cause: Exclude<EffectCause, 'rally'> | 'override';
-	};
-	/** An Exhausted Rune hit again: removed from the game. A Rift Moved follows. */
-	'Rune Shattered': { player: PlayerSide; owner: PlayerSide; position: Position; cause: Exclude<EffectCause, 'rally'> };
-	/**
-	 * Always one step toward `player`. Positive `to` is toward Light. `position`
-	 * is the square the energy came from; a push has none.
+	 * The Force moves toward `player`: `strike`, a knock-down; `transmute`, a
+	 * Warp; `pass`, dice passed with no move. Positive `to` is toward Light.
+	 * `position` is the square the energy came from, if any.
 	 */
 	'Rift Moved': {
 		player: PlayerSide;
 		from: number;
 		to: number;
 		position?: Position;
-		/** `crystal`: a pulse reached the pulser's own Crystals (v3.6), one step per Crystal by default. */
-		cause: 'overflow' | 'shatter' | 'push' | 'transmute' | 'crystal' | 'strike' | 'pass';
+		cause: 'strike' | 'transmute' | 'pass';
 	};
 	/**
-	 * Regions: a Light or Dark die moves `element`'s lane one step toward the
-	 * die's color (`face`), whoever uses it. A Lane Moved follows.
-	 */
-	'Lane Pushed': { player: PlayerSide; dieId: number; face: PlayerSide; element: Element };
-	/**
-	 * Regions: one step of an element's lane toward `toward`, caused by
-	 * `player`. Positive is toward Light. `position` is the square of the
-	 * Overflow or Shatter that moved it; a push has none. Claimed lanes never move.
-	 */
-	'Lane Moved': {
-		player: PlayerSide;
-		toward: PlayerSide;
-		element: Element;
-		from: number;
-		to: number;
-		position?: Position;
-		cause: 'overflow' | 'shatter' | 'push';
-	};
-	/** Regions: a lane reached `player`'s end, so they claim its element and the lane locks. */
-	'Element Claimed': { player: PlayerSide; element: Element };
-	/**
-	 * v3.5: a die used on an existing Rune; `effect` is what the Rune made of it.
-	 * The effect's events follow (Rune Charged and a Pulse Fired, Rune Detonated
-	 * and a Pulse Fired, Rune Exhausted, or Rune Shattered and a Rift Moved).
+	 * A die used on a piece; `effect` is what the piece made of it. Its events
+	 * follow (an Evolve and a Pulse Fired, or a knock-down and a Rift Moved).
 	 */
 	'Rune Targeted': { player: PlayerSide; dieId: number; face: Face; position: Position; effect: TargetEffect };
-	/** v3.5: `player` sacrificed their own Charged Rune; it is out of the game. A Pulse Fired from its square follows. */
-	'Rune Detonated': { player: PlayerSide; position: Position };
-	/**
-	 * v3.5: a Charged Rune charged again by its own side's pulse became a Crystal
-	 * owned by `owner`. `returned`: the Rune went back to its owner's supply.
-	 */
-	/** A Charged Rune becomes its owner's Crystal: charged again by a pulse (Fuse) or, with `forged`, by a die (Forge, v3.6). */
-	'Rune Crystallized': { player: PlayerSide; owner: PlayerSide; position: Position; returned: boolean; forged?: boolean };
-	/** v3.5: a pair of dice sacrificed `player`'s Crystal on an `element` square. A Rift Moved follows. */
+	/** A Gem Evolved into `owner`'s Atom: by a pulse, or (`forged`) by a die, when a Pulse Fired follows. */
+	'Rune Crystallized': { player: PlayerSide; owner: PlayerSide; position: Position; forged?: boolean };
+	/** Warp: a pair sacrificed `player`'s Atom on an `element` square. A Rift Moved follows. */
 	'Crystal Transmuted': { player: PlayerSide; dieIds: [number, number]; element: Element; position: Position };
-	/** v3.6: a matching pair Builds `player`'s Crystal on an empty square of `element`, using a Rune. A Pulse Fired follows. */
-	'Crystal Built': { player: PlayerSide; dieIds: [number, number]; element: Element; position: Position };
-	/** v3.6: an attacking ray cracks `owner`'s Crystal back into a Drained Rune of theirs. */
-	'Crystal Cracked': { player: PlayerSide; owner: PlayerSide; position: Position; to?: RuneState };
-	/** `auto`: the engine skipped it because the die had no legal use. */
-	'Die Skipped': { player: PlayerSide; dieId: number; face: Face; auto: boolean };
-	/** v3.8: a player with no move at all spends every die they hold. A Rift Moved (cause `pass`) follows: `passForce` steps a die. */
+	/** An enemy Atom knocked down to a Gem of `owner`'s. A Rift Moved follows. */
+	'Crystal Cracked': { player: PlayerSide; owner: PlayerSide; position: Position };
+	/**
+	 * A player with no move at all spends every die they hold; `auto`: the
+	 * engine did it for them. A Rift Moved (cause `pass`) follows: `passForce` a die.
+	 */
 	'Dice Passed': { player: PlayerSide; dieIds: number[]; faces: Face[]; auto: boolean };
+	/** The end of a cycle. */
 	'Round Ended': { round: number };
 	/**
-	 * `score` is set when the game ended by Attrition under points scoring.
-	 * `axis` (regions map): elements claimed, lanes leaning each way (claims
-	 * included) and their total lean (positive toward Light).
+	 * `crystals`: the Atoms each side owned. `ending`: what ended a game
+	 * decided by Atoms. `line`: an Atommate's four Atoms, in order.
 	 */
 	'Game Ended': {
 		winner: PlayerSide | 'draw';
 		reason: WinReason;
 		rift: number;
-		active: Record<PlayerSide, number>;
-		cruxes: Record<PlayerSide, number>;
-		score?: Record<PlayerSide, number>;
-		axis?: { claims: Record<PlayerSide, number>; leaning: Record<PlayerSide, number>; lean: number };
-		/** v3.5: Crystals each side owned, and what ended a game decided by them. */
-		crystals?: Record<PlayerSide, number>;
+		crystals: Record<PlayerSide, number>;
 		ending?: CrystalEnding;
-		/** An Alignment win: the winner's four Atoms in a line, in order. */
 		line?: Position[];
 	};
 }
@@ -226,12 +159,10 @@ export type MeridianEvent = { [T in MeridianEventType]: MeridianEventOf<T> }[Mer
 const EFFECT_KIND: Partial<Record<MeridianEventType, CellEffect['kind']>> = {
 	'Rune Placed': 'placed',
 	'Rune Charged': 'charged',
-	'Overflow': 'overflow',
+	'Rune Exhausted': 'exhausted',
 	'Rune Shattered': 'shattered',
 	'Rune Crystallized': 'crystallized',
-	'Rune Detonated': 'detonated',
 	'Crystal Transmuted': 'transmuted',
-	'Crystal Built': 'built',
 	'Crystal Cracked': 'cracked',
 };
 
@@ -239,10 +170,6 @@ const EFFECT_KIND: Partial<Record<MeridianEventType, CellEffect['kind']>> = {
 export function effectsOf(events: MeridianEvent[]): CellEffect[] {
 	const out: CellEffect[] = [];
 	for (const e of events) {
-		if (e.type === 'Rune Exhausted') {
-			out.push({ position: { ...e.payload.position }, kind: e.payload.cause === 'override' ? 'override' : 'exhausted' });
-			continue;
-		}
 		const kind = e.type === 'Rune Crystallized' && e.payload.forged ? 'forged' : EFFECT_KIND[e.type];
 		const position = 'position' in e.payload ? e.payload.position : undefined;
 		if (kind && position) out.push({ position: { ...position }, kind });
