@@ -360,6 +360,20 @@ export class MeridianController {
     /** What each target square's first move does, as its mark (`mark-colors.ts`). */
     readonly targetKinds = computed<ReadonlyMap<number, string>>(() => new Map([...this.squareMoves()].map(([k, list]) => [k, list[0].mark])));
 
+    /**
+     * Whether the board marks every target. Only once something narrows them:
+     * a move chosen or pointed at, a die chosen or dragged, or (in the draft) a
+     * pool die in focus. With nothing chosen almost every square has a move,
+     * so marking them all would say nothing: the board stays clean, and only
+     * the square pointed at or staged is marked. Every square still works.
+     */
+    readonly marksAll = computed(() => {
+        const s = this.state();
+        if (!s) return false;
+        if (s.phase === 'draft') return true;
+        return !!(this.moveKind() || this.peekKind() || this.chosenDice().length || this.dragDie() !== null);
+    });
+
     /** The staged move, while it is still open. */
     readonly stagedMove = computed<Move | null>(() => {
         const a = this.staged();
@@ -512,7 +526,7 @@ export class MeridianController {
             if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Evolve yours or Attack theirs on ${name}.`;
             return `${who}: ${name}: Cast a Rune, Evolve yours or Attack theirs, on ${name} squares.`;
         }
-        return `${who}: pick a move, a die or a lit square.`;
+        return `${who}: pick a move or a die to light its squares, or try any square.`;
     }
 
     readonly showVictory = computed(

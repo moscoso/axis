@@ -95,9 +95,24 @@ There are no releases yet, so entries are grouped by date. The format follows
   board shows the die's moves and previews the square under it, and letting
   go makes the move. Drag half of a chosen pair to play the pair. Let go
   anywhere else and the die goes back.
+- **Light is pearl-silver.** Light's pieces, supply coins, Atom sockets,
+  dice rack, end of the Force track and HUD color move from cream and gold to
+  a warm pearl-silver, and the sun keeps a warm-white heart. Light no longer
+  blends with Air's yellow squares or the gold trim, which now belongs to
+  neither side. Evidence: `pwa/screenshots/evidence/light-silver/`.
+- **A quiet board until you choose.** With nothing chosen, the board marks
+  only the square you point at or lock in, not nearly every square. Choosing a
+  move or a die, or pointing at a chip, lights its squares as before, and
+  every square still previews and plays.
+- **Phone chips carry their count as a badge**, so five move chips and Pass
+  share one row.
 
 ### Fixed
 
+- **The phone bar no longer covers Light's card** when all five moves are
+  open. Evidence: `pwa/screenshots/evidence/quick-wins/`.
+- **The side panel counts squares, as the chips do.** A move two dice can make
+  on one square counts once ("Attack · 2", not 3).
 - **A Gem Cast previews its Gem.** Locking in (or pointing at) a Gem Cast now
   ghosts the Gem on its square, as a Rune Cast ghosts its Rune. Before, the
   square only lit up. Evidence: `pwa/screenshots/evidence/gem-ghost/` (made by

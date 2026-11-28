@@ -155,6 +155,9 @@ export class HudContextPanel {
         return list.sort((a, b) => a.square.localeCompare(b.square) || a.faces.length - b.faces.length);
     });
 
+    /** How many squares the named move reaches, as its chip counts them (a square two dice reach is one). */
+    readonly targetSquares = computed(() => new Set(this.targets().map(t => t.square)).size);
+
     readonly preview = computed(() => summarize(this.game.preview()?.lastEvents));
 
     /** The previewed move in words, in its action's color. */
@@ -190,6 +193,8 @@ export class HudContextPanel {
         if (staged?.kind === 'pass') return this.canHover ? 'Confirm below. Esc puts it down.' : 'Confirm below, or × to put it down.';
         if (staged) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
         if (!this.game.targets().size) return this.game.moveKind() ? 'No target for this move with these dice.' : '';
+        // With nothing chosen no square is lit, but every one with a move still previews and plays.
+        if (!this.game.marksAll()) return this.canHover ? 'Pick a move or a die to light its squares, or hover any square to preview it.' : 'Pick a move or a die to light its squares, or tap any square to preview it.';
         return this.canHover ? 'Hover a lit square to preview it, click to choose it.' : 'Tap a lit square to preview it.';
     });
 

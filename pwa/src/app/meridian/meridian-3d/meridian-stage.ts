@@ -71,11 +71,16 @@ export class MeridianStage {
     private readonly interaction = computed<Interaction>(() => {
         const g = this.game;
         const s = g.state();
+        // Every target is marked once something narrows them (`marksAll`);
+        // otherwise only the square pointed at or staged.
+        const all = g.marksAll();
+        const focus = new Set<number>();
+        for (const p of [g.stagedMove()?.target, g.hovered()]) if (p) focus.add(cellKey(p));
         const marks = new Map<number, CellMark>();
-        for (const [k, kind] of g.targetKinds()) marks.set(k, markOf(kind));
+        for (const [k, kind] of g.targetKinds()) if (all || focus.has(k)) marks.set(k, markOf(kind));
         // Your Atoms a Warp could take glow on the board.
         const warps = new Set<number>();
-        for (const [k, list] of g.squareMoves()) if (list.some(m => m.kind === 'warp')) warps.add(k);
+        for (const [k, list] of g.squareMoves()) if ((all || focus.has(k)) && list.some(m => m.kind === 'warp')) warps.add(k);
         // An empty square is a Cast, whatever the die, so it wears the Cast color.
         const markColor = CAST_COLOR;
 

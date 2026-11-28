@@ -112,7 +112,21 @@ app-hud-face { font-size: 20px; color: var(--el); }
     .moves { flex-wrap: nowrap; }
     .context { padding: 0 12px 0 8px; white-space: nowrap; }
 }
-// The narrowest phones: chips keep their icon and count.
+// The narrowest phones: chips keep their icon, with the count as a badge on its
+// corner, so five move chips and the Pass still share one row and the bar never
+// grows over the near player's card.
 @media (max-width: 560px) {
     .chip .label { display: none; }
+    .chip { position: relative; width: 44px; padding: 0; }
+    .chip .n {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        min-width: 16px;
+        padding: 0 4px;
+        line-height: 16px;
+        font-size: 0.6rem;
+        background: color-mix(in srgb, var(--el) 35%, #0a0c1a);
+        border: 1px solid color-mix(in srgb, var(--el) 60%, transparent);
+    }
 }
