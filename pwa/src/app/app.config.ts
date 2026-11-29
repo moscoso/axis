@@ -1,6 +1,11 @@
-import { ApplicationConfig, isDevMode, provideBrowserGlobalErrorListeners, provideZonelessChangeDetection } from '@angular/core';
+import {
+  ApplicationConfig,
+  isDevMode,
+  provideBrowserGlobalErrorListeners,
+  provideZonelessChangeDetection,
+} from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 
 import { provideStore, provideState } from '@ngrx/store';
@@ -18,12 +23,12 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
     provideRouter(routes),
-    provideHttpClient(),
+    provideHttpClient(withXhr()),
     provideAnimationsAsync(),
     provideStore(),
     provideState(authFeature),
     provideState(profileFeature),
     provideEffects(authEffects, profileEffects),
-    provideStoreDevtools({ maxAge: 25, logOnly: !isDevMode(), name: 'AXIS - PWA' })
-  ]
+    provideStoreDevtools({ maxAge: 25, logOnly: !isDevMode(), name: 'AXIS - PWA' }),
+  ],
 };

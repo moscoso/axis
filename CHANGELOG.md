@@ -79,10 +79,18 @@ There are no releases yet, so entries are grouped by date. The format follows
   the first load is now 265 kB gzipped until Firebase loads lazily.
 - npm is on 11 (npm 10.7 could no longer work out this dependency tree, an npm
   bug with vitest's optional peers).
-- **Not yet:** Angular 22, Material 22, NgRx 22, TypeScript 6 in the PWA,
-  vitest 5 and npm 12 all need Node 24.15 or newer; this machine has 24.12.
-  mocha stays on 11 until ts-mocha supports 12, and TypeScript stays on 6.0,
-  the newest Angular supports.
+- **Node 26 and the new majors:** Node 26.13 (the LTS) and npm 12; Angular,
+  Material and the CDK 22.3; NgRx 22; TypeScript 6.0 in the PWA too; vitest 5;
+  Node's types 26. Known advisories went from 23 to 9; the 4 in production
+  code are still the Firestore one.
+- npm 12 runs no install scripts unless they're allowed; nothing here needs
+  one, since the native pieces come prebuilt.
+- npm now puts the PWA's Angular packages in `pwa/node_modules`, so
+  `angular.json` names its three stylesheets by package instead of by a path
+  into the root `node_modules`.
+- **Not yet:** mocha stays on 11 until ts-mocha supports 12. TypeScript 7 (the
+  new native compiler) is out, but Angular 22 supports only 6.0, and models
+  and server stay on 6.0 with it for now.
 
 ### The name: AXIS
 
