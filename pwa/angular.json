@@ -70,7 +70,8 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "prebundle": false
+            "prebundle": false,
+            "allowedHosts": [".ngrok-free.app", ".ngrok.app", ".ngrok.io"]
           },
           "configurations": {
             "production": {

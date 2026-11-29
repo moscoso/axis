@@ -10,6 +10,11 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Fixes
+
+- The dev server accepts ngrok's domains, so a phone can open it through a
+  tunnel.
+
 ### Rules playtest: Strike
 
 - **A new setup option, Strike (off by default).** One die on your own Atom
