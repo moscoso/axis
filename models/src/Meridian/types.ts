@@ -23,6 +23,11 @@ export const TIERS: Tier[] = ['rune', 'gem', 'atom'];
 export interface Piece {
 	owner: PlayerSide;
 	tier: Tier;
+	/**
+	 * Hits it has taken in its tier, with toughness (see `Options.damage`):
+	 * enough knock it down a tier. Cleared when it changes tier.
+	 */
+	cracks?: number;
 }
 
 export interface Cell {
@@ -98,6 +103,19 @@ export interface Options {
 	leadRule: 'force' | 'alternate';
 	/** Who leads cycle 1. */
 	firstLead: 'random' | 'light';
+	/**
+	 * How pieces take damage (a playtest rule; see `toughness` and
+	 * `hitDamage` in moves.ts). Every hit moves the Force `attackForce`.
+	 * - `tiers` (v3.10): a hit knocks a piece down a tier; a pulse's × ray
+	 *   reaches only lower tiers.
+	 * - `toughness`: a tier takes as many hits as its rank to drop (a Rune 1,
+	 *   a Gem 2, an Atom 3); short of that, a hit cracks it. A die hits for
+	 *   `dieDamage`, a pulse for 1 and 1 more for each tier it stands above
+	 *   its target; × rays reach any enemy piece, Atoms included.
+	 */
+	damage: 'tiers' | 'toughness';
+	/** Toughness: how many hits a die Attack lands (in `tiers` a die knocks a piece down at once). */
+	dieDamage: 1 | 2;
 }
 
 /**
@@ -129,6 +147,8 @@ export const PRESETS: Record<'v3.10', Options> = {
 		fullBoardEnds: true,
 		leadRule: 'force',
 		firstLead: 'light',
+		damage: 'tiers',
+		dieDamage: 1,
 	},
 };
 
@@ -138,7 +158,7 @@ export const DEFAULT_OPTIONS: Options = PRESETS['v3.10'];
  * What happened to a square, for highlights: a piece was `cast`, `evolved` a
  * tier, `attacked` down a tier, `broken` (a Rune attacked) or `warped` away.
  */
-export type EffectKind = 'cast' | 'evolved' | 'attacked' | 'broken' | 'warped';
+export type EffectKind = 'cast' | 'evolved' | 'attacked' | 'broken' | 'warped' | 'cracked';
 
 /** One thing that happened to one square during the latest action (for UI highlights). */
 export interface CellEffect {
@@ -146,6 +166,9 @@ export interface CellEffect {
 	kind: EffectKind;
 	/** The piece's tier afterwards, when one is left on the square. */
 	tier?: Tier;
+	/** `cracked`: its hits now, of the toughness that knocks it down. */
+	cracks?: number;
+	toughness?: number;
 }
 
 export interface LogEntry {

@@ -10,6 +10,35 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules playtest: Toughness
+
+- **A new setup option, Damage: Tiers or Toughness.** Tiers is v3.10 and
+  stays the default. Toughness is a rule to playtest.
+- **Under Toughness, pieces take several hits.** A Rune breaks on 1 hit, a
+  Gem drops a tier after 2, and an Atom after 3. A hit that falls short
+  cracks the piece, and rising a tier clears its cracks.
+  - A die hits for 1. "A die hits for 2" is a setup option.
+  - A pulse hits for 1, plus 1 for each tier it stands above its target, so
+    a higher tier still drops a lower one at once.
+  - A pulse's × rays reach any enemy piece: equal and higher tiers get
+    cracked, Atoms included.
+  - A hit drops a piece at most one tier.
+  - Every hit moves the Force 1, a crack included. Moving it on knock-downs
+    only made every bot game a draw of nothing but Pulls.
+- **On the board,** a cracked piece shows a health badge over it: one
+  segment per hit its tier takes, cracked ones with a lightning bolt. The
+  badge keeps its size on screen and also appears on any Gem or Atom you
+  point at. Glowing fractures spread in its square.
+- **Elsewhere,** previews mark cracks ("× Crack"), and the action button and
+  move summary say "Crack 1 of 2".
+- **Bot playtests** (300 games): Toughness had the most board play of
+  anything tested. Rune Casts more than doubled, pulses knocked down about 11
+  pieces a game, fewer dice went to Pulls (4.5 against 10.9), and games
+  ran 7.1 cycles against 8.9, with a win mix close to v3.10's. Dice
+  Attacks nearly disappeared. With dice hitting for 2 they came back, but
+  draws rose from 12 to 55. Two other versions were tested and dropped:
+  cracks only from pulses, and pieces that stay whole until they break.
+
 ### Playing: dice that go where they are spent
 
 - **The draft points at your rack.** Pointing at, picking or dragging a die

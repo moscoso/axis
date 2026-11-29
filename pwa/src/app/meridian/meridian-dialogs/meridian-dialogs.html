@@ -171,6 +171,23 @@
                         </div>
                     </section>
                     <section class="card">
+                        <h3 class="group">Damage (playtest)</h3>
+                        <div class="field">
+                            <span class="label">How pieces take hits</span>
+                            <div class="seg">
+                                <button type="button" [class.on]="o.damage !== 'toughness'" (click)="game.setOption('damage', 'tiers')" title="v3.10: every hit knocks a piece down a tier; pulses reach only lower tiers">Tiers</button>
+                                <button type="button" [class.on]="o.damage === 'toughness'" (click)="game.setOption('damage', 'toughness')" title="A Rune takes 1 hit to drop, a Gem 2, an Atom 3; short of that a hit cracks it. Pulses reach any tier, for 1 more per tier above. Every hit moves the Force.">Toughness</button>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <span class="label">A die hits for <small>(Toughness)</small></span>
+                            <div class="seg">
+                                <button type="button" [class.on]="(o.dieDamage ?? 1) === 1" (click)="game.setOption('dieDamage', 1)">1</button>
+                                <button type="button" [class.on]="o.dieDamage === 2" (click)="game.setOption('dieDamage', 2)">2</button>
+                            </div>
+                        </div>
+                    </section>
+                    <section class="card">
                         <h3 class="group">Lead</h3>
                         <div class="field">
                             <span class="label">Each cycle, lead goes to</span>

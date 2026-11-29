@@ -67,6 +67,9 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 			case 'Piece Attacked':
 				effect(`${e.payload.to ? 'Devolved' : 'Broke'} ${coordName(e.payload.position)}`);
 				break;
+			case 'Piece Cracked':
+				effect(`Cracked ${coordName(e.payload.position)} (${e.payload.cracks})`);
+				break;
 			case 'Piece Evolved':
 				// A die's Evolve already names its square.
 				if (e.payload.cause !== 'direct') effect(`Evolved ${coordName(e.payload.position)}`);

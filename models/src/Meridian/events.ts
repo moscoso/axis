@@ -18,6 +18,7 @@ export const MERIDIAN_EVENT_TYPES = [
 	'Die Used',
 	'Piece Evolved',
 	'Piece Attacked',
+	'Piece Cracked',
 	'Force Moved',
 	'Atom Warped',
 	'Dice Pulled',
@@ -88,7 +89,8 @@ interface Payloads {
 	/**
 	 * A die used on a piece of `tier`: `evolve` on the player's own, `attack`
 	 * on an enemy's. A Piece Evolved and a Pulse Fired follow, or a Piece
-	 * Attacked and a Force Moved.
+	 * Attacked and a Force Moved (with a damage model with toughness, maybe
+	 * a Piece Cracked instead).
 	 */
 	'Die Used': { player: PlayerSide; dieId: number; face: Face; position: Position; use: DieUse; tier: Tier };
 	/** `player`'s piece rose one tier, to `to`. After a die (`direct`), a Pulse Fired follows. */
@@ -106,6 +108,13 @@ interface Payloads {
 		to: 'gem' | 'rune' | null;
 		cause: EffectCause;
 	};
+	/**
+	 * Toughness (`Options.damage`): `player` hit `owner`'s piece of `tier`,
+	 * by a die or a pulse, and it now has `cracks` hits of the `toughness`
+	 * that knocks it down. A hit that knocks it down is a Piece Attacked
+	 * instead. Either way a Force Moved follows.
+	 */
+	'Piece Cracked': { player: PlayerSide; owner: PlayerSide; position: Position; tier: Tier; cracks: number; toughness: number; cause: EffectCause };
 	/**
 	 * The Force moves toward `player`, for an Attack, a Warp or a Pull.
 	 * Positive `to` is toward Light. `position` is the square the energy came
@@ -165,6 +174,9 @@ export function effectsOf(events: MeridianEvent[]): CellEffect[] {
 				break;
 			case 'Atom Warped':
 				out.push({ position: { ...e.payload.position }, kind: 'warped' });
+				break;
+			case 'Piece Cracked':
+				out.push({ position: { ...e.payload.position }, kind: 'cracked', tier: e.payload.tier, cracks: e.payload.cracks, toughness: e.payload.toughness });
 				break;
 		}
 	}

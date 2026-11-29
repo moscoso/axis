@@ -27,6 +27,8 @@ const OPTION_LABEL: Record<keyof Meridian.Options, string> = {
     fullBoardEnds: 'A full board ends the game',
     leadRule: 'Each cycle, lead goes to',
     firstLead: 'First lead',
+    damage: 'Damage',
+    dieDamage: 'A die hits for',
 };
 
 /**

@@ -107,9 +107,13 @@ function readyMove(s: Meridian.State, move: Move, after: Meridian.State | null):
         case 'evolve':
             detail = join(at, result, force);
             break;
-        case 'attack':
-            detail = join(at, force || result);
+        case 'attack': {
+            // With toughness a die may only crack it: the engine's preview says how far.
+            const crack = after?.lastEvents.find(e => e.type === 'Piece Cracked');
+            const cracked = crack?.type === 'Piece Cracked' ? `Crack ${crack.payload.cracks} of ${crack.payload.toughness}` : '';
+            detail = join(at, force || cracked || result);
             break;
+        }
         case 'warp':
             detail = join(at, force);
             break;

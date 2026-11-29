@@ -1,5 +1,5 @@
 import { Meridian, PlayerSide } from 'axis-models';
-import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, WARP_COLOR } from '../world/mark-colors';
+import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, WARP_COLOR, CRACK_COLOR } from '../world/mark-colors';
 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
@@ -172,8 +172,15 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
             case 'Piece Attacked': {
                 // A die's Attack names its square already; a ray's says where it hit.
                 const { cause, position, from, to } = e.payload;
-                const result = to ? `${TIER_NAME[from]} → ${TIER_NAME[to]}` : 'the Rune breaks';
+                const result = to ? `${TIER_NAME[from]} → ${TIER_NAME[to]}` : `the ${TIER_NAME[from]} breaks`;
                 attack(cause === 'direct' ? result.charAt(0).toUpperCase() + result.slice(1) : `Attacks ${coordName(position)} · ${result}`, from !== 'gem');
+                break;
+            }
+            case 'Piece Cracked': {
+                // A hit short of a knock-down: how many it has taken, of how many.
+                const { cause, position, tier, cracks, toughness } = e.payload;
+                const text = `${TIER_NAME[tier]} cracks · ${cracks} of ${toughness}`;
+                chips.push({ text: cause === 'direct' ? text : `Cracks ${coordName(position)} · ${cracks} of ${toughness}`, color: CRACK_COLOR });
                 break;
             }
             case 'Atom Warped': {

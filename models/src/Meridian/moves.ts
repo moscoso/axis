@@ -1,7 +1,7 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
 import { cellAt, dieById, draws, emit, faceName, forceSign } from './core';
-import { DieUse, PulseRay } from './events';
+import { DieUse, EffectCause, PulseRay } from './events';
 import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position, State, Tier } from './types';
 
 /**
@@ -18,9 +18,10 @@ import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position,
  *   Force `warpForce`. A die on any enemy piece Attacks it down a tier: an
  *   Atom to a Gem, a Gem to a Rune, and a Rune breaks.
  * - A pulse sends eight rays: + rays Evolve your pieces a tier; × rays Attack
- *   enemy pieces of a lower tier than the pulser only. Rays pass through your
- *   own Atoms (with `conduction`) and stop at anything else, an empty square
- *   included. With `wrapPulses` a ray leaving one edge comes back in at the
+ *   enemy pieces of a lower tier than the pulser only (other damage models
+ *   reach further and crack; see `Options.damage` and `hitDamage`). Rays
+ *   pass through your own Atoms (with `conduction`) and stop at anything
+ *   else, an empty square included. With `wrapPulses` a ray leaving one edge comes back in at the
  *   other, for at most three steps. A pulse changes a piece at most once, and
  *   pieces a pulse changes never pulse in turn.
  * - Every Attack moves the Force `attackForce` toward the attacker. Pull: one
@@ -54,6 +55,23 @@ const MAX_STEPS = 3;
 
 /** Each tier's rank. A pulse's × rays reach only pieces of a lower rank. */
 export const RANK: Record<Tier, number> = { rune: 1, gem: 2, atom: 3 };
+
+/** How many hits a piece of `tier` takes before it drops a tier: 1 in v3.10's tiers, its rank with toughness (a Rune 1, a Gem 2, an Atom 3). */
+export function toughness(mode: Options['damage'] | undefined, tier: Tier): number {
+	return mode === 'toughness' ? RANK[tier] : 1;
+}
+
+/**
+ * How hard a hit lands on an enemy piece of tier `target`, from a die (`by`
+ * null) or a pulse of tier `by`; 0 when it can't reach it. In v3.10's tiers
+ * a hit knocks a piece down at once, and a × ray reaches only lower tiers.
+ * With toughness a die hits for `dieDamage` (1 by default), and a pulse for
+ * 1 and 1 more for each tier it stands above its target.
+ */
+export function hitDamage(mode: Options['damage'] | undefined, by: Tier | null, target: Tier, dieDamage: number = 1): number {
+	if (mode !== 'toughness') return by === null || RANK[by] > RANK[target] ? 1 : 0;
+	return by === null ? dieDamage : 1 + Math.max(0, RANK[by] - RANK[target]);
+}
 
 /** The tier an Evolve lifts a Rune or a Gem to. */
 const TIER_UP: Record<'rune' | 'gem', 'gem' | 'atom'> = { rune: 'gem', gem: 'atom' };
@@ -251,10 +269,9 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 		case 'attack': {
 			// Their piece drops a tier. A direct Attack does not pulse.
 			const die = dieById(s, action.dieId);
-			const { owner, tier } = cell.piece!;
+			const { tier } = cell.piece!;
 			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'attack', tier });
-			emit(s, 'Piece Attacked', { player, owner, position, from: tier, to: TIER_DOWN[tier], cause: 'direct' });
-			moveForce(s, player, s.options.attackForce, position, 'attack');
+			strike(s, player, cell, hitDamage(s.options.damage, null, tier, s.options.dieDamage ?? 1), 'direct');
 			return;
 		}
 		case 'warp': {
@@ -282,9 +299,10 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
  */
 export function firePulse(s: State, player: PlayerSide, source: Position): void {
 	const rays: PulseRay[] = [];
-	const hits = new Map<number, { cell: Cell; use: DieUse }>();
+	const hits = new Map<number, { cell: Cell; use: DieUse; damage: number }>();
 	const tier = cellAt(s, source)!.piece!.tier;
 	const wrap = s.options.wrapPulses;
+	const mode = s.options.damage ?? 'tiers';
 	// One step along a ray: off the board without wrapping (null), or round to the other edge with it.
 	const step = (p: Position, d: { row: number; col: number }): Position | null => {
 		const next = { row: p.row + d.row, col: p.col + d.col };
@@ -293,7 +311,8 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 	};
 	for (const direction of DIRECTIONS) {
 		const orthogonal = direction.row === 0 || direction.col === 0;
-		if (tier === 'rune' && !orthogonal) continue;
+		// In v3.10's tiers nothing is below a Rune, so its × rays would reach nothing.
+		if (tier === 'rune' && !orthogonal && mode === 'tiers') continue;
 		const path: Position[] = [];
 		let p = step(source, direction);
 		while (p && path.length < MAX_STEPS - 1 && s.options.conduction && hasAtomOf(s.board[p.row][p.col], player)) {
@@ -310,14 +329,18 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 		const target = cell.piece;
 		path.push(p);
 		let end: PulseRay['end'];
+		// + Evolves your Rune or Gem; × hits an enemy piece it can reach (see `hitDamage`).
+		const damage = target && target.owner !== player && !orthogonal ? hitDamage(mode, tier, target.tier) : 0;
+		const use: DieUse | null = !target ? null : target.owner === player ? (orthogonal && target.tier !== 'atom' ? 'evolve' : null) : damage > 0 ? 'attack' : null;
 		if (!target) end = 'empty';
-		// An Atom is the top tier: no pulse changes one, and it stops the ray.
-		else if (target.tier === 'atom') end = 'blocked';
-		else if (target.owner === player ? orthogonal : !orthogonal && RANK[target.tier] < RANK[tier]) {
+		else if (use) {
 			end = 'effect';
 			// Two rays can meet on one square: it changes once.
-			hits.set(p.row * 4 + p.col, { cell, use: target.owner === player ? 'evolve' : 'attack' });
-		} else end = 'unaffected';
+			hits.set(p.row * 4 + p.col, { cell, use, damage });
+		}
+		// An Atom no ray can change stops it.
+		else if (target.tier === 'atom') end = 'blocked';
+		else end = 'unaffected';
 		rays.push({ direction: { ...direction }, path, end });
 	}
 	emit(s, 'Pulse Fired', { player, position: { ...source }, rays, tier });
@@ -328,9 +351,29 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 			emit(s, 'Piece Evolved', { player, position, to: TIER_UP[from as 'rune' | 'gem'], cause: 'pulse' });
 			continue;
 		}
-		emit(s, 'Piece Attacked', { player, owner, position, from, to: TIER_DOWN[from], cause: 'pulse' });
-		moveForce(s, player, s.options.attackForce, position, 'attack');
+		strike(s, player, hit.cell, hit.damage, 'pulse');
 	}
+}
+
+/**
+ * `player` lands a hit of `damage` on the enemy piece in `cell`. Short of
+ * its toughness it cracks; at it, it drops one tier (extra damage is lost).
+ * Every hit moves the Force, a crack included: with tough pieces a hit that
+ * only cracks must still be worth as much as a Pull.
+ */
+function strike(s: State, player: PlayerSide, cell: Cell, damage: number, cause: EffectCause): void {
+	const position = { ...cell.position };
+	const { owner, tier } = cell.piece!;
+	const mode = s.options.damage ?? 'tiers';
+	const taken = (cell.piece!.cracks ?? 0) + damage;
+	const tough = toughness(mode, tier);
+	if (taken < tough) {
+		emit(s, 'Piece Cracked', { player, owner, position, tier, cracks: taken, toughness: tough, cause });
+		moveForce(s, player, s.options.attackForce, position, 'attack');
+		return;
+	}
+	emit(s, 'Piece Attacked', { player, owner, position, from: tier, to: TIER_DOWN[tier], cause });
+	moveForce(s, player, s.options.attackForce, position, 'attack');
 }
 
 /** How far a Pull with `dice` dice (one, or both) moves the Force: `pullForce` for each, whatever its face. */

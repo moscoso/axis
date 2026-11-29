@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Meridian, PlayerSide } from 'axis-models';
-import { ATTACK_COLOR, EVOLVE_COLOR, FORCE_COLOR, Mark, WARP_COLOR } from './mark-colors';
+import { ATTACK_COLOR, CRACK_COLOR, EVOLVE_COLOR, FORCE_COLOR, Mark, WARP_COLOR } from './mark-colors';
 
 /** The 2D palette from `styles.scss`, as numbers for three.js. */
 export const PALETTE = {
@@ -244,6 +244,7 @@ const MARKER: Record<Mark, { text: string; color: string }> = {
     'attack-atom': { text: '× Attack', color: ATTACK_COLOR },
     'attack-gem': { text: '× Attack', color: ATTACK_COLOR },
     'attack-rune': { text: '× Breaks', color: ATTACK_COLOR },
+    crack: { text: '× Crack', color: CRACK_COLOR },
     warp: { text: 'Warp', color: WARP_COLOR },
     pull: { text: '', color: FORCE_COLOR },
 };

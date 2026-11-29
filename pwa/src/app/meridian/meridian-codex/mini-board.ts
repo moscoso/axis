@@ -11,6 +11,7 @@ const BADGE: Record<Mark, string> = {
     'attack-atom': 'Attack',
     'attack-gem': 'Attack',
     'attack-rune': 'Breaks',
+    crack: 'Crack',
     warp: 'Warp',
     pull: '',
 };

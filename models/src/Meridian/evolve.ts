@@ -54,12 +54,21 @@ export function applyEvent(s: State, e: MeridianEvent): void {
 		case 'Dice Pulled':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			return;
-		case 'Piece Evolved':
-			piece(s, e.payload.position).tier = e.payload.to;
+		case 'Piece Evolved': {
+			// A new tier, whole again.
+			const p = piece(s, e.payload.position);
+			p.tier = e.payload.to;
+			delete p.cracks;
+			return;
+		}
+		case 'Piece Cracked':
+			piece(s, e.payload.position).cracks = e.payload.cracks;
 			return;
 		case 'Piece Attacked':
 			if (e.payload.to) {
-				piece(s, e.payload.position).tier = e.payload.to;
+				const p = piece(s, e.payload.position);
+				p.tier = e.payload.to;
+				delete p.cracks;
 			} else {
 				// A Rune has no tier below it: it breaks and is out of the game.
 				s.board[e.payload.position.row][e.payload.position.col].piece = null;

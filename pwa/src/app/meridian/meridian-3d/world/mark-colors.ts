@@ -23,6 +23,8 @@ export const EVOLVE_COLOR = '#7dffb0';
 export const ATTACK_COLOR = '#ff3d5a';
 export const WARP_COLOR = '#8fe3ff';
 export const FORCE_COLOR = '#ffd25a';
+/** A crack (the damage models with toughness): white-hot, apart from every element's color. */
+export const CRACK_COLOR = '#fff1cf';
 
 /**
  * A mark: what a move does to its square. The Casts are named for the piece
@@ -37,6 +39,7 @@ export const MARK_COLORS = {
     'attack-atom': ATTACK_COLOR,
     'attack-gem': ATTACK_COLOR,
     'attack-rune': ATTACK_COLOR,
+    crack: CRACK_COLOR,
     warp: WARP_COLOR,
     pull: FORCE_COLOR,
 } as const;
@@ -62,5 +65,7 @@ export function effectMark(effect: Pick<Meridian.CellEffect, 'kind' | 'tier'>): 
             return 'attack-rune';
         case 'warped':
             return 'warp';
+        case 'cracked':
+            return 'crack';
     }
 }

@@ -265,6 +265,73 @@ describe('Meridian', () => {
 		});
 	});
 
+	describe('damage: toughness (option)', () => {
+		const tough = (dieDamage: 1 | 2 = 1): Partial<Options> => ({ damage: 'toughness', dieDamage });
+		const strikeC1 = (s0: State) => applyAction(s0, { type: 'attack', dieId: 0, target: at('C1') });
+		/** Light's Gem on B2 becomes an Atom with the Fire die, and pulses as one. */
+		const atomPulse = (pieces: Piece[]) => applyAction(lightWith('fire', [['B2', 'light', 'gem'], ...pieces], tough()), evolveOn('B2'));
+
+		it('tiers (v3.10): a Rune\'s × rays do nothing', () => {
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'rune']]), place('B2'));
+			expect(only(s, 'Piece Cracked')).to.have.length(0);
+			expect(piece(s, 'C3')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+		});
+		it('a Rune\'s pulse cracks an enemy Gem on its diagonal, and the hit moves the Force', () => {
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'gem']], tough()), place('B2'));
+			expect(only(s, 'Piece Cracked')).to.deep.equal([{ player: 'light', owner: 'dark', position: at('C3'), tier: 'gem', cracks: 1, toughness: 2, cause: 'pulse' }]);
+			expect(s.force).to.equal(1);
+		});
+		it('a die only cracks a Gem; the second hit drops it; each hit moves the Force', () => {
+			const once = strikeC1(lightWith('water', [['C1', 'dark', 'gem']], tough()));
+			expect(piece(once, 'C1')).to.deep.equal({ owner: 'dark', tier: 'gem', cracks: 1 });
+			expect(only(once, 'Piece Cracked')[0].cause).to.equal('direct');
+			expect(once.force).to.equal(1);
+			const before = lightWith('water', [['C1', 'dark', 'gem']], tough());
+			piece(before, 'C1')!.cracks = 1;
+			const twice = strikeC1(before);
+			expect(piece(twice, 'C1')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+			expect(twice.force).to.equal(1);
+		});
+		it('an Atom takes three hits to drop', () => {
+			const before = lightWith('water', [['C1', 'dark', 'atom']], tough());
+			piece(before, 'C1')!.cracks = 1;
+			expect(piece(strikeC1(before), 'C1')).to.deep.equal({ owner: 'dark', tier: 'atom', cracks: 2 });
+			piece(before, 'C1')!.cracks = 2;
+			expect(piece(strikeC1(before), 'C1')).to.deep.equal({ owner: 'dark', tier: 'gem' });
+		});
+		it('a die breaks a Rune at once', () => {
+			expect(piece(strikeC1(lightWith('water', [['C1', 'dark', 'rune']], tough())), 'C1')).to.equal(null);
+		});
+		it('a Rune cracks an Atom', () => {
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'atom']], tough()), place('B2'));
+			expect(piece(s, 'C3')).to.deep.equal({ owner: 'dark', tier: 'atom', cracks: 1 });
+		});
+		it('an Atom\'s pulse drops a Gem a tier at once (1 + its lead of 1), and cracks an Atom', () => {
+			const s = atomPulse([['C3', 'dark', 'gem'], ['A3', 'dark', 'atom']]);
+			expect(piece(s, 'C3')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+			expect(piece(s, 'A3')).to.deep.equal({ owner: 'dark', tier: 'atom', cracks: 1 });
+		});
+		it('extra damage is lost: a hit drops at most one tier', () => {
+			const before = lightWith('fire', [['B2', 'light', 'gem'], ['C3', 'dark', 'gem']], tough());
+			piece(before, 'C3')!.cracks = 1;
+			expect(piece(applyAction(before, evolveOn('B2')), 'C3')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+		});
+		it('dieDamage 2: a die drops a Gem at once, and puts two cracks on an Atom', () => {
+			expect(piece(strikeC1(lightWith('water', [['C1', 'dark', 'gem']], tough(2))), 'C1')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+			expect(piece(strikeC1(lightWith('water', [['C1', 'dark', 'atom']], tough(2))), 'C1')).to.deep.equal({ owner: 'dark', tier: 'atom', cracks: 2 });
+		});
+		it('an Evolve mends a cracked piece', () => {
+			const before = lightWith('fire', [['B2', 'light', 'gem']], tough());
+			piece(before, 'B2')!.cracks = 1;
+			expect(piece(applyAction(before, evolveOn('B2')), 'B2')).to.deep.equal({ owner: 'light', tier: 'atom' });
+		});
+		it('replays to the same board', () => {
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'gem']], tough()), place('B2'));
+			const replayed = s.lastEvents.reduce((st, e) => evolve(st, e), lightWith('fire', [['C3', 'dark', 'gem']], tough()));
+			expect(piece(replayed, 'C3')).to.deep.equal({ owner: 'dark', tier: 'gem', cracks: 1 });
+		});
+	});
+
 	describe('wrapping pulses', () => {
 		it('send + rays round the edges', () => {
 			const pieces: Piece[] = [['A4', 'light', 'rune'], ['D1', 'light', 'rune']];

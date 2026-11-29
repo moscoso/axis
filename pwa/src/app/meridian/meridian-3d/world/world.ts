@@ -6,10 +6,11 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Meridian, PlayerSide, Position } from 'axis-models';
 import { BoardView, CellMark } from './board-view';
-import { effectMark, Mark, markColor, useMark } from './mark-colors';
+import { CRACK_COLOR, effectMark, Mark, markColor, useMark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment, WorldEnvironment } from './environment';
+import { CrackView } from './crack-view';
 import { AbyssEnvironment } from './environment-abyss';
 import { worldTheme } from './theme';
 import { Fx } from './fx';
@@ -136,7 +137,7 @@ const ENDING_TEXT: Record<Meridian.Ending, string> = {
 
 /** An event a pulse caused, which follows its Pulse Fired. */
 const isPulseEffect = (e: Meridian.MeridianEvent): boolean =>
-    ((e.type === 'Piece Evolved' || e.type === 'Piece Attacked') && e.payload.cause === 'pulse') || (e.type === 'Force Moved' && e.payload.cause === 'attack');
+    ((e.type === 'Piece Evolved' || e.type === 'Piece Attacked' || e.type === 'Piece Cracked') && e.payload.cause === 'pulse') || (e.type === 'Force Moved' && e.payload.cause === 'attack');
 
 /** The ray's color: the orthogonal (+) rays Evolve, the diagonal (×) rays Attack. */
 const rayColor = (ray: Meridian.PulseRay): string => (ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.evolve : FX_COLOR.attack);
@@ -322,6 +323,8 @@ export class MeridianWorld {
     private readonly atoms = new AtomView(this.kit);
     /** The hovered move's pulse, as faint paths. */
     private readonly rayPreview = new RayPreview();
+    /** Cracks on the pieces (the damage models with toughness). */
+    private readonly cracks = new CrackView();
     private readonly sound = new SoundBank();
     /** The human's side against the bot (for win/lose sounds); null in pass and play. */
     private humanSide: PlayerSide | null = null;
@@ -456,6 +459,7 @@ export class MeridianWorld {
             this.runes,
             this.atoms.group,
             this.rayPreview.group,
+            this.cracks.group,
             this.fx.group,
             this.supplies.light.group,
             this.supplies.dark.group,
@@ -694,6 +698,7 @@ export class MeridianWorld {
 
         const still = this.reducedMotion;
         this.board.tick(dt, still);
+        this.cracks.tick(dt, still);
         this.dice.tick(dt, still);
         this.force.tick(dt, still);
         this.atoms.tick(dt, still);
@@ -973,6 +978,7 @@ export class MeridianWorld {
         this.interaction = interaction;
         const hovered = interaction.hovered ? key(interaction.hovered) : null;
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
+        this.cracks.setHovered(hovered);
         this.board.setArmed(interaction.armed);
         this.board.setHint(!!interaction.draft);
         this.dice.setDraftGuide(interaction.draft ?? null);
@@ -1433,6 +1439,8 @@ export class MeridianWorld {
                 return;
             }
             case 'Piece Evolved': {
+                // A new tier, whole again.
+                this.cracks.clear(key(e.payload.position));
                 if (e.payload.to === 'gem') {
                     // A Rune lights up into a Gem.
                     const token = this.tokens.get(key(e.payload.position));
@@ -1484,7 +1492,21 @@ export class MeridianWorld {
                     return;
                 }
             }
+            case 'Piece Cracked': {
+                // A hit too light to knock it down: a fracture spreads under it, and a pip lights.
+                const { owner, position, tier, cracks, toughness } = e.payload;
+                const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.2);
+                this.callbacks.narrate(`${side(owner)}'s ${tier === 'atom' ? 'Atom' : tier === 'gem' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} cracks: ${cracks} of ${toughness} hits.`);
+                this.cracks.hit(key(position), cracks, toughness, owner, tier);
+                this.fx.flash(at, CRACK_COLOR, 1.1, 0.3);
+                this.fx.sparks(at, CRACK_COLOR, 10, 1.6, 0.4);
+                if (tier === 'atom') this.atoms.energize(key(position), 1.2);
+                sfx('break', { rate: 1.45, volume: 0.45 });
+                await a.wait(0.18);
+                return;
+            }
             case 'Piece Attacked': {
+                this.cracks.clear(key(e.payload.position));
                 if (e.payload.from === 'atom') {
                     // An attack splits an enemy Atom: it falls back to the tile as a Gem.
                     const { player, owner, position } = e.payload;
@@ -1664,6 +1686,7 @@ export class MeridianWorld {
             this.callbacks.forceShown?.(state.force);
         }
         this.atoms.setBoard(state.board);
+        this.cracks.sync(state.board, state.options.damage);
 
         for (const row of state.board) {
             for (const cell of row) {
@@ -1719,6 +1742,7 @@ export class MeridianWorld {
         this.unDemo();
         this.force.dispose();
         this.rayPreview.dispose();
+        this.cracks.dispose();
         this.scene.traverse(o => {
             if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
                 o.geometry?.dispose();
