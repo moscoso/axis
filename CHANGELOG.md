@@ -11,6 +11,23 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Dependencies
+
+- **No more Realtime Database at startup.** Nothing used it (profiles live in
+  Firestore). The first load went from 238 to 209 kB gzipped.
+- **Every package updated within its allowed versions**: Angular 21.2.26,
+  socket.io 4.8.4, Express 5.3, ESLint and the rest. Known advisories went
+  from 76 to 25 (none critical); in production code from 23 to 6, and those
+  6 are one Firestore advisory about its gRPC library, which only runs in
+  Node and is not in the browser bundle.
+- @angular/fire is on its stable 21.0.0 (it was a release-candidate canary),
+  which needs Firebase 12.19 (from 12.12); the root override that keeps one
+  shared copy of Firebase moved with it. Firestore 4.17 brings a regular
+  expression engine (re2js), so the first load is now 263 kB gzipped.
+- npm 10.7 can no longer work out this dependency tree (an npm bug with
+  vitest's optional peers), so the lockfile was written with npm 11. `npm ci`
+  installs from it with either.
+
 ### The name: AXIS
 
 - **Meridian was a code name; the game is AXIS.** The board says AXIS alone,

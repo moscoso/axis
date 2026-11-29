@@ -44,7 +44,7 @@
     },
     "overrides": {
         "rxfire": {
-            "firebase": "~12.12.1"
+            "firebase": "^12.19.0"
         }
     }
 }
