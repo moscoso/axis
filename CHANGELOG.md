@@ -15,18 +15,24 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 - **No more Realtime Database at startup.** Nothing used it (profiles live in
   Firestore). The first load went from 238 to 209 kB gzipped.
-- **Every package updated within its allowed versions**: Angular 21.2.26,
-  socket.io 4.8.4, Express 5.3, ESLint and the rest. Known advisories went
-  from 76 to 25 (none critical); in production code from 23 to 6, and those
-  6 are one Firestore advisory about its gRPC library, which only runs in
-  Node and is not in the browser bundle.
-- @angular/fire is on its stable 21.0.0 (it was a release-candidate canary),
-  which needs Firebase 12.19 (from 12.12); the root override that keeps one
-  shared copy of Firebase moved with it. Firestore 4.17 brings a regular
-  expression engine (re2js), so the first load is now 263 kB gzipped.
-- npm 10.7 can no longer work out this dependency tree (an npm bug with
-  vitest's optional peers), so the lockfile was written with npm 11. `npm ci`
-  installs from it with either.
+- **No more @angular/fire.** It has no release for Angular 22 yet and held
+  Firebase back at 12. The sign-in and profile services call the Firebase SDK
+  directly now (`core/firebase/firebase.ts`), which also lets Firebase load
+  only when it's needed later. Firebase is on 13.
+- **Every package updated:** Angular 21.2.26, socket.io 4.8.4, Express 5.3,
+  ESLint and the rest within their ranges, and new majors for concurrently
+  (10) and jsdom (31).
+- Known advisories went from 76 to 23, none critical. In production code from
+  23 to 4, all one Firestore advisory about its gRPC library, which only runs
+  in Node and is not in the browser bundle.
+- Firestore 13 is larger and brings a regular expression engine (re2js), so
+  the first load is now 265 kB gzipped until Firebase loads lazily.
+- npm is on 11 (npm 10.7 could no longer work out this dependency tree, an npm
+  bug with vitest's optional peers).
+- **Not yet:** Angular 22, Material 22, NgRx 22, TypeScript 6 in the PWA,
+  vitest 5 and npm 12 all need Node 24.15 or newer; this machine has 24.12.
+  mocha stays on 11 until ts-mocha supports 12, and TypeScript stays on 6.0,
+  the newest Angular supports.
 
 ### The name: AXIS
 
