@@ -1,0 +1,1029 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { Axis, PlayerSide, Position } from 'axis-models';
+import { BoardView } from './board-view';
+import { effectMark, Mark } from './mark-colors';
+import { ATOM_CORE_Y, AtomView } from './atom-view';
+import { DiceView } from './dice-view';
+import { CelestialEnvironment, WorldEnvironment } from './environment';
+import { CrackView } from './crack-view';
+import { AbyssEnvironment } from './environment-abyss';
+import { worldTheme } from './theme';
+import { Fx } from './fx';
+import { cellCenter, computeLayout, Layout, RUNE_Y, TILE_TOP } from './layout';
+import { RayLine, RayPreview } from './ray-preview';
+import { ForceView } from './force-view';
+import { forceTuning } from './force-tuning';
+import { RuneKit, RuneToken } from './rune-view';
+import { PlayOptions, SoundBank, SoundCue } from './sound';
+import { glowTexture, markerTexture, ringTexture } from './textures';
+import { Animator, ease } from './tween';
+import { cellKey as key } from '../../moves';
+import { EventPlayer, sideColor, Stage } from './event-player';
+import { conducted, rayColor, rayLegs } from './ray-geometry';
+import { SupplyStack } from './supply-stack';
+import type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
+
+export type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
+
+/** How high a dragged die is held over the table: above every piece. */
+const DRAG_Y = TILE_TOP + 1.0;
+/** How far (px) a press on a die must travel before it becomes a drag. */
+const DRAG_START = 10;
+const NO_KEYS: ReadonlySet<number> = new Set();
+
+/**
+ * How close a match is to its end, 0…1, for the environment: the furthest of
+ * how far the Force has gone, how empty the emptier supply is, and how near the
+ * cycle cap is.
+ */
+function matchProgress(state: Axis.State): number {
+    if (state.phase === 'game-over') return 1;
+    const o = state.options;
+    const supply = 1 - Math.min(state.supply.light, state.supply.dark) / Math.max(1, o.supply);
+    const cycles = o.cycleCap > 0 ? state.cycle / o.cycleCap : 0;
+    return Math.min(1, Math.max(Math.abs(state.force) / Math.max(1, o.forceTarget), supply, cycles));
+}
+
+/** Render settings per quality level; the world steps down a level after sustained slow frames. */
+const QUALITY = [
+    { dpr: 1.25, pixels: 2.0e6 }, // 0: no bloom
+    { dpr: 1, pixels: 1.5e6 }, // 1: bloom (phones start here)
+    { dpr: 1.25, pixels: 2.3e6 }, // 2: bloom
+];
+
+/**
+ * The AXIS 3D scene. It owns the renderer and render loop, and animates
+ * purely from the engine's events: the engine (through the controller) stays
+ * the only authority, and after each change the scene reconciles to the
+ * engine's state.
+ */
+export class GameWorld {
+    private readonly renderer: THREE.WebGLRenderer;
+    private readonly scene = new THREE.Scene();
+    /** The far plane leaves room for the environment's distant layers. */
+    private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.1, 600);
+    /** Scratch vectors for the render loop, so it allocates nothing per frame. */
+    private readonly camRight = new THREE.Vector3();
+    private readonly camUp = new THREE.Vector3();
+    private readonly camOffset = new THREE.Vector3();
+    private composer: EffectComposer | null = null;
+    private readonly key: THREE.DirectionalLight;
+    private readonly animator = new Animator();
+    private readonly clock = new THREE.Clock();
+    private readonly raycaster = new THREE.Raycaster();
+
+    private readonly board = new BoardView();
+    private readonly dice = new DiceView();
+    /** The Force track. */
+    private readonly force = new ForceView();
+    private readonly fx: Fx;
+    private readonly kit = new RuneKit();
+    /** The Atoms on the board. */
+    private readonly atoms = new AtomView(this.kit);
+    /** The hovered move's pulse, as faint paths. */
+    private readonly rayPreview = new RayPreview();
+    /** Cracks on the pieces (the damage models with toughness). */
+    private readonly cracks = new CrackView();
+    private readonly sound = new SoundBank();
+    /** The human's side against the bot (for win/lose sounds); null in pass and play. */
+    private humanSide: PlayerSide | null = null;
+    private litDice: ReadonlySet<number> = new Set();
+    private readonly runes = new THREE.Group();
+    private readonly tokens = new Map<number, RuneToken>();
+    private readonly supplies: Record<PlayerSide, SupplyStack>;
+    private readonly ghosts = new Map<string, RuneToken>();
+    private readonly markers: THREE.Sprite[] = [];
+    private readonly markerTextures = new Map<Mark, THREE.Texture>();
+    /** Everything around the play area, in the theme the world is built in. */
+    private readonly environment: WorldEnvironment = worldTheme().id === 'abyss' ? new AbyssEnvironment() : new CelestialEnvironment();
+
+    private layout: Layout = computeLayout(16 / 9);
+    private shown: Axis.State | null = null;
+    /** The region map on show ('' before the first game). */
+    private boardSignature = '';
+    private queue: WorldChange[] = [];
+    private running = false;
+    private layoutPending = false;
+
+    private width = 1;
+    private height = 1;
+    private slot: DOMRect | null = null;
+    private readonly baseCamPos = new THREE.Vector3();
+    private readonly baseTarget = new THREE.Vector3();
+    /**
+     * Camera framings: everything (dice in the tray) and just the board and
+     * racks (tray empty), from the tabletop tilt and from straight above (the
+     * top view, which reads like a flat board).
+     */
+    private readonly framing = {
+        full: { pos: new THREE.Vector3(), target: new THREE.Vector3() },
+        focus: { pos: new THREE.Vector3(), target: new THREE.Vector3() },
+        topFull: { pos: new THREE.Vector3(), target: new THREE.Vector3() },
+        topFocus: { pos: new THREE.Vector3(), target: new THREE.Vector3() },
+    };
+    /** 0 = full framing, 1 = focused on the board; eases toward `focusGoal`. */
+    private focusMix = 0;
+    private focusGoal = 0;
+    /** 0 = tabletop tilt, 1 = straight above; eases toward `topGoal`. */
+    private topMix = 0;
+    private topGoal = 0;
+    private readonly tiltPos = new THREE.Vector3();
+    private readonly tiltTarget = new THREE.Vector3();
+    private readonly parallax = new THREE.Vector2();
+    private readonly parallaxGoal = new THREE.Vector2();
+    private intro = 0;
+
+    private reducedMotion = false;
+    private fast = false;
+    private time = 0;
+    private frameTimes: number[] = [];
+    private slowWindows = 0;
+    private quality = 2;
+    private disposed = false;
+    /** Energy has already flown to the marble for the Force move about to play (a broken Rune, a Warp, a Pull). */
+    private forceFed = false;
+    /** A debug animation preview is playing on the Force track. */
+    private demoing = false;
+    private readonly unDemo: () => void;
+    private readonly anchorPoint = new THREE.Vector3();
+    private readonly anchor: ForceAnchor = { x: NaN, y: NaN, farX: NaN, farY: NaN };
+
+    /** Plays the engine's events on the scene. */
+    private readonly player = new EventPlayer(this.playbackStage());
+
+    private interaction: Interaction | null = null;
+    private hoverKey: number | null = null;
+    private hoverDie: number | null = null;
+    private pointerDown: { x: number; y: number; t: number; type: string } | null = null;
+    /** A press on a die that can be dragged: it becomes a drag once it moves far enough. */
+    private press: { dieId: number; x: number; y: number } | null = null;
+    /** The die being dragged. */
+    private dragging: number | null = null;
+    /** The dragged die is held over the Force track. */
+    private dragOverForce = false;
+    private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DRAG_Y);
+    private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    private readonly dragPoint = new THREE.Vector3();
+    private readonly groundPoint = new THREE.Vector3();
+
+    constructor(
+        private readonly canvas: HTMLCanvasElement,
+        private readonly callbacks: WorldCallbacks
+    ) {
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        const theme = worldTheme();
+        this.renderer.toneMappingExposure = theme.renderer.exposure;
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        const mobile = Math.min(window.innerWidth, window.innerHeight) < 600;
+        this.quality = mobile ? 1 : 2;
+
+        this.scene.background = this.environment.background;
+        this.scene.fog = this.environment.fog;
+        this.environment.setQuality(this.quality);
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        this.scene.environmentIntensity = theme.renderer.envIntensity;
+        this.atoms.setEnvironment(this.scene.environment);
+        pmrem.dispose();
+
+        // Lighting (celestial): cool navy-violet ambience, one warm golden key that
+        // casts the shadows, a cool violet rim from behind, and a faint warm back
+        // light from the monument behind Dark's side. The station's is cool and
+        // cyan, with amber from behind.
+        const lights = theme.lights;
+        this.scene.add(new THREE.HemisphereLight(lights.sky, lights.ground, lights.ambient));
+        this.key = new THREE.DirectionalLight(lights.key, lights.keyIntensity);
+        this.key.position.set(-5, 12, 7);
+        this.key.target.position.set(1, 0, 0);
+        this.key.castShadow = true;
+        this.key.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
+        Object.assign(this.key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 2, far: 30 });
+        this.key.shadow.bias = -0.0004;
+        this.key.shadow.normalBias = 0.02;
+        this.scene.add(this.key, this.key.target);
+        const rim = new THREE.DirectionalLight(lights.rim, lights.rimIntensity);
+        rim.position.set(6, 6, -10);
+        const back = new THREE.DirectionalLight(lights.back, lights.backIntensity);
+        back.position.set(0, 7, -20);
+        this.scene.add(rim, back);
+
+        const glow = glowTexture();
+        this.fx = new Fx(glow, ringTexture());
+        this.dice.sound = this.sound;
+        this.supplies = { light: new SupplyStack(this.kit, 'light'), dark: new SupplyStack(this.kit, 'dark') };
+        this.scene.add(
+            this.board.group,
+            this.dice.group,
+            this.force.group,
+            this.runes,
+            this.atoms.group,
+            this.rayPreview.group,
+            this.cracks.group,
+            this.fx.group,
+            this.supplies.light.group,
+            this.supplies.dark.group,
+            this.environment.group
+        );
+
+        // Enough chips for a pulse that touches all eight neighbors, plus the square acted on.
+        for (let i = 0; i < 10; i++) {
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
+            sprite.visible = false;
+            sprite.renderOrder = 20;
+            this.markers.push(sprite);
+            this.scene.add(sprite);
+        }
+
+        this.force.setTarget(Axis.DEFAULT_OPTIONS.forceTarget);
+        this.unDemo = forceTuning.onDemo(demo => void this.player.playDemo(demo));
+
+        const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+        this.setReducedMotion(media.matches);
+        media.addEventListener('change', this.onMotionPreference);
+
+        canvas.addEventListener('pointermove', this.onPointerMove);
+        canvas.addEventListener('pointerdown', this.onPointerDown);
+        canvas.addEventListener('pointerup', this.onPointerUp);
+        canvas.addEventListener('pointerleave', this.onPointerLeave);
+        canvas.addEventListener('pointercancel', this.onPointerCancel);
+        window.addEventListener('pointermove', this.onWindowPointer, { passive: true });
+
+        this.setupComposer();
+        this.resize();
+        this.renderer.setAnimationLoop(this.loop);
+    }
+
+    // ─── Setup ──────────────────────────────────────────────────────────────
+
+    private setupComposer(): void {
+        this.composer?.dispose();
+        this.composer = null;
+        if (this.quality <= 0) return;
+        const composer = new EffectComposer(this.renderer);
+        composer.addPass(new RenderPass(this.scene, this.camera));
+        const [strength, radius, threshold] = worldTheme().renderer.bloom;
+        const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), strength, radius, threshold);
+        composer.addPass(bloom);
+        composer.addPass(new OutputPass());
+        this.composer = composer;
+    }
+
+    setReducedMotion(reduced: boolean): void {
+        this.reducedMotion = reduced;
+        this.applyTimeScale();
+    }
+
+    /** Plays animations at double speed. */
+    /** Marks whose decision it is on the table (their rack glows). */
+    setActiveSide(side: PlayerSide | null): void {
+        this.dice.setActiveSide(side);
+    }
+
+    setMuted(muted: boolean): void {
+        this.sound.setMuted(muted);
+    }
+
+    /** Plays a sound cue from the HUD (the action button's activation); it respects mute. */
+    playCue(cue: SoundCue, options?: PlayOptions): void {
+        this.sound.play(cue, options);
+    }
+
+    /** Whose win the win sound celebrates; null when both players are human. */
+    setPerspective(humanSide: PlayerSide | null): void {
+        this.humanSide = humanSide;
+    }
+
+    /** Looks straight down on the board (a flat, 2D-like view) or from the tabletop tilt. */
+    setTopView(on: boolean): void {
+        this.topGoal = on ? 1 : 0;
+        if (this.reducedMotion) {
+            this.topMix = this.topGoal;
+            this.applyFraming();
+        }
+    }
+
+    setFast(fast: boolean): void {
+        this.fast = fast;
+        this.applyTimeScale();
+    }
+
+    private applyTimeScale(): void {
+        this.animator.timeScale = (this.reducedMotion ? 0.35 : 1) * (this.fast ? 0.5 : 1);
+    }
+
+    private readonly onMotionPreference = (e: MediaQueryListEvent) => this.setReducedMotion(e.matches);
+
+    // ─── Size and camera ────────────────────────────────────────────────────
+
+    /** Call when the canvas or the HUD's free area changes. `slot` is in client pixels. */
+    resize(slot: DOMRect | null = this.slot): void {
+        const rect = this.canvas.getBoundingClientRect();
+        this.width = Math.max(1, rect.width);
+        this.height = Math.max(1, rect.height);
+        this.slot = slot
+            ? new DOMRect(slot.left - rect.left, slot.top - rect.top, slot.width, slot.height)
+            : null;
+        // Fill rate dominates on integrated GPUs, so cap both the pixel ratio and the pixel count.
+        const cap = QUALITY[this.quality];
+        const ratio = Math.max(0.75, Math.min(window.devicePixelRatio || 1, cap.dpr, Math.sqrt(cap.pixels / (this.width * this.height))));
+        this.renderer.setPixelRatio(ratio);
+        this.renderer.setSize(this.width, this.height, false);
+        this.composer?.setPixelRatio(ratio);
+        this.composer?.setSize(this.width, this.height);
+        const area = this.slot ?? new DOMRect(0, 0, this.width, this.height);
+        const layout = computeLayout(area.width / Math.max(1, area.height));
+        if (layout.portrait !== this.layout.portrait) {
+            this.layout = layout;
+            if (this.running) this.layoutPending = true;
+            else this.applyLayout();
+        } else if (!this.shown) {
+            this.layout = layout;
+            this.applyLayout();
+        }
+        this.fit();
+    }
+
+    private applyLayout(): void {
+        this.layoutPending = false;
+        this.dice.setLayout(this.layout, this.shown);
+        this.supplies.light.setBase(this.layout.supply.light);
+        this.supplies.dark.setBase(this.layout.supply.dark);
+        this.fit();
+    }
+
+    /** Computes both camera framings for the current layout and HUD area. */
+    private fit(): void {
+        this.frame(this.layout.bounds, this.framing.full, false);
+        this.frame(this.layout.focus, this.framing.focus, false);
+        this.frame(this.layout.bounds, this.framing.topFull, true);
+        this.frame(this.layout.focus, this.framing.topFocus, true);
+        this.applyFraming();
+    }
+
+    private applyFraming(): void {
+        const smooth = (x: number) => x * x * (3 - 2 * x);
+        const k = smooth(this.focusMix);
+        const { full, focus, topFull, topFocus } = this.framing;
+        this.tiltPos.lerpVectors(full.pos, focus.pos, k);
+        this.tiltTarget.lerpVectors(full.target, focus.target, k);
+        this.baseCamPos.lerpVectors(topFull.pos, topFocus.pos, k);
+        this.baseTarget.lerpVectors(topFull.target, topFocus.target, k);
+        const t = smooth(this.topMix);
+        this.baseCamPos.lerpVectors(this.tiltPos, this.baseCamPos, t);
+        this.baseTarget.lerpVectors(this.tiltTarget, this.baseTarget, t);
+    }
+
+    /** Frames `box` inside the HUD's free area, from the tabletop tilt or (`top`) from straight above. */
+    private frame(box: THREE.Box3, out: { pos: THREE.Vector3; target: THREE.Vector3 }, top: boolean): void {
+        const W = this.width;
+        const H = this.height;
+        const area = this.slot && this.slot.width > 40 && this.slot.height > 40 ? this.slot : new DOMRect(0, 0, W, H);
+        this.camera.aspect = W / H;
+        this.camera.updateProjectionMatrix();
+
+        const center = box.getCenter(new THREE.Vector3());
+        const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(
+            i => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
+        );
+        // A little more top-down than a tabletop view, so all 16 squares read clearly.
+        // The top view stops just short of vertical, so the camera's up stays the far side.
+        const elevation = THREE.MathUtils.degToRad(top ? 89 : this.layout.portrait ? 63 : 57);
+        const dir = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation));
+        // Tight margins: the HUD already frames the free area, so the board can fill it.
+        const ndcW = (area.width / W) * 2 * 0.97;
+        const ndcH = (area.height / H) * 2 * 0.96;
+        const slotCx = ((area.left + area.width / 2) / W) * 2 - 1;
+        const slotCy = 1 - ((area.top + area.height / 2) / H) * 2;
+        const pan = new THREE.Vector3();
+        const p = new THREE.Vector3();
+
+        const place = (d: number) => {
+            this.camera.position.copy(center).add(pan).addScaledVector(dir, d);
+            this.camera.lookAt(p.copy(center).add(pan));
+            this.camera.updateMatrixWorld();
+        };
+        const extents = () => {
+            let minX = Infinity;
+            let maxX = -Infinity;
+            let minY = Infinity;
+            let maxY = -Infinity;
+            for (const c of corners) {
+                p.copy(c).project(this.camera);
+                minX = Math.min(minX, p.x);
+                maxX = Math.max(maxX, p.x);
+                minY = Math.min(minY, p.y);
+                maxY = Math.max(maxY, p.y);
+            }
+            return { minX, maxX, minY, maxY };
+        };
+
+        let lo = 3;
+        let hi = 120;
+        for (let i = 0; i < 28; i++) {
+            const mid = (lo + hi) / 2;
+            place(mid);
+            const e = extents();
+            if (e.maxX - e.minX <= ndcW && e.maxY - e.minY <= ndcH) hi = mid;
+            else lo = mid;
+        }
+        const distance = hi;
+        const right = new THREE.Vector3();
+        const up = new THREE.Vector3();
+        for (let i = 0; i < 3; i++) {
+            place(distance);
+            const e = extents();
+            const halfH = distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+            const halfW = halfH * this.camera.aspect;
+            right.setFromMatrixColumn(this.camera.matrixWorld, 0);
+            up.setFromMatrixColumn(this.camera.matrixWorld, 1);
+            pan.addScaledVector(right, -(slotCx - (e.minX + e.maxX) / 2) * halfW);
+            pan.addScaledVector(up, -(slotCy - (e.minY + e.maxY) / 2) * halfH);
+        }
+        place(distance);
+        out.pos.copy(this.camera.position);
+        out.target.copy(center).add(pan);
+    }
+
+    // ─── Render loop ────────────────────────────────────────────────────────
+
+    private readonly loop = () => {
+        if (this.disposed) return;
+        const raw = this.clock.getDelta();
+        const dt = Math.min(0.05, raw);
+        this.time += dt;
+        this.animator.update(dt);
+
+        const still = this.reducedMotion;
+        this.board.tick(dt, still);
+        this.cracks.tick(dt, still);
+        this.dice.tick(dt, still);
+        this.force.tick(dt, still);
+        this.atoms.tick(dt, still);
+        this.rayPreview.tick(dt, still);
+        this.fx.tick(dt);
+        for (const token of this.tokens.values()) token.tick(this.time, still);
+        for (const ghost of this.ghosts.values()) {
+            if (ghost.group.visible) {
+                ghost.tick(this.time, still);
+                ghost.group.position.y = RUNE_Y + 0.12 + (still ? 0 : Math.sin(this.time * 3) * 0.05);
+            }
+        }
+        this.environment.tick(dt, still);
+
+        // Pull in on the board while the tray is empty; back out for the next roll.
+        const focusStep = still ? 1 : Math.min(1, dt * 2.2);
+        const focusMoving = Math.abs(this.focusGoal - this.focusMix) > 0.0005;
+        if (focusMoving) this.focusMix += (this.focusGoal - this.focusMix) * focusStep;
+        const topMoving = Math.abs(this.topGoal - this.topMix) > 0.0005;
+        if (topMoving) this.topMix += (this.topGoal - this.topMix) * focusStep;
+        if (focusMoving || topMoving) this.applyFraming();
+
+        // Parallax: the camera eases toward the pointer, around a fixed target.
+        this.parallax.lerp(this.parallaxGoal, Math.min(1, dt * 3));
+        const right = this.camRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
+        const up = this.camUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
+        // The top view holds still, like a flat board.
+        const drift = still ? 0 : 1 - this.topMix;
+        const introScale = 1 + 0.45 * this.intro;
+        this.camera.position
+            .copy(this.baseTarget)
+            .add(this.camOffset.copy(this.baseCamPos).sub(this.baseTarget).multiplyScalar(introScale))
+            .addScaledVector(right, drift * (this.parallax.x * 0.45 + Math.sin(this.time * 0.25) * 0.08))
+            .addScaledVector(up, drift * (this.parallax.y * 0.3 + Math.cos(this.time * 0.2) * 0.05));
+        this.camera.lookAt(this.baseTarget);
+        this.dice.viewFrom(this.camera.position);
+
+        if (this.composer) this.composer.render(dt);
+        else this.renderer.render(this.scene, this.camera);
+        this.reportForceAnchor();
+        this.adaptQuality(raw);
+    };
+
+    /** Tells the HUD where the Force's status label goes, when that has moved by half a pixel or more. */
+    private reportForceAnchor(): void {
+        if (!this.callbacks.forceAnchor) return;
+        const p = this.anchorPoint;
+        this.force.statusAnchor(p).project(this.camera);
+        const x = ((p.x + 1) / 2) * this.width;
+        const y = ((1 - p.y) / 2) * this.height;
+        this.force.farAnchor(p).project(this.camera);
+        const farX = ((p.x + 1) / 2) * this.width;
+        const farY = ((1 - p.y) / 2) * this.height;
+        const a = this.anchor;
+        if (Math.abs(a.x - x) < 0.5 && Math.abs(a.y - y) < 0.5 && Math.abs(a.farX - farX) < 0.5 && Math.abs(a.farY - farY) < 0.5) return;
+        Object.assign(a, { x, y, farX, farY });
+        this.callbacks.forceAnchor({ ...a });
+    }
+
+    /**
+     * Steps quality down (pixel ratio, then bloom) after two slow stretches in a
+     * row. Frames from a hidden tab, or stalls such as a dice simulation, don't count.
+     */
+    private adaptQuality(raw: number): void {
+        if (this.time < 2.5 || this.quality <= 0) return;
+        if (document.hidden || raw > 0.25) {
+            this.frameTimes = [];
+            return;
+        }
+        this.frameTimes.push(raw);
+        if (this.frameTimes.length < 120) return;
+        const sorted = [...this.frameTimes].sort((a, b) => a - b);
+        this.frameTimes = [];
+        const median = sorted[sorted.length >> 1];
+        this.slowWindows = median > 1 / 40 ? this.slowWindows + 1 : 0;
+        if (this.slowWindows >= 2) {
+            this.slowWindows = 0;
+            this.quality--;
+            this.environment.setQuality(this.quality);
+            if (this.quality === 0) this.setupComposer();
+            this.resize();
+        }
+    }
+
+    // ─── Pointer ────────────────────────────────────────────────────────────
+
+    private ndc(e: PointerEvent): THREE.Vector2 {
+        const rect = this.canvas.getBoundingClientRect();
+        return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    }
+
+    private pick(e: PointerEvent): { cell: Position | null; die: number | null; force?: boolean } {
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        const dieHit = this.raycaster.intersectObjects(this.dice.pickables(), false)[0];
+        if (dieHit) return { cell: null, die: dieHit.object.userData['dieId'] as number };
+        if (this.overForce()) return { cell: null, die: null, force: true };
+        const atom = this.atoms.pick(this.raycaster);
+        if (atom) return { cell: atom, die: null };
+        const tileHit = this.raycaster.intersectObjects(this.board.tiles, false)[0];
+        return { cell: tileHit ? (tileHit.object.userData['position'] as Position) : null, die: null };
+    }
+
+    private readonly onWindowPointer = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse') return;
+        this.parallaxGoal.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
+    };
+
+    /** The square under the pointer, ignoring the dice (a dragged die is under it too). */
+    private cellUnder(e: PointerEvent): Position | null {
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        const atom = this.atoms.pick(this.raycaster);
+        if (atom) return atom;
+        const tileHit = this.raycaster.intersectObjects(this.board.tiles, false)[0];
+        return tileHit ? (tileHit.object.userData['position'] as Position) : null;
+    }
+
+    /** Whether the pointer is over the dice tray (where the table under it lies inside the tray). */
+    private overTray(e: PointerEvent): boolean {
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        if (!this.raycaster.ray.intersectPlane(this.groundPlane, this.groundPoint)) return false;
+        const { center, halfX, halfZ } = this.layout.tray;
+        return Math.abs(this.groundPoint.x - center.x) <= halfX && Math.abs(this.groundPoint.z - center.z) <= halfZ;
+    }
+
+    /**
+     * Moves the dragged die to the pointer, held over the table, and previews
+     * the square under it. In the draft, the drafting side's rack lights up as
+     * where the die goes, brighter with the die held over it.
+     */
+    private dragTo(e: PointerEvent): void {
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        if (this.raycaster.ray.intersectPlane(this.dragPlane, this.dragPoint)) this.dice.setDrag(this.dragging, this.dragPoint);
+        if (this.shown?.phase === 'draft') {
+            const side = this.shown.turn;
+            const rack = this.layout.rack[side];
+            const ground = this.raycaster.ray.intersectPlane(this.groundPlane, this.groundPoint);
+            const over = !!ground && Math.abs(ground.x - rack.x) <= 1.4 && Math.abs(ground.z - rack.z) <= 0.85;
+            this.dice.setDropZone(side, over);
+        }
+        const cell = this.cellUnder(e);
+        const k = cell ? key(cell) : null;
+        if (k !== this.hoverKey) {
+            this.hoverKey = k;
+            this.callbacks.hoverCell(cell);
+        }
+        // Over the Force track, a die that can Pull would Pull.
+        const onForce = this.shown?.phase === 'act' && this.overForce();
+        if (onForce !== this.dragOverForce) {
+            this.dragOverForce = onForce;
+            this.callbacks.dragOverForce(onForce);
+            this.showPullDrop();
+        }
+    }
+
+    private readonly onPointerMove = (e: PointerEvent) => {
+        // A press on a die turns into a drag once it moves far enough, with a mouse or a finger.
+        if (this.press && this.dragging === null && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > DRAG_START) {
+            const id = this.press.dieId;
+            this.press = null;
+            if (this.callbacks.dragStart(id)) {
+                this.dragging = id;
+                this.canvas.setPointerCapture?.(e.pointerId);
+                this.canvas.style.cursor = 'grabbing';
+                this.setHoverDie(null);
+                this.sound.play('die-select');
+            }
+        }
+        if (this.dragging !== null) {
+            this.dragTo(e);
+            return;
+        }
+        if (e.pointerType !== 'mouse') return;
+        const { cell, die } = this.pick(e);
+        this.setHoverDie(die);
+        const k = cell ? key(cell) : null;
+        if (k !== this.hoverKey) {
+            this.hoverKey = k;
+            this.callbacks.hoverCell(cell);
+        }
+        const dieClickable = die !== null && !!this.interaction?.clickableDice.has(die);
+        this.canvas.style.cursor = dieClickable ? 'grab' : k !== null && this.interaction?.marks.has(k) ? 'pointer' : '';
+    };
+
+    private setHoverDie(die: number | null): void {
+        if (die === this.hoverDie) return;
+        this.hoverDie = die;
+        this.pushDiceInteraction();
+        this.callbacks.hoverDie(die);
+    }
+
+    private readonly onPointerDown = (e: PointerEvent) => {
+        this.pointerDown = { x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
+        const { die } = this.pick(e);
+        this.press = die !== null && this.interaction?.clickableDice.has(die) ? { dieId: die, x: e.clientX, y: e.clientY } : null;
+    };
+
+    /**
+     * Whether the raycaster's current ray (set by `pick` or `cellUnder`)
+     * meets the Force track before the board. Only what is drawn counts: the
+     * preview's ghost marble and label wait hidden at the origin, mid-board,
+     * until their first preview, and a ray still meets hidden things.
+     */
+    private overForce(): boolean {
+        const hit = this.raycaster.intersectObject(this.force.group, true).find(h => {
+            for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
+            return true;
+        });
+        if (!hit) return false;
+        const tile = this.raycaster.intersectObjects(this.board.tiles, false)[0];
+        return !tile || hit.distance < tile.distance;
+    }
+
+    /** The Force track as a drop target: outlined while a die that can Pull is dragged, bright while it is held over the track. */
+    private showPullDrop(): void {
+        const side = this.interaction?.pullDrop ?? null;
+        this.force.setDropTarget(side && this.dragging !== null ? (this.dragOverForce ? 2 : 1) : 0, side);
+    }
+
+    /** Ends a drag: lets the die go and tells the controller where (a cancelled drag drops nowhere). */
+    private endDrag(e: PointerEvent | null): void {
+        const cell = e ? this.cellUnder(e) : null;
+        const onForce = !!e && this.overForce();
+        const onTray = e ? this.overTray(e) : true;
+        this.dragging = null;
+        this.dragOverForce = false;
+        this.showPullDrop();
+        this.press = null;
+        this.pointerDown = null;
+        this.dice.setDrag(null);
+        this.dice.setDropZone(null);
+        this.hoverKey = null;
+        this.canvas.style.cursor = '';
+        this.callbacks.dragEnd(cell, onTray, onForce);
+    }
+
+    private readonly onPointerCancel = () => {
+        if (this.dragging !== null) this.endDrag(null);
+        this.press = null;
+    };
+
+    private readonly onPointerUp = (e: PointerEvent) => {
+        if (this.dragging !== null) {
+            this.endDrag(e);
+            return;
+        }
+        this.press = null;
+        const down = this.pointerDown;
+        this.pointerDown = null;
+        if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || performance.now() - down.t > 800) return;
+        const { cell, die, force } = this.pick(e);
+        if (die !== null) {
+            this.callbacks.tapDie(die);
+            return;
+        }
+        if (force) {
+            this.callbacks.tapForce();
+            return;
+        }
+        // Mouse and touch alike: the controller stages the move a first tap
+        // names and makes it on a second tap (or the context button).
+        this.callbacks.tapCell(cell);
+    };
+
+    private readonly onPointerLeave = (e: PointerEvent) => {
+        // A drag keeps the pointer captured, so leaving the canvas doesn't end it.
+        if (e.pointerType !== 'mouse' || this.dragging !== null) return;
+        this.setHoverDie(null);
+        if (this.hoverKey !== null) {
+            this.hoverKey = null;
+            this.callbacks.hoverCell(null);
+        }
+    };
+
+    // ─── Interaction from the controller ────────────────────────────────────
+
+    setInteraction(interaction: Interaction): void {
+        this.interaction = interaction;
+        const hovered = interaction.hovered ? key(interaction.hovered) : null;
+        this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
+        this.cracks.setHovered(hovered);
+        this.board.setArmed(interaction.armed);
+        this.board.setHint(!!interaction.draft);
+        this.dice.setDraftGuide(interaction.draft ?? null);
+        this.showPullDrop();
+        const consumed = interaction.preview?.consumed;
+        this.atoms.setWarps(interaction.warps ?? NO_KEYS, consumed ? key(consumed) : null);
+        // A chime as a die lights up, higher when it makes a pair.
+        const lit = new Set(interaction.litDice);
+        const added = interaction.litDice.filter(id => !this.litDice.has(id)).length;
+        if (added) this.sound.play('die-select', lit.size > 1 ? { rate: 1.2 } : undefined);
+        this.litDice = lit;
+        this.pushDiceInteraction();
+        this.showPreview(interaction.preview);
+    }
+
+    private pushDiceInteraction(): void {
+        const i = this.interaction;
+        this.dice.setInteraction(i?.clickableDice ?? new Set(), this.litDice, this.hoverDie);
+    }
+
+    private showPreview(preview: Preview | null): void {
+        for (const ghost of this.ghosts.values()) ghost.group.visible = false;
+        for (const m of this.markers) m.visible = false;
+        this.force.setPreview(preview?.force ?? null, this.shown?.turn ?? null);
+        this.showPulsePreview(preview?.pulse ?? null);
+        if (!preview) return;
+        if (preview.ghost) {
+            const id = `${preview.ghost.owner}-${preview.ghost.tier}`;
+            let ghost = this.ghosts.get(id);
+            if (!ghost) {
+                ghost = new RuneToken(this.kit, preview.ghost.owner, preview.ghost.tier, true);
+                this.ghosts.set(id, ghost);
+                this.scene.add(ghost.group);
+            }
+            ghost.group.position.copy(cellCenter(preview.ghost.position, RUNE_Y + 0.12));
+            ghost.group.visible = true;
+        }
+        const perCell = new Map<number, number>();
+        let used = 0;
+        for (const effect of preview.effects) {
+            if (effect.kind === 'cast' || used >= this.markers.length) continue;
+            const k = key(effect.position);
+            const stack = perCell.get(k) ?? 0;
+            perCell.set(k, stack + 1);
+            const sprite = this.markers[used++];
+            const mark = effectMark(effect);
+            let tex = this.markerTextures.get(mark);
+            if (!tex) {
+                tex = markerTexture(mark);
+                this.markerTextures.set(mark, tex);
+            }
+            sprite.material.map = tex;
+            sprite.material.needsUpdate = true;
+            const aspect = (tex.userData as { aspect: number }).aspect;
+            sprite.scale.set(0.36 * aspect, 0.36, 1);
+            sprite.position.copy(cellCenter(effect.position, 1.15 + stack * 0.42));
+            sprite.visible = true;
+        }
+    }
+
+    /**
+     * The hovered move's pulse as faint paths. Rays that act, pass through
+     * Atoms or are blocked are drawn; the rest would only add noise. The Atoms
+     * a ray would pass through glow.
+     */
+    private showPulsePreview(pulse: PulseShape | null): void {
+        const lines: RayLine[] = [];
+        const conduct = new Set<number>();
+        if (pulse) {
+            for (const ray of pulse.rays) {
+                const through = conducted(ray);
+                for (let i = 0; i < through; i++) conduct.add(key(ray.path[i]));
+                if (ray.end !== 'effect' && ray.end !== 'blocked' && through === 0) continue;
+                // A ray that wraps is drawn in stretches, coming back in at the opposite edge.
+                const legs = rayLegs(pulse.position, ray);
+                legs.forEach((leg, i) =>
+                    lines.push({
+                        from: leg.from,
+                        to: leg.to,
+                        color: rayColor(ray),
+                        strength: ray.end === 'effect' ? 1 : ray.end === 'blocked' ? 0.6 : 0.45,
+                        wall: ray.end === 'blocked' && i === legs.length - 1,
+                    })
+                );
+            }
+        }
+        this.rayPreview.set(lines);
+        this.atoms.setConduct(conduct);
+    }
+
+    // ─── Changes ────────────────────────────────────────────────────────────
+
+    /** Queues a change. New games and undos cancel what is playing and snap first. */
+    enqueue(change: WorldChange): void {
+        if (change.kind !== 'action') {
+            this.cancel();
+            this.safeSnap(change.to, change.kind === 'start');
+            if (change.kind === 'start') {
+                this.intro = this.reducedMotion ? 0 : 1;
+                if (this.intro) void this.animator.tween(1.6, k => (this.intro = 1 - k), ease.inOutCubic);
+                void this.introAtoms();
+                this.queue.push({ ...change, events: change.events.filter(e => e.type !== 'Game Started') });
+            }
+        } else {
+            this.queue.push(change);
+        }
+        this.callbacks.busy(this.running || this.queue.length > 0);
+        if (!this.running && this.queue.length) void this.run();
+    }
+
+    private cancel(): void {
+        this.animator.cancelAll();
+        this.sound.stopAll();
+        this.fx.clear();
+        this.queue = [];
+        this.running = false;
+        this.intro = 0;
+        this.callbacks.narrate('');
+    }
+
+    private async run(): Promise<void> {
+        this.running = true;
+        const generation = this.animator.generation;
+        while (this.queue.length) {
+            const change = this.queue.shift()!;
+            try {
+                await this.player.play(change.events, generation);
+            } catch (e) {
+                // A failed effect must never strand the game: log it and fall through to the reconcile.
+                console.error('AXIS 3D: an animation failed; snapping to the engine state.', e);
+            }
+            if (generation !== this.animator.generation) return;
+            this.safeSnap(change.to);
+        }
+        this.running = false;
+        if (this.layoutPending) this.applyLayout();
+        this.callbacks.narrate('');
+        this.callbacks.busy(false);
+    }
+
+    /** A new game's starting Atoms rise out of the board as the camera settles. */
+    private async introAtoms(): Promise<void> {
+        const a = this.animator;
+        await this.atoms.appear(a, this.reducedMotion, 0.55, (k, owner) => {
+            const p = { row: Math.floor(k / 4), col: k % 4 };
+            const color = sideColor(owner);
+            this.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 1.6, 0.5);
+            this.fx.sparks(cellCenter(p, ATOM_CORE_Y), color, 12, 1.6, 0.6);
+            void this.fx.ringWave(cellCenter(p), color, 0.8, a, 0.5);
+            this.sound.play('evolve', { rate: 0.8, volume: 0.6 });
+        });
+    }
+
+    /** Snaps, logging instead of throwing so one bad frame can't leave the board half drawn or the game locked. */
+    /** The parts of the world its event playback moves (see {@link EventPlayer}). */
+    private playbackStage(): Stage {
+        const w = this;
+        return {
+            get animator() { return w.animator; },
+            get atoms() { return w.atoms; },
+            get board() { return w.board; },
+            get callbacks() { return w.callbacks; },
+            get cracks() { return w.cracks; },
+            get dice() { return w.dice; },
+            get environment() { return w.environment; },
+            get force() { return w.force; },
+            get fx() { return w.fx; },
+            get kit() { return w.kit; },
+            get runes() { return w.runes; },
+            get sound() { return w.sound; },
+            get supplies() { return w.supplies; },
+            get tokens() { return w.tokens; },
+            get layout() { return w.layout; },
+            get reducedMotion() { return w.reducedMotion; },
+            get running() { return w.running; },
+            get shown() { return w.shown; },
+            get humanSide() { return w.humanSide; },
+            get demoing() { return w.demoing; },
+            set demoing(v) { w.demoing = v; },
+            get focusGoal() { return w.focusGoal; },
+            set focusGoal(v) { w.focusGoal = v; },
+            get forceFed() { return w.forceFed; },
+            set forceFed(v) { w.forceFed = v; },
+        };
+    }
+
+    private safeSnap(state: Axis.State, withoutDice = false): void {
+        try {
+            this.snap(state, withoutDice);
+        } catch (e) {
+            console.error('AXIS 3D: could not draw this position.', e);
+        }
+    }
+
+    private snap(state: Axis.State, withoutDice = false): void {
+        const regions = state.board.map(row => row.map(c => c.element));
+        const signature = JSON.stringify(regions);
+        if (signature !== this.boardSignature) {
+            this.board.setRegions(regions);
+            this.boardSignature = signature;
+        }
+        this.force.leadByForce = state.options.leadRule === 'force';
+        this.force.setTarget(state.options.forceTarget);
+        if (!this.demoing) {
+            this.force.setValue(state.force);
+            this.callbacks.forceShown?.(state.force);
+        }
+        this.atoms.setBoard(state.board);
+        this.cracks.sync(state.board, state.options.damage);
+
+        for (const row of state.board) {
+            for (const cell of row) {
+                const k = key(cell.position);
+                const token = this.tokens.get(k);
+                // A Rune or a Gem is a stone; an Atom is drawn by the Atom view.
+                const stone = cell.piece && cell.piece.tier !== 'atom' ? { owner: cell.piece.owner, tier: cell.piece.tier } : null;
+                if (token && (!stone || stone.owner !== token.owner)) {
+                    token.group.removeFromParent();
+                    token.dispose();
+                    this.tokens.delete(k);
+                }
+                if (!stone) continue;
+                let t = this.tokens.get(k);
+                if (!t) {
+                    t = new RuneToken(this.kit, stone.owner, stone.tier);
+                    this.runes.add(t.group);
+                    this.tokens.set(k, t);
+                }
+                t.setTier(stone.tier);
+                t.group.position.copy(cellCenter(cell.position, RUNE_Y));
+                t.group.rotation.set(0, 0, 0);
+                t.group.scale.setScalar(1);
+            }
+        }
+        // Supply coins show the lit face, like every Rune on the board.
+        for (const s of ['light', 'dark'] as const) this.supplies[s].setCount(state.supply[s], 'gem');
+
+        // The last cycle's dice sink away before Game Ended; leave them gone.
+        const sunk = state.phase === 'game-over' && this.dice.count === 0;
+        if (withoutDice) this.dice.clear();
+        else if (!sunk) this.dice.snap(state);
+        this.focusGoal = state.phase !== 'draft' && this.dice.trayCount === 0 ? 1 : 0;
+        this.shown = state;
+        this.environment.setProgress(matchProgress(state));
+        if (this.layoutPending && !this.running) this.applyLayout();
+    }
+
+    dispose(): void {
+        this.disposed = true;
+        this.cancel();
+        this.renderer.setAnimationLoop(null);
+        this.canvas.removeEventListener('pointermove', this.onPointerMove);
+        this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+        this.canvas.removeEventListener('pointerup', this.onPointerUp);
+        this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
+        this.canvas.removeEventListener('pointercancel', this.onPointerCancel);
+        window.removeEventListener('pointermove', this.onWindowPointer);
+        window.matchMedia('(prefers-reduced-motion: reduce)').removeEventListener('change', this.onMotionPreference);
+        // First: the environment owns textures held only in shader uniforms and instancing buffers, which the sweep misses.
+        this.environment.dispose();
+        this.atoms.dispose();
+        this.unDemo();
+        this.force.dispose();
+        this.rayPreview.dispose();
+        this.cracks.dispose();
+        this.scene.traverse(o => {
+            if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
+                o.geometry?.dispose();
+                const mats = Array.isArray(o.material) ? o.material : [o.material];
+                for (const m of mats) {
+                    for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+                    m.dispose();
+                }
+            }
+        });
+        this.composer?.dispose();
+        this.sound.dispose();
+        this.renderer.dispose();
+        // The canvas goes with the stage (a theme change builds a new one): free its context now, not at collection.
+        this.renderer.forceContextLoss();
+    }
+}
+

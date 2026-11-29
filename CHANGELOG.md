@@ -1,7 +1,8 @@
 # Changelog
 
-What changed in AXIS Meridian (the v19 playtest), newest first: its rules (the
-engine in `models/src/Meridian/`), the board that plays them (`pwa/`) and the
+What changed in AXIS, the 4×4 game (code-named Meridian while it was
+designed, so older entries call it that), newest first: its rules (the engine
+in `models/src/Axis/`), the board that plays them (`pwa/`) and the
 online server. Each rules draft has a rulebook in [`docs/`](./docs) that
 explains it in full; this file says what changed and what it means for play.
 
@@ -9,6 +10,22 @@ There are no releases yet, so entries are grouped by date. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+
+### The name: AXIS
+
+- **Meridian was a code name; the game is AXIS.** The board says AXIS alone,
+  and so do invites, the rules and the docs.
+- The board lives at `/play`. Old addresses (`/meridian-3d`, `/meridian`)
+  redirect there, invite links included.
+- Your settings, saved rule sets, playtest records and online identity move
+  to their new storage keys the first time the page loads, so nothing is lost.
+- In the code: the engine is `Axis` (`models/src/Axis/`, imported as
+  `import { Axis } from 'axis-models'`), its events are `GameEvent`s, its
+  commands `StartGame` and `Act`, and its module `AXIS_GAME`. The PWA's game
+  lives in `pwa/src/app/game/` (`GameController`, the `play/` page,
+  `dialogs/`, `codex/`), and online play's game kind and standing room are
+  `axis`. Older rulebook drafts, dated changelog entries and the git tag
+  `meridian-all-presets` keep the old name.
 
 ### Playing online
 
@@ -30,7 +47,7 @@ There are no releases yet, so entries are grouped by date. The format follows
   every future roll from it.
 - Sides follow the players' choices: one player asking for a side now gets it
   (before, only opposite choices were honoured).
-- How it works: [docs/meridian-online.md](docs/meridian-online.md), which
+- How it works: [docs/online.md](docs/online.md), which
   replaces the old event-sourcing plan.
 
 ### Code
@@ -41,7 +58,7 @@ There are no releases yet, so entries are grouped by date. The format follows
   world only through an explicit `Stage`.
 - The controller's playtest records (finished games, saved rule sets, their
   export) moved to `PlaytestRecords`.
-- One storage helper (`meridian-storage.ts`) replaces three, and one square
+- One storage helper (`storage.ts`) replaces three, and one square
   index (`cellKey`) replaces five copies of `row * 4 + col`.
 - Rule facts come from the engine: help texts take hit counts from
   `toughness`, and the move summary and the 3D rays count the Atoms a ray
@@ -58,11 +75,11 @@ There are no releases yet, so entries are grouped by date. The format follows
   last commit is tagged `v18-final`; check that tag out to see or run it.
   - models: its engine (Board, Chain, Game, Glyph, Selectors and its bots),
     the v16 to v18 rulebooks and its AI roadmap.
-  - server: the `blackhole` room and its bots. Rooms host Meridian only.
+  - server: the `blackhole` room and its bots. Rooms host the 4×4 game only.
   - pwa: the `/game` page, its client store and its socket service. The home
-    page is now Meridian's 3D board.
-- The table and the dealer stay: they host Meridian online. A table's options
-  are now Meridian's rules, and a hosted game is dealt with them (it always
+    page is now the 3D board.
+- The table and the dealer stay: they host the game online. A table's options
+  are now the game's rules, and a hosted game is dealt with them (it always
   got the defaults before).
 - Sign-in and profiles stay, for server games.
 

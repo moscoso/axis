@@ -1,7 +1,7 @@
 import { UserID } from '@moscoso/models';
 import { TableCommand, TableCommandResult, okTableCommand, failTableCommand } from '..';
 import { Table } from '../../Table';
-import type { Options } from '../../../Meridian/types';
+import type { Options } from '../../../Axis/types';
 import { OptionsChanged } from '../../TableEvent/TableEvent';
 import { IS_PLAYER_SEATED, validateTable } from '../../TablePrecondition';
 

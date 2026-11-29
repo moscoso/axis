@@ -1,0 +1,53 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Axis } from 'axis-models';
+import { MoveSummary } from './hud-text';
+
+/** A move and its consequences as a line of chips: "Casts a Gem on B2 · Fire pair · both dice · pulses · Attacks C3 · the Rune breaks · Force → Light 1". */
+@Component({
+    selector: 'app-hud-move-summary',
+    standalone: true,
+    template: `
+        @if (summary(); as m) {
+            <p class="action" [attr.data-side]="m.player">
+                @if (showSide() && m.player) {
+                    <b>{{ sideName(m.player) }}</b> {{ m.action.charAt(0).toLowerCase() + m.action.slice(1) }}
+                } @else {
+                    {{ m.action }}
+                }
+            </p>
+            @if (m.chips.length) {
+                <ul>
+                    @for (c of m.chips; track $index) {
+                        <li [class.strong]="c.strong" [style.--el]="c.color">{{ c.text }}</li>
+                    }
+                </ul>
+            }
+        }
+    `,
+    styles: `
+        :host { display: block; }
+        .action { margin: 0 0 6px; font-size: 0.86rem; font-weight: 600; color: #f3ecdc; }
+        b { margin-right: 4px; color: var(--side, inherit); }
+        [data-side='light'] { --side: var(--color-light); }
+        [data-side='dark'] { --side: var(--color-dark); }
+        ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+        li {
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid color-mix(in srgb, var(--el, #d6c6a0) 40%, transparent);
+            background: color-mix(in srgb, var(--el, #d6c6a0) 10%, rgba(0, 0, 0, 0.3));
+            font-size: 0.72rem;
+            line-height: 1.5;
+            color: rgba(243, 236, 220, 0.88);
+        }
+        .strong { color: #fff; font-weight: 700; border-color: color-mix(in srgb, var(--el, #d8b673) 75%, transparent); }
+    `,
+    changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class HudMoveSummary {
+    readonly summary = input<MoveSummary | null>(null);
+    /** Start with who moved ("Dark casts …"), for the last move rather than your own preview. */
+    readonly showSide = input(false);
+
+    readonly sideName = Axis.sideName;
+}

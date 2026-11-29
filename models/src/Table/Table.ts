@@ -1,5 +1,5 @@
 import { User } from '@moscoso/models';
-import type { Options } from '../Meridian/types';
+import type { Options } from '../Axis/types';
 
 /**
  * Derived purely from seat occupancy:
@@ -34,7 +34,7 @@ export interface Table {
 	/** The two seats — a {@link Seat} when occupied, null when empty. */
 	seats: [Seat | null, Seat | null];
 	status: TableStatus;
-	/** The rules for games dealt at this table: changes from Meridian's defaults. */
+	/** The rules for games dealt at this table: changes from AXIS's defaults. */
 	options: Partial<Options>;
 	createdAt: number;
 	updatedAt: number;

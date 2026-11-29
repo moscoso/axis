@@ -1,7 +1,7 @@
 # AXIS 3D — Art Direction
 
-The target look for the 3D board (`/meridian-3d`, code in
-`pwa/src/app/meridian/meridian-3d/`). The concept image is
+The target look for the 3D board (`/play`, code in
+`pwa/src/app/game/play/`). The concept image is
 [images/axis-3d-target.webp](./images/axis-3d-target.webp). Treat it as the
 mood and composition to aim for, not a spec. Where it shows something the game
 doesn't have (an "End turn" button, for example), the game's rules win.
@@ -9,7 +9,7 @@ doesn't have (an "End turn" button, for example), the game's rules win.
 ## Ground rules
 
 - **Presentation only.** Don't invent or change rules. The engine
-  (`models/src/Meridian/`) and `MeridianController` stay the only authority.
+  (`models/src/Axis/`) and `GameController` stay the only authority.
   The scene animates the engine's events and then snaps to the engine's state.
 - **Keep everything that works:** the 2D page, Fast, Sound, Undo, the bot,
   both rule maps (v2.0 regions and the v1.x lines map with Rift and Cruxes),

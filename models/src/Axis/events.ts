@@ -1,0 +1,191 @@
+import { PlayerSide } from '../Player/Player';
+import { CellEffect, Element, Ending, Face, Options, Position, Tier, WinReason } from './types';
+
+/**
+ * AXIS domain events. Online, each one travels as a `GameAppEvent`
+ * (online.ts) with the same `type` and `payload`; the store assigns
+ * `eventNumber`, `aggregateID` and `timestamp`, so the engine leaves them out.
+ */
+export const GAME_EVENT_TYPES = [
+	'Game Started',
+	'Cycle Started',
+	'Dice Rolled',
+	'Turn Started',
+	'Die Drafted',
+	'Piece Cast',
+	'Pulse Fired',
+	'Die Used',
+	'Piece Evolved',
+	'Piece Attacked',
+	'Piece Cracked',
+	'Force Moved',
+	'Atom Warped',
+	'Dice Pulled',
+	'Cycle Ended',
+	'Game Ended',
+] as const;
+
+export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
+
+/** What changed a piece: a pulse's ray, or a die used on it directly. */
+export type EffectCause = 'pulse' | 'direct';
+
+/**
+ * What a die does to the piece it is used on: it Evolves your own piece and
+ * Attacks an enemy's; with `Options.strike` it can make your Atom Strike.
+ */
+export type DieUse = 'evolve' | 'attack' | 'strike';
+
+/**
+ * One ray of a pulse. `path` runs outward from the source: any of the
+ * pulser's Atoms it passed through, then the square it stopped on (absent
+ * when it ran off the board). `end` says why it stopped.
+ */
+export interface PulseRay {
+	direction: { row: number; col: number };
+	path: Position[];
+	end: 'edge' | 'empty' | 'blocked' | 'unaffected' | 'effect';
+}
+
+/** How many of the pulser's Atoms a ray passed through: every square on its path but the one it stopped on. */
+export const atomsPassed = (ray: PulseRay): number => (ray.end === 'edge' ? ray.path.length : Math.max(0, ray.path.length - 1));
+
+interface Payloads {
+	/**
+	 * `elements`: each square's element. `atoms`: the starting Atoms.
+	 * `rngCursor`: draws already used to lay out the board.
+	 * `players`: who plays each side at a hosted table; null in local play.
+	 */
+	'Game Started': {
+		seed: number;
+		options: Options;
+		elements: Element[][];
+		atoms: { position: Position; owner: PlayerSide }[];
+		rngCursor: number;
+		players: Record<PlayerSide, string> | null;
+	};
+	'Cycle Started': { cycle: number; lead: PlayerSide };
+	/** `faces[i]` is the face of die `i`. `rngCursor` is the cursor after the roll. */
+	'Dice Rolled': { cycle: number; faces: Face[]; rngCursor: number };
+	/** The next decision: `player` drafts or acts at `step` of that phase's order. */
+	'Turn Started': { player: PlayerSide; phase: 'draft' | 'act'; step: number };
+	/** `forced`: the last die in the pool, handed to the player whose pick it was. */
+	'Die Drafted': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
+	/**
+	 * A Cast: a Rune with one die, or a Gem with a pair (`pairDieId` is its
+	 * second die). `element` is the die's (or the pair's) element; with `wild`
+	 * (a Wild, or two Wilds) the square's. A Pulse Fired follows.
+	 */
+	'Piece Cast': {
+		player: PlayerSide;
+		dieId: number;
+		pairDieId?: number;
+		element: Element;
+		position: Position;
+		tier: 'rune' | 'gem';
+		wild?: boolean;
+	};
+	/**
+	 * A pulse: `+` rays Evolve the pulser's pieces, `×` rays Attack enemy pieces
+	 * of a lower tier than `tier`, the tier of the piece that fired it. `rays`:
+	 * each ray's path through the pulser's Atoms and why it stopped. Effects follow.
+	 * `strike`: a Strike's pulse, its four × rays only.
+	 */
+	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; tier: Tier; strike?: true };
+	/**
+	 * A die used on a piece of `tier`: `evolve` on the player's own, `attack`
+	 * on an enemy's. A Piece Evolved and a Pulse Fired follow, or a Piece
+	 * Attacked and a Force Moved (with a damage model with toughness, maybe
+	 * a Piece Cracked instead). `strike` on the player's own Atom: a Pulse
+	 * Fired (× rays only) follows.
+	 */
+	'Die Used': { player: PlayerSide; dieId: number; face: Face; position: Position; use: DieUse; tier: Tier };
+	/** `player`'s piece rose one tier, to `to`. After a die (`direct`), a Pulse Fired follows. */
+	'Piece Evolved': { player: PlayerSide; position: Position; to: 'gem' | 'atom'; cause: EffectCause };
+	/**
+	 * `player` knocked `owner`'s piece down one tier, from `from` to `to`. A
+	 * Rune has no tier below it: `to` is null, and it breaks and is out of the
+	 * game. A Force Moved follows.
+	 */
+	'Piece Attacked': {
+		player: PlayerSide;
+		owner: PlayerSide;
+		position: Position;
+		from: Tier;
+		to: 'gem' | 'rune' | null;
+		cause: EffectCause;
+	};
+	/**
+	 * Toughness (`Options.damage`): `player` hit `owner`'s piece of `tier`,
+	 * by a die or a pulse, and it now has `cracks` hits of the `toughness`
+	 * that knocks it down. A hit that knocks it down is a Piece Attacked
+	 * instead. Either way a Force Moved follows.
+	 */
+	'Piece Cracked': { player: PlayerSide; owner: PlayerSide; position: Position; tier: Tier; cracks: number; toughness: number; cause: EffectCause };
+	/**
+	 * The Force moves toward `player`, for an Attack, a Warp or a Pull.
+	 * Positive `to` is toward Light. `position` is the square the energy came
+	 * from, if any.
+	 */
+	'Force Moved': {
+		player: PlayerSide;
+		from: number;
+		to: number;
+		position?: Position;
+		cause: 'attack' | 'warp' | 'pull';
+	};
+	/** Warp: one die (`face`) sacrificed `player`'s Atom on an `element` square. A Force Moved follows. */
+	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; element: Element; position: Position };
+	/**
+	 * Pull: one die or both (`faces`) pulled the Force `force` toward
+	 * `player`: `pullForce` for each die, whatever its face. A Force Moved
+	 * (cause `pull`) follows, unless the Force was already at its end.
+	 */
+	'Dice Pulled': { player: PlayerSide; dieIds: number[]; faces: Face[]; force: number };
+	'Cycle Ended': { cycle: number };
+	/**
+	 * `atoms`: the Atoms each side owned. `ending`: what ended a game decided
+	 * by Atoms. `line`: an Atommate's four Atoms, in order.
+	 */
+	'Game Ended': {
+		winner: PlayerSide | 'draw';
+		reason: WinReason;
+		force: number;
+		atoms: Record<PlayerSide, number>;
+		ending?: Ending;
+		line?: Position[];
+	};
+}
+
+export type GameEventPayload<T extends GameEventType> = Payloads[T];
+
+/** One event: `{ type, payload }`, discriminated on `type`. */
+export type GameEventOf<T extends GameEventType> = { type: T; payload: Payloads[T] };
+
+export type GameEvent = { [T in GameEventType]: GameEventOf<T> }[GameEventType];
+
+/** The per-square highlights (`State.lastEffects`) that a run of events adds up to. */
+export function effectsOf(events: GameEvent[]): CellEffect[] {
+	const out: CellEffect[] = [];
+	for (const e of events) {
+		switch (e.type) {
+			case 'Piece Cast':
+				out.push({ position: { ...e.payload.position }, kind: 'cast', tier: e.payload.tier });
+				break;
+			case 'Piece Evolved':
+				out.push({ position: { ...e.payload.position }, kind: 'evolved', tier: e.payload.to });
+				break;
+			case 'Piece Attacked':
+				if (e.payload.to) out.push({ position: { ...e.payload.position }, kind: 'attacked', tier: e.payload.to });
+				else out.push({ position: { ...e.payload.position }, kind: 'broken' });
+				break;
+			case 'Atom Warped':
+				out.push({ position: { ...e.payload.position }, kind: 'warped' });
+				break;
+			case 'Piece Cracked':
+				out.push({ position: { ...e.payload.position }, kind: 'cracked', tier: e.payload.tier, cracks: e.payload.cracks, toughness: e.payload.toughness });
+				break;
+		}
+	}
+	return out;
+}

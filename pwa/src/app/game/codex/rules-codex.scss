@@ -1,0 +1,87 @@
+@use '../hud' as hud;
+
+// A column, so in a host with a set height (the desktop sheet) the codex fills it and scrolls inside.
+:host { display: flex; flex-direction: column; min-height: 0; }
+.btn { @include hud.btn; padding: 5px 12px; font-size: 0.8rem; }
+
+.codex {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(250px, 30vw, 440px);
+    gap: 24px;
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
+// The rules flow into as many columns as fit, each topic kept whole.
+.flow { columns: 320px; column-gap: 24px; }
+.topic { break-inside: avoid; padding-bottom: 14px; }
+p { margin: 0 0 8px; }
+h3 { margin: 0 0 6px; font-size: 0.78rem; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+ul { margin: 0; padding: 0; list-style: none; }
+.setup { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255, 210, 90, 0.4); background: rgba(255, 210, 90, 0.08); font-size: 0.82rem; }
+.more { margin: 6px 0 0; color: rgba(255, 255, 255, 0.72); font-size: 0.85rem; }
+
+.rule {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 4px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    &:hover { background: rgba(255, 255, 255, 0.08); }
+    &.on { border-color: var(--color-water); background: rgba(106, 190, 255, 0.1); }
+    em { display: block; margin-top: 2px; color: #ffd25a; font-size: 0.74rem; font-style: normal; }
+}
+.go { flex: none; color: var(--color-water); font-size: 0.78rem; font-weight: 700; }
+
+.demo { position: sticky; top: 0; align-self: start; }
+.told { margin-top: 10px; }
+.title { font-weight: 700; }
+.held, .next, .force { color: rgba(255, 255, 255, 0.75); font-size: 0.82rem; }
+.die {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--el) 55%, transparent);
+    color: var(--el);
+}
+.steps { display: flex; gap: 6px; margin-top: 10px; }
+
+// On the desktop sheet the list and the example each scroll on their own, and the board keeps to
+// the window's height so the whole example stays in view.
+@media (min-width: 900px) and (min-height: 600px) {
+    .list, .demo { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+    .list { padding-right: 8px; }
+    .demo { position: static; align-self: stretch; }
+    .board { width: min(100%, max(180px, calc(100vh - 460px))); margin: 0 auto; }
+}
+
+@media (max-width: 699px) {
+    .codex { grid-template: auto / minmax(0, 1fr); gap: 12px; }
+    .demo {
+        order: -1;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: 44% minmax(0, 1fr);
+        align-items: start;
+        gap: 12px;
+        margin: 0 -6px;
+        padding: 6px;
+        border-radius: 10px;
+        background: var(--color-bg-1);
+        box-shadow: 0 10px 14px -8px #000;
+    }
+    .told { margin-top: 0; font-size: 0.82rem; }
+}

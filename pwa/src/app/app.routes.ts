@@ -3,18 +3,19 @@ import { ACCOUNT_ROUTES } from './account/account.routes';
 import { authGuard } from './guard/auth.guard';
 
 export const routes: Routes = [
-    { path: '', pathMatch: 'full', redirectTo: 'meridian-3d' },
-    /** The old 2D board's address; the 3D board's top view replaces it. */
-    { path: 'meridian', pathMatch: 'full', redirectTo: 'meridian-3d' },
+    { path: '', pathMatch: 'full', redirectTo: 'play' },
     /**
-     * AXIS Meridian in 3D (three.js): against the bot, pass and play, or online
+     * AXIS in 3D (three.js): against the bot, pass and play, or online
      * (`?room=CODE` joins a table), with no account needed. Lazy, so three.js
      * and the physics stay out of the initial bundle.
      */
     {
-        path: 'meridian-3d',
-        loadComponent: () => import('./meridian/meridian-3d/meridian-3d.page').then(m => m.Meridian3dPage),
+        path: 'play',
+        loadComponent: () => import('./game/play/play.page').then(m => m.PlayPage),
     },
+    /** The board's addresses under its code name, Meridian: old links and invites still work (query included). */
+    { path: 'meridian-3d', pathMatch: 'full', redirectTo: 'play' },
+    { path: 'meridian', pathMatch: 'full', redirectTo: 'play' },
     {
         path: 'create-profile',
         canActivate: [authGuard],
@@ -28,5 +29,5 @@ export const routes: Routes = [
      */
     { path: 'logout', children: [] },
     ...ACCOUNT_ROUTES,
-    { path: '**', redirectTo: 'meridian-3d' },
+    { path: '**', redirectTo: 'play' },
 ];

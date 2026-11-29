@@ -1,7 +1,7 @@
 # AXIS — Rules Draft v3.10
 
 > **Build note.** This is the rules source for the engine's `v3.10` preset, the
-> default for new games on `/meridian-3d` (`/meridian` redirects there). It is
+> default for new games on `/play` (`/meridian` redirects there). It is
 > [v3.9](./AXIS_Rulebook_v3.9.md) with one change:
 >
 > - **A Pull counts dice, not faces.** Every die pulls the Force 1, a Wild
@@ -37,7 +37,7 @@ The **Force** is a tug-of-war track. Three things pull it toward a player: every
 
 ### Terms
 
-The engine uses the same words as this rulebook (`models/src/Meridian`).
+The engine uses the same words as this rulebook (`models/src/Axis`).
 
 | v3.10 | v3.9 | Engine |
 | --- | --- | --- |

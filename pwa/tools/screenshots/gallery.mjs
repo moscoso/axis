@@ -24,7 +24,7 @@ const PAGE = String.raw`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meridian screenshots</title>
+<title>AXIS screenshots</title>
 <style>
 :root {
     --bg: #070a14; --panel: #0f1426; --panel2: #151b33; --line: rgba(214, 198, 160, 0.18);
@@ -93,7 +93,7 @@ dialog[open] { display: grid; grid-template-rows: 1fr auto; outline: none; }
 </head>
 <body>
 <header>
-    <h1><b>MERIDIAN</b> screenshots<small style="font-size:0.8rem;font-weight:400"><!--EVIDENCE--></small></h1>
+    <h1><b>AXIS</b> screenshots<small style="font-size:0.8rem;font-weight:400"><!--EVIDENCE--></small></h1>
     <p class="meta" id="meta"></p>
 </header>
 <div class="bar">
@@ -120,7 +120,7 @@ dialog[open] { display: grid; grid-template-rows: 1fr auto; outline: none; }
 <div class="toast" id="toast"></div>
 <script>
 const DATA = /*DATA*/null;
-const NOTE_KEY = 'meridian-shot-notes';
+const NOTE_KEY = 'axis-shot-notes';
 const notes = JSON.parse(localStorage.getItem(NOTE_KEY) || '{}');
 const saveNotes = () => localStorage.setItem(NOTE_KEY, JSON.stringify(notes));
 const keyOf = s => [s.position, s.state, s.viewport, s.view].join('|');

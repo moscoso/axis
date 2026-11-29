@@ -1,4 +1,4 @@
-// Screenshots of the Meridian 3D board in every state worth reviewing, and a
+// Screenshots of the AXIS 3D board in every state worth reviewing, and a
 // gallery to look through them. See README.md in this folder.
 //
 //   npm run shots                          the core set (builds a dev bundle first)
@@ -169,8 +169,8 @@ async function run() {
             const context = await browser.newContext({ viewport: { width: VIEWPORTS[viewport].width, height: VIEWPORTS[viewport].height }, ...VIEWPORTS[viewport] });
             const page = await context.newPage();
             page.on('pageerror', e => console.warn(`  page error: ${e.message}`));
-            await page.goto(`${url}/meridian-3d${theme ? `?theme=${theme}` : ''}`, { waitUntil: 'load' });
-            await page.waitForFunction(() => window.ng && document.querySelector('app-meridian-stage'), null, { timeout: 30000 });
+            await page.goto(`${url}/play${theme ? `?theme=${theme}` : ''}`, { waitUntil: 'load' });
+            await page.waitForFunction(() => window.ng && document.querySelector('app-game-stage'), null, { timeout: 30000 });
             await page.evaluate(inPage, { cmd: 'init' });
 
             for (const view of ['tilt', 'top']) {
@@ -313,12 +313,12 @@ async function serveGallery(port) {
 // ─── In the page ────────────────────────────────────────────────────────────
 // Runs inside the browser (Playwright serializes it), so it can't use anything
 // from this module: every helper lives in its body. It drives the page's own
-// MeridianController through Angular's dev-mode `ng` hooks.
+// GameController through Angular's dev-mode `ng` hooks.
 
 async function inPage({ cmd, position, state, top }) {
-    const stage = document.querySelector('app-meridian-stage');
+    const stage = document.querySelector('app-game-stage');
     const g = window.ng.getComponent(stage).game;
-    const page = window.ng.getComponent(document.querySelector('app-meridian-3d-page'));
+    const page = window.ng.getComponent(document.querySelector('app-play-page'));
     const wait = ms => new Promise(r => setTimeout(r, ms));
     // Waits for the scene's animations to finish, `ms` more for fades, then
     // until the camera has stopped easing (framing, the top view, the intro),

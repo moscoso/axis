@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io';
-import { Meridian, Table, tableCommand } from 'axis-models';
+import { Axis, Table, tableCommand } from 'axis-models';
 import { GameServer, RoomDealer } from '../GameServer';
 import { Player } from '../identity';
 import { LogErrors } from '../decorator/LogErrors';
@@ -16,7 +16,7 @@ export const playerOf = (socket: Socket): Player | undefined => socket.data.play
 export const isSeated = (table: Table, userId: string): boolean => table.seats.some(seat => seat?.user.id === userId);
 
 /** The side `userId` plays in the current game, if they play in it. */
-const sideOf = (state: Meridian.State, userId: string): 'light' | 'dark' | null =>
+const sideOf = (state: Axis.State, userId: string): 'light' | 'dark' | null =>
 	state.players?.light === userId ? 'light' : state.players?.dark === userId ? 'dark' : null;
 
 /**
@@ -25,19 +25,19 @@ const sideOf = (state: Meridian.State, userId: string): 'light' | 'dark' | null 
  * only seated players change the table or the game.
  */
 export class ActionController {
-	/** A move in the game: MeridianAct, for the side the asking player sits on. */
+	/** A move in the game: Act, for the side the asking player sits on. */
 	@LogErrors
 	public static gameAction(payload: any, socket: Socket) {
 		const found = ActionController.room(payload, socket);
 		if (!found) return;
 		const { dealer, player } = found;
 		const wire = parseCommand(payload.command);
-		if (wire?.name !== 'MeridianAct') return fail(socket, `GameError: Unknown Meridian command: ${wire?.name}`);
+		if (wire?.name !== 'Act') return fail(socket, `GameError: Unknown AXIS command: ${wire?.name}`);
 		const action = wire.params?.action;
-		if (typeof action?.type !== 'string') return fail(socket, 'GameError: MeridianAct needs an action.');
+		if (typeof action?.type !== 'string') return fail(socket, 'GameError: Act needs an action.');
 		const side = sideOf(dealer.gameState, player.id);
 		if (!side) return fail(socket, 'GameError: You are not playing in this game.');
-		const result = dealer.executeGameCommand(Meridian.meridianCommand('MeridianAct', { player: side, action }));
+		const result = dealer.executeGameCommand(Axis.gameCommand('Act', { player: side, action }));
 		if (result.isFailure) fail(socket, `GameError: ${describe(result.error)}`);
 	}
 
@@ -69,7 +69,7 @@ export class ActionController {
 			case 'LeaveTable':
 				return { userId: player.id };
 			case 'SetOptions':
-				return { userId: player.id, options: Meridian.tableOptions(wire.params?.options) };
+				return { userId: player.id, options: Axis.tableOptions(wire.params?.options) };
 			case 'VacateTable':
 			case 'CleanTable':
 				return seated ? {} : 'Only a seated player can clear the table.';

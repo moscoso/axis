@@ -1,6 +1,6 @@
-# Meridian screenshots: a guide
+# AXIS screenshots: a guide
 
-This tool shows you the Meridian 3D board in every state a player can reach
+This tool shows you the AXIS 3D board in every state a player can reach
 without playing it yourself. It shoots real game positions at desktop and
 phone sizes and puts the shots in a gallery. There you can compare a run with
 the one before, leave notes, and keep before-and-after evidence of a change.

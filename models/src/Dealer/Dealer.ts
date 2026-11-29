@@ -9,7 +9,7 @@ import { GameModule } from './GameModule';
  * The {@link Dealer} orchestrates a room's {@link Table} and the game played at
  * it. It executes commands, applies events, fires automatic triggers, and
  * broadcasts updates. The game itself plugs in through a {@link GameModule}
- * (Meridian's is `Meridian.MERIDIAN_GAME`).
+ * (AXIS's is `Axis.AXIS_GAME`).
  *
  * @typeParam S the game's state
  * @typeParam E the game's events

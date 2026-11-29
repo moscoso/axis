@@ -1,12 +1,12 @@
 // Finds the game positions the screenshots are taken in, by playing seeded
 // bot games with the real engine (`axis-models`, built to models/dist). Each
 // position is a seed, the options and the actions that reach it, which the
-// page replays with `MeridianController.openPlaytest`. The same seeds always
+// page replays with `GameController.openPlaytest`. The same seeds always
 // give the same positions.
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { Meridian } = require('axis-models');
+const { Axis } = require('axis-models');
 
 /** A small seeded random source, so bot games repeat. */
 function mulberry32(seed) {
@@ -25,26 +25,26 @@ export function kindsOf(s) {
     const kinds = new Set();
     // The action types name the moves; only a Cast needs mapping to the HUD's name.
     const KIND = { 'cast-rune': 'rune', 'cast-gem': 'gem', evolve: 'evolve', attack: 'attack', warp: 'warp', pull: 'pull' };
-    for (const a of Meridian.legalActions(s)) if (KIND[a.type]) kinds.add(KIND[a.type]);
+    for (const a of Axis.legalActions(s)) if (KIND[a.type]) kinds.add(KIND[a.type]);
     return kinds;
 }
 
-const held = s => Meridian.heldDice(s, s.turn);
+const held = s => Axis.heldDice(s, s.turn);
 const pairs = s => {
     const h = held(s);
-    return h.length === 2 && !!Meridian.pairOf(h[0].face, h[1].face);
+    return h.length === 2 && !!Axis.pairOf(h[0].face, h[1].face);
 };
 const acting = s => s.phase === 'act';
 
 /** Every state of one bot game, with the actions between them. */
 function playOut(seed, options) {
     const rng = mulberry32(seed);
-    let s = Meridian.createGame(seed, options);
+    let s = Axis.createGame(seed, options);
     const states = [s];
     const actions = [];
     for (let i = 0; i < 2000 && s.phase !== 'game-over'; i++) {
-        const a = Meridian.chooseBotAction(s, rng);
-        s = Meridian.applyAction(s, a);
+        const a = Axis.chooseBotAction(s, rng);
+        s = Axis.applyAction(s, a);
         actions.push(a);
         states.push(s);
     }
@@ -80,7 +80,7 @@ const WANTED = [
  * replay it ({ seed, options, actions, human }) and a few facts for its caption.
  */
 export function findPositions({ options = {}, maxSeeds = 400 } = {}) {
-    const opts = { ...Meridian.PRESETS['v3.8'], ...options };
+    const opts = { ...Axis.PRESETS['v3.8'], ...options };
     const found = new Map();
     const best = new Map();
     for (let seed = 1; seed <= maxSeeds && found.size < WANTED.length; seed++) {
@@ -117,7 +117,7 @@ export function findPositions({ options = {}, maxSeeds = 400 } = {}) {
             facts: {
                 cycle: s.cycle,
                 phase: s.phase,
-                force: Meridian.forceText(s.force),
+                force: Axis.forceText(s.force),
                 held: s.phase === 'act' ? held(s).map(d => d.face) : [],
                 moves: s.phase === 'act' ? [...kindsOf(s)] : [],
             },

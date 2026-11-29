@@ -25,7 +25,7 @@
     --color-water: #6abeff;
 
     /*
-     * The 3D Meridian HUD's colors, read through `_meridian-hud.scss`: the
+     * The 3D AXIS HUD's colors, read through `_hud.scss`: the
      * celestial look (dark glass, a thin metal edge, gold accents). A theme
      * overrides them below.
      */
@@ -56,7 +56,7 @@
 }
 
 /*
- * The Abyss theme of 3D Meridian (set on the document while that page shows
+ * The Abyss theme of 3D AXIS (set on the document while that page shows
  * it): a deep-sea station's HUD, teal glass with cyan edges and amber accents.
  */
 [data-theme='abyss'] {

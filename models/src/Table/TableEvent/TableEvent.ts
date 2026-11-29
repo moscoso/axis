@@ -1,6 +1,6 @@
 import { AppEvent, User, UserID } from '@moscoso/models';
 import { PlayerSide } from '../../Player/Player';
-import type { Options } from '../../Meridian/types';
+import type { Options } from '../../Axis/types';
 import { SidePreference } from '../Table';
 
 export const TABLE_EVENT_TYPES = [
@@ -28,7 +28,7 @@ type GameRecordedPayload = {
 	lightId: UserID;
 	darkId: UserID;
 	winner: PlayerSide | 'draw' | null;
-	/** The game's own win reason, e.g. Meridian's `'forcebreak'`, `'atommate'` or `'atoms'`. */
+	/** The game's own win reason, e.g. AXIS's `'forcebreak'`, `'atommate'` or `'atoms'`. */
 	reason: string | null;
 };
 export class GameRecorded extends TableEvents<GameRecordedPayload> {

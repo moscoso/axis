@@ -21,7 +21,7 @@ export interface GameResult {
  * @typeParam C the game's commands
  */
 export interface GameModule<S, E extends AppEvent<string, any>, C extends Command<any, any>> {
-	/** Names the game in rooms and on the wire, e.g. `'axis'` or `'meridian'`. */
+	/** Names the game in rooms and on the wire, e.g. `'axis'` or `'axis'`. */
 	readonly kind: string;
 	readonly initState: S;
 	readonly reducer: (event: E, state: S) => S;

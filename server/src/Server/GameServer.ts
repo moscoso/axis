@@ -6,7 +6,7 @@ import { index as routes } from './routes';
 import { Dealer } from 'axis-models';
 import { ClientToServerEvents, InterServerEvents, ServerToClientEvents } from './SocketEvents';
 import { SocketEventController } from './controllers/SocketEventController';
-import { MeridianBotRunner } from './MeridianBotRunner';
+import { BotRunner } from './BotRunner';
 import { GAME_KINDS, GameKind } from './rooms';
 import { roomCode } from './identity';
 
@@ -24,10 +24,10 @@ export class GameServer {
 	private socketServer: Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents>;
 
 	public dealerMap: Map<RoomID, RoomDealer> = new Map();
-	public botRunners: Map<RoomID, MeridianBotRunner> = new Map();
+	public botRunners: Map<RoomID, BotRunner> = new Map();
 	public connections: Set<Socket> = new Set();
 
-	/** How long server bots wait before moving in Meridian rooms, so humans can follow. */
+	/** How long server bots wait before moving in AXIS rooms, so humans can follow. */
 	public botDelayMs = 600;
 
 	private constructor() {
@@ -37,7 +37,7 @@ export class GameServer {
 		this.socketServer = this.createSockets(this.httpServer);
 		GameServer.instance = this;
 
-		this.openRoom('meridian', 'meridian');
+		this.openRoom('axis', 'axis');
 	}
 
 	/**
@@ -55,7 +55,7 @@ export class GameServer {
 		}
 		const dealer = new Dealer(roomId, this.getSocketServer(), GAME_KINDS[kind]);
 		this.dealerMap.set(roomId, dealer);
-		this.botRunners.set(roomId, new MeridianBotRunner(dealer, this.botDelayMs));
+		this.botRunners.set(roomId, new BotRunner(dealer, this.botDelayMs));
 		return dealer;
 	}
 

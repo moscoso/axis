@@ -1,5 +1,5 @@
 import { Server, Socket } from 'socket.io';
-import { Meridian, tableCommand } from 'axis-models';
+import { Axis, tableCommand } from 'axis-models';
 import { GameServer, RoomDealer } from '../GameServer';
 import { playerFor } from '../identity';
 import { ActionController, playerOf } from './ActionController';
@@ -45,13 +45,13 @@ export class SocketEventController {
 		}
 		const server = GameServer.getInstance();
 		const roomID = server.newRoomCode();
-		const dealer = server.openRoom(roomID, 'meridian');
+		const dealer = server.openRoom(roomID, 'axis');
 		dealer.executeTableCommand(tableCommand('JoinTable', { table: dealer.tableState, user: player }));
 		const side = payload?.side;
 		if (side === 'light' || side === 'dark' || side === 'random') {
 			dealer.executeTableCommand(tableCommand('SelectSide', { table: dealer.tableState, userId: player.id, sidePreference: side }));
 		}
-		const options = Meridian.tableOptions(payload?.options);
+		const options = Axis.tableOptions(payload?.options);
 		if (Object.keys(options).length) dealer.executeTableCommand(tableCommand('SetOptions', { table: dealer.tableState, userId: player.id, options }));
 		socket.join(roomID);
 		SocketEventController.sendRoom(socket, roomID, dealer);

@@ -3,8 +3,8 @@ export * from './Dealer';
 export * from './Player';
 export * from './Utility';
 
-/** AXIS v19 (Meridian 4×4): the rules engine, its events and its online commands. */
-export * as Meridian from './Meridian';
-export type { Position } from './Meridian/types';
+/** AXIS: the rules engine, its events and its online commands. */
+export * as Axis from './Axis';
+export type { Position } from './Axis/types';
 
 export { ok, fail } from '@moscoso/models';

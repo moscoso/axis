@@ -1,8 +1,8 @@
-import { Meridian } from 'axis-models';
+import { Axis } from 'axis-models';
 
 /** The games a room can host, by the name clients use. */
 export const GAME_KINDS = {
-	meridian: Meridian.MERIDIAN_GAME
+	axis: Axis.AXIS_GAME
 } as const;
 
 export type GameKind = keyof typeof GAME_KINDS;

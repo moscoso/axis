@@ -172,9 +172,9 @@ function writeIndex(root) {
         .join('');
     fs.writeFileSync(
         path.join(root, 'index.html'),
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meridian UI evidence</title><style>${STYLE}</style></head><body>
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AXIS UI evidence</title><style>${STYLE}</style></head><body>
         <p><a href="../index.html">← Screenshot gallery</a></p>
-        <h1>Meridian UI evidence</h1>
+        <h1>AXIS UI evidence</h1>
         <p class="dim">Before-and-after shots of UI changes, newest first. Make a set with <code>npm run shots -- --evidence &lt;name&gt; --before</code>, change the code, then the same command with <code>--after</code>.</p>
         <div class="sets">${cards || '<p class="dim">No evidence yet.</p>'}</div></body></html>`
     );

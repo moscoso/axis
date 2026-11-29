@@ -1,0 +1,104 @@
+@use '../../hud' as hud;
+
+:host { display: block; }
+
+.panel {
+    @include hud.glass;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px 16px;
+    min-height: 0;
+    overflow-y: auto;
+    &.quiet { background: var(--hud-quiet); }
+}
+
+h3 {
+    @include hud.label;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    &::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: hud.$gold; }
+    &::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, hud.$gold-soft, transparent); }
+    &:not(:first-child) { margin-top: 8px; }
+}
+
+.note { margin: 0; font-size: 0.74rem; line-height: 1.4; color: hud.$dim; }
+
+.list { display: flex; flex-direction: column; gap: 6px; }
+// One expansion of the button mixin for every button here (it is large, and the stylesheet has a size budget).
+.choice, .swap, .target { @include hud.hud-btn; }
+// The staged draft pick, or the locked-in move's target.
+.choice.on, .target.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 18%, #{hud.$base}); box-shadow: 0 0 12px color-mix(in srgb, var(--el) 32%, transparent); }
+.choice {
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 6px 10px;
+    text-align: left;
+    // A move the chosen dice can't make: choosing it lets go of them.
+    &.dim { opacity: 0.5; }
+    small i { font-style: normal; color: hud.$ink; }
+    small.theirs { opacity: 0.75; }
+    .n {
+        margin-left: 4px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--el) 22%, transparent);
+        color: var(--el);
+        font-style: normal;
+        font-size: 0.68rem;
+    }
+}
+.glyph { flex: none; font-size: 26px; color: var(--el); }
+.text {
+    display: flex;
+    flex-direction: column;
+    b { font-size: 0.84rem; }
+}
+.text small, .target small { font-weight: 400; font-size: 0.68rem; letter-spacing: 0.02em; color: hud.$dim; }
+
+.die {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    p { margin: 0; }
+}
+.tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--el) 60%, transparent);
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--el) 30%, #{hud.$base}), var(--hud-deep) 75%);
+    color: var(--el);
+    font-size: 32px;
+    box-shadow: 0 0 18px color-mix(in srgb, var(--el) 25%, transparent);
+}
+.title { font-family: var(--font-display); font-size: 1rem; letter-spacing: 0.08em; margin-bottom: 4px !important; }
+.line { font-size: 0.76rem; line-height: 1.4; color: var(--hud-line); & + .line { margin-top: 3px !important; } b { font-weight: 700; } }
+.swap { align-self: flex-start; padding: 0 10px; font-size: 0.7rem; font-weight: 500; }
+
+// The named move's targets: a square each, with the dice it spends and what it does.
+.targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.target {
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 6px;
+    b { font: 700 0.9rem var(--font-display); color: var(--el); }
+    .faces { display: flex; gap: 2px; font-size: 16px; }
+}
+.alts { display: flex; flex-wrap: wrap; gap: 6px; }
+.move-title { margin: 0; font: 600 0.86rem var(--font-body); letter-spacing: 0.02em; }
+
+.track-row {
+    display: grid;
+    grid-template-columns: 46px 1fr auto;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 0.74rem;
+    span:first-child { color: var(--el); font-weight: 600; }
+}
+.at { font-size: 0.66rem; color: hud.$dim; white-space: nowrap; }
