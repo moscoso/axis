@@ -1,50 +1,38 @@
 import { Injectable } from '@angular/core';
-import {
-    createUserWithEmailAndPassword,
-    onAuthStateChanged,
-    sendPasswordResetEmail,
-    signInAnonymously,
-    signInWithEmailAndPassword,
-    signOut,
-    User,
-    UserCredential,
-} from 'firebase/auth';
+import type { User, UserCredential } from 'firebase/auth';
 import { Observable } from 'rxjs';
-import { firebaseAuth } from '../firebase';
+import { firebaseAuth, whenLoaded } from '../firebase';
 
-/** Service responsible for user authentication with Firebase. */
+/** Service responsible for user authentication with Firebase. Firebase loads on the first call. */
 @Injectable({ providedIn: 'root' })
 export class FireAuthService {
-    private readonly firebaseAuth = firebaseAuth();
-
     /** Observable of the currently signed-in user (or null). */
     getAuthState(): Observable<User | null> {
-        return new Observable<User | null>(subscriber =>
-            onAuthStateChanged(
-                this.firebaseAuth,
-                user => subscriber.next(user),
-                error => subscriber.error(error)
-            )
-        );
+        return whenLoaded(firebaseAuth, ([sdk, auth], next: (user: User | null) => void, error) => sdk.onAuthStateChanged(auth, next, error));
     }
 
-    createUserWithEmailAndPassword(email: string, password: string): Promise<UserCredential> {
-        return createUserWithEmailAndPassword(this.firebaseAuth, email, password);
+    async createUserWithEmailAndPassword(email: string, password: string): Promise<UserCredential> {
+        const [sdk, auth] = await firebaseAuth();
+        return sdk.createUserWithEmailAndPassword(auth, email, password);
     }
 
-    signInWithEmailAndPassword(email: string, password: string): Promise<UserCredential> {
-        return signInWithEmailAndPassword(this.firebaseAuth, email, password);
+    async signInWithEmailAndPassword(email: string, password: string): Promise<UserCredential> {
+        const [sdk, auth] = await firebaseAuth();
+        return sdk.signInWithEmailAndPassword(auth, email, password);
     }
 
-    signInAsGuest(): Promise<UserCredential> {
-        return signInAnonymously(this.firebaseAuth);
+    async signInAsGuest(): Promise<UserCredential> {
+        const [sdk, auth] = await firebaseAuth();
+        return sdk.signInAnonymously(auth);
     }
 
-    sendPasswordResetEmail(email: string): Promise<void> {
-        return sendPasswordResetEmail(this.firebaseAuth, email);
+    async sendPasswordResetEmail(email: string): Promise<void> {
+        const [sdk, auth] = await firebaseAuth();
+        return sdk.sendPasswordResetEmail(auth, email);
     }
 
-    signOut(): Promise<void> {
-        return signOut(this.firebaseAuth);
+    async signOut(): Promise<void> {
+        const [sdk, auth] = await firebaseAuth();
+        return sdk.signOut(auth);
     }
 }

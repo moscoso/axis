@@ -1,5 +1,5 @@
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
-import { UserInfo } from 'firebase/auth';
+import type { UserInfo } from 'firebase/auth';
 
 export const AuthApiActions = createActionGroup({
     source: 'Firebase Auth API',

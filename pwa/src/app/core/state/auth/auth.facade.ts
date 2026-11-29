@@ -1,7 +1,7 @@
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
-import { User, UserInfo } from 'firebase/auth';
+import type { User, UserInfo } from 'firebase/auth';
 import { firstValueFrom, Observable } from 'rxjs';
 import { distinctUntilChanged, first, map } from 'rxjs/operators';
 import { FireAuthService } from '../../firebase/auth/FireAuth.service';
