@@ -501,6 +501,11 @@ export class MeridianWorld {
         this.sound.setMuted(muted);
     }
 
+    /** Plays a sound cue from the HUD (the action button's activation); it respects mute. */
+    playCue(cue: SoundCue, options?: PlayOptions): void {
+        this.sound.play(cue, options);
+    }
+
     /** Whose win the win sound celebrates; null when both players are human. */
     setPerspective(humanSide: PlayerSide | null): void {
         this.humanSide = humanSide;

@@ -190,8 +190,7 @@ export class HudContextPanel {
 
     readonly hint = computed(() => {
         const staged = this.game.stagedMove();
-        if (staged?.kind === 'pull') return this.canHover ? 'Confirm below. Esc puts it down.' : 'Confirm below, or × to put it down.';
-        if (staged) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
+        if (staged) return this.canHover ? 'Ready: confirm with the action button or Enter. Esc puts it down.' : 'Ready: confirm with the action button.';
         if (!this.game.targets().size) return this.game.moveKind() ? 'No target for this move with these dice.' : '';
         // With nothing chosen no square is lit, but every one with a move still previews and plays.
         if (!this.game.marksAll()) return this.canHover ? 'Pick a move or a die to light its squares, or hover any square to preview it.' : 'Pick a move or a die to light its squares, or tap any square to preview it.';

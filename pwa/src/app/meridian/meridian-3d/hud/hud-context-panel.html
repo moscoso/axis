@@ -112,8 +112,11 @@
 
             <h3>Preview</h3>
             @if (preview(); as p) {
+                <!-- A staged move is named on the action button; a hovered one here. -->
                 @if (previewTitle(); as t) {
-                    <p class="move-title" [style.color]="t.color">{{ t.text }}</p>
+                    @if (!t.staged) {
+                        <p class="move-title" [style.color]="t.color">{{ t.text }}</p>
+                    }
                 }
                 <app-hud-move-summary [summary]="p"></app-hud-move-summary>
                 <ng-container *ngTemplateOutlet="track"></ng-container>

@@ -167,6 +167,15 @@ const cues = {
 			render(2.4, t => (t < 0.66 ? 0 : 0.8 * glass(130.8, BELL, t - 0.66, 0.004))),
 		), 0.7);
 	},
+	// The player commits a move: a low thump under a quick rising glass chord, released.
+	'commit': () => {
+		seed = 7777;
+		return normalize(mix(
+			render(0.22, t => 0.9 * sine(90 - 60 * t, t) * env(t, 0.002, 0.06)),
+			...[392, 587.3, 784].map((f, k) => render(0.8, t => (t < k * 0.035 ? 0 : 0.5 * glass(f, BOWL, t - k * 0.035, 0.004)))),
+			bandpass(render(0.3, t => 0.25 * noise() * env(t, 0.004, 0.06)), 1500, 6000),
+		), 0.6);
+	},
 };
 
 let total = 0;

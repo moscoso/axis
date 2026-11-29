@@ -22,6 +22,7 @@ export const SOUND_CUES = {
     'force-arrive': { file: 'force-arrive.wav', volume: 0.6, when: 'The marble settles on its notch: a deep chime.' },
     'force-shift': { file: 'force-shift.wav', volume: 0.55, when: 'A side takes the lead on the Force: the chord shifts.' },
     'force-victory': { file: 'force-victory.wav', volume: 0.7, when: 'The marble reaches an end (Forcebreak): a celestial crescendo.' },
+    'commit': { file: 'commit.wav', volume: 0.7, when: 'You commit a move with the action button (or Enter, or a second tap): an activation.' },
     'cycle-start': { file: 'cycle-start.wav', volume: 0.6, when: 'A new cycle begins.' },
     'win': { file: 'win.wav', volume: 0.7, when: 'You win (or anyone wins, in pass and play).' },
     'lose': { file: 'lose.wav', volume: 0.7, when: 'The bot wins, or a draw.' },

@@ -156,7 +156,7 @@ export function moveTitle(s: Meridian.State, move: Move): string {
 }
 
 /** What a piece's Evolve or Attack does to it. */
-const MARK_RESULT: Partial<Record<Mark, string>> = {
+export const MARK_RESULT: Partial<Record<Mark, string>> = {
     'evolve-rune': 'Rune → Gem',
     'evolve-gem': 'Gem → Atom',
     'attack-atom': 'Atom → Gem',

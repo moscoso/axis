@@ -158,6 +158,13 @@ export class MeridianController {
     /** The die being dragged: a pool die in the draft, a die in hand when acting. */
     readonly dragDie = signal<number | null>(null);
 
+    /**
+     * Counts the player's commits of a staged move or draft pick, whichever
+     * way they confirmed it (the action button, Enter, a second tap), with
+     * whether it won the game: the action button and the scene answer it.
+     */
+    readonly released = signal<{ count: number; win: boolean }>({ count: 0, win: false });
+
     /** True while a view is still animating the latest change. */
     readonly busy = signal(false);
     /** How long the bot waits before moving, once nothing is animating. */
@@ -357,7 +364,9 @@ export class MeridianController {
         const map = new Map<number, Move[]>();
         if (!s) return map;
         for (const m of s.phase === 'draft' ? this.draftMoves() : this.candidates()) {
-            const k = cellKey(m.target!);
+            // A Pull has no square (a pool die's moves include its Pulls).
+            if (!m.target) continue;
+            const k = cellKey(m.target);
             const list = map.get(k);
             if (list) list.push(m);
             else map.set(k, [m]);
@@ -542,7 +551,7 @@ export class MeridianController {
         if (this.dragDie() !== null) return `${who}: drop it on a lit square to make that move.`;
         const staged = this.stagedMove();
         if (staged) {
-            return `${who}: ${moveTitle(s, staged)} with ${diceText(s, staged)}. Confirm it, or pick another move.`;
+            return `${who}: ${moveTitle(s, staged)} with ${diceText(s, staged)} is ready. Confirm it, or pick another move.`;
         }
         const kind = this.moveKind();
         const pair = this.selectedPair();
@@ -694,8 +703,13 @@ export class MeridianController {
 
     /** Makes the staged move or draft pick. */
     confirm(): void {
+        const s = this.state();
         const a = this.stagedMove()?.action ?? this.stagedDraft();
-        if (a) this.commit(a);
+        if (!s || !a) return;
+        const after = this.preview();
+        const win = !!after && after.phase === 'game-over' && after.winner === s.turn;
+        this.released.update(r => ({ count: r.count + 1, win }));
+        this.commit(a);
     }
 
     /**

@@ -4,6 +4,7 @@ import { MeridianController } from '../../meridian.controller';
 import { MOVE_ICON, MOVE_MARK, MOVE_NAME, MOVE_SHORT } from '../../meridian-moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
+import { HudPrimaryAction } from './hud-primary-action';
 import { faceColor, ICON } from './hud-text';
 
 /**
@@ -13,15 +14,15 @@ import { faceColor, ICON } from './hud-text';
  * and a tap stages it as the pick. In the act phase, a chip per move by name
  * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets;
  * pointing at one previews its first target, as pointing at a square does.
- * Then the context button: it confirms the staged move or pick, or else
- * offers a Pull. Pointing at the Pull previews its Force move. On phones the
- * bar keeps one row of controls: while something is staged only its Confirm
- * (and ×) show, with a short label, since the prompt already names it.
+ * Then the Pull button; pointing at it previews its Force move. Moves are
+ * committed with the primary action button, on the right on wide screens;
+ * on phones it takes the bar's row of controls (with ×) while something is
+ * staged.
  */
 @Component({
     selector: 'app-hud-action-bar',
     standalone: true,
-    imports: [HudFace],
+    imports: [HudFace, HudPrimaryAction],
     template: `
         <div class="bar" [attr.data-side]="barSide()" [class.live]="!!barSide()">
             <div class="head">
@@ -79,27 +80,31 @@ import { faceColor, ICON } from './hud-text';
                         </div>
                     }
                     @if (context(); as c) {
-                        <div class="context-row">
-                            @if (c.mode === 'confirm') {
+                        @if (c.mode === 'pull') {
+                            <div class="context-row">
+                                <button
+                                    type="button"
+                                    class="btn context"
+                                    [style.--el]="c.color"
+                                    [attr.aria-label]="c.label"
+                                    (click)="game.onContext()"
+                                    (mouseenter)="peekPull(true)"
+                                    (focus)="peekPull(true)"
+                                    (mouseleave)="peekPull(false)"
+                                    (blur)="peekPull(false)">
+                                    <span class="material-symbols-outlined" aria-hidden="true">call_received</span>
+                                    {{ narrow() ? c.short : c.label }}
+                                </button>
+                            </div>
+                        } @else if (narrow()) {
+                            <!-- On a phone the action button sits here, with × to put the move down. -->
+                            <div class="context-row">
                                 <button type="button" class="btn back" aria-label="Put the move down" title="Put the move down (Esc)" (click)="game.back()">
                                     <span class="material-symbols-outlined" aria-hidden="true">close</span>
                                 </button>
-                            }
-                            <button
-                                type="button"
-                                class="btn context"
-                                [class.confirm]="c.mode === 'confirm'"
-                                [style.--el]="c.color"
-                                [attr.aria-label]="c.label"
-                                (click)="game.onContext()"
-                                (mouseenter)="peekPull(true)"
-                                (focus)="peekPull(true)"
-                                (mouseleave)="peekPull(false)"
-                                (blur)="peekPull(false)">
-                                <span class="material-symbols-outlined" aria-hidden="true">{{ c.mode === 'confirm' ? 'check' : 'call_received' }}</span>
-                                {{ narrow() ? c.short : c.label }}
-                            </button>
-                        </div>
+                                <app-hud-primary-action [compact]="true" [fast]="fast()" style="flex: 1; min-width: 0"></app-hud-primary-action>
+                            </div>
+                        }
                     }
                 </div>
             }
@@ -112,6 +117,8 @@ export class HudActionBar {
     readonly game = inject(MeridianController);
     /** What the scene is animating, said while it's busy. */
     readonly narration = input('');
+    /** Fast mode, for the action button's animations. */
+    readonly fast = input(false);
 
     readonly icon = ICON;
     readonly faceColor = faceColor;

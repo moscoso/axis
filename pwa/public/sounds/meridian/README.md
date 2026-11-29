@@ -31,6 +31,7 @@ fine; volume per cue is set in `sound.ts`.
 | `force-arrive.wav` | The marble settles on its notch | A deep, soft bell |
 | `force-shift.wav` | A side takes the lead on the Force | One glass chord gives way to another |
 | `force-victory.wav` | The marble reaches an end (Forcebreak) | A rising arpeggio over a shimmering swell, ending on a low bell |
+| `commit.wav` | You commit a move (the action button, Enter, or a second tap) | A low thump under a quick rising glass chord; brighter for a winning move |
 | `cycle-start.wav` | A new cycle begins | |
 | `win.wav` | You win (or anyone wins, in pass and play) | |
 | `lose.wav` | The bot wins, or a draw | |

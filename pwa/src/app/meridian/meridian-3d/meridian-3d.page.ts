@@ -5,7 +5,9 @@ import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
 import { MeridianPlayerPanel } from '../meridian-player-panel/meridian-player-panel';
 import { HudActionBar } from './hud/hud-action-bar';
 import { HudContextPanel } from './hud/hud-context-panel';
-import { HudForceDebug } from './hud/hud-force-debug';
+import { HudDebugPanel } from './hud/hud-debug-panel';
+import { HudPrimaryAction } from './hud/hud-primary-action';
+import { ActionButtonTuning, actionButtonTuning } from './world/action-button-tuning';
 import { HudLog } from './hud/hud-log';
 import { HudMoveSummary } from './hud/hud-move-summary';
 import { summarize } from './hud/hud-text';
@@ -49,11 +51,19 @@ const store = (key: string, value: string): void => {
         HudContextPanel,
         HudLog,
         HudMoveSummary,
-        HudForceDebug,
+        HudDebugPanel,
+        HudPrimaryAction,
     ],
     providers: [MeridianController],
     templateUrl: './meridian-3d.page.html',
-    host: { '(document:keydown)': 'onKey($event)' },
+    host: {
+        '(document:keydown)': 'onKey($event)',
+        // The action button's place and size, for its dock and for the panels that make room for it.
+        '[style.--pab-y]': 'button().y',
+        '[style.--pab-dx]': 'button().dx + "px"',
+        '[style.--pab-w]': 'button().width + "px"',
+        '[style.--pab-h]': 'button().height + "px"',
+    },
     styleUrls: ['./meridian-3d.page.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -72,6 +82,8 @@ export class Meridian3dPage {
     readonly narrow = signal(false);
     /** The Force track's debug panel: ` toggles it, and ?debug opens it. */
     readonly debugOpen = signal(new URLSearchParams(location.search).has('debug'));
+    /** The action button's tuning (the debug panel changes it live). */
+    readonly button = signal<ActionButtonTuning>({ ...actionButtonTuning.value });
 
     /**
      * The cards follow the table: Light's rack is always on the near side and
@@ -94,7 +106,9 @@ export class Meridian3dPage {
         // On a phone the open log covers the board, so it always starts closed there.
         if (media.matches) this.logOpen.set(false);
         media.addEventListener('change', update);
+        const offButton = actionButtonTuning.subscribe(t => this.button.set({ ...t }));
         inject(DestroyRef).onDestroy(() => {
+            offButton();
             media.removeEventListener('change', update);
             clearTimeout(this.bannerTimer);
         });
@@ -102,14 +116,17 @@ export class Meridian3dPage {
 
     /**
      * Esc steps back (the staged move, then the move named, then the dice);
-     * Enter confirms the staged move when no button has the focus.
+     * Enter confirms the staged move or draft pick when no button has the
+     * focus (a focused button takes Enter itself); \` opens the debug panel
+     * unless you are typing.
      */
     onKey(e: KeyboardEvent): void {
         if (this.game.setupOpen() || this.game.rulesOpen() || this.game.playtestsOpen()) return;
-        const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, button, [contenteditable]');
-        if (e.key === '`' && !typing) this.debugOpen.update(open => !open);
+        const field = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]');
+        const typing = field || (e.target instanceof HTMLElement && e.target.closest('button'));
+        if (e.key === '`' && !field) this.debugOpen.update(open => !open);
         else if (e.key === 'Escape') this.game.back();
-        else if (e.key === 'Enter' && !typing && this.game.stagedMove()) {
+        else if (e.key === 'Enter' && !typing && (this.game.stagedMove() || this.game.stagedDraft())) {
             e.preventDefault();
             this.game.confirm();
         }

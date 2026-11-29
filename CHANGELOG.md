@@ -10,6 +10,44 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Playing: the action button
+
+- **One place to commit.** A large action button on the right of the screen
+  holds whatever you are about to do. It sits about halfway down, between
+  the side panel and the log, and stays in the same place all game.
+  - It names the move with its main consequence: "CAST RUNE · B3 · Air",
+    "ATTACK · C2 · +1 Force", "WARP · A4 · +3 Force", "PULL · +2 Force ·
+    both dice", "DRAFT DIE · Water".
+  - Its numbers come from the engine's preview of the move.
+  - A move that wins says "CLAIM VICTORY · Forcebreak" in gold.
+  - With nothing chosen it reads "SELECT A MOVE", dimmed. On the other
+    side's turn it reads "DARK'S TURN · Opponent acting…".
+- **It feels like a mechanism.** The housing is obsidian in a beveled gold
+  trim.
+  - When a move is ready, its inner edge and a slow crystalline energy light
+    in the move's color: the element for a Cast or a draft.
+  - Pointing at it builds the energy; pressing it sinks it.
+  - Committing releases a ring of light and plays a new activation sound
+    (`commit.wav`), brighter for a winning move.
+  - Fast mode, mute and reduced motion are respected.
+- **Commit with the button, Enter, or a second tap on the square;** all
+  three play the same release. Esc, or "Cancel" under the button, puts the
+  move down. A double click commits once. Pointing at moves never commits
+  them.
+- **The bar and side panel say less.** The bar's Confirm button is gone:
+  the bar keeps the moves and the Pull. The side panel no longer repeats
+  the locked-in move's name.
+- **On a phone** the button sits in the action bar, at a compact size, while
+  a move is locked in, with × beside it.
+- **Debug panel.** The \` panel now has two tabs: the Force track, and the
+  action button.
+  - The action button tab has its height on screen, nudge, width, height,
+    glow, type size, animation length and accent colors.
+  - It also has a sample state (ready, victory, idle, waiting) to tune
+    without playing to it.
+- Fixed: pointing at a pool die in the draft could throw an error in the
+  console, from the die's Pulls (they have no square).
+
 ### Rules (v3.10)
 
 The [v3.10 rulebook](./docs/AXIS_Rulebook_v3.10.md) has the full rules and bot

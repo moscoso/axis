@@ -525,7 +525,8 @@ async function inPage({ cmd, position, state, top }) {
             const b = screen(next);
             return { x: Math.round(a.x), y: Math.round(a.y), pitch: Math.round(Math.hypot(a.x - b.x, a.y - b.y)) };
         };
-        return { prompt: text('app-hud-action-bar .prompt'), button: text('app-hud-action-bar .context'), focus: focusOf() };
+        // The action button names the staged move; otherwise the bar's Pull button.
+        return { prompt: text('app-hud-action-bar .prompt'), button: text('app-hud-primary-action .pab') || text('app-hud-action-bar .context'), focus: focusOf() };
     }
     return null;
 }

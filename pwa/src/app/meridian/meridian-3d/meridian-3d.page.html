@@ -36,12 +36,17 @@
 
     <div class="slot" #slot></div>
 
+    <!-- The primary action button: on wide screens, its own dock on the right; on phones it sits in the action bar. -->
+    @if (game.state() && !narrow()) {
+        <app-hud-primary-action class="primary" [fast]="fast()"></app-hud-primary-action>
+    }
+
     @if (preview(); as p) {
         <app-hud-move-summary class="float" [summary]="p"></app-hud-move-summary>
     }
 
     <div class="bottom">
-        <app-hud-action-bar [narration]="narration()"></app-hud-action-bar>
+        <app-hud-action-bar [narration]="narration()" [fast]="fast()"></app-hud-action-bar>
     </div>
 
     @if (banner(); as b) {
@@ -62,7 +67,7 @@
 </div>
 
 @if (debugOpen()) {
-    <app-hud-force-debug (closed)="debugOpen.set(false)"></app-hud-force-debug>
+    <app-hud-debug-panel (closed)="debugOpen.set(false)"></app-hud-debug-panel>
 }
 
 <app-meridian-dialogs></app-meridian-dialogs>

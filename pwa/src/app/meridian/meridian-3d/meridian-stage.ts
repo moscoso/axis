@@ -11,6 +11,7 @@ import {
     NgZone,
     output,
     signal,
+    untracked,
     viewChild,
 } from '@angular/core';
 import { Position } from 'axis-models';
@@ -222,6 +223,11 @@ export class MeridianStage {
             const busy = this.game.busy();
             if (!this.ready() || busy) return;
             this.world?.setActiveSide(s && s.phase !== 'game-over' ? s.turn : null);
+        });
+        effect(() => {
+            // The player commits a move: the action button's activation sound (brighter for a winning move).
+            const released = this.game.released();
+            if (released.count && this.ready()) untracked(() => this.world?.playCue('commit', { rate: released.win ? 1.2 : 1, volume: released.win ? 1 : 0.85 }));
         });
         effect(() => {
             const muted = this.muted();
