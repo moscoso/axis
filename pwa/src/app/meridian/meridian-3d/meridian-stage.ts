@@ -142,6 +142,7 @@ export class MeridianStage {
             clickableDice,
             litDice: [...g.litDice()],
             draft: s?.phase === 'draft' && g.draftDie() ? { side: s.turn, dieId: g.draftDie()!.id } : null,
+            pullDrop: s && g.dragPull() ? s.turn : null,
             preview:
                 s && action && preview
                     ? {
@@ -186,6 +187,7 @@ export class MeridianStage {
                         hoverDie: id => this.onHoverDie(id),
                         dragStart: id => this.game.startDrag(id),
                         dragEnd: (p, onTray, onForce) => this.game.dropDie(p, onTray, onForce),
+                        dragOverForce: over => this.game.dragOverForce.set(over),
                         tapForce: () => this.game.onForceTrack(),
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),

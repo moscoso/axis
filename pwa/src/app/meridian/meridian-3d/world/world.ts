@@ -36,6 +36,8 @@ export interface WorldCallbacks {
     dragStart(dieId: number): boolean;
     /** The dragged die is let go over `position` (null: off the board); `onTray` over the dice tray, `onForce` over the Force track. */
     dragEnd(position: Position | null, onTray: boolean, onForce: boolean): void;
+    /** While a die is dragged: whether it is held over the Force track. */
+    dragOverForce(over: boolean): void;
     /** A tap or click on the Force track (a Pull). */
     tapForce(): void;
     /** A short line describing what is being animated ('' when idle). */
@@ -100,6 +102,8 @@ export interface Interaction {
      * is the bright guide; the squares it could play are only a faint hint.
      */
     draft?: { side: PlayerSide; dieId: number } | null;
+    /** While a die that can Pull is dragged: the side pulling. The Force track is a drop target. */
+    pullDrop?: PlayerSide | null;
 }
 
 const key = (p: Position) => p.row * 4 + p.col;
@@ -390,6 +394,8 @@ export class MeridianWorld {
     private press: { dieId: number; x: number; y: number } | null = null;
     /** The die being dragged. */
     private dragging: number | null = null;
+    /** The dragged die is held over the Force track. */
+    private dragOverForce = false;
     private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DRAG_Y);
     private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     private readonly dragPoint = new THREE.Vector3();
@@ -833,6 +839,13 @@ export class MeridianWorld {
             this.hoverKey = k;
             this.callbacks.hoverCell(cell);
         }
+        // Over the Force track, a die that can Pull would Pull.
+        const onForce = this.shown?.phase === 'act' && this.overForce();
+        if (onForce !== this.dragOverForce) {
+            this.dragOverForce = onForce;
+            this.callbacks.dragOverForce(onForce);
+            this.showPullDrop();
+        }
     }
 
     private readonly onPointerMove = (e: PointerEvent) => {
@@ -877,9 +890,26 @@ export class MeridianWorld {
         this.press = die !== null && this.interaction?.clickableDice.has(die) ? { dieId: die, x: e.clientX, y: e.clientY } : null;
     };
 
-    /** Whether the raycaster's current ray (set by `pick` or `cellUnder`) meets the Force track. */
+    /**
+     * Whether the raycaster's current ray (set by `pick` or `cellUnder`)
+     * meets the Force track before the board. Only what is drawn counts: the
+     * preview's ghost marble and label wait hidden at the origin, mid-board,
+     * until their first preview, and a ray still meets hidden things.
+     */
     private overForce(): boolean {
-        return this.raycaster.intersectObject(this.force.group, true).length > 0;
+        const hit = this.raycaster.intersectObject(this.force.group, true).find(h => {
+            for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
+            return true;
+        });
+        if (!hit) return false;
+        const tile = this.raycaster.intersectObjects(this.board.tiles, false)[0];
+        return !tile || hit.distance < tile.distance;
+    }
+
+    /** The Force track as a drop target: outlined while a die that can Pull is dragged, bright while it is held over the track. */
+    private showPullDrop(): void {
+        const side = this.interaction?.pullDrop ?? null;
+        this.force.setDropTarget(side && this.dragging !== null ? (this.dragOverForce ? 2 : 1) : 0, side);
     }
 
     /** Ends a drag: lets the die go and tells the controller where (a cancelled drag drops nowhere). */
@@ -888,6 +918,8 @@ export class MeridianWorld {
         const onForce = !!e && this.overForce();
         const onTray = e ? this.overTray(e) : true;
         this.dragging = null;
+        this.dragOverForce = false;
+        this.showPullDrop();
         this.press = null;
         this.pointerDown = null;
         this.dice.setDrag(null);
@@ -944,6 +976,7 @@ export class MeridianWorld {
         this.board.setArmed(interaction.armed);
         this.board.setHint(!!interaction.draft);
         this.dice.setDraftGuide(interaction.draft ?? null);
+        this.showPullDrop();
         const consumed = interaction.preview?.consumed;
         this.atoms.setWarps(interaction.warps ?? NO_KEYS, consumed ? key(consumed) : null);
         // A chime as a die lights up, higher when it makes a pair.

@@ -157,6 +157,8 @@ export class MeridianController {
     readonly peekDie = signal<number | null>(null);
     /** The die being dragged: a pool die in the draft, a die in hand when acting. */
     readonly dragDie = signal<number | null>(null);
+    /** While a die is dragged: the pointer is over the Force track, where letting go Pulls. */
+    readonly dragOverForce = signal(false);
 
     /**
      * Counts the player's commits of a staged move or draft pick, whichever
@@ -437,8 +439,24 @@ export class MeridianController {
         return [...list].sort((a, b) => compareMoves(s, a, b) || reading(a) - reading(b))[0] ?? null;
     });
 
+    /**
+     * The Pull a dragged die makes if it is let go on the Force track: with
+     * both chosen dice when it is one of them, else with itself alone.
+     */
+    readonly dragPull = computed<Move | null>(() => {
+        const id = this.dragDie();
+        const s = this.state();
+        if (id === null || !s || s.phase !== 'act') return null;
+        const chosen = this.chosenHeld();
+        const both = chosen.length === 2 && chosen.some(d => d.id === id);
+        return this.pullMoves().find(m => (both ? m.dice.length === 2 : m.dice.length === 1 && m.dice[0] === id)) ?? null;
+    });
+
     /** The move the hovered square (or button, or move name) would make, if it makes one. */
     readonly hoveredAction = computed<Meridian.Action | null>(() => {
+        // A die held over the Force track previews the Pull it would make there.
+        const pull = this.dragOverForce() ? this.dragPull() : null;
+        if (pull) return pull.action;
         const move = this.hoveredMove();
         if (move && this.moves().some(m => m.id === moveId(move))) return move;
         const h = this.hovered();
@@ -548,7 +566,11 @@ export class MeridianController {
      * chosen (what they do), or nothing yet (pick a move).
      */
     private actPrompt(s: Meridian.State, who: string): string {
-        if (this.dragDie() !== null) return `${who}: drop it on a lit square to make that move.`;
+        if (this.dragDie() !== null) {
+            const pull = this.dragPull();
+            if (pull && this.dragOverForce()) return `${who}: let go to ${moveTitle(s, pull).replace(' · ', ' ')} with ${diceText(s, pull)}.`;
+            return pull ? `${who}: drop it on a lit square to make that move, or on the Force track to Pull.` : `${who}: drop it on a lit square to make that move.`;
+        }
         const staged = this.stagedMove();
         if (staged) {
             return `${who}: ${moveTitle(s, staged)} with ${diceText(s, staged)} is ready. Confirm it, or pick another move.`;
@@ -621,6 +643,7 @@ export class MeridianController {
         this.staged.set(null);
         this.hoveredMove.set(null);
         this.peekDie.set(null);
+        this.dragOverForce.set(false);
         this.dragDie.set(dieId);
         return true;
     }
@@ -636,9 +659,9 @@ export class MeridianController {
         const s = this.state();
         if (id === null || !s) return;
         // On the Force track a die Pulls (half of the two dice chosen: both Pull); on a lit square it makes that square's move.
-        const both = this.chosenHeld().length === 2 && this.chosenHeld().some(d => d.id === id);
-        const pull = onForce && s.phase === 'act' ? this.pullMoves().find(m => (both ? m.dice.length === 2 : m.dice.length === 1 && m.dice[0] === id)) : undefined;
+        const pull = onForce ? this.dragPull() : null;
         const move = pull ?? (pos && s.phase === 'act' ? this.squareMoves().get(cellKey(pos))?.[0] : undefined);
+        this.dragOverForce.set(false);
         this.dragDie.set(null);
         this.hovered.set(null);
         if (s.phase === 'draft') {
@@ -963,5 +986,6 @@ export class MeridianController {
         this.hoveredMove.set(null);
         this.peekDie.set(null);
         this.dragDie.set(null);
+        this.dragOverForce.set(false);
     }
 }

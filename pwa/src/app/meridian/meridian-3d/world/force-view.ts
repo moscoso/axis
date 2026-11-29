@@ -20,6 +20,7 @@ import { FORCE_EASINGS, FORCE_GEOMETRY_KEYS, forceTuning, ForceTuning } from './
 import { RIFT_X } from './layout';
 import { glowTexture } from './textures';
 import { Animator } from './tween';
+import { rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
 
 const SIDES = ['light', 'dark'] as const;
 
@@ -65,12 +66,10 @@ export class ForceView {
     private readonly marbleLight: THREE.PointLight;
     private readonly ghost: THREE.Mesh<THREE.SphereGeometry, MarbleMaterial>;
     private readonly ghostMat: MarbleMaterial;
-    private readonly ghostLabel: THREE.Sprite;
-    private readonly labelTextures = new Map<string, THREE.CanvasTexture>();
     private readonly emblems: Record<PlayerSide, Emblem>;
 
     private target = 8;
-    /** Whether the Force decides who leads (the lead rule), so a preview can say a move takes the lead. */
+    /** Whether the Force decides who leads (the lead rule), so the world can say when a side seizes it. */
     leadByForce = true;
     private value = 0;
     /** The marble's z, which leads `value` while it moves. */
@@ -89,6 +88,13 @@ export class ForceView {
     private readonly scratch = new THREE.Color();
     private readonly seatColor = new THREE.Color();
     private readonly unsubscribe: () => void;
+
+    /** The outline the track wears as a drop target, and how lit it is (0 none, 1 a target, 2 the die held over it). */
+    private readonly dropMat: THREE.ShaderMaterial & { uniforms: RibbonUniforms };
+    private dropOutline: THREE.Mesh | null = null;
+    private drop = 0;
+    private dropGoal = 0;
+    private dropSide: PlayerSide = 'light';
 
     constructor() {
         this.palettes = {
@@ -109,13 +115,11 @@ export class ForceView {
         this.ghost = marbleMesh(this.ghostMat);
         this.ghost.renderOrder = 5;
         this.ghost.visible = false;
-        this.ghostLabel = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
-        this.ghostLabel.renderOrder = 21;
-        this.ghostLabel.visible = false;
-        this.group.add(this.ghost, this.ghostLabel);
+        this.group.add(this.ghost);
 
         this.emblems = { light: this.emblem('light'), dark: this.emblem('dark') };
         this.lean.copy(NEUTRAL_PALETTE.rim);
+        this.dropMat = ribbonMaterial('#ffffff', 0, 0.35, 0.35);
         this.build();
         this.unsubscribe = forceTuning.subscribe((tuning, changed) => this.retune(tuning, changed));
     }
@@ -155,6 +159,12 @@ export class ForceView {
         // The end plates, each with its side's name.
         const halfX = housingHalfX(w);
         const halfZ = housingHalfZ(l);
+        // The outline it wears as a drop target (a die that can Pull, dragged).
+        const outline = new THREE.Mesh(ribbonGeometry([rectLoop(cx, 0, halfX, halfZ)], { inset: -0.06, radius: 0.22, halfWidth: 0.06, y: TRACK_TOP + 0.012 }), this.dropMat);
+        outline.renderOrder = 6;
+        outline.visible = false;
+        this.dropOutline = outline;
+        this.built.add(outline);
         const z0 = l + 0.26;
         const z1 = halfZ - 0.1;
         this.built.add(endPlate(cx, halfX - 0.1, 'light', z0, z1), endPlate(cx, halfX - 0.1, 'dark', -z0, -z1));
@@ -312,67 +322,25 @@ export class ForceView {
     }
 
     /** Shows where a previewed move would take the Force (null: none); `side` is whose move it is. */
-    setPreview(value: number | null, side: PlayerSide | null = null): void {
-        if (value === this.value) value = null;
-        if (value === this.preview && side === this.previewSide) return;
-        this.preview = value;
-        this.previewSide = side;
-        if (value === null) {
-            this.ghostLabel.visible = false;
-            return;
-        }
-        const delta = Math.abs(value - this.value);
-        const wins = Math.abs(value) >= this.target;
-        const takes = this.leadByForce && Math.sign(value) !== Math.sign(this.value) && value !== 0;
-        const lines = [`+${delta} FORCE`];
-        if (wins) lines.push('FORCEBREAK');
-        else if (takes) lines.push('TAKES THE LEAD');
-        const mover = side ?? (value > this.value ? 'light' : 'dark');
-        const texture = this.labelTexture(lines, mover === 'light' ? this.tuning.lightColor : this.tuning.darkColor, wins);
-        this.ghostLabel.material.map = texture;
-        this.ghostLabel.material.needsUpdate = true;
-        const aspect = (texture.userData as { aspect: number }).aspect;
-        const h = lines.length > 1 ? 0.42 : 0.24;
-        this.ghostLabel.scale.set(h * aspect, h, 1);
-        this.ghostLabel.visible = true;
+    /**
+     * The track as a drop target while a die that can Pull is dragged: 1
+     * outlined in the puller's color, 2 bright (the die is held over it), 0
+     * not a target.
+     */
+    setDropTarget(level: number, side: PlayerSide | null): void {
+        this.dropGoal = level;
+        if (side) this.dropSide = side;
     }
 
-    private labelTexture(lines: string[], color: string, wins: boolean): THREE.CanvasTexture {
-        const id = `${lines.join('|')}${color}${wins}`;
-        const cached = this.labelTextures.get(id);
-        if (cached) return cached;
-        const lineH = 46;
-        const padX = 22;
-        const c = document.createElement('canvas');
-        const ctx = c.getContext('2d')!;
-        const font = (i: number) => `${i === 0 ? 800 : 700} ${i === 0 ? 34 : 24}px Orbitron, Oxanium, system-ui, sans-serif`;
-        let w = 0;
-        lines.forEach((t, i) => {
-            ctx.font = font(i);
-            w = Math.max(w, ctx.measureText(t).width);
-        });
-        c.width = Math.ceil(w + padX * 2);
-        c.height = lineH * lines.length + 16;
-        const r = 14;
-        ctx.fillStyle = wins ? 'rgba(30, 18, 8, 0.86)' : 'rgba(8, 9, 18, 0.82)';
-        ctx.strokeStyle = color;
-        ctx.lineWidth = wins ? 3 : 2;
-        ctx.beginPath();
-        ctx.roundRect(2, 2, c.width - 4, c.height - 4, r);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        lines.forEach((t, i) => {
-            ctx.font = font(i);
-            ctx.fillStyle = i === 0 ? '#ffffff' : color;
-            ctx.fillText(t, c.width / 2, 8 + lineH * (i + 0.5));
-        });
-        const texture = new THREE.CanvasTexture(c);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.userData = { aspect: c.width / c.height };
-        this.labelTextures.set(id, texture);
-        return texture;
+    /**
+     * Where a previewed move would take the Force (null: none): a ghost
+     * marble waits there. What it means is said by the status label beside
+     * the track (the HUD), not here, so nothing covers the ghost.
+     */
+    setPreview(value: number | null, side: PlayerSide | null = null): void {
+        if (value === this.value) value = null;
+        this.preview = value;
+        this.previewSide = side;
     }
 
     // ─── Moving ─────────────────────────────────────────────────────────────
@@ -524,6 +492,18 @@ export class ForceView {
             if (this.seats.instanceColor) this.seats.instanceColor.needsUpdate = true;
         }
 
+        // As a drop target: an outline in the puller's color, breathing; bright with the die over it.
+        this.drop += (this.dropGoal - this.drop) * Math.min(1, dt * 10);
+        if (this.dropOutline) {
+            const beat = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time.value * 5);
+            const d = this.dropMat.uniforms;
+            d.uColor.value.set(this.dropSide === 'light' ? t.lightColor : t.darkColor);
+            d.uIntensity.value = Math.min(1, this.drop) * (0.22 + 0.12 * beat) + Math.max(0, this.drop - 1) * 0.36;
+            d.uTime.value = this.time.value;
+            this.dropOutline.visible = this.drop > 0.01;
+        }
+        if (this.core) this.core.material.uniforms.uGlow.value = t.glow * (1 + 0.12 * this.drop);
+
         // The ghost marble at the preview's value.
         this.ghost.visible = this.preview !== null;
         if (this.preview !== null) {
@@ -542,7 +522,6 @@ export class ForceView {
             g.uOpacity.value = 0.75 + pulse * 0.25;
             // Its seat glows, so the landing notch reads even under the label.
             this.lightSeat(this.preview, 0.5 + pulse * 0.5);
-            this.ghostLabel.position.set(RIFT_X, TRACK_TOP + t.hoverHeight + r + 0.3, gz);
         }
 
         // The emblems: the leading side's glows, more as it nears its end.
@@ -566,8 +545,7 @@ export class ForceView {
     }
 
     dispose(): void {
+        this.dropMat.dispose();
         this.unsubscribe();
-        for (const t of this.labelTextures.values()) t.dispose();
-        this.labelTextures.clear();
     }
 }

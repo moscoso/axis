@@ -26,6 +26,18 @@ There are no releases yet, so entries are grouped by date. The format follows
   element's color, so you can see what each side has spent this cycle.
 - **The end of a cycle** draws the ghosts down into the racks, which flare
   as they take them in, ready for the next draft.
+- **Dragging to Pull.** While you drag a die that can Pull, the Force track
+  shows a faint outline in your color. Held over the track, the outline
+  firms up, the ghost marble shows where the Force would go, and the prompt
+  says what letting go does ("Let go to Pull +2 Force with both Wild dice").
+- **No label over the ghost marble.** A Force preview no longer floats
+  "+1 FORCE / TAKES THE LEAD" over the ghost marble, where it hid the
+  marble. The status label beside the track already says it.
+- **Fix: a Gem dragged to the middle of the board Pulled instead.** With two
+  dice chosen, letting one go on B3, C2 or the board's centre made a double
+  Pull. The drop counted as "on the Force track" because the track's hidden
+  preview marble waits at the board's centre until its first preview. Only
+  visible parts of the track, in front of the board, count now.
 
 ### Looks: the Abyss theme
 
