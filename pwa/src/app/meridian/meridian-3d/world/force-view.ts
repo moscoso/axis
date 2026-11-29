@@ -18,7 +18,7 @@ import {
 import { MarbleMaterial, marbleMaterial, marbleMesh, MarblePalette, NEUTRAL_PALETTE, palette } from './force-marble';
 import { buildHelix, Helix } from './force-helix';
 import { FORCE_EASINGS, FORCE_GEOMETRY_KEYS, forceTuning, ForceTuning } from './force-tuning';
-import { RIFT_X } from './layout';
+import { FORCE_X } from './layout';
 import { glowTexture } from './textures';
 import { Animator } from './tween';
 import { rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
@@ -164,7 +164,7 @@ export class ForceView {
         this.helix = null;
         const { trackWidth: w, trackDepth: depth, trimThickness: trim } = this.tuning;
         const l = this.half;
-        const cx = RIFT_X;
+        const cx = FORCE_X;
         this.built.add(buildHousing({ cx, w, l, depth, trim }));
 
         // The end plates, each with its side's name.
@@ -238,7 +238,7 @@ export class ForceView {
 
     /** The helix style: the stair in its double helix, the crowns at its ends, a seat on every step. */
     private buildHelix(): void {
-        const cx = RIFT_X;
+        const cx = FORCE_X;
         const helix = buildHelix(
             { cx, half: this.half, target: this.target, width: this.tuning.helixWidth, rise: this.tuning.stairRise, lightColor: this.tuning.lightColor, darkColor: this.tuning.darkColor },
             this.time
@@ -346,7 +346,7 @@ export class ForceView {
 
     /** The marble's centre: where energy flies to reach it. */
     orbPosition(out = new THREE.Vector3()): THREE.Vector3 {
-        return out.set(RIFT_X, this.restY(this.z) + this.lift, this.z);
+        return out.set(FORCE_X, this.restY(this.z) + this.lift, this.z);
     }
 
     /** A side's emblem, for effects at its end. */
@@ -356,12 +356,12 @@ export class ForceView {
 
     /** Where the status label hangs: just outside the housing's left edge, level with the marble. */
     statusAnchor(out: THREE.Vector3): THREE.Vector3 {
-        return out.set(RIFT_X - this.halfWidth() - 0.1, TRACK_TOP, this.z);
+        return out.set(FORCE_X - this.halfWidth() - 0.1, TRACK_TOP, this.z);
     }
 
     /** The far (Dark) end of the housing, above its top. */
     farAnchor(out: THREE.Vector3): THREE.Vector3 {
-        return out.set(RIFT_X - this.halfWidth(), TRACK_TOP + 0.1, this.helix ? -(this.helix.end + 0.55) : -housingHalfZ(this.half));
+        return out.set(FORCE_X - this.halfWidth(), TRACK_TOP + 0.1, this.helix ? -(this.helix.end + 0.55) : -housingHalfZ(this.half));
     }
 
     /** The track's half-width: the helix's lobes with their frame, or the channel's housing. */
@@ -491,7 +491,7 @@ export class ForceView {
         const bob = reducedMotion ? 0 : Math.sin(this.time.value * 1.7) * 0.018;
         const y = this.restY(this.z) + this.lift + bob;
         this.marble.scale.setScalar(r);
-        this.marble.position.set(RIFT_X, y, this.z);
+        this.marble.position.set(FORCE_X, y, this.z);
         const u = this.marbleMat.uniforms;
         u.uTime.value = this.time.value * t.swirlSpeed * 2;
         u.uCore.value = t.coreIntensity * (0.8 + energy * 1.1 + this.victory);
@@ -509,7 +509,7 @@ export class ForceView {
         this.halo.scale.setScalar(r * (3.4 + energy * 2.2 + this.flash * 1.5));
         this.halo.material.color.copy(this.lean).multiplyScalar((0.18 + energy * 0.3 + this.flash * 0.35) * t.glow);
         // A little of its light on the channel's walls (strong, it would glare off the glass floor).
-        this.marbleLight.position.set(RIFT_X, y + r * 0.6, this.z);
+        this.marbleLight.position.set(FORCE_X, y + r * 0.6, this.z);
         this.marbleLight.color.copy(this.lean);
         this.marbleLight.intensity = (0.22 + energy * 0.6 + this.flash * 0.5) * t.glow;
 
@@ -587,7 +587,7 @@ export class ForceView {
             const wins = Math.abs(this.preview) >= this.target;
             const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time.value * 4.5);
             this.ghost.scale.setScalar(r * (wins ? 1.08 + pulse * 0.06 : 1));
-            this.ghost.position.set(RIFT_X, this.restY(gz), gz);
+            this.ghost.position.set(FORCE_X, this.restY(gz), gz);
             const g = this.ghostMat.uniforms;
             g.uTime.value = this.time.value;
             g.uRim.value.set(mover === 'light' ? t.lightColor : t.darkColor).multiplyScalar(wins ? 2.4 : 1.7);

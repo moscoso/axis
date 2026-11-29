@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cellKey } from '../../meridian-moves';
 import { Meridian, PlayerSide } from 'axis-models';
 import { CELL, cellX, cellZ, TILE_TOP } from './layout';
 import { CRACK_COLOR } from './mark-colors';
@@ -132,7 +133,7 @@ export class CrackView {
         for (const row of board) {
             for (const cell of row) {
                 const p = cell.piece;
-                this.set(cell.position.row * 4 + cell.position.col, p?.cracks ?? 0, p ? Meridian.toughness(damage, p.tier) : 0, p?.owner ?? null, p?.tier ?? null);
+                this.set(cellKey(cell.position), p?.cracks ?? 0, p ? Meridian.toughness(damage, p.tier) : 0, p?.owner ?? null, p?.tier ?? null);
             }
         }
     }

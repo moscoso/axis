@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cellKey } from '../../meridian-moves';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Meridian, PlayerSide, Position } from 'axis-models';
 import { darkMetalMaterial, lightMetalMaterial } from './board-kit';
@@ -130,7 +131,7 @@ interface SideParts {
     perOrbit: THREE.InstancedMesh[];
     /** Instances written this frame. */
     count: number;
-    /** The square (row * 4 + col) each instance stands on, for picking. */
+    /** The square (`cellKey`) each instance stands on, for picking. */
     keys: Int8Array;
 }
 
@@ -439,7 +440,7 @@ export class AtomView {
             for (const cell of row) {
                 if (cell.piece?.tier !== 'atom') continue;
                 const { owner } = cell.piece;
-                const k = cell.position.row * 4 + cell.position.col;
+                const k = cellKey(cell.position);
                 keep.add(k);
                 const slot = this.slots.get(k);
                 if (slot && slot.owner !== owner) this.remove(k);
@@ -507,7 +508,7 @@ export class AtomView {
         return best ? { row: Math.floor(best.key / 4), col: best.key % 4 } : null;
     }
 
-    /** The squares (row * 4 + col) holding `side`'s Atoms. */
+    /** The squares (`cellKey`) holding `side`'s Atoms. */
     keysOf(side: PlayerSide): number[] {
         return this.list.filter(s => s.owner === side).map(s => s.key);
     }

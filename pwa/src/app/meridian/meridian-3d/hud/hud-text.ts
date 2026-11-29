@@ -93,7 +93,7 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
         ...gem,
         line(EVOLVE_COLOR, 'Evolve', `your Rune or Gem${where} one tier up, then it pulses as its new tier.`),
         o.damage === 'toughness'
-            ? line(ATTACK_COLOR, 'Attack', `any piece of theirs${where}: a hit for ${o.dieDamage ?? 1}. A Rune breaks; a Gem drops a tier after 2 hits, an Atom after 3 (cracks show how many it has taken).`)
+            ? line(ATTACK_COLOR, 'Attack', `any piece of theirs${where}: a hit for ${o.dieDamage ?? 1}. A Rune breaks; a Gem drops a tier after ${Meridian.toughness('toughness', 'gem')} hits, an Atom after ${Meridian.toughness('toughness', 'atom')} (cracks show how many it has taken).`)
             : line(ATTACK_COLOR, 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
         ...strike,
         ...warp,
@@ -131,7 +131,7 @@ export interface MoveSummary {
 /**
  * Summarizes the first decision in `events` (a `State.lastEvents`): what was
  * done and every consequence through to the next decision, including forced
- * picks, Passes and the end of the game. Null when no decision is in it (a
+ * picks and the end of the game. Null when no decision is in it (a
  * new game's opening roll).
  */
 export function summarize(events: readonly Meridian.MeridianEvent[] | undefined): MoveSummary | null {
@@ -201,7 +201,7 @@ export function summarize(events: readonly Meridian.MeridianEvent[] | undefined)
             case 'Pulse Fired': {
                 // How the rays ran through Atoms.
                 const rays = e.payload.rays ?? [];
-                const through = rays.reduce((n, r) => n + (r.end === 'edge' ? r.path.length : Math.max(0, r.path.length - 1)), 0);
+                const through = rays.reduce((n, r) => n + Meridian.atomsPassed(r), 0);
                 const blocked = rays.filter(r => r.end === 'blocked').length;
                 if (through) chips.push({ text: `Passes through ${through} Atom${through === 1 ? '' : 's'}`, color: sideColor(e.payload.player) });
                 if (blocked) chips.push({ text: `${blocked} ray${blocked === 1 ? '' : 's'} blocked by an Atom` });

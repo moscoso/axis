@@ -76,7 +76,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
     &.dim:not([aria-pressed='true']) { opacity: 0.45; }
 }
 
-// The context button: Pass in the Force's gold, or Confirm in the staged move's color.
+// The context button: a Pull in the Force's gold, or Confirm in the staged move's color.
 .context-row { display: flex; gap: 6px; }
 .context {
     padding: 0 16px 0 12px;
@@ -109,7 +109,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
     .context { padding: 0 12px 0 8px; white-space: nowrap; }
 }
 // The narrowest phones: chips keep their icon, with the count as a badge on its
-// corner, so five move chips and the Pass still share one row and the bar never
+// corner, so the move chips and the Pull still share one row and the bar never
 // grows over the near player's card.
 @media (max-width: 560px) {
     .chip .label { display: none; }

@@ -8,7 +8,7 @@ export interface RayLine {
     color: THREE.ColorRepresentation;
     /** 0…1: how much the ray matters (it acts, conducts or is blocked). */
     strength: number;
-    /** Ends against an enemy Crystal: drawn with a bar across its end. */
+    /** Ends against an enemy Atom: drawn with a bar across its end. */
     wall: boolean;
 }
 
@@ -17,9 +17,9 @@ const MAX = 16;
 const Y = TILE_TOP + 0.22;
 
 /**
- * The hovered move's pulse (v3.5), drawn as fine straight paths at the
- * height the live rays travel: through the pulser's own Crystals and up to
- * the square each ray stops on, with a bar where an enemy Crystal blocks one.
+ * The hovered move's pulse, drawn as fine straight paths at the height the
+ * live rays travel: through the pulser's own Atoms and up to the square each
+ * ray stops on, with a bar where an enemy Atom blocks one.
  * One instanced mesh; rebuilt only when the preview changes.
  */
 export class RayPreview {

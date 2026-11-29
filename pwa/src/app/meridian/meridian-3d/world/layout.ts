@@ -16,7 +16,7 @@ export const cellZ = (row: number): number => (row - 1.5) * CELL;
 export const cellCenter = (p: Position, y = TILE_TOP): THREE.Vector3 => new THREE.Vector3(cellX(p.col), y, cellZ(p.row));
 
 /** The Force track's centre line: it runs along the board's left edge, Dark's end far, Light's end near (room for the helix's lobes beside the board). */
-export const RIFT_X = -3.84;
+export const FORCE_X = -3.84;
 
 /**
  * Where the dice tray, racks and supplies sit. Landscape puts the tray beside

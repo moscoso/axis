@@ -47,6 +47,9 @@ export interface PulseRay {
 	end: 'edge' | 'empty' | 'blocked' | 'unaffected' | 'effect';
 }
 
+/** How many of the pulser's Atoms a ray passed through: every square on its path but the one it stopped on. */
+export const atomsPassed = (ray: PulseRay): number => (ray.end === 'edge' ? ray.path.length : Math.max(0, ray.path.length - 1));
+
 interface Payloads {
 	/**
 	 * `elements`: each square's element. `atoms`: the starting Atoms.

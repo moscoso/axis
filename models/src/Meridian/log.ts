@@ -100,10 +100,10 @@ const USE_VERB: Record<DieUse, string> = {
 };
 
 const ENDING_TEXT: Record<Ending, string> = {
-	supply: 'a supply ran out',
+	'supply': 'a supply ran out',
 	'full-board': 'the board is full',
 	'cycle-cap': 'the last cycle is over',
-	deadlock: 'no one can act',
+	'deadlock': 'no one can act',
 };
 
 /** A position on the Force track as players say it: "Light 2", "Dark 1" or "even". */

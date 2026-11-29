@@ -12,7 +12,7 @@ const GRAVITY = -9.5;
 
 /**
  * Short-lived effects: pulse rings, charge beams, strikes, motes that carry
- * energy to the Rift, spark bursts and shatter fragments. Everything here is
+ * energy to the Force track, spark bursts and shatter fragments. Everything here is
  * decoration; `clear` drops it all when an animation is cancelled.
  */
 export class Fx {

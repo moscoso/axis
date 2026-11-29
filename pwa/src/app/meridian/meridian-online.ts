@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { Meridian, PlayerSide, Table } from 'axis-models';
 import type { Socket } from 'socket.io-client';
+import { readJson, writeJson } from './meridian-storage';
 
 const IDENTITY_KEY = 'axis.meridian.player';
 
@@ -26,12 +27,8 @@ interface Identity {
 }
 
 function readIdentity(): Identity {
-    try {
-        const saved = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? 'null') as Partial<Identity> | null;
-        if (saved?.secret && saved.secret.length >= 16) return { secret: saved.secret, name: saved.name ?? '' };
-    } catch {
-        // Unreadable or blocked storage: a new identity for this visit.
-    }
+    const saved = readJson<Partial<Identity> | null>(IDENTITY_KEY, null);
+    if (saved?.secret && saved.secret.length >= 16) return { secret: saved.secret, name: saved.name ?? '' };
     // getRandomValues works on plain http too (a phone on the local network), unlike randomUUID.
     const bytes = crypto.getRandomValues(new Uint8Array(24));
     const identity = { secret: Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''), name: '' };
@@ -39,13 +36,7 @@ function readIdentity(): Identity {
     return identity;
 }
 
-function writeIdentity(identity: Identity): void {
-    try {
-        localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity));
-    } catch {
-        // Private mode or blocked storage: this visit keeps it in memory only.
-    }
-}
+const writeIdentity = (identity: Identity): void => writeJson(IDENTITY_KEY, identity);
 
 /**
  * The connection to the game server for online play. It says hello as this

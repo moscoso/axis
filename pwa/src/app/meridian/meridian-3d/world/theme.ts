@@ -1,3 +1,5 @@
+import { readText, writeText } from '../../meridian-storage';
+
 /**
  * The looks the 3D table can wear. A theme is chosen before the world is
  * built: the world, the board's materials and the environment read the active
@@ -150,20 +152,11 @@ const THEME_KEY = 'axis.meridian.theme';
 export function initialTheme(): ThemeId {
     const asked = new URLSearchParams(location.search).get('theme');
     if (isThemeId(asked)) return asked;
-    try {
-        const stored = localStorage.getItem(THEME_KEY);
-        if (isThemeId(stored)) return stored;
-    } catch {
-        // Storage blocked: the default.
-    }
-    return 'celestial';
+    const stored = readText(THEME_KEY);
+    return isThemeId(stored) ? stored : 'celestial';
 }
 
 /** Remembers the chosen theme. */
 export function storeTheme(id: ThemeId): void {
-    try {
-        localStorage.setItem(THEME_KEY, id);
-    } catch {
-        // Private mode or blocked storage: the choice just isn't remembered.
-    }
+    writeText(THEME_KEY, id);
 }

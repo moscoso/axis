@@ -56,7 +56,7 @@ const lightWith = (face: Face, pieces: Piece[] = [], options: Partial<Options> =
 const lightPair = (a: Face, b: Face, pieces: Piece[] = [], options: Partial<Options> = {}) =>
 	position({ step: 0, dice: [{ face: a, owner: 'light' }, SPENT, { face: b, owner: 'light' }, SPENT], pieces, options });
 const piece = (s: State, name: string) => s.board[at(name).row][at(name).col].piece;
-const place = (name: string, dieId = 0): Action => ({ type: 'cast-rune', dieId, target: at(name) });
+const castOn = (name: string, dieId = 0): Action => ({ type: 'cast-rune', dieId, target: at(name) });
 const evolveOn = (name: string, dieId = 0): Action => ({ type: 'evolve', dieId, target: at(name) });
 const attackOn = (name: string, dieId = 0): Action => ({ type: 'attack', dieId, target: at(name) });
 const gem = (name: string): Action => ({ type: 'cast-gem', dieIds: [0, 2], target: at(name) });
@@ -127,19 +127,19 @@ describe('Meridian', () => {
 
 	describe('Cast', () => {
 		it("Casts a Rune with one die on its own element's squares, and a Wild anywhere", () => {
-			const s = applyAction(lightWith('fire'), place('A1'));
+			const s = applyAction(lightWith('fire'), castOn('A1'));
 			expect(piece(s, 'A1')).to.deep.equal({ owner: 'light', tier: 'rune' });
 			expect(s.supply.light).to.equal(8);
 			const water = lightWith('water');
 			expect(legalActions(water).filter(a => a.type === 'cast-rune').map(a => (a.type === 'cast-rune' ? coordName(a.target) : ''))).to.have.members(['C1', 'D1', 'C2', 'D2'].map(sq));
-			expect(validateAction(water, place('A1'))).to.match(/only Cast on Water squares/);
+			expect(validateAction(water, castOn('A1'))).to.match(/only Cast on Water squares/);
 			expect(legalActions(lightWith('wild')).filter(a => a.type === 'cast-rune')).to.have.length(16);
-			expect(validateAction(lightWith('water', [], { castOnElement: false }), place('A1'))).to.equal(null);
+			expect(validateAction(lightWith('water', [], { castOnElement: false }), castOn('A1'))).to.equal(null);
 		});
 
 		it("fires a Rune's pulse: four + rays that Evolve, since nothing is below a Rune", () => {
 			const pieces: Piece[] = [['B1', 'light', 'rune'], ['A2', 'light', 'gem'], ['B2', 'dark', 'rune']];
-			const s = applyAction(lightWith('fire', pieces), place('A1'));
+			const s = applyAction(lightWith('fire', pieces), castOn('A1'));
 			const pulses = only(s, 'Pulse Fired');
 			expect(pulses).to.have.length(1, 'pieces a pulse changes never pulse in turn');
 			expect(pulses[0].tier).to.equal('rune');
@@ -252,14 +252,14 @@ describe('Meridian', () => {
 		});
 
 		it('stop at an empty square, and every Atom is a wall without conduction', () => {
-			const gap = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['D1', 'light', 'rune']], { wrapPulses: false }), place('A1'));
+			const gap = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['D1', 'light', 'rune']], { wrapPulses: false }), castOn('A1'));
 			expect(piece(gap, 'D1')).to.deep.equal({ owner: 'light', tier: 'rune' });
-			const off = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['C1', 'light', 'rune']], { conduction: false }), place('A1'));
+			const off = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['C1', 'light', 'rune']], { conduction: false }), castOn('A1'));
 			expect(piece(off, 'C1')).to.deep.equal({ owner: 'light', tier: 'rune' });
 		});
 
 		it('never let a new Atom conduct the pulse that made it', () => {
-			const s = applyAction(lightWith('fire', [['B1', 'light', 'gem'], ['C1', 'light', 'rune']]), place('A1'));
+			const s = applyAction(lightWith('fire', [['B1', 'light', 'gem'], ['C1', 'light', 'rune']]), castOn('A1'));
 			expect(piece(s, 'B1')).to.deep.equal({ owner: 'light', tier: 'atom' });
 			expect(piece(s, 'C1')).to.deep.equal({ owner: 'light', tier: 'rune' });
 		});
@@ -272,12 +272,12 @@ describe('Meridian', () => {
 		const atomPulse = (pieces: Piece[]) => applyAction(lightWith('fire', [['B2', 'light', 'gem'], ...pieces], tough()), evolveOn('B2'));
 
 		it('tiers (v3.10): a Rune\'s × rays do nothing', () => {
-			const s = applyAction(lightWith('fire', [['C3', 'dark', 'rune']]), place('B2'));
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'rune']]), castOn('B2'));
 			expect(only(s, 'Piece Cracked')).to.have.length(0);
 			expect(piece(s, 'C3')).to.deep.equal({ owner: 'dark', tier: 'rune' });
 		});
 		it('a Rune\'s pulse cracks an enemy Gem on its diagonal, and the hit moves the Force', () => {
-			const s = applyAction(lightWith('fire', [['C3', 'dark', 'gem']], tough()), place('B2'));
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'gem']], tough()), castOn('B2'));
 			expect(only(s, 'Piece Cracked')).to.deep.equal([{ player: 'light', owner: 'dark', position: at('C3'), tier: 'gem', cracks: 1, toughness: 2, cause: 'pulse' }]);
 			expect(s.force).to.equal(1);
 		});
@@ -303,7 +303,7 @@ describe('Meridian', () => {
 			expect(piece(strikeC1(lightWith('water', [['C1', 'dark', 'rune']], tough())), 'C1')).to.equal(null);
 		});
 		it('a Rune cracks an Atom', () => {
-			const s = applyAction(lightWith('fire', [['C3', 'dark', 'atom']], tough()), place('B2'));
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'atom']], tough()), castOn('B2'));
 			expect(piece(s, 'C3')).to.deep.equal({ owner: 'dark', tier: 'atom', cracks: 1 });
 		});
 		it('an Atom\'s pulse drops a Gem a tier at once (1 + its lead of 1), and cracks an Atom', () => {
@@ -326,7 +326,7 @@ describe('Meridian', () => {
 			expect(piece(applyAction(before, evolveOn('B2')), 'B2')).to.deep.equal({ owner: 'light', tier: 'atom' });
 		});
 		it('replays to the same board', () => {
-			const s = applyAction(lightWith('fire', [['C3', 'dark', 'gem']], tough()), place('B2'));
+			const s = applyAction(lightWith('fire', [['C3', 'dark', 'gem']], tough()), castOn('B2'));
 			const replayed = s.lastEvents.reduce((st, e) => evolve(st, e), lightWith('fire', [['C3', 'dark', 'gem']], tough()));
 			expect(piece(replayed, 'C3')).to.deep.equal({ owner: 'dark', tier: 'gem', cracks: 1 });
 		});
@@ -335,10 +335,10 @@ describe('Meridian', () => {
 	describe('wrapping pulses', () => {
 		it('send + rays round the edges', () => {
 			const pieces: Piece[] = [['A4', 'light', 'rune'], ['D1', 'light', 'rune']];
-			const s = applyAction(lightWith('fire', pieces), place('A1'));
+			const s = applyAction(lightWith('fire', pieces), castOn('A1'));
 			expect(piece(s, 'A4')).to.deep.equal({ owner: 'light', tier: 'gem' });
 			expect(piece(s, 'D1')).to.deep.equal({ owner: 'light', tier: 'gem' });
-			const flat = applyAction(lightWith('fire', pieces, { wrapPulses: false }), place('A1'));
+			const flat = applyAction(lightWith('fire', pieces, { wrapPulses: false }), castOn('A1'));
 			expect(piece(flat, 'A4')).to.deep.equal({ owner: 'light', tier: 'rune' });
 			expect(only(flat, 'Pulse Fired')[0].rays.filter(r => r.end === 'edge')).to.have.length(2);
 		});
@@ -350,10 +350,10 @@ describe('Meridian', () => {
 		});
 
 		it('pass through your own Atoms across an edge, for at most three steps', () => {
-			const s = applyAction(lightWith('fire', [['D1', 'light', 'atom'], ['C1', 'light', 'rune']]), place('A1'));
+			const s = applyAction(lightWith('fire', [['D1', 'light', 'atom'], ['C1', 'light', 'rune']]), castOn('A1'));
 			expect(piece(s, 'C1')).to.deep.equal({ owner: 'light', tier: 'gem' });
 			// Three of your Atoms in a row: the ray is spent before it could come back to its source.
-			const full = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['C1', 'light', 'atom'], ['D1', 'light', 'atom']]), place('A1'));
+			const full = applyAction(lightWith('fire', [['B1', 'light', 'atom'], ['C1', 'light', 'atom'], ['D1', 'light', 'atom']]), castOn('A1'));
 			const right = only(full, 'Pulse Fired')[0].rays.find(r => r.direction.row === 0 && r.direction.col === 1)!;
 			expect(right).to.deep.equal({ direction: { row: 0, col: 1 }, path: [at('B1'), at('C1'), at('D1')], end: 'edge' });
 		});
@@ -484,7 +484,7 @@ describe('Meridian', () => {
 		it('hands the next cycle to the side the Force favors, alternating while it is even (or always, as an option)', () => {
 			const favored = applyAction(lightWith('water', [['C1', 'dark', 'gem']]), attackOn('C1'));
 			expect(favored).to.include({ cycle: 2, lead: 'light' });
-			const even = applyAction(lightWith('fire'), place('A1'));
+			const even = applyAction(lightWith('fire'), castOn('A1'));
 			expect(even).to.include({ cycle: 2, lead: 'dark' });
 			const alternate = applyAction(lightWith('water', [['C1', 'dark', 'gem']], { leadRule: 'alternate' }), attackOn('C1'));
 			expect(alternate.lead).to.equal('dark');
@@ -586,7 +586,7 @@ describe('Meridian', () => {
 			s.supply = { ...supply };
 			return s;
 		};
-		const placeD4 = place('D4', 3);
+		const placeD4 = castOn('D4', 3);
 
 		it('ends on Atoms when a supply is empty at the end of the cycle; ties are draws whatever the Force', () => {
 			const won = endOfRound([['A1', 'light', 'atom'], ['B1', 'light', 'atom'], ['C1', 'dark', 'atom']], {}, { light: 0, dark: 4 });
@@ -631,7 +631,7 @@ describe('Meridian', () => {
 		});
 
 		it('orders a Cast: Piece Cast, Pulse Fired, then each effect in ray order', () => {
-			const s = applyAction(lightWith('fire', [['B1', 'light', 'gem'], ['A2', 'light', 'rune'], ['C1', 'dark', 'rune']]), place('B2'));
+			const s = applyAction(lightWith('fire', [['B1', 'light', 'gem'], ['A2', 'light', 'rune'], ['C1', 'dark', 'rune']]), castOn('B2'));
 			expect(types(s).slice(0, 4)).to.deep.equal(['Piece Cast', 'Pulse Fired', 'Piece Evolved', 'Piece Evolved']);
 			expect(s.lastEffects.slice(0, 3)).to.deep.equal([
 				{ position: at('B2'), kind: 'cast', tier: 'rune' },
@@ -737,7 +737,7 @@ describe('Meridian', () => {
 				dice: [{ ...SPENT, owner: 'light' }, { face: 'fire', owner: 'dark' }, { ...SPENT, owner: 'light' }, SPENT],
 				pieces: [['A1', 'light', 'rune'], ['B2', 'dark', 'rune']],
 			});
-			const lines = logOf(applyAction(s, place('A2', 1)).lastEvents).map(l => l.text);
+			const lines = logOf(applyAction(s, castOn('A2', 1)).lastEvents).map(l => l.text);
 			expect(lines[0]).to.equal(`Dark casts a Rune on ${sq('A2')} with Fire. Evolved ${sq('B2')}.`);
 			expect(lines[1]).to.match(/^Cycle 2: Dark leads\. Rolled \w+, \w+, \w+, \w+\.$/);
 		});

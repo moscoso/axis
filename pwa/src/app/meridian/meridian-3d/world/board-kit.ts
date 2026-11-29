@@ -75,18 +75,6 @@ export function goldMaterial(): THREE.MeshStandardMaterial {
     });
 }
 
-/** Dark gunmetal for channel walls, carriages and clamps. */
-export function channelMaterial(): THREE.MeshStandardMaterial {
-    return cached('channel', () =>
-        new THREE.MeshStandardMaterial({
-            color: worldTheme().table.channel,
-            metalness: 0.9,
-            roughness: 0.62,
-            roughnessMap: brushedRoughness(),
-        })
-    );
-}
-
 /** The channel floor and the board's grout: nearly black, matte. */
 export function floorMaterial(): THREE.MeshStandardMaterial {
     return cached('floor', () => new THREE.MeshStandardMaterial({ color: worldTheme().table.floor, metalness: 0.4, roughness: 0.7 }));

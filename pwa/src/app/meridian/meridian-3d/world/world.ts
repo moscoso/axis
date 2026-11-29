@@ -23,6 +23,7 @@ import { RuneKit, RuneToken, StoneTier } from './rune-view';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
 import { FX_COLOR, glowTexture, markerTexture, PALETTE, ringTexture } from './textures';
 import { Animator, ease } from './tween';
+import { cellKey as key } from '../../meridian-moves';
 
 export interface WorldCallbacks {
     /** True from the moment a change is queued until its animation has played. */
@@ -107,7 +108,6 @@ export interface Interaction {
     pullDrop?: PlayerSide | null;
 }
 
-const key = (p: Position) => p.row * 4 + p.col;
 /** How high a dragged die is held over the table: above every piece. */
 const DRAG_Y = TILE_TOP + 1.0;
 /** How far (px) a press on a die must travel before it becomes a drag. */
@@ -143,8 +143,7 @@ const isPulseEffect = (e: Meridian.MeridianEvent): boolean =>
 /** The ray's color: the orthogonal (+) rays Evolve, the diagonal (×) rays Attack. */
 const rayColor = (ray: Meridian.PulseRay): string => (ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.evolve : FX_COLOR.attack);
 
-/** How many of the pulser's Atoms a ray passed through (every square on its path but the one it stopped on). */
-const conducted = (ray: Meridian.PulseRay): number => (ray.end === 'edge' ? ray.path.length : Math.max(0, ray.path.length - 1));
+const conducted = Meridian.atomsPassed;
 
 /**
  * Where a ray's light should stop, in world (x, z): short of an enemy Atom's
@@ -239,7 +238,7 @@ const sideColor = (s: PlayerSide) => (s === 'light' ? '#dfe6f2' : PALETTE.dark);
 /** A side's energy on the Force track. */
 const forceColor = (s: PlayerSide) => (s === 'light' ? forceTuning.value.lightColor : forceTuning.value.darkColor);
 
-/** Coins waiting at a player's edge; one flies to the board with each Place. */
+/** Coins waiting at a player's edge; one flies to the board with each Cast. */
 class SupplyStack {
     readonly group = new THREE.Group();
     private coins: THREE.Mesh[] = [];

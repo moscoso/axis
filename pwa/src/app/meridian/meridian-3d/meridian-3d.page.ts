@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { PlayerSide } from 'axis-models';
 import { MeridianController } from '../meridian.controller';
+import { readText, writeText } from '../meridian-storage';
 import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
 import { MeridianLobby } from '../meridian-dialogs/meridian-lobby';
 import { MeridianPlayerPanel } from '../meridian-player-panel/meridian-player-panel';
@@ -20,20 +21,8 @@ const SOUND_KEY = 'axis.meridian.sound';
 const LOG_KEY = 'axis.meridian.log';
 const VIEW_KEY = 'axis.meridian.view';
 
-const stored = (key: string): string | null => {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-};
-const store = (key: string, value: string): void => {
-    try {
-        localStorage.setItem(key, value);
-    } catch {
-        // Private mode or blocked storage: the choice just isn't remembered.
-    }
-};
+const stored = readText;
+const store = writeText;
 
 /**
  * Meridian in 3D: the game flow of one `MeridianController`, drawn by a

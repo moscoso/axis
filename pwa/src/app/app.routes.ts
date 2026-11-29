@@ -7,9 +7,9 @@ export const routes: Routes = [
     /** The old 2D board's address; the 3D board's top view replaces it. */
     { path: 'meridian', pathMatch: 'full', redirectTo: 'meridian-3d' },
     /**
-     * AXIS v19 (Meridian) playtest in 3D (three.js): local play against a bot or
-     * pass-and-play, no account needed. Lazy, so three.js and the physics stay
-     * out of the initial bundle.
+     * AXIS Meridian in 3D (three.js): against the bot, pass and play, or online
+     * (`?room=CODE` joins a table), with no account needed. Lazy, so three.js
+     * and the physics stay out of the initial bundle.
      */
     {
         path: 'meridian-3d',

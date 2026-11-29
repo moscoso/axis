@@ -1,3 +1,4 @@
+import { readJson, writeJson } from './meridian-storage';
 import { Meridian, PlayerSide } from 'axis-models';
 
 /**
@@ -95,23 +96,6 @@ export const STORAGE = {
 
 /** Old records are dropped past this many, so storage stays small. */
 const MAX_RECORDS = 500;
-
-export function readJson<T>(key: string, fallback: T): T {
-    try {
-        const raw = localStorage.getItem(key);
-        return raw ? (JSON.parse(raw) as T) : fallback;
-    } catch {
-        return fallback;
-    }
-}
-
-export function writeJson(key: string, value: unknown): void {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // Private mode or full storage: this just isn't remembered.
-    }
-}
 
 /**
  * Saved options, from this build or an earlier one, as a valid rule set: an

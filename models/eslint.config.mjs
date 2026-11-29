@@ -30,7 +30,7 @@ export default [
             'no-unused-vars': 'off',
             'no-useless-constructor': 'off',
             'quote-props': ['warn', 'consistent'],
-            'quotes': ['warn', 'single', { allowTemplateLiterals: true }],
+            'quotes': ['warn', 'single', { allowTemplateLiterals: true, avoidEscape: true }],
             'semi': ['warn', 'always'],
             'space-before-function-paren': 'off',
         },

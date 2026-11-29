@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Meridian } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
-import { diceText, distinctMoves, Move, MOVE_ICON, MOVE_KINDS, MOVE_MARK, MOVE_NAME, MOVE_SHORT, MoveKind, moveResult, moveTitle } from '../../meridian-moves';
+import { cellKey, diceText, distinctMoves, Move, MOVE_ICON, MOVE_KINDS, MOVE_MARK, MOVE_NAME, MOVE_SHORT, MoveKind, moveResult, moveTitle } from '../../meridian-moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudForceTrack } from './hud-force-track';
@@ -16,7 +16,7 @@ const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
     evolve: () => 'One die: your Rune → Gem or Gem → Atom, on its element. Then it pulses.',
     attack: o =>
         o.damage === 'toughness'
-            ? `One die: a hit on their piece, on its element (a Rune breaks; a Gem drops after 2 hits, an Atom after 3). ${o.attackForce} Force a hit.`
+            ? `One die: a hit on their piece, on its element (a Rune breaks; a Gem drops after ${Meridian.toughness('toughness', 'gem')} hits, an Atom after ${Meridian.toughness('toughness', 'atom')}). ${o.attackForce} Force a hit.`
             : `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
     rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
     gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
@@ -29,7 +29,7 @@ const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
 /** A pool die's moves in a few words, by kind, counting squares: "Evolve 1 · Attack 2 · Rune 3". */
 function opens(moves: Move[]): string {
     const parts = MOVE_KINDS.filter(k => k !== 'pull')
-        .map(kind => ({ kind, n: new Set(moves.filter(m => m.kind === kind).map(m => (m.target ? m.target.row * 4 + m.target.col : -1))).size }))
+        .map(kind => ({ kind, n: new Set(moves.filter(m => m.kind === kind).map(m => (m.target ? cellKey(m.target) : -1))).size }))
         .filter(p => p.n > 0)
         .map(p => `${MOVE_SHORT[p.kind]} ${p.n}`);
     return parts.length ? parts.join(' · ') : 'nothing now';

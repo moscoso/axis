@@ -8,13 +8,12 @@ import {
     readPlaytests,
     PlaytestRecord,
     playtestsCsv,
-    readJson,
     RuleSet,
     STORAGE,
     summarizePlaytests,
     withDefaults,
-    writeJson,
 } from './meridian-playtests';
+import { readJson, writeJson } from './meridian-storage';
 import { MeridianOnline, ServerEvent } from './meridian-online';
 
 /** Against the bot, pass and play on one screen, or online at a table on the game server. */
@@ -429,8 +428,6 @@ export class MeridianController {
     /** The move a tap on each target square makes first. */
     readonly targets = computed<ReadonlyMap<number, Target>>(() => new Map([...this.squareMoves()].map(([k, list]) => [k, list[0].action])));
 
-    readonly targetKeys = computed<ReadonlySet<number>>(() => new Set(this.targets().keys()));
-
     /** What each target square's first move does, as its mark (`mark-colors.ts`). */
     readonly targetKinds = computed<ReadonlyMap<number, string>>(() => new Map([...this.squareMoves()].map(([k, list]) => [k, list[0].mark])));
 
@@ -484,7 +481,7 @@ export class MeridianController {
         const of = this.moves().filter(m => m.kind === kind && m.target);
         const fit = of.filter(m => fitsDice(m, chosen));
         const list = fit.length ? fit : of;
-        const reading = (m: Move) => m.target!.row * 4 + m.target!.col;
+        const reading = (m: Move) => cellKey(m.target!);
         return [...list].sort((a, b) => compareMoves(s, a, b) || reading(a) - reading(b))[0] ?? null;
     });
 
@@ -556,8 +553,6 @@ export class MeridianController {
         }
     });
 
-    readonly boardEffects = computed(() => this.preview()?.lastEffects ?? this.state()?.lastEffects ?? []);
-
     // ─── Force, counts, log ─────────────────────────────────────────────────
 
     readonly forceSlots = computed(() => {
@@ -578,15 +573,6 @@ export class MeridianController {
 
     /** The log, newest first: a projection of every event so far (undo truncates it with the history). */
     readonly log = computed(() => Meridian.logOf(this.history().flatMap(s => s.lastEvents)).reverse());
-
-    readonly status = computed(() => {
-        const s = this.state();
-        if (!s) return '';
-        if (s.phase === 'game-over') return 'Game over';
-        const phase = s.phase === 'draft' ? 'Draft' : 'Cast';
-        const next = this.nextLead();
-        return `Cycle ${s.cycle} · ${Meridian.sideName(s.lead)} leads · ${phase}${next ? ` · next cycle: ${Meridian.sideName(next)}` : ''}`;
-    });
 
     readonly prompt = computed(() => {
         const s = this.state();
