@@ -116,6 +116,13 @@ export interface Options {
 	damage: 'tiers' | 'toughness';
 	/** Toughness: how many hits a die Attack lands (in `tiers` a die knocks a piece down at once). */
 	dieDamage: 1 | 2;
+	/**
+	 * Strike (a playtest rule): one die on your own Atom (its square's
+	 * element, or a Wild) makes it fire its four × rays, as an Atom's pulse,
+	 * and the Atom stays. Legal only when a ray would hit. Runes and Gems
+	 * already attack whenever they Evolve, with a stronger pulse.
+	 */
+	strike: boolean;
 }
 
 /**
@@ -149,6 +156,7 @@ export const PRESETS: Record<'v3.10', Options> = {
 		firstLead: 'light',
 		damage: 'tiers',
 		dieDamage: 1,
+		strike: false,
 	},
 };
 
@@ -224,6 +232,8 @@ export type Action =
 	| { type: 'evolve'; dieId: number; target: Position }
 	/** Attack the enemy piece on `target` one tier down with one die. */
 	| { type: 'attack'; dieId: number; target: Position }
+	/** Strike: one die makes your Atom on `target` fire its × rays (with `Options.strike`). */
+	| { type: 'strike'; dieId: number; target: Position }
 	/** Warp: one die sacrifices your Atom on `target` to pull the Force. */
 	| { type: 'warp'; dieId: number; target: Position }
 	/** Pull: one die, or both at once, pull the Force toward you. */

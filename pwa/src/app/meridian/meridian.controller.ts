@@ -59,6 +59,7 @@ const KIND_PICK: Record<MoveKind, string> = {
     attack: 'pick their lit piece.',
     rune: 'pick a lit empty square.',
     gem: 'pick a lit empty square (both dice).',
+    strike: 'pick your lit Atom.',
     warp: 'pick your lit Atom.',
     pull: 'confirm it.',
 };

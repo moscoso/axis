@@ -36,6 +36,7 @@ const VERB: Record<MoveKind, string> = {
     gem: 'Cast Gem',
     evolve: 'Evolve',
     attack: 'Attack',
+    strike: 'Strike',
     warp: 'Warp',
     pull: 'Pull',
 };
@@ -117,6 +118,12 @@ function readyMove(s: Meridian.State, move: Move, after: Meridian.State | null):
         case 'warp':
             detail = join(at, force);
             break;
+        case 'strike': {
+            // How many enemy pieces its × rays hit, from the engine's preview.
+            const hits = after?.lastEvents.filter(e => e.type === 'Piece Cracked' || e.type === 'Piece Attacked').length ?? 0;
+            detail = join(at, hits ? `${hits} ${hits === 1 ? 'hit' : 'hits'}` : '', force);
+            break;
+        }
         case 'pull':
             // Two faces would not fit; the side panel names them.
             detail = join(force || 'Force at its end', faces.length === 2 ? 'both dice' : Meridian.faceName(faces[0]));

@@ -39,6 +39,7 @@ const { faceName, sideName, coordName, forceText } = Meridian;
 const USE_VERB: Record<Meridian.DieUse, string> = {
     evolve: 'Evolves',
     attack: 'Attacks',
+    strike: 'Strikes from',
 };
 
 const TIER_NAME: Record<Meridian.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
@@ -83,6 +84,9 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
               : [plain("Your two dice don't pair, so they can't Cast a Gem (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
     const warp = o.warpForce > 0 ? [line(WARP_COLOR, 'Warp', `your Atom${where}: it is sacrificed for ${o.warpForce} Force.`)] : [];
+    const strike = o.strike
+        ? [line(ATTACK_COLOR, 'Strike', `your Atom${where}: it fires its × rays, as an Atom's pulse, and stays. Only when a ray would hit.`)]
+        : [];
     const pull = [plain(`Pull: instead, this die pulls the Force ${Meridian.pullForceOf(o, 1)} toward you (both your dice at once: ${Meridian.pullForceOf(o, 2)}).`)];
     const lines: DetailLine[] = [
         line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It pulses.`),
@@ -91,6 +95,7 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
         o.damage === 'toughness'
             ? line(ATTACK_COLOR, 'Attack', `any piece of theirs${where}: a hit for ${o.dieDamage ?? 1}. A Rune breaks; a Gem drops a tier after 2 hits, an Atom after 3 (cracks show how many it has taken).`)
             : line(ATTACK_COLOR, 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
+        ...strike,
         ...warp,
         plain(
             `Pulse: + evolves your pieces; ${o.damage === 'toughness' ? '× hits every piece of theirs it reaches, from any tier: a higher tier knocks a lower one down at once, anything else cracks it' : "× attacks theirs of a lower tier only (a Rune's × does nothing)"}.${o.conduction ? ' Rays pass through your Atoms.' : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`

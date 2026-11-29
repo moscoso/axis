@@ -20,6 +20,8 @@ const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
             : `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
     rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
     gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
+    strike: o =>
+        `One die on its element: your Atom fires its × rays and stays. They ${o.damage === 'toughness' ? 'hit every piece of theirs they reach' : 'knock down the Gems and Runes of theirs they reach'}, ${o.attackForce} Force a hit.`,
     warp: o => `One die on its element sacrifices your Atom for ${o.warpForce} Force.`,
     pull: o => `Each die pulls the Force ${o.pullForce} toward you, a Wild no further: one die, or both at once.`,
 };

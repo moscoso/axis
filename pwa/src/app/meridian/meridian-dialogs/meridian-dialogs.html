@@ -186,6 +186,13 @@
                                 <button type="button" [class.on]="o.dieDamage === 2" (click)="game.setOption('dieDamage', 2)">2</button>
                             </div>
                         </div>
+                        <div class="field">
+                            <span class="label">Strike <small>(a die makes your Atom fire its × rays)</small></span>
+                            <div class="seg">
+                                <button type="button" [class.on]="o.strike" (click)="game.setOption('strike', true)" title="One die on your Atom's element fires its four × rays, as an Atom's pulse; the Atom stays. Open only when a ray would hit.">On</button>
+                                <button type="button" [class.on]="!o.strike" (click)="game.setOption('strike', false)">Off</button>
+                            </div>
+                        </div>
                     </section>
                     <section class="card">
                         <h3 class="group">Lead</h3>

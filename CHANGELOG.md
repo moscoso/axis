@@ -10,6 +10,23 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules playtest: Strike
+
+- **A new setup option, Strike (off by default).** One die on your own Atom
+  (on its square's element, or a Wild) makes it Strike: the Atom fires its
+  four × rays, as an Atom's pulse, and stays. No + ray fires.
+- **Every piece can now attack again and again.** Runes and Gems already
+  attack whenever they Evolve, with a stronger pulse. Without Strike an Atom
+  attacks only once, as it forms.
+- A Strike is open only when one of its rays would hit. Each hit moves the
+  Force, like any attack.
+- On the board, tapping your Atom Strikes; Warp stays in the move list
+  beside it. The button counts the hits ("Strike B1 · 1 hit · +1 Force").
+- **Bots (300 games each).** Under Toughness they Strike 2.7 times a game.
+  Wins stay even (145 to 137, 18 draws), games last 7.7 cycles instead of
+  7.1, and fewer Atoms survive to the end (3.9 against 4.5). Under Tiers an
+  Atom's × rays can't reach Atoms, and bots Strike only 0.1 times a game.
+
 ### Looks: the helix Force track
 
 - **A new shape for the Force track**, now the default: a double helix

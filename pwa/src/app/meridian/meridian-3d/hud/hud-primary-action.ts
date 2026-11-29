@@ -135,6 +135,8 @@ export class HudPrimaryAction {
             case 'warp':
             case 'pull':
                 return t[v.tone];
+            case 'strike':
+                return t.attack;
             case 'light':
             case 'dark':
                 return `var(--color-${v.tone})`;

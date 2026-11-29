@@ -24,6 +24,8 @@ import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position,
  *   else, an empty square included. With `wrapPulses` a ray leaving one edge comes back in at the
  *   other, for at most three steps. A pulse changes a piece at most once, and
  *   pieces a pulse changes never pulse in turn.
+ * - With `strike`, a die on your own Atom can Strike instead of Warping: it
+ *   fires its four × rays as an Atom's pulse, and stays.
  * - Every Attack moves the Force `attackForce` toward the attacker. Pull: one
  *   die, or both at once, pull the Force `pullForce` per die toward you (a
  *   Wild counts as one die like any other).
@@ -34,7 +36,7 @@ import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position,
  */
 
 /** An action that uses dice on the board. */
-export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp' }>;
+export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'strike' | 'warp' }>;
 
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
 	{ row: -1, col: 0 },
@@ -155,9 +157,12 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 		}
 		for (const cell of cells) {
 			const use = dieUse(player, die.face, cell);
-			if (use) out.push({ type: use, dieId: die.id, target: cell.position });
-			// A die on your own Atom (its square's element, or a Wild) Warps it.
-			else if (state.options.warpForce > 0 && hasAtomOf(cell, player) && matchesSquare(die.face, cell)) out.push({ type: 'warp', dieId: die.id, target: cell.position });
+			if (use === 'evolve' || use === 'attack') out.push({ type: use, dieId: die.id, target: cell.position });
+			// A die on your own Atom (its square's element, or a Wild) Warps it, or Strikes with it.
+			else if (hasAtomOf(cell, player) && matchesSquare(die.face, cell)) {
+				if (state.options.warpForce > 0) out.push({ type: 'warp', dieId: die.id, target: cell.position });
+				if (state.options.strike && strikeReaches(state, player, cell.position)) out.push({ type: 'strike', dieId: die.id, target: cell.position });
+			}
 		}
 	}
 	if (dice.length === 2) {
@@ -208,6 +213,15 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only be used on ${faceName(die.face)} squares.`;
 			if (dieUse(player, die.face, cell) === action.type) return null;
 			return action.type === 'evolve' ? 'Evolve one of your own pieces.' : 'Attack an enemy piece.';
+		}
+		case 'strike': {
+			const die = own(action.dieId);
+			if (!state.options.strike) return 'There is no Strike in these rules.';
+			if (!die) return 'You do not hold that die.';
+			const cell = cellAt(state, action.target);
+			if (!cell || !hasAtomOf(cell, player)) return 'Strike with one of your own Atoms.';
+			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only Strike with an Atom on a ${faceName(die.face)} square.`;
+			return strikeReaches(state, player, cell.position) ? null : 'No × ray from that Atom would hit anything.';
 		}
 		case 'warp': {
 			const die = own(action.dieId);
@@ -274,6 +288,13 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			strike(s, player, cell, hitDamage(s.options.damage, null, tier, s.options.dieDamage ?? 1), 'direct');
 			return;
 		}
+		case 'strike': {
+			// Your Atom fires its × rays, and stays as it is.
+			const die = dieById(s, action.dieId);
+			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'strike', tier: 'atom' });
+			firePulse(s, player, position, true);
+			return;
+		}
 		case 'warp': {
 			// Your Atom is sacrificed to pull the Force.
 			const die = dieById(s, action.dieId);
@@ -295,9 +316,28 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
  * meet on the square opposite, past your Atoms), so a pulse changes each piece
  * at most once. Every ray is read from the board as it stands before any
  * effect, so applying the effects in turn is the same as applying them at
- * once: pieces a pulse changes never pulse in turn.
+ * once: pieces a pulse changes never pulse in turn. A Strike (`strike`)
+ * fires the × rays only.
  */
-export function firePulse(s: State, player: PlayerSide, source: Position): void {
+export function firePulse(s: State, player: PlayerSide, source: Position, crossOnly = false): void {
+	const { rays, hits, tier } = tracePulse(s, player, source, crossOnly);
+	emit(s, 'Pulse Fired', { player, position: { ...source }, rays, tier, ...(crossOnly ? { strike: true as const } : {}) });
+	for (const hit of hits.values()) {
+		const position = { ...hit.cell.position };
+		const { tier: from } = hit.cell.piece!;
+		if (hit.use === 'evolve') {
+			emit(s, 'Piece Evolved', { player, position, to: TIER_UP[from as 'rune' | 'gem'], cause: 'pulse' });
+			continue;
+		}
+		strike(s, player, hit.cell, hit.damage, 'pulse');
+	}
+}
+
+/** Whether a Strike from `player`'s Atom on `source` would hit anything. */
+export const strikeReaches = (state: State, player: PlayerSide, source: Position): boolean => tracePulse(state, player, source, true).hits.size > 0;
+
+/** A pulse's rays and what they would change, read from the board as it stands (see `firePulse`). */
+function tracePulse(s: State, player: PlayerSide, source: Position, crossOnly: boolean) {
 	const rays: PulseRay[] = [];
 	const hits = new Map<number, { cell: Cell; use: DieUse; damage: number }>();
 	const tier = cellAt(s, source)!.piece!.tier;
@@ -311,6 +351,7 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 	};
 	for (const direction of DIRECTIONS) {
 		const orthogonal = direction.row === 0 || direction.col === 0;
+		if (orthogonal && crossOnly) continue;
 		// In v3.10's tiers nothing is below a Rune, so its × rays would reach nothing.
 		if (tier === 'rune' && !orthogonal && mode === 'tiers') continue;
 		const path: Position[] = [];
@@ -343,16 +384,7 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 		else end = 'unaffected';
 		rays.push({ direction: { ...direction }, path, end });
 	}
-	emit(s, 'Pulse Fired', { player, position: { ...source }, rays, tier });
-	for (const hit of hits.values()) {
-		const position = { ...hit.cell.position };
-		const { owner, tier: from } = hit.cell.piece!;
-		if (hit.use === 'evolve') {
-			emit(s, 'Piece Evolved', { player, position, to: TIER_UP[from as 'rune' | 'gem'], cause: 'pulse' });
-			continue;
-		}
-		strike(s, player, hit.cell, hit.damage, 'pulse');
-	}
+	return { rays, hits, tier };
 }
 
 /**

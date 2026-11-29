@@ -245,6 +245,7 @@ const MARKER: Record<Mark, { text: string; color: string }> = {
     'attack-gem': { text: '× Attack', color: ATTACK_COLOR },
     'attack-rune': { text: '× Breaks', color: ATTACK_COLOR },
     crack: { text: '× Crack', color: CRACK_COLOR },
+    strike: { text: '× Strike', color: ATTACK_COLOR },
     warp: { text: 'Warp', color: WARP_COLOR },
     pull: { text: '', color: FORCE_COLOR },
 };

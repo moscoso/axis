@@ -10,6 +10,7 @@ import type { Meridian } from 'axis-models';
  * | Cast   | pearl `#eef0fb` (a Rune; a Gem with both dice)    |
  * | Evolve | mint `#7dffb0` (the + rays that evolve)           |
  * | Attack | crimson `#ff3d5a` (the × attack rays)             |
+ * | Strike | crimson too: your Atom fires its × rays          |
  * | Warp   | ice blue `#8fe3ff`                                |
  * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
  *
@@ -40,6 +41,7 @@ export const MARK_COLORS = {
     'attack-gem': ATTACK_COLOR,
     'attack-rune': ATTACK_COLOR,
     crack: CRACK_COLOR,
+    strike: ATTACK_COLOR,
     warp: WARP_COLOR,
     pull: FORCE_COLOR,
 } as const;
@@ -49,8 +51,8 @@ export type Mark = keyof typeof MARK_COLORS;
 /** A mark's color, or undefined for a name that is not a mark (a draft). */
 export const markColor = (mark: string): string | undefined => MARK_COLORS[mark as Mark];
 
-/** The mark of a die used on a piece of `tier`. */
-export const useMark = (use: Meridian.DieUse, tier: Meridian.Tier): Mark => `${use}-${tier}` as Mark;
+/** The mark of a die used on a piece of `tier` (a Strike's is its own, from your Atom). */
+export const useMark = (use: Meridian.DieUse, tier: Meridian.Tier): Mark => (use === 'strike' ? 'strike' : (`${use}-${tier}` as Mark));
 
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */
 export function effectMark(effect: Pick<Meridian.CellEffect, 'kind' | 'tier'>): Mark {

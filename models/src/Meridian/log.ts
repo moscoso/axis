@@ -96,6 +96,7 @@ export function logOf(events: MeridianEvent[]): LogEntry[] {
 const USE_VERB: Record<DieUse, string> = {
 	evolve: 'evolves',
 	attack: 'attacks',
+	strike: 'strikes from',
 };
 
 const ENDING_TEXT: Record<Ending, string> = {

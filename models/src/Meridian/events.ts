@@ -31,8 +31,11 @@ export type MeridianEventType = (typeof MERIDIAN_EVENT_TYPES)[number];
 /** What changed a piece: a pulse's ray, or a die used on it directly. */
 export type EffectCause = 'pulse' | 'direct';
 
-/** What a die does to the piece it is used on: it Evolves your own piece and Attacks an enemy's. */
-export type DieUse = 'evolve' | 'attack';
+/**
+ * What a die does to the piece it is used on: it Evolves your own piece and
+ * Attacks an enemy's; with `Options.strike` it can make your Atom Strike.
+ */
+export type DieUse = 'evolve' | 'attack' | 'strike';
 
 /**
  * One ray of a pulse. `path` runs outward from the source: any of the
@@ -84,13 +87,15 @@ interface Payloads {
 	 * A pulse: `+` rays Evolve the pulser's pieces, `×` rays Attack enemy pieces
 	 * of a lower tier than `tier`, the tier of the piece that fired it. `rays`:
 	 * each ray's path through the pulser's Atoms and why it stopped. Effects follow.
+	 * `strike`: a Strike's pulse, its four × rays only.
 	 */
-	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; tier: Tier };
+	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; tier: Tier; strike?: true };
 	/**
 	 * A die used on a piece of `tier`: `evolve` on the player's own, `attack`
 	 * on an enemy's. A Piece Evolved and a Pulse Fired follow, or a Piece
 	 * Attacked and a Force Moved (with a damage model with toughness, maybe
-	 * a Piece Cracked instead).
+	 * a Piece Cracked instead). `strike` on the player's own Atom: a Pulse
+	 * Fired (× rays only) follows.
 	 */
 	'Die Used': { player: PlayerSide; dieId: number; face: Face; position: Position; use: DieUse; tier: Tier };
 	/** `player`'s piece rose one tier, to `to`. After a die (`direct`), a Pulse Fired follows. */

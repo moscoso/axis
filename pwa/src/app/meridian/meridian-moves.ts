@@ -6,18 +6,20 @@ export const cellKey = (p: Position): number => p.row * 4 + p.col;
 /**
  * The moves the HUD names first, before their targets: Evolve your piece,
  * Attack theirs, Cast a Rune (one die) or a Gem (a pair), Warp your Atom (one
- * die), or Pull the Force (one die).
+ * die), or Pull the Force (one die). With the Strike option, a die on your
+ * Atom can also Strike: it fires its × rays.
  */
-export type MoveKind = 'evolve' | 'attack' | 'rune' | 'gem' | 'warp' | 'pull';
+export type MoveKind = 'evolve' | 'attack' | 'rune' | 'gem' | 'strike' | 'warp' | 'pull';
 
-/** The order moves are offered in, and the order a square's moves are preferred in. */
-export const MOVE_KINDS: readonly MoveKind[] = ['evolve', 'attack', 'rune', 'gem', 'warp', 'pull'];
+/** The order moves are offered in, and the order a square's moves are preferred in (a tap on your Atom Strikes before it Warps). */
+export const MOVE_KINDS: readonly MoveKind[] = ['evolve', 'attack', 'rune', 'gem', 'strike', 'warp', 'pull'];
 
 export const MOVE_NAME: Record<MoveKind, string> = {
     evolve: 'Evolve',
     attack: 'Attack',
     rune: 'Cast a Rune',
     gem: 'Cast a Gem',
+    strike: 'Strike',
     warp: 'Warp',
     pull: 'Pull',
 };
@@ -28,6 +30,7 @@ export const MOVE_SHORT: Record<MoveKind, string> = {
     attack: 'Attack',
     rune: 'Rune',
     gem: 'Gem',
+    strike: 'Strike',
     warp: 'Warp',
     pull: 'Pull',
 };
@@ -38,6 +41,7 @@ export const MOVE_ICON: Record<MoveKind, string> = {
     attack: 'swords',
     rune: 'radio_button_unchecked',
     gem: 'hexagon',
+    strike: 'bolt',
     warp: 'cyclone',
     // An arrow coming toward you: the Force pulled your way.
     pull: 'call_received',
@@ -49,6 +53,7 @@ export const MOVE_MARK: Record<MoveKind, Mark> = {
     attack: 'attack-gem',
     rune: 'cast-rune',
     gem: 'cast-gem',
+    strike: 'strike',
     warp: 'warp',
     pull: 'pull',
 };
@@ -83,6 +88,8 @@ export function toMove(s: Meridian.State, action: Meridian.Action, side: PlayerS
             return { action, kind: 'gem', mark: 'cast-gem', dice: [...action.dieIds], target: action.target, id };
         case 'warp':
             return { action, kind: 'warp', mark: 'warp', dice: [action.dieId], target: action.target, id };
+        case 'strike':
+            return { action, kind: 'strike', mark: 'strike', dice: [action.dieId], target: action.target, id };
         case 'evolve':
         case 'attack': {
             const piece = s.board[action.target.row][action.target.col].piece;
@@ -150,6 +157,8 @@ export function moveTitle(s: Meridian.State, move: Move): string {
             return `Cast a Gem on ${at}`;
         case 'warp':
             return `Warp ${at} · +${s.options.warpForce} Force`;
+        case 'strike':
+            return `Strike from ${at}`;
         default:
             return `${MOVE_NAME[move.kind]} ${at} · ${MARK_RESULT[move.mark] ?? ''}`.replace(/ · $/, '');
     }

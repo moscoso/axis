@@ -29,6 +29,7 @@ const OPTION_LABEL: Record<keyof Meridian.Options, string> = {
     firstLead: 'First lead',
     damage: 'Damage',
     dieDamage: 'A die hits for',
+    strike: 'Strike',
 };
 
 /**

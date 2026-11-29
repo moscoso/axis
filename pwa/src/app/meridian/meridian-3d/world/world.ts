@@ -118,6 +118,7 @@ const NO_KEYS: ReadonlySet<number> = new Set();
 const USE_VERB: Record<Meridian.DieUse, string> = {
     evolve: 'evolves',
     attack: 'attacks',
+    strike: 'strikes from',
 };
 const USE_RESULT: Partial<Record<Mark, string>> = {
     'evolve-rune': 'Rune → Gem',
@@ -1431,7 +1432,11 @@ export class MeridianWorld {
                 // A die used on a piece flies into it and is absorbed; the effect follows.
                 const { player, dieId, face, position, use, tier } = e.payload;
                 const mark = useMark(use, tier);
-                this.callbacks.narrate(`${side(player)} ${USE_VERB[use]} ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: ${USE_RESULT[mark]}.`);
+                this.callbacks.narrate(
+                    use === 'strike'
+                        ? `${side(player)} strikes from ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: its × rays fire!`
+                        : `${side(player)} ${USE_VERB[use]} ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: ${USE_RESULT[mark]}.`
+                );
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('pulse', { rate: 1.35, volume: 0.7 });
                 if (!(await this.dice.spend(dieId, at, a, this.reducedMotion, 0.48))) return;

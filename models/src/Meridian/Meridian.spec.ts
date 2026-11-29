@@ -408,6 +408,69 @@ describe('Meridian', () => {
 		});
 	});
 
+	describe('Strike (option)', () => {
+		const on = (o: Partial<Options> = {}): Partial<Options> => ({ strike: true, ...o });
+		const strikeFrom = (name: string, dieId = 0): Action => ({ type: 'strike', dieId, target: at(name) });
+
+		it("takes one die on your Atom's element: its × rays hit as an Atom's, no + ray fires, and it stays", () => {
+			// B2 is Fire. Dark's Gem on C3 is on its diagonal; Light's Rune on B3 is beside it.
+			const s = lightWith('fire', [['B2', 'light', 'atom'], ['C3', 'dark', 'gem'], ['B3', 'light', 'rune']], on());
+			expect(legalActions(s).filter(a => a.type === 'strike')).to.deep.equal([strikeFrom('B2')]);
+			const done = applyAction(s, strikeFrom('B2'));
+			expect(piece(done, 'B2')).to.deep.equal({ owner: 'light', tier: 'atom' });
+			expect(piece(done, 'C3')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+			expect(piece(done, 'B3')).to.deep.equal({ owner: 'light', tier: 'rune' });
+			expect(done.force).to.equal(1);
+			expect(types(done).slice(0, 4)).to.deep.equal(['Die Used', 'Pulse Fired', 'Piece Attacked', 'Force Moved']);
+			expect(only(done, 'Die Used')[0]).to.include({ use: 'strike', tier: 'atom' });
+			const pulse = only(done, 'Pulse Fired')[0];
+			expect(pulse).to.include({ strike: true, tier: 'atom' });
+			expect(pulse.rays.map(r => r.direction.row !== 0 && r.direction.col !== 0)).to.deep.equal([true, true, true, true]);
+			expect(logOf(done.lastEvents)[0].text).to.equal(`Light strikes from ${sq('B2')} with Fire. Devolved ${sq('C3')}; Force Light 1.`);
+		});
+
+		it('is open only when a × ray would hit: an enemy Atom is out of reach in the tiers, and cracks with toughness', () => {
+			const pieces: Piece[] = [['B2', 'light', 'atom'], ['C3', 'dark', 'atom']];
+			const tiers = lightWith('fire', pieces, on());
+			expect(legalActions(tiers).some(a => a.type === 'strike')).to.equal(false);
+			expect(validateAction(tiers, strikeFrom('B2'))).to.match(/would hit/);
+			expect(validateAction(lightWith('fire', [['B2', 'light', 'atom']], on()), strikeFrom('B2'))).to.match(/would hit/);
+			const done = applyAction(lightWith('fire', pieces, on({ damage: 'toughness' })), strikeFrom('B2'));
+			expect(piece(done, 'C3')).to.deep.equal({ owner: 'dark', tier: 'atom', cracks: 1 });
+			expect(done.force).to.equal(1);
+		});
+
+		it('hits every enemy piece on its diagonals, round the corners and through your Atoms, each hit a Force step', () => {
+			// From A1: B2, D4 round one corner, and C3 past Light's Atom on D2 round another.
+			const pieces: Piece[] = [['A1', 'light', 'atom'], ['B2', 'dark', 'rune'], ['D4', 'dark', 'gem'], ['D2', 'light', 'atom'], ['C3', 'dark', 'rune']];
+			const done = applyAction(lightWith('fire', pieces, on()), strikeFrom('A1'));
+			expect(piece(done, 'B2')).to.equal(null);
+			expect(piece(done, 'D4')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+			expect(piece(done, 'C3')).to.equal(null);
+			expect(done.force).to.equal(3);
+		});
+
+		it("needs the option, your own Atom and a die of its square's element (or a Wild); Warp stays open beside it", () => {
+			const pieces: Piece[] = [['B2', 'light', 'atom'], ['C3', 'dark', 'rune']];
+			expect(validateAction(lightWith('fire', pieces), strikeFrom('B2'))).to.match(/no Strike/);
+			expect(legalActions(lightWith('fire', pieces)).some(a => a.type === 'strike')).to.equal(false);
+			expect(validateAction(lightWith('water', pieces, on()), strikeFrom('B2'))).to.match(/A Water die can only Strike with an Atom on a Water square/);
+			expect(validateAction(lightWith('wild', pieces, on()), strikeFrom('B2'))).to.equal(null);
+			expect(validateAction(lightWith('fire', [['B2', 'dark', 'atom'], ['C3', 'light', 'rune']], on()), strikeFrom('B2'))).to.match(/your own Atoms/);
+			const atomMoves = legalActions(lightWith('fire', pieces, on())).filter(a => a.type === 'warp' || a.type === 'strike');
+			expect(atomMoves.map(a => a.type)).to.deep.equal(['warp', 'strike']);
+		});
+
+		it('can win by Forcebreak, and replays to the same board', () => {
+			const before = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, { face: 'water', owner: 'light' }, SPENT], pieces: [['B2', 'light', 'atom'], ['C3', 'dark', 'rune']], force: 7, options: on() });
+			expect(applyAction(before, strikeFrom('B2'))).to.include({ phase: 'game-over', winner: 'light', winReason: 'forcebreak' });
+			const s0 = lightWith('fire', [['B2', 'light', 'atom'], ['C3', 'dark', 'gem']], on({ damage: 'toughness' }));
+			const done = applyAction(s0, strikeFrom('B2'));
+			const replayed = done.lastEvents.reduce((st, e) => evolve(st, e), s0);
+			expect(replayed.board).to.deep.equal(done.board);
+		});
+	});
+
 	describe('the Force and initiative', () => {
 		it('holds at its ends, and Forcebreak wins at once with no Cycle Ended', () => {
 			const s = applyAction(lightWith('water', [['C1', 'dark', 'gem']], {}), attackOn('C1'));
@@ -607,6 +670,8 @@ describe('Meridian', () => {
 			{ atommate: false, forceTarget: 4 },
 			{ layout: 'quadrants', draftOrder: 'alternate' },
 			{ layout: 'pinwheel', firstLead: 'random' },
+			{ strike: true, damage: 'toughness' },
+			{ strike: true, warpForce: 0 },
 		];
 		const play = (seed: number, pick: (s: State, rng: () => number) => Action, options: Partial<Options>): State => {
 			const rng = mulberry32(seed);
