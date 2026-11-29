@@ -1,25 +1,31 @@
-import { inject, Injectable } from '@angular/core';
+import { Injectable } from '@angular/core';
 import {
-    Auth,
-    authState,
     createUserWithEmailAndPassword,
+    onAuthStateChanged,
     sendPasswordResetEmail,
     signInAnonymously,
     signInWithEmailAndPassword,
     signOut,
     User,
     UserCredential,
-} from '@angular/fire/auth';
+} from 'firebase/auth';
 import { Observable } from 'rxjs';
+import { firebaseAuth } from '../firebase';
 
 /** Service responsible for user authentication with Firebase. */
 @Injectable({ providedIn: 'root' })
 export class FireAuthService {
-    private readonly firebaseAuth = inject(Auth);
+    private readonly firebaseAuth = firebaseAuth();
 
     /** Observable of the currently signed-in user (or null). */
     getAuthState(): Observable<User | null> {
-        return authState(this.firebaseAuth);
+        return new Observable<User | null>(subscriber =>
+            onAuthStateChanged(
+                this.firebaseAuth,
+                user => subscriber.next(user),
+                error => subscriber.error(error)
+            )
+        );
     }
 
     createUserWithEmailAndPassword(email: string, password: string): Promise<UserCredential> {
