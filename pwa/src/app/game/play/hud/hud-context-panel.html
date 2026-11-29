@@ -32,8 +32,8 @@
     @case ('act') {
         <section class="panel" aria-label="Your moves">
             @if (game.moveKind(); as kind) {
-                <h3>{{ moveName[kind] }} · {{ targetSquares() }}</h3>
-                <div class="targets" role="group" [attr.aria-label]="moveName[kind] + ' targets'">
+                <h3>{{ moveUi[kind].name }} · {{ targetSquares() }}</h3>
+                <div class="targets" role="group" [attr.aria-label]="moveUi[kind].name + ' targets'">
                     @for (t of targets(); track t.move.id) {
                         <button
                             type="button"

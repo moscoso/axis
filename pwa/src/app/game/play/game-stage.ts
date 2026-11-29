@@ -18,7 +18,7 @@ import { cellKey, GameChange, GameController } from '../game.controller';
 import type { CellMark } from './world/board-view';
 import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
 import { forceTuning } from './world/force-tuning';
-import { CAST_COLOR, MARK_COLORS } from './world/mark-colors';
+import { CAST_COLOR, MARKS } from './world/mark-colors';
 import { setWorldTheme, ThemeId } from './world/theme';
 import { ForceAnchor, Interaction, GameWorld, PulseShape, WorldChange } from './world/world';
 
@@ -28,7 +28,7 @@ export interface Banner {
 }
 
 /** A target's mark as the board draws it: its own (`mark-colors.ts`), or a plain highlight. */
-const markOf = (mark: string): CellMark => (mark in MARK_COLORS && mark !== 'pull' ? (mark as CellMark) : 'target');
+const markOf = (mark: string): CellMark => (mark in MARKS && mark !== 'pull' ? (mark as CellMark) : 'target');
 
 const toWorldChange = (change: GameChange): WorldChange => ({
     kind: change.kind,

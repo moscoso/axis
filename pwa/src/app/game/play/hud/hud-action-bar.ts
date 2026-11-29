@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { Axis, PlayerSide } from 'axis-models';
 import { GameController } from '../../game.controller';
-import { MOVE_ICON, MOVE_MARK, MOVE_NAME, MOVE_SHORT } from '../../moves';
+import { MOVE_UI } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudPrimaryAction } from './hud-primary-action';
@@ -165,10 +165,10 @@ export class HudActionBar {
             .filter(k => k.kind !== 'pull')
             .map(k => ({
                 ...k,
-                label: MOVE_SHORT[k.kind],
-                icon: MOVE_ICON[k.kind],
-                color: markColor(MOVE_MARK[k.kind]) ?? '#ffffff',
-                aria: `${MOVE_NAME[k.kind]}: ${k.count || k.total} ${(k.count || k.total) === 1 ? 'target' : 'targets'}${k.count ? '' : ' with other dice'}`,
+                label: MOVE_UI[k.kind].short,
+                icon: MOVE_UI[k.kind].icon,
+                color: markColor(MOVE_UI[k.kind].mark) ?? '#ffffff',
+                aria: `${MOVE_UI[k.kind].name}: ${k.count || k.total} ${(k.count || k.total) === 1 ? 'target' : 'targets'}${k.count ? '' : ' with other dice'}`,
             }))
     );
 

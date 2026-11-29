@@ -33,12 +33,8 @@ const WIN_REASON: Record<Axis.WinReason, string> = {
 
 const { faceName, sideName, coordName, forceText } = Axis;
 
-/** What a die does to the piece it is used on, as the summary's verb. */
-const USE_VERB: Record<Axis.DieUse, string> = {
-    evolve: 'Evolves',
-    attack: 'Attacks',
-    strike: 'Strikes from',
-};
+
+const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
 
@@ -166,7 +162,7 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
             }
             case 'Die Used': {
                 const { player: who, face, position, use } = e.payload;
-                decide(who, `${USE_VERB[use]} ${coordName(position)} with ${faceName(face)}`);
+                decide(who, `${capitalize(Axis.DIE_USE_VERB[use])} ${coordName(position)} with ${faceName(face)}`);
                 break;
             }
             case 'Piece Evolved': {

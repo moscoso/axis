@@ -1,6 +1,6 @@
 import { Axis, PlayerSide } from 'axis-models';
 import type { GameController } from './game.controller';
-import { Move, MOVE_ICON, MoveKind, moveResult } from './moves';
+import { Move, MOVE_UI, MoveKind, moveResult } from './moves';
 
 /**
  * What the primary action button says and does, from the game's live
@@ -31,15 +31,6 @@ export interface PrimaryAction {
     key: string;
 }
 
-const VERB: Record<MoveKind, string> = {
-    rune: 'Cast Rune',
-    gem: 'Cast Gem',
-    evolve: 'Evolve',
-    attack: 'Attack',
-    strike: 'Strike',
-    warp: 'Warp',
-    pull: 'Pull',
-};
 
 const WIN_BY: Record<Axis.WinReason, string> = {
     forcebreak: 'Forcebreak',
@@ -78,7 +69,7 @@ export function primaryActionOf(game: GameController): PrimaryAction | null {
 
     const kind = game.moveKind();
     if (kind) {
-        return make({ mode: 'idle', tone: kind, icon: { symbol: MOVE_ICON[kind] }, verb: VERB[kind], detail: kind === 'pull' ? 'Choose the dice' : 'Pick a lit square', element: null, win: false, action: null });
+        return make({ mode: 'idle', tone: kind, icon: { symbol: MOVE_UI[kind].icon }, verb: MOVE_UI[kind].verb, detail: kind === 'pull' ? 'Choose the dice' : 'Pick a lit square', element: null, win: false, action: null });
     }
     const chosen = game.chosenDice().map(id => s.dice.find(d => d.id === id)?.face).filter((f): f is Axis.Face => !!f);
     const detail = chosen.length ? `With ${chosen.map(Axis.faceName).join(' + ')}` : 'Pick a square or die';
@@ -128,9 +119,9 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
     }
     if (win) {
         const how = WIN_BY[after!.winReason!];
-        return make({ mode: 'ready', tone: 'victory', icon: { symbol: 'crown' }, verb: 'Claim victory', detail: join(how, `${VERB[move.kind]}${at ? ' ' + at : ''}`), element: null, win, action: move.action });
+        return make({ mode: 'ready', tone: 'victory', icon: { symbol: 'crown' }, verb: 'Claim victory', detail: join(how, `${MOVE_UI[move.kind].verb}${at ? ' ' + at : ''}`), element: null, win, action: move.action });
     }
-    return make({ mode: 'ready', tone: move.kind, icon: { symbol: MOVE_ICON[move.kind] }, verb: VERB[move.kind], detail, element, win, action: move.action });
+    return make({ mode: 'ready', tone: move.kind, icon: { symbol: MOVE_UI[move.kind].icon }, verb: MOVE_UI[move.kind].verb, detail, element, win, action: move.action });
 }
 
 /** The face a pair Casts in: its element, or Wild for two Wilds. */

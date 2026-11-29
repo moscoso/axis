@@ -11,6 +11,25 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Code: each list written once
+
+- **Moves:** `MOVES` (`commands.ts`) is the one list of moves: each command's
+  name, the action it makes and the fields it carries. Everything else derives
+  from it: a move's name on the wire, reading a move back (no more per-move
+  `switch`), and which commands players may send. The compiler checks that
+  every action has a command and every command its class.
+- **Who may send what:** game commands come in two groups, `PLAYER_COMMANDS`
+  (the moves) and `SERVER_COMMANDS` (`StartGame`). So do table commands:
+  `RecordGame` is the server's; the other six are players', and the server
+  fills each one in as the asking player from one table (`TABLE_PARAMS`).
+  Anything else is refused, and the compiler checks every command has a group.
+- **On screen:** one `MOVE_UI` entry per move holds its name, short name,
+  button verb, icon, mark, prompt and help line (they were seven tables in
+  five files), and one `MARKS` entry per mark holds its color, preview chip,
+  codex badge and result (four tables in four files). The die-use verbs
+  ("evolves", "strikes from") come from the engine's log instead of three
+  copies.
+
 ### Code: axis-models as ES modules
 
 - `axis-models` builds twice: CommonJS for Node (the server, the tests) and ES

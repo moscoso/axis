@@ -1,21 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Axis, Position } from 'axis-models';
-import { effectMark, Mark, markColor } from '../play/world/mark-colors';
+import { effectMark, MARKS } from '../play/world/mark-colors';
 
-/** What a mark did to its square, in a word, for the square's badge. */
-const BADGE: Record<Mark, string> = {
-    'cast-rune': 'Cast',
-    'cast-gem': 'Cast',
-    'evolve-rune': 'Evolve',
-    'evolve-gem': 'Evolve',
-    'attack-atom': 'Attack',
-    'attack-gem': 'Attack',
-    'attack-rune': 'Breaks',
-    crack: 'Crack',
-    strike: 'Strike',
-    warp: 'Warp',
-    pull: '',
-};
 
 const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
 
@@ -102,7 +88,7 @@ export class MiniBoard {
         const map = new Map<string, { text: string; color: string }>();
         for (const effect of this.effects()) {
             const mark = effectMark(effect);
-            if (BADGE[mark]) map.set(Axis.coordName(effect.position), { text: BADGE[mark], color: markColor(mark) ?? '#fff' });
+            if (MARKS[mark].badge) map.set(Axis.coordName(effect.position), { text: MARKS[mark].badge, color: MARKS[mark].color });
         }
         return map;
     });

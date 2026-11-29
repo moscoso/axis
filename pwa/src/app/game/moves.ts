@@ -1,62 +1,121 @@
-import { Axis, PlayerSide, Position } from 'axis-models';
-import { Mark, useMark } from './play/world/mark-colors';
+import { Axis, Position } from 'axis-models';
+import { Mark, MARKS, useMark } from './play/world/mark-colors';
 
 export const cellKey = (p: Position): number => p.row * 4 + p.col;
 
+/** Everything the HUD says and shows for one kind of move. */
+export interface MoveUi {
+    /** The engine action it makes. */
+    action: Axis.Action['type'];
+    /** Its name, for lists and prompts ("Cast a Rune"). */
+    name: string;
+    /** Its short name, for chips ("Rune"). */
+    short: string;
+    /** The action button's verb ("Cast Rune"). */
+    verb: string;
+    /** Its Material symbol. */
+    icon: string;
+    /** Its mark (`mark-colors.ts`), for its color before its target is known. */
+    mark: Mark;
+    /** What to pick once it is named. */
+    pick: string;
+    /** What it does, in a line, under these rules. */
+    brief: (o: Axis.Options) => string;
+}
+
 /**
- * The moves the HUD names first, before their targets: Evolve your piece,
- * Attack theirs, Cast a Rune (one die) or a Gem (a pair), Warp your Atom (one
- * die), or Pull the Force (one die). With the Strike option, a die on your
- * Atom can also Strike: it fires its × rays.
+ * The moves the HUD offers, each with everything it says and shows, in the
+ * order it offers them and prefers them on a square (a tap on your Atom
+ * Strikes before it Warps). A draft pick isn't here: it has a place of its own.
  */
-export type MoveKind = 'evolve' | 'attack' | 'rune' | 'gem' | 'strike' | 'warp' | 'pull';
+const MOVE_TABLE = {
+    evolve: {
+        action: 'evolve',
+        name: 'Evolve',
+        short: 'Evolve',
+        verb: 'Evolve',
+        icon: 'keyboard_double_arrow_up',
+        mark: 'evolve-rune',
+        pick: 'pick your lit piece.',
+        brief: () => 'One die: your Rune → Gem or Gem → Atom, on its element. Then it pulses.',
+    },
+    attack: {
+        action: 'attack',
+        name: 'Attack',
+        short: 'Attack',
+        verb: 'Attack',
+        icon: 'swords',
+        mark: 'attack-gem',
+        pick: 'pick their lit piece.',
+        brief: o =>
+            o.damage === 'toughness'
+                ? `One die: a hit on their piece, on its element (a Rune breaks; a Gem drops after ${Axis.toughness('toughness', 'gem')} hits, an Atom after ${Axis.toughness('toughness', 'atom')}). ${o.attackForce} Force a hit.`
+                : `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
+    },
+    rune: {
+        action: 'cast-rune',
+        name: 'Cast a Rune',
+        short: 'Rune',
+        verb: 'Cast Rune',
+        icon: 'radio_button_unchecked',
+        mark: 'cast-rune',
+        pick: 'pick a lit empty square.',
+        brief: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
+    },
+    gem: {
+        action: 'cast-gem',
+        name: 'Cast a Gem',
+        short: 'Gem',
+        verb: 'Cast Gem',
+        icon: 'hexagon',
+        mark: 'cast-gem',
+        pick: 'pick a lit empty square (both dice).',
+        brief: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
+    },
+    strike: {
+        action: 'strike',
+        name: 'Strike',
+        short: 'Strike',
+        verb: 'Strike',
+        icon: 'bolt',
+        mark: 'strike',
+        pick: 'pick your lit Atom.',
+        brief: o =>
+            `One die on its element: your Atom fires its × rays and stays. They ${o.damage === 'toughness' ? 'hit every piece of theirs they reach' : 'knock down the Gems and Runes of theirs they reach'}, ${o.attackForce} Force a hit.`,
+    },
+    warp: {
+        action: 'warp',
+        name: 'Warp',
+        short: 'Warp',
+        verb: 'Warp',
+        icon: 'cyclone',
+        mark: 'warp',
+        pick: 'pick your lit Atom.',
+        brief: o => `One die on its element sacrifices your Atom for ${o.warpForce} Force.`,
+    },
+    pull: {
+        action: 'pull',
+        name: 'Pull',
+        short: 'Pull',
+        verb: 'Pull',
+        // An arrow coming toward you: the Force pulled your way.
+        icon: 'call_received',
+        mark: 'pull',
+        pick: 'confirm it.',
+        brief: o => `Each die pulls the Force ${o.pullForce} toward you, a Wild no further: one die, or both at once.`,
+    },
+} satisfies Record<string, MoveUi>;
 
-/** The order moves are offered in, and the order a square's moves are preferred in (a tap on your Atom Strikes before it Warps). */
-export const MOVE_KINDS: readonly MoveKind[] = ['evolve', 'attack', 'rune', 'gem', 'strike', 'warp', 'pull'];
+/** The moves the HUD names first, before their targets (see `MOVE_UI`). */
+export type MoveKind = keyof typeof MOVE_TABLE;
 
-export const MOVE_NAME: Record<MoveKind, string> = {
-    evolve: 'Evolve',
-    attack: 'Attack',
-    rune: 'Cast a Rune',
-    gem: 'Cast a Gem',
-    strike: 'Strike',
-    warp: 'Warp',
-    pull: 'Pull',
-};
+export const MOVE_UI: Record<MoveKind, MoveUi> = MOVE_TABLE;
 
-/** Short names, for chips. */
-export const MOVE_SHORT: Record<MoveKind, string> = {
-    evolve: 'Evolve',
-    attack: 'Attack',
-    rune: 'Rune',
-    gem: 'Gem',
-    strike: 'Strike',
-    warp: 'Warp',
-    pull: 'Pull',
-};
+/** The order moves are offered in, and the order a square's moves are preferred in. */
+export const MOVE_KINDS = Object.keys(MOVE_UI) as MoveKind[];
 
-/** Material symbols for each move. */
-export const MOVE_ICON: Record<MoveKind, string> = {
-    evolve: 'keyboard_double_arrow_up',
-    attack: 'swords',
-    rune: 'radio_button_unchecked',
-    gem: 'hexagon',
-    strike: 'bolt',
-    warp: 'cyclone',
-    // An arrow coming toward you: the Force pulled your way.
-    pull: 'call_received',
-};
-
-/** Each move's mark (`mark-colors.ts`) for its color, before its target is known. */
-export const MOVE_MARK: Record<MoveKind, Mark> = {
-    evolve: 'evolve-rune',
-    attack: 'attack-gem',
-    rune: 'cast-rune',
-    gem: 'cast-gem',
-    strike: 'strike',
-    warp: 'warp',
-    pull: 'pull',
-};
+/** The kind of move each engine action is (a draft pick is none). */
+const KIND_OF = Object.fromEntries(Object.entries(MOVE_UI).map(([kind, ui]) => [ui.action, kind])) as Partial<Record<Axis.Action['type'], MoveKind>>;
 
 /** One legal move in the act phase, with what the HUD needs to offer it. */
 export interface Move {
@@ -74,28 +133,20 @@ export interface Move {
 
 export const moveId = (a: Axis.Action): string => JSON.stringify(a);
 
-/** `action` as a `Move` for `side` (the side to act, unless asked about the other), or null for a draft. */
-export function toMove(s: Axis.State, action: Axis.Action, side: PlayerSide = s.turn): Move | null {
-    const id = moveId(action);
-    switch (action.type) {
-        case 'draft':
-            return null;
-        case 'pull':
-            return { action, kind: 'pull', mark: 'pull', dice: [...action.dieIds], target: null, id };
-        case 'cast-rune':
-            return { action, kind: 'rune', mark: 'cast-rune', dice: [action.dieId], target: action.target, id };
-        case 'cast-gem':
-            return { action, kind: 'gem', mark: 'cast-gem', dice: [...action.dieIds], target: action.target, id };
-        case 'warp':
-            return { action, kind: 'warp', mark: 'warp', dice: [action.dieId], target: action.target, id };
-        case 'strike':
-            return { action, kind: 'strike', mark: 'strike', dice: [action.dieId], target: action.target, id };
-        case 'evolve':
-        case 'attack': {
-            const piece = s.board[action.target.row][action.target.col].piece;
-            return piece ? { action, kind: action.type, mark: useMark(action.type, piece.tier), dice: [action.dieId], target: action.target, id } : null;
-        }
+/** `action` as a `Move` (with what the HUD needs to offer it), or null for a draft pick. */
+export function toMove(s: Axis.State, action: Axis.Action): Move | null {
+    const kind = KIND_OF[action.type];
+    if (!kind) return null;
+    const dice = 'dieIds' in action ? [...action.dieIds] : 'dieId' in action ? [action.dieId] : [];
+    const target = 'target' in action ? action.target : null;
+    let mark: Mark = MOVE_UI[kind].mark;
+    // A die on a piece is marked by the piece's tier: an Evolve from a Rune, an Attack on an Atom.
+    if (action.type === 'evolve' || action.type === 'attack') {
+        const piece = s.board[action.target.row][action.target.col].piece;
+        if (!piece) return null;
+        mark = useMark(action.type, piece.tier);
     }
+    return { action, kind, mark, dice, target, id: moveId(action) };
 }
 
 /**
@@ -160,7 +211,7 @@ export function moveTitle(s: Axis.State, move: Move): string {
         case 'strike':
             return `Strike from ${at}`;
         default:
-            return `${MOVE_NAME[move.kind]} ${at} · ${moveResult(s, move)}`.replace(/ · $/, '');
+            return `${MOVE_UI[move.kind].name} ${at} · ${moveResult(s, move)}`.replace(/ · $/, '');
     }
 }
 
@@ -177,14 +228,5 @@ export function moveResult(s: Axis.State, move: Move): string {
         const toughness = Axis.toughness(damage, piece.tier);
         if (taken < toughness) return `Crack ${taken} of ${toughness}`;
     }
-    return MARK_RESULT[move.mark] ?? '';
+    return MARKS[move.mark].result ?? '';
 }
-
-/** What a piece's Evolve or Attack does to it, when it changes tier. */
-export const MARK_RESULT: Partial<Record<Mark, string>> = {
-    'evolve-rune': 'Rune → Gem',
-    'evolve-gem': 'Gem → Atom',
-    'attack-atom': 'Atom → Gem',
-    'attack-gem': 'Gem → Rune',
-    'attack-rune': 'Rune breaks',
-};

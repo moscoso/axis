@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Axis } from 'axis-models';
 import { GameController } from '../../game.controller';
-import { cellKey, diceText, distinctMoves, Move, MOVE_ICON, MOVE_KINDS, MOVE_MARK, MOVE_NAME, MOVE_SHORT, MoveKind, moveResult, moveTitle } from '../../moves';
+import { cellKey, diceText, distinctMoves, Move, MOVE_KINDS, MOVE_UI, MoveKind, moveResult, moveTitle } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudForceTrack } from './hud-force-track';
@@ -11,27 +11,13 @@ import { dieBrief, dieDetail, faceColor, summarize } from './hud-text';
 
 type Mode = 'draft' | 'act' | 'last';
 
-/** What each move does, in a line, for the move list. */
-const BRIEF: Record<MoveKind, (o: Axis.Options) => string> = {
-    evolve: () => 'One die: your Rune → Gem or Gem → Atom, on its element. Then it pulses.',
-    attack: o =>
-        o.damage === 'toughness'
-            ? `One die: a hit on their piece, on its element (a Rune breaks; a Gem drops after ${Axis.toughness('toughness', 'gem')} hits, an Atom after ${Axis.toughness('toughness', 'atom')}). ${o.attackForce} Force a hit.`
-            : `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
-    rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
-    gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
-    strike: o =>
-        `One die on its element: your Atom fires its × rays and stays. They ${o.damage === 'toughness' ? 'hit every piece of theirs they reach' : 'knock down the Gems and Runes of theirs they reach'}, ${o.attackForce} Force a hit.`,
-    warp: o => `One die on its element sacrifices your Atom for ${o.warpForce} Force.`,
-    pull: o => `Each die pulls the Force ${o.pullForce} toward you, a Wild no further: one die, or both at once.`,
-};
 
 /** A pool die's moves in a few words, by kind, counting squares: "Evolve 1 · Attack 2 · Rune 3". */
 function opens(moves: Move[]): string {
     const parts = MOVE_KINDS.filter(k => k !== 'pull')
         .map(kind => ({ kind, n: new Set(moves.filter(m => m.kind === kind).map(m => (m.target ? cellKey(m.target) : -1))).size }))
         .filter(p => p.n > 0)
-        .map(p => `${MOVE_SHORT[p.kind]} ${p.n}`);
+        .map(p => `${MOVE_UI[p.kind].short} ${p.n}`);
     return parts.length ? parts.join(' · ') : 'nothing now';
 }
 
@@ -55,7 +41,7 @@ export class HudContextPanel {
     readonly faceColor = faceColor;
     readonly faceName = Axis.faceName;
     readonly forceText = Axis.forceText;
-    readonly moveName = MOVE_NAME;
+    readonly moveUi = MOVE_UI;
     private readonly canHover = window.matchMedia?.('(hover: hover)').matches ?? true;
 
     readonly last = computed(() => summarize(this.game.state()?.lastEvents));
@@ -118,10 +104,10 @@ export class HudContextPanel {
         if (!s || this.mode() !== 'act') return [];
         return this.game.moveMenu().map(k => ({
             ...k,
-            name: MOVE_NAME[k.kind],
-            icon: MOVE_ICON[k.kind],
-            color: markColor(MOVE_MARK[k.kind]) ?? '#ffffff',
-            brief: BRIEF[k.kind](s.options),
+            name: MOVE_UI[k.kind].name,
+            icon: MOVE_UI[k.kind].icon,
+            color: markColor(MOVE_UI[k.kind].mark) ?? '#ffffff',
+            brief: MOVE_UI[k.kind].brief(s.options),
         }));
     });
 
@@ -171,7 +157,7 @@ export class HudContextPanel {
         if (!s) return [];
         return this.game.alternatives().map(move => ({
             move,
-            label: `${MOVE_NAME[move.kind]} with ${diceText(s, move)}`,
+            label: `${MOVE_UI[move.kind].name} with ${diceText(s, move)}`,
             color: markColor(move.mark) ?? '#ffffff',
         }));
     });

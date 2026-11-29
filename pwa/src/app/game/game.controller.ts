@@ -1,6 +1,6 @@
 import { computed, effect, Injectable, signal, untracked } from '@angular/core';
 import { Axis, PlayerSide, Position } from 'axis-models';
-import { cellKey, compareMoves, diceText, pullForce, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_NAME, MoveKind, moveId, moveTitle, toMove } from './moves';
+import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_UI, moveId, MoveKind, moveTitle, pullForce, toMove } from './moves';
 import { countEvents, PlaytestRecord, RuleSet, STORAGE, withDefaults } from './playtests';
 import { PlaytestRecords } from './playtest-records';
 import { readJson, writeJson } from './storage';
@@ -45,16 +45,6 @@ const WIN_REASON: Record<Axis.WinReason, string> = {
 
 const BOT_DELAY_MS = 700;
 
-/** What to pick once a move is named. */
-const KIND_PICK: Record<MoveKind, string> = {
-    evolve: 'pick your lit piece.',
-    attack: 'pick their lit piece.',
-    rune: 'pick a lit empty square.',
-    gem: 'pick a lit empty square (both dice).',
-    strike: 'pick your lit Atom.',
-    warp: 'pick your lit Atom.',
-    pull: 'confirm it.',
-};
 
 /** The setup remembered from the last visit, or the defaults. */
 function storedSetup(): Setup {
@@ -320,7 +310,7 @@ export class GameController {
         const held = s.dice.filter(d => d.owner === side && !d.used);
         return Axis.playsFor(s, side, [...held, { ...die, owner: side, used: false }])
             .filter(a => ('dieId' in a ? a.dieId === die.id : 'dieIds' in a && a.dieIds.includes(die.id)))
-            .map(a => toMove(s, a, side))
+            .map(a => toMove(s, a))
             .filter((m): m is Move => !!m);
     }
 
@@ -603,7 +593,7 @@ export class GameController {
         const die = this.selectedDie();
         const fits = pair ? Axis.pairOf(pair[0].face, pair[1].face) : null;
         const dice = pair ? (fits ? ' with the pair' : ' with both dice') : die ? ` with the ${Axis.faceName(die.face)} die` : '';
-        if (kind) return `${who}: ${MOVE_NAME[kind]}${dice}: ${KIND_PICK[kind]}`;
+        if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${MOVE_UI[kind].pick}`;
         if (pair) {
             const pull = `Pull +${Axis.pullForceOf(s.options, 2)} with both`;
             if (!fits) return `${who}: ${pair.map(d => Axis.faceName(d.face)).join(' and ')}: ${pull}, or tap a die to let it go.`;

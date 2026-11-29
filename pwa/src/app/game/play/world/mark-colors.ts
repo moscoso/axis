@@ -27,29 +27,49 @@ export const FORCE_COLOR = '#ffd25a';
 /** A crack (the damage models with toughness): white-hot, apart from every element's color. */
 export const CRACK_COLOR = '#fff1cf';
 
+/** How one mark looks and reads, wherever it shows. */
+export interface MarkLook {
+    /** Its action's one color. */
+    color: string;
+    /** Its chip over the square in a move's preview ('' for none). */
+    chip: string;
+    /** Its badge on the codex's boards, in a word ('' for none). */
+    badge: string;
+    /** What it does to a piece, when the piece changes tier. */
+    result?: string;
+}
+
 /**
  * A mark: what a move does to its square. The Casts are named for the piece
  * they make, and a die on a piece for the piece it is used on: `evolve-rune`
  * lifts a Rune to a Gem, and `attack-atom` knocks an Atom down to a Gem.
+ * Every mark with its color and its words: the one table the board, the
+ * preview's chips, the codex and the HUD read. A climb is an Evolve (◆ when
+ * it makes an Atom), every knock-down an Attack (a Rune it breaks says so).
  */
-export const MARK_COLORS = {
-    'cast-rune': CAST_COLOR,
-    'cast-gem': CAST_COLOR,
-    'evolve-rune': EVOLVE_COLOR,
-    'evolve-gem': EVOLVE_COLOR,
-    'attack-atom': ATTACK_COLOR,
-    'attack-gem': ATTACK_COLOR,
-    'attack-rune': ATTACK_COLOR,
-    crack: CRACK_COLOR,
-    strike: ATTACK_COLOR,
-    warp: WARP_COLOR,
-    pull: FORCE_COLOR,
-} as const;
+const MARK_TABLE = {
+    'cast-rune': { color: CAST_COLOR, chip: '', badge: 'Cast' },
+    'cast-gem': { color: CAST_COLOR, chip: '', badge: 'Cast' },
+    'evolve-rune': { color: EVOLVE_COLOR, chip: '+ Evolve', badge: 'Evolve', result: 'Rune → Gem' },
+    'evolve-gem': { color: EVOLVE_COLOR, chip: '◆ Evolve', badge: 'Evolve', result: 'Gem → Atom' },
+    'attack-atom': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Atom → Gem' },
+    'attack-gem': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Gem → Rune' },
+    'attack-rune': { color: ATTACK_COLOR, chip: '× Breaks', badge: 'Breaks', result: 'Rune breaks' },
+    crack: { color: CRACK_COLOR, chip: '× Crack', badge: 'Crack' },
+    strike: { color: ATTACK_COLOR, chip: '× Strike', badge: 'Strike' },
+    warp: { color: WARP_COLOR, chip: 'Warp', badge: 'Warp' },
+    pull: { color: FORCE_COLOR, chip: '', badge: '' },
+} satisfies Record<string, MarkLook>;
 
-export type Mark = keyof typeof MARK_COLORS;
+export type Mark = keyof typeof MARK_TABLE;
+
+export const MARKS: Record<Mark, MarkLook> = MARK_TABLE;
+
+/** A mark's look, or undefined for a name that is not a mark (a draft). */
+export const markLook = (mark: string): MarkLook | undefined => (MARKS as Record<string, MarkLook>)[mark];
 
 /** A mark's color, or undefined for a name that is not a mark (a draft). */
-export const markColor = (mark: string): string | undefined => MARK_COLORS[mark as Mark];
+export const markColor = (mark: string): string | undefined => markLook(mark)?.color;
 
 /** The mark of a die used on a piece of `tier` (a Strike's is its own, from your Atom). */
 export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => (use === 'strike' ? 'strike' : (`${use}-${tier}` as Mark));

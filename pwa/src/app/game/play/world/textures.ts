@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
-import { ATTACK_COLOR, CRACK_COLOR, EVOLVE_COLOR, FORCE_COLOR, Mark, WARP_COLOR } from './mark-colors';
+import { ATTACK_COLOR, EVOLVE_COLOR, Mark, MARKS } from './mark-colors';
 
 /** The 2D palette from `styles.scss`, as numbers for three.js. */
 export const PALETTE = {
@@ -231,28 +231,10 @@ export function ringTexture(): THREE.Texture {
     return toTexture(c);
 }
 
-/**
- * Each mark's chip, in its action's name and color (`mark-colors.ts`): a
- * climb is an Evolve (◆ when it makes an Atom), every knock-down an Attack (a
- * Rune it breaks says so). A Cast and a Pull have no chip.
- */
-const MARKER: Record<Mark, { text: string; color: string }> = {
-    'cast-rune': { text: '', color: '#ffffff' },
-    'cast-gem': { text: '', color: '#ffffff' },
-    'evolve-rune': { text: '+ Evolve', color: EVOLVE_COLOR },
-    'evolve-gem': { text: '◆ Evolve', color: EVOLVE_COLOR },
-    'attack-atom': { text: '× Attack', color: ATTACK_COLOR },
-    'attack-gem': { text: '× Attack', color: ATTACK_COLOR },
-    'attack-rune': { text: '× Breaks', color: ATTACK_COLOR },
-    crack: { text: '× Crack', color: CRACK_COLOR },
-    strike: { text: '× Strike', color: ATTACK_COLOR },
-    warp: { text: 'Warp', color: WARP_COLOR },
-    pull: { text: '', color: FORCE_COLOR },
-};
 
-/** A pill-shaped chip floating over a square in the move preview. */
+/** A pill-shaped chip floating over a square in the move preview: its mark's `chip`, in its color. */
 export function markerTexture(mark: Mark): THREE.Texture {
-    const { text, color } = MARKER[mark];
+    const { chip: text, color } = MARKS[mark];
     const px = 44;
     const font = `800 ${px}px Oxanium, Orbitron, system-ui, sans-serif`;
     const [, mctx] = canvas(4);

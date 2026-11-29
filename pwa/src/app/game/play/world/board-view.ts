@@ -5,7 +5,7 @@ import { baseStoneMaterial, diamondShape, floorMaterial, goldMaterial, roundedSh
 import { basaltMaps, glyphMask } from './board-textures';
 import { setTileMaps, tileMaterial, TileUniforms, tileUniforms } from './board-tiles';
 import { CELL, cellX, cellZ, SLAB_HALF, TILE_TOP } from './layout';
-import { Mark, MARK_COLORS } from './mark-colors';
+import { Mark, MARKS } from './mark-colors';
 import { cellLoops, rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
 import { prepareTerritories, territoryMaps, whenTerritory } from './territory-textures';
 import { Animator, ease } from './tween';
@@ -24,7 +24,9 @@ export type CellMark = 'target' | Exclude<Mark, 'pull'>;
  * color (`setMarks`).
  */
 export const MARK_COLOR: Partial<Record<CellMark, string>> = Object.fromEntries(
-    Object.entries(MARK_COLORS).filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-gem' && mark !== 'pull')
+    Object.entries(MARKS)
+        .filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-gem' && mark !== 'pull')
+        .map(([mark, look]) => [mark, look.color])
 );
 
 /** The frame's top; the tiles sit lower, in a well, with their tops at TILE_TOP. */

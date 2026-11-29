@@ -51,7 +51,7 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			}
 			case 'Die Used': {
 				const { player, face, position, use } = e.payload;
-				line(player, `${sideName(player)} ${USE_VERB[use]} ${coordName(position)} with ${faceName(face)}.`, true);
+				line(player, `${sideName(player)} ${DIE_USE_VERB[use]} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Atom Warped': {
@@ -93,7 +93,8 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 	return out;
 }
 
-const USE_VERB: Record<DieUse, string> = {
+/** What a die does to the piece it is used on, as a verb: "Light evolves B2". */
+export const DIE_USE_VERB: Record<DieUse, string> = {
 	evolve: 'evolves',
 	attack: 'attacks',
 	strike: 'strikes from',

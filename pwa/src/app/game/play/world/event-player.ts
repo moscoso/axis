@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { CRACK_COLOR, Mark, markColor, useMark } from './mark-colors';
+import { CRACK_COLOR, markColor, MARKS, useMark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
@@ -20,19 +20,6 @@ import type { ForceMoved, PulseShape, WorldCallbacks } from './world-types';
 import { conducted, rayColor, rayLegs } from './ray-geometry';
 import { SupplyStack } from './supply-stack';
 
-/** What a die does to the piece it lands on, as the narration says it: the action, then its result. */
-const USE_VERB: Record<Axis.DieUse, string> = {
-    evolve: 'evolves',
-    attack: 'attacks',
-    strike: 'strikes from',
-};
-const USE_RESULT: Partial<Record<Mark, string>> = {
-    'evolve-rune': 'Rune → Gem',
-    'evolve-gem': 'Gem → Atom',
-    'attack-atom': 'Atom → Gem',
-    'attack-gem': 'Gem → Rune',
-    'attack-rune': 'the Rune breaks',
-};
 
 /** What ended a game decided by Atoms, as the banner says it. */
 const ENDING_TEXT: Record<Axis.Ending, string> = {
@@ -387,7 +374,7 @@ export class EventPlayer {
                 this.w.callbacks.narrate(
                     use === 'strike'
                         ? `${side(player)} strikes from ${Axis.coordName(position)} with ${Axis.faceName(face)}: its × rays fire!`
-                        : `${side(player)} ${USE_VERB[use]} ${Axis.coordName(position)} with ${Axis.faceName(face)}: ${USE_RESULT[mark]}.`
+                        : `${side(player)} ${Axis.DIE_USE_VERB[use]} ${Axis.coordName(position)} with ${Axis.faceName(face)}: ${MARKS[mark].result ?? ''}.`
                 );
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('pulse', { rate: 1.35, volume: 0.7 });
