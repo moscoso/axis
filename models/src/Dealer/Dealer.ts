@@ -3,13 +3,13 @@ import { TableCommand, TableCommandFactory, TableCommandResult, TableEvent, INIT
 import { Table } from '../Table/Table';
 import { DealerEmitter, DealerEvents, newDealerEmitter, RoomBroadcaster } from './DealerEmitter';
 import { DEALER_TRIGGERS } from './DealerTrigger';
-import { GameModule } from './GameModule';
+import { Arbiter } from './Arbiter';
 
 /**
  * The {@link Dealer} orchestrates a room's {@link Table} and the game played at
  * it. It executes commands, applies events, fires automatic triggers, and
- * broadcasts updates. The game itself plugs in through a {@link GameModule}
- * (AXIS's is `Axis.AXIS_GAME`).
+ * broadcasts updates. It knows no rules: it consults the game's
+ * {@link Arbiter} (AXIS's is `AXIS_ARBITER`, in AxisArbiter.ts).
  *
  * @typeParam S the game's state
  * @typeParam E the game's events
@@ -23,9 +23,9 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 	constructor(
 		private roomId: string,
 		private broadcaster: RoomBroadcaster | undefined,
-		readonly module: GameModule<S, E, C>
+		readonly arbiter: Arbiter<S, E, C>
 	) {
-		this.game = new Aggregate('_game', module.initState, module.reducer);
+		this.game = new Aggregate('_game', arbiter.initState, arbiter.reducer);
 		this.setupBroadcaster();
 	}
 
@@ -73,18 +73,18 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 	/** Full event history for the current game */
 	public get gameEvents(): readonly E[] { return this.game.events; }
 
-	/** The game state as clients may see it (see {@link GameModule.forClients}). */
-	public get clientState(): S { return this.module.forClients(this.gameState); }
+	/** The game state as clients may see it (see {@link Arbiter.forClients}). */
+	public get clientState(): S { return this.arbiter.forClients(this.gameState); }
 
 	/** The current game's events as clients may see them. */
-	public get clientEvents(): E[] { return this.game.events.map(e => this.module.eventForClients(e)); }
+	public get clientEvents(): E[] { return this.game.events.map(e => this.arbiter.eventForClients(e)); }
 
 	/**
 	 * Executes a game command.
 	 * Injects the current game state, applies resulting events, and runs any follow-up commands.
 	 */
 	public executeGameCommand(command: C): ReturnType<C['execute']> {
-		this.module.prepare(command, this.gameState);
+		this.arbiter.prepare(command, this.gameState);
 
 		const result = this.game.executeCommand(command as any);
 
@@ -106,7 +106,7 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 	public startGame(): void {
 		const { seats } = this.tableState;
 		if (!seats[0] || !seats[1]) return;
-		this.executeGameCommand(this.module.start(this.tableState));
+		this.executeGameCommand(this.arbiter.start(this.tableState));
 	}
 
 	/**
@@ -121,7 +121,7 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 		this.broadcaster?.to(this.roomId).emit('DeltaUpdate', {
 			game: this.clientState,
 			table: this.tableState,
-			kind: this.module.kind,
+			kind: this.arbiter.kind,
 		});
 	}
 
@@ -165,10 +165,10 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 
 	private setupBroadcaster(): void {
 		const handlers: [keyof DealerEvents<S, E, C>, (payload: any) => void][] = [
-			// Clients get what the module lets them see; the emitter's own listeners (bots) get it all.
+			// Clients get what the Arbiter lets them see; the emitter's own listeners (bots) get it all.
 			['GameUpdate',  ({ events, game }) => this.broadcast('GameUpdate', {
-				events: events.map((e: E) => this.module.eventForClients(e)),
-				game:   this.module.forClients(game),
+				events: events.map((e: E) => this.arbiter.eventForClients(e)),
+				game:   this.arbiter.forClients(game),
 			})],
 			['TableUpdate', payload => this.broadcast('TableUpdate', payload)],
 			['GameError',   payload => console.warn('GameError',  payload)],

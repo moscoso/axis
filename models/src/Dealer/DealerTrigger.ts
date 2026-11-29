@@ -17,7 +17,7 @@ export type DealerTrigger = {
 	effect?:       DealerFn;
 };
 
-/** Lifecycle rules shared by every game: each game supplies the specifics through its {@link GameModule}. */
+/** Lifecycle rules shared by every game: each game's {@link Arbiter} supplies the specifics. */
 export const DEALER_TRIGGERS: DealerTrigger[] = [
 	/**
 	 * Start (or restart) the game whenever a player joins or leaves
@@ -25,7 +25,7 @@ export const DEALER_TRIGGERS: DealerTrigger[] = [
 	 */
 	{
 		on:     ['Player Joined', 'Player Left'],
-		if:     dealer => dealer.tableState.status === 'ready' && dealer.module.isIdle(dealer.gameState),
+		if:     dealer => dealer.tableState.status === 'ready' && dealer.arbiter.isIdle(dealer.gameState),
 		effect: dealer => dealer.startGame(),
 	},
 
@@ -42,9 +42,9 @@ export const DEALER_TRIGGERS: DealerTrigger[] = [
 	/** Record the result when the hosted game says it has ended. */
 	{
 		on:     '*',
-		if:     (dealer, type) => dealer.module.endEvents.includes(type) && dealer.module.result(dealer.gameState) !== null,
+		if:     (dealer, type) => dealer.arbiter.endEvents.includes(type) && dealer.arbiter.result(dealer.gameState) !== null,
 		effect: dealer => {
-			const result = dealer.module.result(dealer.gameState);
+			const result = dealer.arbiter.result(dealer.gameState);
 			if (result) dealer.executeTableCommand(clientTableCommand('RecordGame', { result }));
 		},
 	},

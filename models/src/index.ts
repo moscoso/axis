@@ -5,10 +5,9 @@ export * from './Utility';
 
 /**
  * AXIS: the rules engine, its events, and the move commands' names. It
- * imports no server code, so the PWA can take it whole.
+ * imports no server code, so the PWA can take it whole. The game as the
+ * Dealer hosts it (its Arbiter, `AXIS_ARBITER`, and the commands) is in
+ * Dealer/AxisArbiter.ts.
  */
 export * as Axis from './Axis';
 export type { Position } from './Axis/types';
-
-/** AXIS hosted by the Dealer: its game module and its commands (server side; they use @moscoso/models). */
-export * from './Axis/online';

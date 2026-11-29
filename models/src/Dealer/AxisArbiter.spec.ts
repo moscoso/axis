@@ -1,14 +1,14 @@
 import { expect } from 'chai';
-import { Dealer } from '../Dealer/Dealer';
+import { Dealer } from './Dealer';
 import { clientTableCommand } from '../Table';
 import { mulberry32 } from '../Utility/rng';
-import { chooseBotAction } from './bot';
-import { replay } from './evolve';
-import { actionOf, commandFor, MOVES } from './commands';
-import { toEngineEvent } from './events';
-import { AXIS_GAME, Draft, gameCommand, moveCommand, tableOptions } from './online';
-import { applyAction } from './rules';
-import { Action, State } from './types';
+import { chooseBotAction } from '../Axis/bot';
+import { actionOf, commandFor, MOVES } from '../Axis/commands';
+import { toEngineEvent } from '../Axis/events';
+import { replay } from '../Axis/evolve';
+import { applyAction } from '../Axis/rules';
+import { Action, State } from '../Axis/types';
+import { AXIS_ARBITER, Draft, gameCommand, moveCommand, tableOptions } from './AxisArbiter';
 
 /** Lets the Dealer's deferred broadcasts and triggers run. */
 const settle = async () => {
@@ -32,7 +32,7 @@ const position = (s: State) => ({ ...s, lastEvents: [], lastEffects: [] });
 
 describe('AXIS on the Dealer', () => {
 	it('deals a game with sides from the seats once both are filled', async () => {
-		const dealer = await seat(new Dealer('room', undefined, AXIS_GAME));
+		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER));
 		const s = dealer.gameState;
 		expect(s.phase).to.equal('draft');
 		expect(s.players).to.deep.equal({ light: 'ana', dark: 'bo' });
@@ -46,7 +46,7 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('plays a whole game through commands, matching the engine at every step', async () => {
-		const dealer = await seat(new Dealer('room', undefined, AXIS_GAME));
+		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER));
 		const rng = mulberry32(5);
 		for (let i = 0; i < 500 && dealer.gameState.phase !== 'game-over'; i++) {
 			const before = dealer.gameState;
@@ -60,7 +60,7 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('rejects out-of-turn and illegal actions without adding events', async () => {
-		const dealer = await seat(new Dealer('room', undefined, AXIS_GAME));
+		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER));
 		const s = dealer.gameState;
 		const count = dealer.gameEvents.length;
 		const other = s.turn === 'light' ? 'dark' : 'light';
@@ -70,7 +70,7 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('rebuilds commands from their wire form', async () => {
-		const dealer = await seat(new Dealer('room', undefined, AXIS_GAME));
+		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER));
 		const s = dealer.gameState;
 		const wire = JSON.parse(JSON.stringify({ name: 'Draft', params: { player: s.turn, dieId: 0 } }));
 		const command = gameCommand(wire.name, wire.params);
@@ -114,7 +114,7 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('records the result at the table when the game ends, and deals again on restart', async () => {
-		const dealer = await seat(new Dealer('room', undefined, AXIS_GAME));
+		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER));
 		const rng = mulberry32(9);
 		while (dealer.gameState.phase !== 'game-over') {
 			const s = dealer.gameState;
@@ -136,7 +136,7 @@ describe('AXIS on the Dealer', () => {
 	it("shows clients the game without its seed, and deals with the table's rules", async () => {
 		const sent: { event: string; payload: any }[] = [];
 		const broadcaster = { to: () => ({ emit: (event: string, payload: any) => sent.push({ event, payload }) }) };
-		const dealer = new Dealer('room', broadcaster, AXIS_GAME);
+		const dealer = new Dealer('room', broadcaster, AXIS_ARBITER);
 		dealer.executeTableCommand(clientTableCommand('JoinTable', { user: { id: 'ana', name: 'Ana', photoURL: '' } }));
 		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, strike: true } }));
 		await seat(dealer);

@@ -3,7 +3,7 @@ import { CellEffect, Element, Ending, Face, Options, Position, Tier, WinReason }
 
 /**
  * AXIS domain events. Online, each one travels as a `GameAppEvent`
- * (online.ts) with the same `type` and `payload`; the store assigns
+ * (Dealer/AxisArbiter.ts) with the same `type` and `payload`; the store assigns
  * `eventNumber`, `aggregateID` and `timestamp`, so the engine leaves them out.
  */
 export const GAME_EVENT_TYPES = [

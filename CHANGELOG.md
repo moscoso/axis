@@ -29,6 +29,11 @@ There are no releases yet, so entries are grouped by date. The format follows
   codex badge and result (four tables in four files). The die-use verbs
   ("evolves", "strikes from") come from the engine's log instead of three
   copies.
+- **The Dealer and its Arbiter:** the Dealer runs the table and knows no
+  rules; it consults the game's Arbiter (what `GameModule` was). AXIS's,
+  `AXIS_ARBITER` with `StartGame` and the move commands, moved from
+  `Axis/online.ts` to `Dealer/AxisArbiter.ts`, so `Axis/` is the engine alone
+  and `Dealer/` is the hosting. The Dealer's `module` is its `arbiter`.
 
 ### Code: axis-models as ES modules
 
@@ -36,7 +41,7 @@ There are no releases yet, so entries are grouped by date. The format follows
   modules for the PWA's bundler (`dist/esm`, picked through the `module`
   export condition), and it says it has no side effects.
 - The `Axis` namespace is now the engine alone; the Dealer's side of the game
-  (`AXIS_GAME`, the move commands) is exported next to the Dealer. So the
+  (`AXIS_ARBITER`, the move commands) is exported next to the Dealer. So the
   bundler keeps only the engine, and the browser no longer loads
   `@moscoso/models`, nor the whole of RxJS's CommonJS build with it.
 - The game page went from 312 to 275 kB gzipped; the first load is 121 kB.
@@ -89,7 +94,7 @@ There are no releases yet, so entries are grouped by date. The format follows
   to their new storage keys the first time the page loads, so nothing is lost.
 - In the code: the engine is `Axis` (`models/src/Axis/`, imported as
   `import { Axis } from 'axis-models'`), its events are `GameEvent`s, its
-  commands `StartGame` and `Act`, and its module `AXIS_GAME`. The PWA's game
+  commands `StartGame` and the moves, and its Arbiter `AXIS_ARBITER`. The PWA's game
   lives in `pwa/src/app/game/` (`GameController`, the `play/` page,
   `dialogs/`, `codex/`), and online play's game kind and standing room are
   `axis`. Older rulebook drafts, dated changelog entries and the git tag

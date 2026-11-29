@@ -1,13 +1,13 @@
 import { AppEvent, Command, CommandResult, ConstructorFactory, fail, ok } from '@moscoso/models';
-import type { GameModule } from '../Dealer/GameModule';
+import { commandFor, MoveCommandName, MoveParamsOf, MOVES } from '../Axis/commands';
+import { GameEvent, GameEventPayload, GameEventType, toEngineEvent } from '../Axis/events';
+import { applyEvent, cloneState, emptyState } from '../Axis/evolve';
+import { applyAction, createGame, sideName, validateAction } from '../Axis/rules';
+import { Action, DEFAULT_OPTIONS, Options, State } from '../Axis/types';
+import type { Arbiter } from './Arbiter';
 import { PlayerSide } from '../Player/Player';
 import { resolveSides } from '../Table/resolveSides';
 import { Table } from '../Table/Table';
-import { commandFor, MoveCommandName, MoveParamsOf, MOVES } from './commands';
-import { GameEvent, GameEventPayload, GameEventType, toEngineEvent } from './events';
-import { applyEvent, cloneState, emptyState } from './evolve';
-import { applyAction, createGame, sideName, validateAction } from './rules';
-import { Action, DEFAULT_OPTIONS, Options, State } from './types';
 
 /**
  * An AXIS event as an `AppEvent` for the event-sourced aggregate: the same
@@ -208,8 +208,12 @@ export const stateForClients = (state: State): State => ({ ...state, rngSeed: 0 
 export const eventForClients = <E extends { type?: string; payload?: unknown }>(event: E): E =>
 	event.type === 'Game Started' ? { ...event, payload: { ...(event.payload as object), seed: 0 } } : event;
 
-/** AXIS as a game the Dealer can host: its aggregate folds events with the engine's own reducer. */
-export const AXIS_GAME: GameModule<State, GameAppEvent, GameCommand> = {
+/**
+ * AXIS's Arbiter: what the Dealer consults to host AXIS. Its event store folds
+ * events with the engine's own reducer, and its commands rule on moves through
+ * the engine.
+ */
+export const AXIS_ARBITER: Arbiter<State, GameAppEvent, GameCommand> = {
 	kind: 'axis',
 	initState: emptyState(),
 	reducer: (event, state) => {

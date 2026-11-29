@@ -12,7 +12,7 @@ import { roomCode } from './identity';
 
 type RoomID = string;
 
-/** A room's Dealer, whatever game it hosts. `dealer.module.kind` says which. */
+/** A room's Dealer, whatever game it hosts. `dealer.arbiter.kind` says which. */
 export type RoomDealer = Dealer<any, any, any>;
 
 export class GameServer {
@@ -48,8 +48,8 @@ export class GameServer {
 	public openRoom(roomId: RoomID, kind: GameKind): RoomDealer {
 		const existing = this.dealerMap.get(roomId);
 		if (existing) {
-			if (existing.module.kind !== kind) {
-				throw new Error(`Room ${roomId} hosts ${existing.module.kind}, not ${kind}`);
+			if (existing.arbiter.kind !== kind) {
+				throw new Error(`Room ${roomId} hosts ${existing.arbiter.kind}, not ${kind}`);
 			}
 			return existing;
 		}

@@ -29,8 +29,9 @@ Online, the same engine runs on the server, inside a `Dealer`
 
 - The Dealer holds two event-sourced aggregates (from `@moscoso/models`): the
   table (seats, side preferences, the table's rules, recorded results) and the
-  game. Its game plugs in through a `GameModule`; AXIS's is
-  `AXIS_GAME` (`online.ts`), whose reducer is the engine's `applyEvent`.
+  game. The Dealer knows no rules: it consults the game's Arbiter. AXIS's
+  is `AXIS_ARBITER` (`models/src/Dealer/AxisArbiter.ts`), whose reducer is
+  the engine's `applyEvent`.
 - Commands: `StartGame` deals a game from the seats (the Dealer runs it
   when both seats fill), and each kind of move has a command of its own:
   `Draft`, `CastRune`, `CastGem`, `Evolve`, `Attack`, `Strike`, `Warp` and
@@ -80,7 +81,7 @@ never record a result.
 ## What clients see
 
 The server keeps the seed, which every roll is drawn from. Clients get the
-state and events without it (`GameModule.forClients` and `eventForClients`):
+state and events without it (the Arbiter's `forClients` and `eventForClients`):
 the state's `rngSeed` and Game Started's `seed` are 0.
 
 ## Catching up
@@ -117,7 +118,7 @@ the state's `rngSeed` and Game Started's `seed` are 0.
 
 ## Tests
 
-- `models/src/Axis/online.spec.ts`: a whole game through commands matches
+- `models/src/Dealer/AxisArbiter.spec.ts`: a whole game through commands matches
   `applyAction` at every step, the stored events replay to the aggregate's
   state, clients don't see the seed, and tables keep to real options.
 - `server/src/Server/Axis.spec.ts` runs a real server with real Socket.IO

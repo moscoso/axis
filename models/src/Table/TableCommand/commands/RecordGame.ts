@@ -1,11 +1,11 @@
 import { TableCommand, TableCommandResult, okTableCommand } from '..';
 import { Table } from '../../Table';
 import { GameRecorded } from '../../TableEvent/TableEvent';
-import { GameResult } from '../../../Dealer/GameModule';
+import { GameResult } from '../../../Dealer/Arbiter';
 
 export type RecordGameParams = {
 	table: Table;
-	/** Who played each side, and how the game ended (from the hosted game's module). */
+	/** Who played each side, and how the game ended (from the game's Arbiter). */
 	result: GameResult;
 };
 

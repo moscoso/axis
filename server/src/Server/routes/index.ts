@@ -46,7 +46,7 @@ function getUsageStats() {
 index.get('/rooms', (req: express.Request, res: express.Response) => {
 	const rooms = [...GameServer.getInstance().dealerMap.entries()].map(([roomId, dealer]) => ({
 		roomId,
-		game: dealer.module.kind,
+		game: dealer.arbiter.kind,
 		table: dealer.tableState.status,
 		seated: dealer.tableState.seats.filter(Boolean).length
 	}));

@@ -11,17 +11,18 @@ export interface GameResult {
 }
 
 /**
- * Everything the {@link Dealer} needs to host one kind of game at a table: its
- * event-sourced aggregate (initial state + reducer), how commands receive the
- * current state, how a new game is dealt for a seated table, and how a
- * finished game is recognized and recorded.
+ * The Arbiter knows one game's rules; the {@link Dealer} runs the table and
+ * consults it. It says what an empty game is and how each event changes it
+ * (the game's event store), hands each command the current state, deals a
+ * new game for a seated table, rules on moves (through its commands), knows
+ * when a game is over and who won, and decides what players may see.
  *
  * @typeParam S the game's state
  * @typeParam E the game's events
  * @typeParam C the game's commands
  */
-export interface GameModule<S, E extends AppEvent<string, any>, C extends Command<any, any>> {
-	/** Names the game in rooms and on the wire, e.g. `'axis'` or `'axis'`. */
+export interface Arbiter<S, E extends AppEvent<string, any>, C extends Command<any, any>> {
+	/** Names the game in rooms and on the wire, e.g. `'axis'`. */
 	readonly kind: string;
 	readonly initState: S;
 	readonly reducer: (event: E, state: S) => S;
@@ -42,4 +43,4 @@ export interface GameModule<S, E extends AppEvent<string, any>, C extends Comman
 }
 
 /** A Dealer of any game, for code that only touches the table and lifecycle. */
-export type AnyGameModule = GameModule<any, any, any>;
+export type AnyArbiter = Arbiter<any, any, any>;

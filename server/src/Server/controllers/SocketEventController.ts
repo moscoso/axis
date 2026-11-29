@@ -79,7 +79,7 @@ export class SocketEventController {
 	private static sendRoom(socket: Socket, roomID: string, dealer: RoomDealer) {
 		socket.emit('RoomJoined', {
 			roomID,
-			game: dealer.module.kind,
+			game: dealer.arbiter.kind,
 			table: dealer.tableState,
 			state: dealer.clientState,
 			events: dealer.clientEvents
