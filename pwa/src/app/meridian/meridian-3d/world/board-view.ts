@@ -90,6 +90,8 @@ export class BoardView {
     private marks = new Map<number, CellMark>();
     private hovered: number | null = null;
     private armed: Meridian.Element | null = null;
+    /** The draft's faint hint (see `setHint`). */
+    private hint = false;
     private readonly markColor = new THREE.Color('#ffffff');
     private readonly white = new THREE.Color('#ffffff');
     private readonly kindColor = Object.fromEntries(Object.entries(MARK_COLOR).map(([k, c]) => [k, new THREE.Color(c)])) as Partial<Record<CellMark, THREE.Color>>;
@@ -329,6 +331,14 @@ export class BoardView {
         this.markColor.copy(color);
     }
 
+    /**
+     * In the draft the marks are only a hint (the die goes to its rack
+     * first): the squares and the armed territory light faintly.
+     */
+    setHint(hint: boolean): void {
+        this.hint = hint;
+    }
+
     /** The armed element (its die is selected): its territory comes alive and the others step back. */
     setArmed(element: Meridian.Element | null): void {
         this.armed = element;
@@ -358,8 +368,8 @@ export class BoardView {
         for (const element of Meridian.ELEMENTS) {
             const t = this.territories[element];
             const isFocus = element === this.armed;
-            t.focus += ((isFocus ? 1 : 0) - t.focus) * ease6;
-            t.dim += ((this.armed && !isFocus ? 0.45 : 1) - t.dim) * ease6;
+            t.focus += ((isFocus ? (this.hint ? 0.35 : 1) : 0) - t.focus) * ease6;
+            t.dim += ((this.armed && !isFocus ? (this.hint ? 0.8 : 0.45) : 1) - t.dim) * ease6;
             if (t.outline) {
                 const u = t.outline.material.uniforms;
                 u.uTime.value = this.time.value;
@@ -388,6 +398,10 @@ export class BoardView {
             if (mark) {
                 markGoal = kind ? 0.85 : 0.7;
                 hoverGoal = hovered ? 1 : 0;
+            }
+            if (this.hint) {
+                markGoal *= 0.3;
+                hoverGoal *= 0.4;
             }
             u.uMark.value += (markGoal - u.uMark.value) * ease12;
             u.uHover.value += (hoverGoal - u.uHover.value) * ease12;

@@ -62,6 +62,42 @@ class DiceKit {
     });
     private readonly faces = new Map<Meridian.Face, { material: THREE.MeshPhysicalMaterial; maps: SurfaceMaps; gain: number }>();
 
+    /**
+     * A die's ghost: a hollow of light in its shape, brightest along its
+     * chamfered edges. A spent die leaves one in its socket; the draft shows
+     * one where the die in focus would go. Each ghost has its own tint and
+     * opacity.
+     */
+    ghostMaterial(tint: THREE.ColorRepresentation): THREE.ShaderMaterial {
+        return new THREE.ShaderMaterial({
+            uniforms: { uTint: { value: new THREE.Color(tint) }, uOpacity: { value: 0 } },
+            vertexShader: /* glsl */ `
+                varying vec3 vNormal;
+                varying vec3 vView;
+                void main() {
+                    vec4 w = modelMatrix * vec4(position, 1.0);
+                    vNormal = normalize(mat3(modelMatrix) * normal);
+                    vView = cameraPosition - w.xyz;
+                    gl_Position = projectionMatrix * viewMatrix * w;
+                }
+            `,
+            fragmentShader: /* glsl */ `
+                uniform vec3 uTint;
+                uniform float uOpacity;
+                varying vec3 vNormal;
+                varying vec3 vView;
+                void main() {
+                    float edge = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 1.6);
+                    gl_FragColor = vec4(uTint * (0.2 + 1.5 * edge), (0.06 + 0.62 * edge) * uOpacity);
+                    #include <tonemapping_fragment>
+                    #include <colorspace_fragment>
+                }
+            `,
+            transparent: true,
+            depthWrite: false,
+        });
+    }
+
     /** 1 / luminance of a face's glow color, so every element shines equally bright. */
     gain(face: Meridian.Face): number {
         return this.face(face).gain;
@@ -157,6 +193,13 @@ class DieMesh {
     readonly offerAt = new THREE.Vector3();
     /** True after a drag until it is back where it rests. */
     returning = false;
+    /** Spent and on its way to what it is spent on (it keeps its light until it arrives). */
+    flying = false;
+    /** Spent and arrived: the die is gone, and its ghost holds its socket. */
+    gone = false;
+    /** The ghost it leaves in its socket once spent, and how visible it is (0…1). */
+    readonly ghost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    ghostLevel = 0;
 
     constructor(
         readonly id: number,
@@ -193,6 +236,10 @@ class DieMesh {
         this.pool.visible = false;
         this.shade = new THREE.Mesh(kit.decal, kit.contact);
         this.shade.renderOrder = 1;
+        // Its element's color, greyed: you can still tell what was spent.
+        this.ghost = new THREE.Mesh(kit.geometry, kit.ghostMaterial(new THREE.Color(FACE_GLOW[face]).lerp(new THREE.Color('#7f8a9c'), 0.5)));
+        this.ghost.renderOrder = 4;
+        this.ghost.visible = false;
     }
 
     setDim(d: number): void {
@@ -219,6 +266,7 @@ class DieMesh {
         this.faces.forEach(m => m.dispose());
         this.trim.dispose();
         this.pool.material.dispose();
+        this.ghost.material.dispose();
     }
 }
 
@@ -231,8 +279,8 @@ class DieMesh {
  * filled with its element's enamel and light. At rest the rolled face carries
  * the light; while tumbling every face glows dimly; a die you can take
  * breathes, a hovered one rises, a lit one (chosen, or spent by the move
- * previewed) rises further over a turning sigil, and a spent one dims and
- * sinks into its socket. A lit die, alone or one of a pair, also turns slowly
+ * previewed) rises further over a turning sigil, and a spent one flies to
+ * what it is spent on and is absorbed, leaving a ghost in its socket. A lit die, alone or one of a pair, also turns slowly
  * on its top face, sways, and glows through every face with a slow pulse.
  */
 export class DiceView {
@@ -262,10 +310,17 @@ export class DiceView {
     private dropSide: PlayerSide | null = null;
     private dropHot = false;
     private readonly dropGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
+    /** In the draft, the pool die in focus and the side drafting: its rack lights, and a ghost of it waits in the socket it would take. */
+    private guide: { side: PlayerSide; dieId: number } | null = null;
+    private guideGhost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+    private guideLevel = 0;
+    private readonly guideAt = new THREE.Vector3();
     private turnGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
     /** 1 while the tray holds dice (or is being thrown into); 0 folds it away. */
     private presence = 0;
     private rolling = false;
+    /** The cycle's dice are being drawn into the racks: `tick` leaves their ghosts alone. */
+    private gathering = false;
     /** Set by a layout change so the next snap re-tidies the tray. */
     private relaid = false;
 
@@ -497,15 +552,19 @@ export class DiceView {
                 die.homeQ.copy(this.faceQ[die.topSlot]);
                 die.floorY = RACK_TOP;
             }
+            // A spent die is gone from its socket: only its ghost is left there.
             die.used = d.used;
-            die.setDim(d.used ? 1 : 0);
-            die.animating = false;
+            die.gone = d.used;
+            die.flying = false;
+            die.ghostLevel = d.used ? 1 : 0;
+            die.setDim(0);
+            die.animating = d.used;
             die.reveal = 1;
             die.squash = 0;
             die.mesh.scale.setScalar(1);
             die.mesh.position.copy(die.home);
             die.mesh.quaternion.copy(die.homeQ);
-            die.mesh.visible = true;
+            die.mesh.visible = !d.used;
         }
         this.rolling = false;
         this.relaid = false;
@@ -528,12 +587,12 @@ export class DiceView {
         const die = new DieMesh(id, face, this.kit, SLOT_FACES);
         this.dice.set(id, die);
         this.list.push(die);
-        this.group.add(die.mesh, die.pool, die.shade);
+        this.group.add(die.mesh, die.pool, die.shade, die.ghost);
         return die;
     }
 
     private remove(die: DieMesh): void {
-        this.group.remove(die.mesh, die.pool, die.shade);
+        this.group.remove(die.mesh, die.pool, die.shade, die.ghost);
         for (const sigil of this.sigils) if (sigil.for === die) sigil.for = null;
         die.dispose();
         this.dice.delete(die.id);
@@ -660,41 +719,120 @@ export class DiceView {
         die.squash = reducedMotion ? 0 : 1;
     }
 
-    /** A die spent on an action dims and sinks into its socket. */
-    async use(dieId: number, animator: Animator): Promise<void> {
+    /**
+     * A die spent on a move goes to what it is spent on: it leaves its socket
+     * (or wherever a drag let it go) for `to`, turning as it flies and
+     * gathering its light, then shrinks into that light and is gone, absorbed
+     * by the piece (or the Force). A ghost of it fades in where it sat.
+     * Resolves true when it arrives; the caller plays what the move does.
+     */
+    async spend(dieId: number, to: THREE.Vector3, animator: Animator, reducedMotion: boolean, seconds = 0.5): Promise<boolean> {
         const die = this.dice.get(dieId);
-        if (!die || die.used) return;
+        if (!die || die.used) return true;
         die.used = true;
-        die.flash = 0.5;
-        await animator.tween(0.35, k => die.setDim(k));
+        die.flying = true;
+        die.animating = true;
+        die.returning = false;
+        if (this.drag?.id === dieId) this.drag = null;
+        const from = die.mesh.position.clone();
+        const fromQ = die.mesh.quaternion.clone();
+        const spin = new THREE.Quaternion();
+        const axis = new THREE.Vector3(0.35, 1, 0.2).normalize();
+        const arc = reducedMotion ? 0 : Math.min(1.4, 0.3 + from.distanceTo(to) * 0.12);
+        const done = await animator.tween(
+            reducedMotion ? Math.min(seconds, 0.3) : seconds,
+            (k, t) => {
+                die.mesh.position.lerpVectors(from, to, k);
+                die.mesh.position.y += Math.sin(t * Math.PI) * arc;
+                spin.setFromAxisAngle(axis, reducedMotion ? 0 : k * Math.PI * 1.5);
+                die.mesh.quaternion.copy(fromQ).premultiply(spin);
+                // The last stretch: it shrinks into its own light.
+                const absorb = THREE.MathUtils.smoothstep(t, 0.6, 1);
+                die.mesh.scale.setScalar(Math.max(0.02, 1 - 0.95 * absorb));
+                die.flash = 0.4 + 1.8 * absorb;
+            },
+            ease.inOutCubic
+        );
+        die.flying = false;
+        if (!done) return false;
+        die.gone = true;
+        die.mesh.visible = false;
+        die.mesh.scale.setScalar(1);
+        die.flash = 0;
+        return true;
     }
 
-    /** End of round: the spent dice sink out of sight. */
-    async sinkAll(animator: Animator): Promise<void> {
+    /**
+     * The end of a cycle: what is left in the racks, the ghosts of the spent
+     * dice (and any die still held), is drawn down into the sockets, turning
+     * as it goes, and each rack flares as it takes them in. The racks are
+     * then empty for the next draft.
+     */
+    async gather(animator: Animator, reducedMotion: boolean): Promise<void> {
         const dice = [...this.dice.values()];
         if (!dice.length) return;
-        const start = dice.map(d => d.mesh.position.y);
+        for (const side of SIDES) if (dice.some(d => d.owner === side)) this.flareRack(side, 1.3);
+        const start = dice.map(d => ({ y: d.mesh.position.y, ghost: d.ghostLevel, q: d.mesh.quaternion.clone() }));
         dice.forEach(d => (d.animating = true));
-        const done = await animator.tween(0.45, k => dice.forEach((d, i) => {
-            d.mesh.position.y = start[i] - k * 1.2;
-            d.mesh.scale.setScalar(1 - 0.6 * k);
-        }), ease.inCubic);
+        this.gathering = true;
+        const turn = new THREE.Quaternion();
+        const done = await animator.tween(
+            reducedMotion ? 0.25 : 0.55,
+            (_k, t) => {
+                const pull = ease.inCubic(t);
+                const swell = Math.sin(t * Math.PI);
+                turn.setFromAxisAngle(UP, reducedMotion ? 0 : pull * Math.PI);
+                dice.forEach((d, i) => {
+                    const sink = DIE * 0.9 * pull;
+                    const shrink = Math.max(0.02, 1 - pull);
+                    if (d.mesh.visible) {
+                        d.mesh.position.y = start[i].y - sink;
+                        d.mesh.scale.setScalar(shrink);
+                        d.mesh.quaternion.copy(start[i].q).premultiply(turn);
+                        d.flash = 0.8 * swell;
+                    }
+                    // A ghost brightens as it is drawn in, then is gone.
+                    d.ghost.position.copy(d.home).setY(d.home.y - sink);
+                    d.ghost.scale.setScalar(shrink);
+                    d.ghost.quaternion.copy(d.homeQ).premultiply(turn);
+                    d.ghostLevel = start[i].ghost * (1 + 1.2 * swell) * (1 - pull * pull);
+                });
+            },
+            ease.linear
+        );
+        this.gathering = false;
         if (done) this.clear();
     }
 
-    /** World position of a die (where its light leaves for the board or the Force). */
-    positionOf(dieId: number): THREE.Vector3 | null {
-        return this.dice.get(dieId)?.mesh.position.clone() ?? null;
-    }
-
+    /** The dice a pointer can find (a spent die is gone; its ghost can't be picked). */
     pickables(): THREE.Object3D[] {
-        return [...this.dice.values()].map(d => d.mesh);
+        return this.list.filter(d => !d.gone).map(d => d.mesh);
     }
 
     setInteraction(clickable: Set<number>, lit: ReadonlySet<number>, hovered: number | null): void {
         this.clickable = clickable;
         this.lit = lit;
         this.hovered = hovered;
+    }
+
+    /**
+     * In the draft, the pool die in focus (pointed at, picked or dragged) and
+     * the side drafting it: that side's rack becomes the bright guide, with
+     * a ghost of the die waiting in the socket it would take. Null clears it.
+     */
+    setDraftGuide(guide: { side: PlayerSide; dieId: number } | null): void {
+        if (guide?.side === this.guide?.side && guide?.dieId === this.guide?.dieId) return;
+        this.guide = guide;
+        const die = guide && this.dice.get(guide.dieId);
+        if (!guide || !die) return;
+        if (!this.guideGhost) {
+            this.guideGhost = new THREE.Mesh(this.kit.geometry, this.kit.ghostMaterial('#ffffff'));
+            this.guideGhost.renderOrder = 4;
+            this.group.add(this.guideGhost);
+        }
+        this.guideGhost.material.uniforms['uTint'].value.set(FACE_GLOW[die.face]);
+        this.guideAt.copy(rackSlot(this.layout, guide.side, this.freeSlot(guide.side)));
+        this.guideGhost.quaternion.copy(this.faceQ[die.topSlot]);
     }
 
     /** Lights the rack of the player whose decision it is (null: nobody). */
@@ -750,14 +888,16 @@ export class DiceView {
             const goal = this.activeSide === side ? 1 : 0;
             this.turnGlow[side] += (goal - this.turnGlow[side]) * Math.min(1, dt * 5);
             this.rackFlare[side] = Math.max(0, this.rackFlare[side] - dt * 1.4);
-            this.dropGlow[side] += ((this.dropSide === side ? 1 : 0) - this.dropGlow[side]) * Math.min(1, dt * 8);
+            // The rack a drafted die would go to lights up: the guide in the draft.
+            const guided = this.dropSide === side || this.guide?.side === side;
+            this.dropGlow[side] += ((guided ? 1 : 0) - this.dropGlow[side]) * Math.min(1, dt * 8);
             const drop = this.dropGlow[side];
-            const glow = this.turnGlow[side] + this.rackFlare[side] + drop * (this.dropHot ? 1.6 : 0.8);
+            const glow = this.turnGlow[side] + this.rackFlare[side] + drop * (this.dropHot ? 1.8 : 1.2);
             // The empty sockets pulse while a drafted die could go there, and hold bright with it over the rack.
             const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6);
             for (const slot of [0, 1]) {
                 const taken = this.list.some(d => d.place === 'rack' && d.owner === side && d.slot === slot);
-                this.socketMarks[side][slot].opacity = taken ? 0 : drop * (this.dropHot ? 1 : 0.35 + 0.4 * pulse);
+                this.socketMarks[side][slot].opacity = taken ? 0 : drop * (this.dropHot ? 1 : 0.55 + 0.45 * pulse);
             }
             this.rackInlay[side].emissiveIntensity = glow * (side === 'dark' ? 1.5 : 1.1) * (0.85 + 0.15 * breathe);
             this.rackPool[side].opacity = glow * (side === 'dark' ? 0.2 : 0.14) * (0.8 + 0.2 * breathe);
@@ -799,6 +939,16 @@ export class DiceView {
                 if (die.offerWait > 0) die.offerWait -= dt;
                 else die.offer += (1 - die.offer) * Math.min(1, dt * (reducedMotion ? 20 : 2.6));
             }
+            // Its ghost: faded in once it is spent, sitting in its socket.
+            if (!this.gathering) {
+                die.ghostLevel += ((die.used ? 1 : 0) - die.ghostLevel) * Math.min(1, dt * 4);
+                die.ghost.position.copy(die.home);
+                die.ghost.quaternion.copy(die.homeQ);
+                die.ghost.scale.setScalar(1);
+            }
+            die.ghost.material.uniforms['uOpacity'].value = die.ghostLevel;
+            die.ghost.visible = die.ghostLevel > 0.01;
+
             const selected = this.lit.has(die.id);
             const clickable = this.clickable.has(die.id);
             const hovered = clickable && this.hovered === die.id;
@@ -809,16 +959,20 @@ export class DiceView {
             // Chosen: the light swells and ebbs, and spreads to every face.
             die.chosen += ((selected && !die.used ? 1 : 0) - die.chosen) * Math.min(1, dt * 5);
             const glow = reducedMotion ? 1 : 1 + 0.22 * Math.sin(this.time * 3.1 + die.id);
-            const top = die.used
+            // A die in flight keeps its light.
+            const spent = die.used && !die.flying;
+            const top = spent
                 ? LEVEL.used
-                : selected
+                : die.flying
+                  ? LEVEL.selected
+                  : selected
                   ? LEVEL.selected * glow
                   : hovered
                     ? LEVEL.hovered
                     : clickable
                       ? LEVEL.clickable + 0.12 * (breathe - 0.5)
                       : LEVEL.top;
-            const sideLevel = die.used ? LEVEL.usedSide : LEVEL.side + 0.32 * die.chosen * glow;
+            const sideLevel = spent ? LEVEL.usedSide : die.flying ? LEVEL.side + 0.32 : LEVEL.side + 0.32 * die.chosen * glow;
             const k = Math.min(1, dt * 9);
             die.topLevel += (LEVEL.tumbling + (top - LEVEL.tumbling) * die.reveal - die.topLevel) * k;
             die.sideLevel += (LEVEL.tumbling + (sideLevel - LEVEL.tumbling) * die.reveal - die.sideLevel) * k;
@@ -883,6 +1037,18 @@ export class DiceView {
             die.pool.visible = die.pool.material.opacity > 0.003 && die.mesh.visible;
         }
 
+        // The draft guide's ghost in its socket, breathing.
+        const g = this.guideGhost;
+        if (g) {
+            const want = this.guide && this.dice.get(this.guide.dieId)?.place === 'tray' ? 1 : 0;
+            this.guideLevel += (want - this.guideLevel) * Math.min(1, dt * (want ? 6 : 10));
+            const beat = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 4);
+            g.material.uniforms['uOpacity'].value = this.guideLevel * (0.55 + 0.45 * beat) * (this.dropHot ? 1.4 : 1);
+            g.position.copy(this.guideAt);
+            if (!reducedMotion) g.position.y += 0.05 + 0.04 * beat;
+            g.visible = this.guideLevel > 0.01;
+        }
+
         // A slowly turning sigil under each lit die. A sigil stays with its die
         // while it is lit and fades where it was once it is let go; a newly lit
         // die takes the faintest free sigil.
@@ -908,6 +1074,7 @@ export class DiceView {
     dispose(): void {
         this.clear();
         this.kit.dispose();
+        this.guideGhost?.material.dispose();
         for (const m of [this.obsidian, this.gunmetal, this.brass, this.trayInlay, this.rackInlay.light, this.rackInlay.dark, this.rackPool.light, this.rackPool.dark, ...this.socketMarks.light, ...this.socketMarks.dark]) m.dispose();
         if (this.floor) {
             this.floor.material.dispose();

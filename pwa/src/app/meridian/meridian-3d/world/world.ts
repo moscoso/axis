@@ -95,6 +95,11 @@ export interface Interaction {
     preview: Preview | null;
     /** Your Atoms a Warp could sacrifice. */
     warps?: ReadonlySet<number>;
+    /**
+     * In the draft, the pool die in focus and the side drafting it. Its rack
+     * is the bright guide; the squares it could play are only a faint hint.
+     */
+    draft?: { side: PlayerSide; dieId: number } | null;
 }
 
 const key = (p: Position) => p.row * 4 + p.col;
@@ -263,13 +268,17 @@ class SupplyStack {
         }
     }
 
-    /** Removes the top coin and returns where it was. */
-    pop(): THREE.Vector3 {
+    /** Gives up the top coin: it lifts a little and shrinks away (the piece forms on the board, from the die). */
+    async take(animator: Animator, reducedMotion: boolean): Promise<void> {
         const coin = this.coins.pop();
-        if (!coin) return this.group.position.clone().setY(0.4);
-        const at = coin.getWorldPosition(new THREE.Vector3());
+        if (!coin) return;
+        const y = coin.position.y;
+        const size = coin.scale.x;
+        await animator.tween(reducedMotion ? 0.12 : 0.3, (_k, t) => {
+            coin.position.y = y + 0.25 * t;
+            coin.scale.setScalar(Math.max(0.001, size * (1 - t)));
+        });
         this.group.remove(coin);
-        return at;
     }
 
     get count(): number {
@@ -933,6 +942,8 @@ export class MeridianWorld {
         const hovered = interaction.hovered ? key(interaction.hovered) : null;
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
         this.board.setArmed(interaction.armed);
+        this.board.setHint(!!interaction.draft);
+        this.dice.setDraftGuide(interaction.draft ?? null);
         const consumed = interaction.preview?.consumed;
         this.atoms.setWarps(interaction.warps ?? NO_KEYS, consumed ? key(consumed) : null);
         // A chime as a die lights up, higher when it makes a pair.
@@ -1346,42 +1357,45 @@ export class MeridianWorld {
                 this.callbacks.narrate(
                     `${side(player)} casts a ${tier === 'gem' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Meridian.faceName(element)}.${tone}`
                 );
-                void this.dice.use(dieId, a);
-                if (pairDieId !== undefined) void this.dice.use(pairDieId, a);
+                // The die (or the pair) flies to the square and turns into the piece; the supply gives one up.
                 const to = cellCenter(position, RUNE_Y);
-                const from = this.supplies[player].pop();
+                const at = cellCenter(position, RUNE_Y + 0.3);
+                void this.supplies[player].take(a, this.reducedMotion);
                 const token = new RuneToken(this.kit, player, tier);
-                token.group.position.copy(from);
+                token.group.position.copy(to);
+                token.group.scale.setScalar(0.001);
+                token.group.visible = false;
                 this.runes.add(token.group);
                 this.tokens.get(key(position))?.group.removeFromParent();
                 this.tokens.set(key(position), token);
-                const spin = (Math.random() - 0.5) * 2;
-                const flew = await a.tween(0.55, (k, t) => {
-                    token.group.position.lerpVectors(from, to, k);
-                    if (!this.reducedMotion) {
-                        token.group.position.y += Math.sin(t * Math.PI) * 1.8;
-                        token.group.rotation.y = spin * (1 - k) * Math.PI;
-                    }
-                }, ease.inOutCubic);
-                if (!flew) return;
+                const spent = pairDieId !== undefined ? [dieId, pairDieId] : [dieId];
+                const arrived = await Promise.all(spent.map((id, i) => this.dice.spend(id, at, a, this.reducedMotion, 0.5 + i * 0.07)));
+                if (arrived.includes(false)) return;
                 sfx('cast');
-                token.group.position.copy(to);
-                token.group.rotation.y = 0;
+                const glow = wild ? PALETTE.wild : PALETTE[element];
+                token.group.visible = true;
+                this.fx.flash(at, glow, 1.5, 0.35);
                 void this.fx.ringWave(to, wild ? PALETTE.wild : '#ffffff', 0.6, a, 0.4);
-                this.fx.sparks(to, sideColor(player), 10, 1.4, 0.45);
-                await a.tween(0.16, (_k, t) => token.group.scale.set(1 + 0.12 * Math.sin(t * Math.PI), 1 - 0.2 * Math.sin(t * Math.PI), 1 + 0.12 * Math.sin(t * Math.PI)), ease.linear);
+                this.fx.sparks(at, sideColor(player), 10, 1.4, 0.45);
+                // The piece forms out of the die's light: it swells into place with a half turn.
+                const grew = await a.tween(this.reducedMotion ? 0.12 : 0.34, (_k, t) => {
+                    token.group.scale.setScalar(Math.max(0.001, ease.outBack(t)));
+                    if (!this.reducedMotion) token.group.rotation.y = (1 - t) * Math.PI * 0.6;
+                }, ease.linear);
                 token.group.scale.setScalar(1);
+                token.group.rotation.y = 0;
+                if (!grew) return;
                 return;
             }
             case 'Die Used': {
-                // A die used on a piece. Its light runs from the die to the piece; the effect follows.
+                // A die used on a piece flies into it and is absorbed; the effect follows.
                 const { player, dieId, face, position, use, tier } = e.payload;
                 const mark = useMark(use, tier);
                 this.callbacks.narrate(`${side(player)} ${USE_VERB[use]} ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: ${USE_RESULT[mark]}.`);
-                void this.dice.use(dieId, a);
-                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
+                const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('pulse', { rate: 1.35, volume: 0.7 });
-                await this.fx.beam(from, cellCenter(position), FACE_GLOW[face], a, { width: 0.12, seconds: 0.42, y: TILE_TOP + 0.45 });
+                if (!(await this.dice.spend(dieId, at, a, this.reducedMotion, 0.48))) return;
+                this.fx.flash(at, FACE_GLOW[face], 1.3, 0.3);
                 void this.fx.ringWave(cellCenter(position), markColor(mark) ?? '#ffffff', 0.75, a, 0.4);
                 return;
             }
@@ -1502,11 +1516,10 @@ export class MeridianWorld {
                 this.callbacks.narrate(`${side(player)} warps the Atom at ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: its energy goes to the Force.`);
                 sfx('warp', { rate: 0.8 });
                 void this.board.flare(element, a);
-                // The die pours its light into the Atom.
+                // The die flies into the Atom and pours its light into it.
                 const generation = a.generation;
-                const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
-                void this.dice.use(dieId, a);
-                await this.fx.mote(from, at, FACE_GLOW[face], a, 0.5);
+                if (!(await this.dice.spend(dieId, at, a, this.reducedMotion, 0.5))) return;
+                this.fx.flash(at, FACE_GLOW[face], 1.4, 0.3);
                 this.atoms.energize(k, 1.5);
                 if (generation !== a.generation) return;
                 // It trembles, swells with light and comes apart.
@@ -1529,23 +1542,24 @@ export class MeridianWorld {
                 await this.playForce([e]);
                 return;
             case 'Dice Pulled': {
-                // Each die's light runs to the Force and pulls it toward its side.
+                // Each die flies into the Force's marble, is absorbed, and pulls it toward its side.
                 const { player, dieIds, faces, force } = e.payload;
                 this.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${faces.map(Meridian.faceName).join(' and ')}.`);
                 sfx('force-gain');
                 this.forceFed = true;
+                const orb = this.force.orbPosition();
                 await Promise.all(
-                    dieIds.map((dieId, i) => {
-                        const from = this.dice.positionOf(dieId) ?? this.layout.rack[player].clone();
-                        void this.dice.use(dieId, a);
-                        return this.fx.mote(from, this.force.orbPosition(), FACE_GLOW[faces[i]], a, 0.6 + i * 0.08);
-                    })
+                    dieIds.map((dieId, i) =>
+                        this.dice.spend(dieId, orb, a, this.reducedMotion, 0.6 + i * 0.08).then(ok => {
+                            if (ok) this.fx.flash(orb, FACE_GLOW[faces[i]], 1.1, 0.3);
+                        })
+                    )
                 );
                 return;
             }
             case 'Cycle Ended':
                 this.focusGoal = 0;
-                await this.dice.sinkAll(a);
+                await this.dice.gather(a, this.reducedMotion);
                 return;
             case 'Game Ended': {
                 const { winner, reason, atoms, ending, line } = e.payload;

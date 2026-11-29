@@ -141,6 +141,7 @@ export class MeridianStage {
             armed: g.armedElement(),
             clickableDice,
             litDice: [...g.litDice()],
+            draft: s?.phase === 'draft' && g.draftDie() ? { side: s.turn, dieId: g.draftDie()!.id } : null,
             preview:
                 s && action && preview
                     ? {

@@ -10,6 +10,23 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Playing: dice that go where they are spent
+
+- **The draft points at your rack.** Pointing at, picking or dragging a die
+  in the draft now lights the rack it would go to: the empty sockets pulse,
+  and a ghost of that die waits in the socket it would take. The squares it
+  could play are only a faint hint, since it goes to the rack first.
+- **A spent die goes into its move.** The die flies from its rack, or from
+  wherever a drag let it go, and is absorbed:
+  - a Cast's die (or pair) turns into the Rune or Gem on its square, and
+    the supply gives up one piece in place;
+  - an Evolve's or an Attack's die sinks into the piece;
+  - a Warp's die into the Atom, and a Pull's dice into the Force's marble.
+- **Its ghost stays.** A spent die leaves a ghost cube in its socket, in its
+  element's color, so you can see what each side has spent this cycle.
+- **The end of a cycle** draws the ghosts down into the racks, which flare
+  as they take them in, ready for the next draft.
+
 ### Looks: the Abyss theme
 
 - **A second look for the 3D table.** The new theme button in the top bar
