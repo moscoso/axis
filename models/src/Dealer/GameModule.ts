@@ -35,6 +35,10 @@ export interface GameModule<S, E extends AppEvent<string, any>, C extends Comman
 	readonly endEvents: readonly string[];
 	/** The finished game's result, or null when it can't be attributed to seated players. */
 	result(state: S): GameResult | null;
+	/** The state as clients may see it (without what would let them foresee the dice, say). */
+	forClients(state: S): S;
+	/** An event as clients may see it. */
+	eventForClients(event: E): E;
 }
 
 /** A Dealer of any game, for code that only touches the table and lifecycle. */

@@ -6,7 +6,7 @@ import { Table } from '../Table/Table';
 import { MeridianEvent, MeridianEventPayload, MeridianEventType } from './events';
 import { applyEvent, cloneState, emptyState } from './evolve';
 import { applyAction, createGame, sideName, validateAction } from './rules';
-import { Action, Options, State } from './types';
+import { Action, DEFAULT_OPTIONS, Options, State } from './types';
 
 /**
  * A Meridian event as an `AppEvent` for the event-sourced aggregate: the same
@@ -102,6 +102,29 @@ export const meridianCommand = <K extends keyof typeof MERIDIAN_COMMANDS>(
 
 // ─── Module ─────────────────────────────────────────────────────────────────
 
+/**
+ * The rules a client asks a table for, kept to real options with values of
+ * the right type (anything else is dropped).
+ */
+export function tableOptions(raw: unknown): Partial<Options> {
+	const out: Record<string, unknown> = {};
+	if (!raw || typeof raw !== 'object') return out;
+	for (const [key, value] of Object.entries(raw)) {
+		if (key in DEFAULT_OPTIONS && typeof value === typeof DEFAULT_OPTIONS[key as keyof Options]) out[key] = value;
+	}
+	return out as Partial<Options>;
+}
+
+/**
+ * The state with its seed hidden: with it a client could work out every
+ * future roll. The cursor stays (clients fold it from Dice Rolled anyway).
+ */
+export const meridianForClients = (state: State): State => ({ ...state, rngSeed: 0 });
+
+/** An event with the seed hidden (Game Started carries it). */
+export const meridianEventForClients = <E extends { type?: string; payload?: unknown }>(event: E): E =>
+	event.type === 'Game Started' ? { ...event, payload: { ...(event.payload as object), seed: 0 } } : event;
+
 /** Meridian as a game the Dealer can host: its aggregate folds events with the engine's own reducer. */
 export const MERIDIAN_GAME: GameModule<State, MeridianAppEvent, MeridianCommand> = {
 	kind: 'meridian',
@@ -121,4 +144,6 @@ export const MERIDIAN_GAME: GameModule<State, MeridianAppEvent, MeridianCommand>
 		state.players && state.phase === 'game-over'
 			? { lightId: state.players.light, darkId: state.players.dark, winner: state.winner, reason: state.winReason }
 			: null,
+	forClients: meridianForClients,
+	eventForClients: meridianEventForClients,
 };

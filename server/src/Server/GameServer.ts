@@ -8,6 +8,7 @@ import { ClientToServerEvents, InterServerEvents, ServerToClientEvents } from '.
 import { SocketEventController } from './controllers/SocketEventController';
 import { MeridianBotRunner } from './MeridianBotRunner';
 import { GAME_KINDS, GameKind } from './rooms';
+import { roomCode } from './identity';
 
 type RoomID = string;
 
@@ -58,9 +59,9 @@ export class GameServer {
 		return dealer;
 	}
 
-	/** The game kind a room hosts, or undefined for an unknown room. */
-	public roomKind(roomId: RoomID): GameKind | undefined {
-		return this.dealerMap.get(roomId)?.module.kind as GameKind | undefined;
+	/** A code no open room uses yet. */
+	public newRoomCode(): RoomID {
+		return roomCode(code => this.dealerMap.has(code));
 	}
 
 	public static getInstance(): GameServer {
@@ -114,10 +115,6 @@ export class GameServer {
 	public close(): Promise<void> {
 		for (const runner of this.botRunners.values()) runner.dispose();
 		return new Promise(resolve => this.socketServer.close(() => resolve()));
-	}
-
-	rejoinRoom(tableID: string, socket: Socket) {
-		socket.join(tableID);
 	}
 
 	public getSocketServer(): Server {

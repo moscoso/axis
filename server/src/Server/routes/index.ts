@@ -56,13 +56,13 @@ index.get('/rooms', (req: express.Request, res: express.Response) => {
 index.get('/game/:roomId', (req: express.Request, res: express.Response) => {
 	const roomId = String(req.params.roomId);
 	const dealer = GameServer.getInstance().dealerMap.get(roomId);
-	res.send(dealer?.gameState);
+	res.send(dealer?.clientState);
 });
 
 index.get('/game/:roomId/events', (req: express.Request, res: express.Response) => {
 	const roomId = String(req.params.roomId);
 	const dealer = GameServer.getInstance().dealerMap.get(roomId);
-	res.send(dealer?.gameEvents);
+	res.send(dealer?.clientEvents);
 });
 
 index.get('/table/:roomId', (req: express.Request, res: express.Response) => {

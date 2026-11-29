@@ -4,7 +4,7 @@ import { clientTableCommand } from '../Table';
 import { mulberry32 } from '../Utility/rng';
 import { chooseBotAction } from './bot';
 import { replay } from './evolve';
-import { MERIDIAN_GAME, MeridianAct, MeridianActParams, meridianCommand, toEngineEvent } from './online';
+import { MERIDIAN_GAME, MeridianAct, MeridianActParams, meridianCommand, tableOptions, toEngineEvent } from './online';
 import { applyAction } from './rules';
 import { Action, State } from './types';
 
@@ -96,5 +96,27 @@ describe('Meridian on the Dealer', () => {
 		dealer.restartGame();
 		expect(dealer.gameState.phase).to.equal('draft');
 		expect(dealer.gameState.cycle).to.equal(1);
+	});
+	it("shows clients the game without its seed, and deals with the table's rules", async () => {
+		const sent: { event: string; payload: any }[] = [];
+		const broadcaster = { to: () => ({ emit: (event: string, payload: any) => sent.push({ event, payload }) }) };
+		const dealer = new Dealer('room', broadcaster, MERIDIAN_GAME);
+		dealer.executeTableCommand(clientTableCommand('JoinTable', { user: { id: 'ana', name: 'Ana', photoURL: '' } }));
+		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, strike: true } }));
+		await seat(dealer);
+		const update = sent.find(s => s.event === 'GameUpdate')!.payload;
+		expect(update.game.rngSeed).to.equal(0);
+		expect(update.events[0].type).to.equal('Game Started');
+		expect(update.events[0].payload.seed).to.equal(0);
+		expect(dealer.clientEvents[0].payload).to.include({ seed: 0 });
+		expect(dealer.clientState.options).to.include({ forceTarget: 5, strike: true });
+		// The server keeps the seed: the game still rolls from it.
+		expect(dealer.gameEvents[0].payload).to.have.property('seed', dealer.gameState.rngSeed);
+	});
+
+	it('keeps a table to real options with values of the right type', () => {
+		expect(tableOptions({ forceTarget: 6, strike: true, bogus: 1, supply: '9', damage: 'toughness' })).to.deep.equal({ forceTarget: 6, strike: true, damage: 'toughness' });
+		expect(tableOptions(null)).to.deep.equal({});
+		expect(tableOptions('forceTarget')).to.deep.equal({});
 	});
 });

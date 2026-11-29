@@ -1,6 +1,7 @@
 import { Socket } from 'socket.io';
+import { Meridian, Table, tableCommand } from 'axis-models';
 import { GameServer, RoomDealer } from '../GameServer';
-import { Meridian, tableCommand } from 'axis-models';
+import { Player } from '../identity';
 import { LogErrors } from '../decorator/LogErrors';
 
 /** A command as clients send it: `{ name, params }`, as JSON text or an object. */
@@ -9,67 +10,134 @@ type WireCommand = { name: string; params: any };
 const parseCommand = (command: unknown): WireCommand =>
 	(typeof command === 'string' ? JSON.parse(command) : command) as WireCommand;
 
-/**
- * Rebuilds a client's game command, or explains why it can't. Clients may
- * only act (MeridianAct); dealing is the server's job, so a client can never
- * start a game with a seed of its choosing.
- */
-function buildGameCommand(dealer: RoomDealer, wire: WireCommand): { command?: any; error?: string } {
-	if (dealer.module.kind !== 'meridian') return { error: `Unknown game: ${dealer.module.kind}` };
-	if (wire?.name !== 'MeridianAct') return { error: `Unknown Meridian command: ${wire?.name}` };
-	const { player, action } = wire.params ?? {};
-	if ((player !== 'light' && player !== 'dark') || typeof action?.type !== 'string') {
-		return { error: 'MeridianAct needs a player side and an action.' };
-	}
-	return { command: Meridian.meridianCommand('MeridianAct', { player, action }) };
-}
+/** The player a socket said hello as, if it has. */
+export const playerOf = (socket: Socket): Player | undefined => socket.data.player;
 
+export const isSeated = (table: Table, userId: string): boolean => table.seats.some(seat => seat?.user.id === userId);
+
+/** The side `userId` plays in the current game, if they play in it. */
+const sideOf = (state: Meridian.State, userId: string): 'light' | 'dark' | null =>
+	state.players?.light === userId ? 'light' : state.players?.dark === userId ? 'dark' : null;
+
+/**
+ * Everything a client may ask of a room. Who asks comes from the socket (its
+ * `hello`), never from the command: a client acts only for its own seat, and
+ * only seated players change the table or the game.
+ */
 export class ActionController {
+	/** A move in the game: MeridianAct, for the side the asking player sits on. */
 	@LogErrors
 	public static gameAction(payload: any, socket: Socket) {
-		const server = GameServer.getInstance();
-		const dealer = server.dealerMap.get(payload.roomID);
-		if (!dealer) {
-			socket.emit('ServerError', `Dealer for roomID: ${payload.roomID} not found`);
-			return;
-		}
-		const { command, error } = buildGameCommand(dealer, parseCommand(payload.command));
-		if (!command) {
-			socket.emit('ServerError', `GameError: ${error}`);
-			return;
-		}
-		const result = dealer.executeGameCommand(command);
-		if (result.isFailure) {
-			socket.emit('ServerError', `GameError: ${describe(result.error)}`);
+		const found = ActionController.room(payload, socket);
+		if (!found) return;
+		const { dealer, player } = found;
+		const wire = parseCommand(payload.command);
+		if (wire?.name !== 'MeridianAct') return fail(socket, `GameError: Unknown Meridian command: ${wire?.name}`);
+		const action = wire.params?.action;
+		if (typeof action?.type !== 'string') return fail(socket, 'GameError: MeridianAct needs an action.');
+		const side = sideOf(dealer.gameState, player.id);
+		if (!side) return fail(socket, 'GameError: You are not playing in this game.');
+		const result = dealer.executeGameCommand(Meridian.meridianCommand('MeridianAct', { player: side, action }));
+		if (result.isFailure) fail(socket, `GameError: ${describe(result.error)}`);
+	}
+
+	/**
+	 * A change to the table, made as the asking player: sit down, pick a side,
+	 * get up, or (seated) set the rules or clear the table. The table records
+	 * results itself, so clients can't.
+	 */
+	@LogErrors
+	public static tableAction(payload: any, socket: Socket) {
+		const found = ActionController.room(payload, socket);
+		if (!found) return;
+		const { dealer, player } = found;
+		const wire = parseCommand(payload.command);
+		const params = ActionController.tableParams(wire, dealer.tableState, player);
+		if (typeof params === 'string') return fail(socket, `TableError: ${params}`);
+		const result = dealer.executeTableCommand(tableCommand(wire.name as any, params));
+		if (result?.isFailure) fail(socket, `TableError: ${describe(result.error)}`);
+	}
+
+	/** The params a table command runs with, filled in from the asking player, or why it can't run. */
+	private static tableParams(wire: WireCommand, table: Table, player: Player): object | string {
+		const seated = isSeated(table, player.id);
+		switch (wire?.name) {
+			case 'JoinTable':
+				return { user: player };
+			case 'SelectSide':
+				return { userId: player.id, sidePreference: wire.params?.sidePreference };
+			case 'LeaveTable':
+				return { userId: player.id };
+			case 'SetOptions':
+				return { userId: player.id, options: Meridian.tableOptions(wire.params?.options) };
+			case 'VacateTable':
+			case 'CleanTable':
+				return seated ? {} : 'Only a seated player can clear the table.';
+			default:
+				return `Clients may not send ${wire?.name}.`;
 		}
 	}
 
+	/** Seats a server bot in the table's empty seat, for a seated player who wants one. */
 	@LogErrors
-	public static tableAction(payload: any, socket: Socket) {
-		const server = GameServer.getInstance();
-		const dealer = server.dealerMap.get(payload.roomID);
+	public static addBot(payload: any, socket: Socket) {
+		const found = ActionController.room(payload, socket);
+		if (!found) return;
+		const { dealer, player } = found;
+		const table = dealer.tableState;
+		if (!isSeated(table, player.id)) return fail(socket, 'TableError: Sit down before you add a bot.');
+		if (table.seats.every(Boolean)) return fail(socket, 'TableError: The table is full.');
+		const bot = { id: `bot-${payload.roomID}-${dealer.tableEvents.length}`, name: 'Bot', photoURL: '' };
+		// The bot takes the side the player didn't ask for, so the player gets theirs.
+		const wanted = table.seats.find(seat => seat?.user.id === player.id)?.sidePreference;
+		const result = dealer.executeTableCommand(tableCommand('JoinTable', { table, user: bot }));
+		if (result?.isFailure) return fail(socket, `TableError: ${describe(result.error)}`);
+		if (wanted === 'light' || wanted === 'dark') {
+			const sidePreference = wanted === 'light' ? 'dark' : 'light';
+			dealer.executeTableCommand(tableCommand('SelectSide', { table: dealer.tableState, userId: bot.id, sidePreference }));
+		}
+	}
+
+	/** Deals a new game at the same table (Play again), for a seated player. */
+	@LogErrors
+	public static restartGame(payload: any, socket: Socket) {
+		const found = ActionController.room(payload, socket);
+		if (!found) return;
+		if (!isSeated(found.dealer.tableState, found.player.id)) return fail(socket, 'GameError: Only a seated player can start a new game.');
+		found.dealer.restartGame();
+	}
+
+	/** The room a payload names and the player asking, or null (having told the client why). */
+	private static room(payload: any, socket: Socket): { dealer: RoomDealer; player: Player } | null {
+		const player = playerOf(socket);
+		if (!player) {
+			fail(socket, 'Say hello first.');
+			return null;
+		}
+		const dealer = GameServer.getInstance().dealerMap.get(payload?.roomID);
 		if (!dealer) {
-			socket.emit('ServerError', `Dealer for roomID: ${payload.roomID} not found`);
-			return;
+			fail(socket, `No table with the code ${payload?.roomID}.`);
+			return null;
 		}
-		const commandJSON = parseCommand(payload.command);
-		const command = tableCommand(commandJSON.name as any, commandJSON.params);
-		const result = dealer.executeTableCommand(command);
-		if (result?.isFailure) {
-			socket.emit('ServerError', `TableError: ${describe(result.error)}`);
-		}
+		return { dealer, player };
 	}
 
 	public static readonly handlers = [
-		{ name: 'gameAction',  fn: ActionController.gameAction  },
-		{ name: 'tableAction', fn: ActionController.tableAction }
+		{ name: 'gameAction', fn: ActionController.gameAction },
+		{ name: 'tableAction', fn: ActionController.tableAction },
+		{ name: 'addBot', fn: ActionController.addBot },
+		{ name: 'restartGame', fn: ActionController.restartGame }
 	];
 
 	public static addActionListeners(socket: Socket): void {
-		ActionController.handlers.forEach((handler) => {
+		ActionController.handlers.forEach(handler => {
 			socket.on(handler.name, (payload: any) => handler.fn(payload, socket));
 		});
 	}
+}
+
+function fail(socket: Socket, message: string): void {
+	socket.emit('ServerError', message);
 }
 
 /** Error text for clients: an Error's message, an AppError's reason, or the value itself. */

@@ -73,6 +73,12 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 	/** Full event history for the current game */
 	public get gameEvents(): readonly E[] { return this.game.events; }
 
+	/** The game state as clients may see it (see {@link GameModule.forClients}). */
+	public get clientState(): S { return this.module.forClients(this.gameState); }
+
+	/** The current game's events as clients may see them. */
+	public get clientEvents(): E[] { return this.game.events.map(e => this.module.eventForClients(e)); }
+
 	/**
 	 * Executes a game command.
 	 * Injects the current game state, applies resulting events, and runs any follow-up commands.
@@ -113,8 +119,9 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 	public resetGame(): void {
 		this.game.reset();
 		this.broadcaster?.to(this.roomId).emit('DeltaUpdate', {
-			game: this.gameState,
+			game: this.clientState,
 			table: this.tableState,
+			kind: this.module.kind,
 		});
 	}
 
@@ -158,7 +165,11 @@ export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, a
 
 	private setupBroadcaster(): void {
 		const handlers: [keyof DealerEvents<S, E, C>, (payload: any) => void][] = [
-			['GameUpdate',  payload => this.broadcast('GameUpdate',  payload)],
+			// Clients get what the module lets them see; the emitter's own listeners (bots) get it all.
+			['GameUpdate',  ({ events, game }) => this.broadcast('GameUpdate', {
+				events: events.map((e: E) => this.module.eventForClients(e)),
+				game:   this.module.forClients(game),
+			})],
 			['TableUpdate', payload => this.broadcast('TableUpdate', payload)],
 			['GameError',   payload => console.warn('GameError',  payload)],
 			['TableError',  payload => console.warn('TableError', payload)],
