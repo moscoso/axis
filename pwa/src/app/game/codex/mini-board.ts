@@ -22,6 +22,9 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
                         <span class="at">{{ name(cell) }}</span>
                         @if (cell.piece; as p) {
                             <i class="piece" [attr.data-tier]="p.tier" [attr.data-side]="p.owner"></i>
+                            @if (p.cracked) {
+                                <svg class="crack" viewBox="0 0 10 16"><path d="M6.5 0 1 9h3.4L3 16l6-10H5.6z" /></svg>
+                            }
                         }
                         @if (badges().get(name(cell)); as b) {
                             <b class="badge" [style.--mark]="b.color">{{ b.text }}</b>
@@ -33,6 +36,7 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
         <p class="key" aria-hidden="true">
             <i class="piece" data-tier="rune"></i>Rune <i class="piece" data-tier="gem"></i>Gem <i class="piece" data-tier="atom"></i>Atom
             <i class="piece" data-tier="gem" data-side="dark"></i>Dark
+            <svg class="crack" viewBox="0 0 10 16"><path d="M6.5 0 1 9h3.4L3 16l6-10H5.6z" /></svg>Cracked
         </p>
     `,
     styles: `
@@ -54,6 +58,9 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
         .piece[data-tier='rune'] { border: 3px solid currentColor; border-radius: 50%; }
         .piece[data-tier='gem'] { background: currentColor; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
         .piece[data-tier='atom'] { width: 26%; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px #0b0d1c, 0 0 0 6px currentColor; }
+        /* A cracked piece: a white-hot bolt at its shoulder, the 3D board's crack sign. */
+        .crack { position: absolute; top: 14%; right: 16%; width: 16%; fill: #fff1cf; filter: drop-shadow(0 0 2px #fff1cf); }
+        .key .crack { position: static; display: inline-block; width: 7px; margin: 0 3px 0 9px; vertical-align: -1px; }
         .badge {
             position: absolute;
             z-index: 1;
@@ -98,7 +105,7 @@ export class MiniBoard {
         const pieces = this.board()
             .flat()
             .filter(cell => cell.piece)
-            .map(cell => `${Axis.sideName(cell.piece!.owner)} ${TIER_NAME[cell.piece!.tier]} on ${Axis.coordName(cell.position)}`);
+            .map(cell => `${Axis.sideName(cell.piece!.owner)} ${cell.piece!.cracked ? 'cracked ' : ''}${TIER_NAME[cell.piece!.tier]} on ${Axis.coordName(cell.position)}`);
         return pieces.length ? `Board: ${pieces.join(', ')}.` : 'An empty board.';
     });
 
