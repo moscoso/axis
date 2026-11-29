@@ -1,4 +1,4 @@
-import { Dealer, Axis } from 'axis-models';
+import { Axis, Dealer, GameAppEvent, GameCommand, moveCommand } from 'axis-models';
 
 /**
  * The id prefix of synthetic bot users: any seated user whose id begins with
@@ -8,7 +8,7 @@ export const BOT_USER_PREFIX = 'bot-';
 
 export const isBotUser = (userId: string | undefined | null): boolean => !!userId && userId.startsWith(BOT_USER_PREFIX);
 
-type GameDealer = Dealer<Axis.State, Axis.GameAppEvent, Axis.GameCommand>;
+type GameDealer = Dealer<Axis.State, GameAppEvent, GameCommand>;
 
 /**
  * Plays AXIS for any seated bot user (id starting with `bot-`) in one room.
@@ -48,7 +48,7 @@ export class BotRunner {
 		if (!isBotUser(state.players?.[state.turn])) return;
 
 		const action = Axis.chooseBotAction(state, this.random);
-		const result = this.dealer.executeGameCommand(Axis.moveCommand(state.turn, action));
+		const result = this.dealer.executeGameCommand(moveCommand(state.turn, action));
 		if (result.isFailure) console.warn('[BotRunner] rejected bot move:', result.error);
 	}
 }

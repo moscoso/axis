@@ -1,0 +1,11 @@
+{
+    // The ES module build, for bundlers (the PWA): same sources, ES modules in
+    // dist/esm. Node (the server, the tests) keeps the CommonJS build in dist.
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "module": "ES2022",
+        "moduleResolution": "bundler",
+        "outDir": "dist/esm",
+        "declaration": false
+    }
+}

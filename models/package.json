@@ -3,10 +3,20 @@
 	"version": "0.0.0",
 	"description": "TypeScript object models for AXIS: Light & Dark Elemental Dominion",
 	"main": "dist/index.js",
+	"module": "dist/esm/index.js",
+	"types": "dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"module": "./dist/esm/index.js",
+			"default": "./dist/index.js"
+		}
+	},
+	"sideEffects": false,
 	"scripts": {
-		"build": "tsc",
-		"compile": "tsc",
-		"develop": "tsc --watch",
+		"build": "tsc && tsc -p tsconfig.esm.json && node scripts/mark-esm.cjs",
+		"compile": "tsc && tsc -p tsconfig.esm.json && node scripts/mark-esm.cjs",
+		"develop": "node scripts/mark-esm.cjs && concurrently -k -n cjs,esm \"tsc --watch --preserveWatchOutput\" \"tsc -p tsconfig.esm.json --watch --preserveWatchOutput\"",
 		"lint": "eslint ./src/**",
 		"lint-fix": "eslint ./src/** --fix",
 		"spec": "ts-mocha \"src/**/*.spec.ts\"",

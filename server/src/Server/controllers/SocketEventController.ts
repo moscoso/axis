@@ -1,5 +1,5 @@
 import { Server, Socket } from 'socket.io';
-import { Axis, tableCommand } from 'axis-models';
+import { tableCommand, tableOptions } from 'axis-models';
 import { GameServer, RoomDealer } from '../GameServer';
 import { playerFor } from '../identity';
 import { ActionController, playerOf } from './ActionController';
@@ -51,7 +51,7 @@ export class SocketEventController {
 		if (side === 'light' || side === 'dark' || side === 'random') {
 			dealer.executeTableCommand(tableCommand('SelectSide', { table: dealer.tableState, userId: player.id, sidePreference: side }));
 		}
-		const options = Axis.tableOptions(payload?.options);
+		const options = tableOptions(payload?.options);
 		if (Object.keys(options).length) dealer.executeTableCommand(tableCommand('SetOptions', { table: dealer.tableState, userId: player.id, options }));
 		socket.join(roomID);
 		SocketEventController.sendRoom(socket, roomID, dealer);

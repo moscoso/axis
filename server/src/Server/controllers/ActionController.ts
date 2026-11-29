@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io';
-import { Axis, Table, tableCommand } from 'axis-models';
+import { Axis, moveCommand, Table, tableCommand, tableOptions } from 'axis-models';
 import { GameServer, RoomDealer } from '../GameServer';
 import { Player } from '../identity';
 import { LogErrors } from '../decorator/LogErrors';
@@ -41,7 +41,7 @@ export class ActionController {
 		if (!action) return fail(socket, `GameError: That ${wire.name} is missing its dice or its square.`);
 		const side = sideOf(dealer.gameState, player.id);
 		if (!side) return fail(socket, 'GameError: You are not playing in this game.');
-		const result = dealer.executeGameCommand(Axis.moveCommand(side, action));
+		const result = dealer.executeGameCommand(moveCommand(side, action));
 		if (result.isFailure) fail(socket, `GameError: ${describe(result.error)}`);
 	}
 
@@ -73,7 +73,7 @@ export class ActionController {
 			case 'LeaveTable':
 				return { userId: player.id };
 			case 'SetOptions':
-				return { userId: player.id, options: Axis.tableOptions(wire.params?.options) };
+				return { userId: player.id, options: tableOptions(wire.params?.options) };
 			case 'VacateTable':
 			case 'CleanTable':
 				return seated ? {} : 'Only a seated player can clear the table.';

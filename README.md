@@ -19,7 +19,10 @@ npm run develop:pwa    # ng serve, then open http://localhost:4200
 ```
 
 `models` is a workspace dependency of `server` and `pwa`. Edits in `models/`
-take effect in the consumers without a publish/install cycle.
+take effect in the consumers without a publish/install cycle. It builds twice:
+CommonJS in `models/dist` for Node (the server, the tests) and ES modules in
+`models/dist/esm` for the PWA's bundler, which then keeps only the engine
+(`npm run develop -w axis-models` watches both).
 
 ## AXIS
 

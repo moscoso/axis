@@ -11,6 +11,17 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Code: axis-models as ES modules
+
+- `axis-models` builds twice: CommonJS for Node (the server, the tests) and ES
+  modules for the PWA's bundler (`dist/esm`, picked through the `module`
+  export condition), and it says it has no side effects.
+- The `Axis` namespace is now the engine alone; the Dealer's side of the game
+  (`AXIS_GAME`, the move commands) is exported next to the Dealer. So the
+  bundler keeps only the engine, and the browser no longer loads
+  `@moscoso/models`, nor the whole of RxJS's CommonJS build with it.
+- The game page went from 312 to 275 kB gzipped; the first load is 121 kB.
+
 ### Code: one command per move
 
 - Online, every kind of move is a command of its own: `Draft`, `CastRune`,

@@ -1,8 +1,8 @@
-import { Axis } from 'axis-models';
+import { AXIS_GAME } from 'axis-models';
 
 /** The games a room can host, by the name clients use. */
 export const GAME_KINDS = {
-	axis: Axis.AXIS_GAME
+	axis: AXIS_GAME
 } as const;
 
 export type GameKind = keyof typeof GAME_KINDS;
