@@ -3,7 +3,7 @@ import { Server, Socket } from 'socket.io';
 import http from 'http';
 import { AddressInfo } from 'net';
 import { index as routes } from './routes';
-import { Dealer } from 'axis-models';
+import { Dealer, Table, TableCommand, TableEvent } from 'axis-models';
 import { ClientToServerEvents, InterServerEvents, ServerToClientEvents } from './SocketEvents';
 import { SocketEventController } from './controllers/SocketEventController';
 import { BotRunner } from './BotRunner';
@@ -12,8 +12,12 @@ import { roomCode } from './identity';
 
 type RoomID = string;
 
-/** A room's Dealer, whatever game it hosts. `dealer.arbiter.kind` says which. */
-export type RoomDealer = Dealer<any, any, any>;
+/**
+ * A room's Dealer, whatever game it hosts (`dealer.arbiter.kind` says which),
+ * at the AXIS-shaped table every room uses: the server's table controllers
+ * (seats, sides, options) are written against it.
+ */
+export type RoomDealer = Dealer<any, any, any, Table, TableEvent, TableCommand<any>>;
 
 export class GameServer {
 	private static instance: GameServer;
@@ -53,7 +57,8 @@ export class GameServer {
 			}
 			return existing;
 		}
-		const dealer = new Dealer(roomId, this.getSocketServer(), GAME_KINDS[kind]);
+		const { arbiter, table } = GAME_KINDS[kind];
+		const dealer = new Dealer(roomId, this.getSocketServer(), arbiter, table);
 		this.dealerMap.set(roomId, dealer);
 		this.botRunners.set(roomId, new BotRunner(dealer, this.botDelayMs));
 		return dealer;

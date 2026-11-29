@@ -17,7 +17,7 @@ interface MoveSpec {
  * from (the names on the wire, reading moves back, the server's commands and
  * which commands players may send). A move travels as
  * `{ name: 'CastRune', params: { dieId, target } }`. The commands themselves
- * (Dealer/AxisArbiter.ts) run on the server; clients use this file, which
+ * (Game/AxisArbiter.ts) run on the server; clients use this file, which
  * needs nothing but the engine's types.
  */
 export const MOVES = {

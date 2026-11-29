@@ -1,13 +1,16 @@
 import { AppEvent, Command, CommandResult, ConstructorFactory, fail, ok } from '@moscoso/models';
+import type { Arbiter, Dealer } from '@moscoso/models';
 import { commandFor, MoveCommandName, MoveParamsOf, MOVES } from '../Axis/commands';
 import { GameEvent, GameEventPayload, GameEventType, toEngineEvent } from '../Axis/events';
 import { applyEvent, cloneState, emptyState } from '../Axis/evolve';
 import { applyAction, createGame, sideName, validateAction } from '../Axis/rules';
 import { Action, DEFAULT_OPTIONS, Options, State } from '../Axis/types';
-import type { Arbiter } from './Arbiter';
 import { PlayerSide } from '../Player/Player';
 import { resolveSides } from '../Table/resolveSides';
+import { GameResult } from '../Table/GameResult';
 import { Table } from '../Table/Table';
+import { TableCommand } from '../Table/TableCommand';
+import { TableEvent } from '../Table/TableEvent/TableEvent';
 
 /**
  * An AXIS event as an `AppEvent` for the event-sourced aggregate: the same
@@ -213,7 +216,7 @@ export const eventForClients = <E extends { type?: string; payload?: unknown }>(
  * events with the engine's own reducer, and its commands rule on moves through
  * the engine.
  */
-export const AXIS_ARBITER: Arbiter<State, GameAppEvent, GameCommand> = {
+export const AXIS_ARBITER: Arbiter<State, GameAppEvent, GameCommand, Table, GameResult> = {
 	kind: 'axis',
 	initState: emptyState(),
 	reducer: (event, state) => {
@@ -234,3 +237,6 @@ export const AXIS_ARBITER: Arbiter<State, GameAppEvent, GameCommand> = {
 	forClients: stateForClients,
 	eventForClients: eventForClients,
 };
+
+/** A Dealer hosting AXIS: its game is `AXIS_ARBITER`'s, its table `AXIS_TABLE`. */
+export type AxisDealer = Dealer<State, GameAppEvent, GameCommand, Table, TableEvent, TableCommand<any>>;

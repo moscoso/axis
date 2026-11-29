@@ -32,7 +32,6 @@
     "animate.css": "^4.1.1",
     "axis-models": "*",
     "cannon-es": "^0.20.0",
-    "events": "^3.3.0",
     "firebase": "^13.4.0",
     "howler": "^2.2.4",
     "normalize.css": "^8.0.1",

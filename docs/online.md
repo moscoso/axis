@@ -24,13 +24,14 @@ The engine (`models/src/Axis/`) separates deciding from changing state:
 `State` goes through `applyEvent` (`evolve.ts`). `replay(events)` rebuilds a
 game exactly, and the specs check that over whole bot games.
 
-Online, the same engine runs on the server, inside a `Dealer`
-(`models/src/Dealer/`):
+Online, the same engine runs on the server, inside the shared `Dealer`
+from `@moscoso/models`, which hosts it through `AXIS_ARBITER` (the game) and
+`AXIS_TABLE` (the table, `models/src/Table/AxisTable.ts`):
 
 - The Dealer holds two event-sourced aggregates (from `@moscoso/models`): the
   table (seats, side preferences, the table's rules, recorded results) and the
   game. The Dealer knows no rules: it consults the game's Arbiter. AXIS's
-  is `AXIS_ARBITER` (`models/src/Dealer/AxisArbiter.ts`), whose reducer is
+  is `AXIS_ARBITER` (`models/src/Game/AxisArbiter.ts`), whose reducer is
   the engine's `applyEvent`.
 - Commands: `StartGame` deals a game from the seats (the Dealer runs it
   when both seats fill), and each kind of move has a command of its own:
@@ -118,7 +119,7 @@ the state's `rngSeed` and Game Started's `seed` are 0.
 
 ## Tests
 
-- `models/src/Dealer/AxisArbiter.spec.ts`: a whole game through commands matches
+- `models/src/Game/AxisArbiter.spec.ts`: a whole game through commands matches
   `applyAction` at every step, the stored events replay to the aggregate's
   state, clients don't see the seed, and tables keep to real options.
 - `server/src/Server/Axis.spec.ts` runs a real server with real Socket.IO

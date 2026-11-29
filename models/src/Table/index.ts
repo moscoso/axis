@@ -5,3 +5,5 @@ export * from './TableError';
 export * from './TableEvent/TableEvent';
 export * from './TablePrecondition';
 export * from './TableReducer/Table.reducer';
+export * from './GameResult';
+export * from './AxisTable';

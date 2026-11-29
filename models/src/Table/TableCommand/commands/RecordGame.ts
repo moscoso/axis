@@ -1,7 +1,7 @@
 import { TableCommand, TableCommandResult, okTableCommand } from '..';
 import { Table } from '../../Table';
 import { GameRecorded } from '../../TableEvent/TableEvent';
-import { GameResult } from '../../../Dealer/Arbiter';
+import { GameResult } from '../../GameResult';
 
 export type RecordGameParams = {
 	table: Table;

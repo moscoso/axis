@@ -1,4 +1,4 @@
-import { Axis, Dealer, GameAppEvent, GameCommand, moveCommand } from 'axis-models';
+import { Axis, AxisDealer, moveCommand } from 'axis-models';
 
 /**
  * The id prefix of synthetic bot users: any seated user whose id begins with
@@ -8,7 +8,7 @@ export const BOT_USER_PREFIX = 'bot-';
 
 export const isBotUser = (userId: string | undefined | null): boolean => !!userId && userId.startsWith(BOT_USER_PREFIX);
 
-type GameDealer = Dealer<Axis.State, GameAppEvent, GameCommand>;
+type GameDealer = AxisDealer;
 
 /**
  * Plays AXIS for any seated bot user (id starting with `bot-`) in one room.
