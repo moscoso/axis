@@ -25,8 +25,6 @@ export const faceColor = (face: Meridian.Face): string => (face === 'wild' ? 'va
 /** A side's color as a CSS value. */
 const sideColor = (side: PlayerSide): string => `var(--color-${side})`;
 
-const article = (name: string): string => (/^[AEIOU]/.test(name) ? 'an' : 'a');
-
 const WIN_REASON: Record<Meridian.WinReason, string> = {
     forcebreak: 'Forcebreak',
     atoms: 'Atoms',

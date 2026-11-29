@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Meridian, PlayerSide } from 'axis-models';
+import type { PlayerSide } from 'axis-models';
 import { RUNE_H, RUNE_Y, SLAB_HALF, TILE_TOP } from './layout';
 import { DARK_RUNE, darkRuneGeometry, flatPlane, gemShardGeometry, LIGHT_RUNE, lightRuneGeometry } from './piece-geometry';
 import { contactTexture, disposeMaps, haloTexture, poolTexture, RUNE_GLOW, runeFaceMaps, runeSideMaps, SurfaceMaps } from './piece-textures';

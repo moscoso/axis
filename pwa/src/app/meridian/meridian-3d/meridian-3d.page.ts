@@ -123,7 +123,7 @@ export class Meridian3dPage {
      * unless you are typing.
      */
     onKey(e: KeyboardEvent): void {
-        if (this.game.setupOpen() || this.game.rulesOpen() || this.game.playtestsOpen()) return;
+        if (this.game.setupOpen() || this.game.rulesOpen() || this.game.records.open()) return;
         const field = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]');
         const typing = field || (e.target instanceof HTMLElement && e.target.closest('button'));
         if (e.key === '`' && !field) this.debugOpen.update(open => !open);

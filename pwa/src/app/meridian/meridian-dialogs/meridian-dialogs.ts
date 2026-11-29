@@ -25,7 +25,7 @@ export class MeridianDialogs {
     readonly game = inject(MeridianController);
 
     /** The latest games first. */
-    readonly recent = computed(() => [...this.game.playtests()].reverse().slice(0, 40));
+    readonly recent = computed(() => [...this.game.records.games()].reverse().slice(0, 40));
 
     resultOf(r: PlaytestRecord): string {
         if (r.winner === 'draw') return 'Draw';
@@ -42,6 +42,6 @@ export class MeridianDialogs {
     }
 
     clearAll(): void {
-        if (confirm(`Delete all ${this.game.playtests().length} recorded games? Export them first if you want to keep them.`)) this.game.clearPlaytests();
+        if (confirm(`Delete all ${this.game.records.games().length} recorded games? Export them first if you want to keep them.`)) this.game.records.clear();
     }
 }

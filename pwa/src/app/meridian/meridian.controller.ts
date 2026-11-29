@@ -1,18 +1,8 @@
 import { computed, effect, Injectable, signal, untracked } from '@angular/core';
 import { Meridian, PlayerSide, Position } from 'axis-models';
 import { cellKey, compareMoves, diceText, pullForce, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_NAME, MoveKind, moveId, moveTitle, toMove } from './meridian-moves';
-import {
-    countEvents,
-    downloadText,
-    keepRecent,
-    readPlaytests,
-    PlaytestRecord,
-    playtestsCsv,
-    RuleSet,
-    STORAGE,
-    summarizePlaytests,
-    withDefaults,
-} from './meridian-playtests';
+import { countEvents, PlaytestRecord, RuleSet, STORAGE, withDefaults } from './meridian-playtests';
+import { PlaytestRecords } from './meridian-playtest-records';
 import { readJson, writeJson } from './meridian-storage';
 import { MeridianOnline, ServerEvent } from './meridian-online';
 
@@ -107,16 +97,12 @@ export class MeridianController {
 
     // ─── Playtests ──────────────────────────────────────────────────────────
 
-    /** Named rule sets saved for playtesting. */
-    readonly ruleSets = signal<RuleSet[]>(readJson<RuleSet[]>(STORAGE.ruleSets, []).map(r => ({ ...r, options: withDefaults(r.options) })));
-    /** Every finished game, oldest first. */
-    readonly playtests = signal<PlaytestRecord[]>(readPlaytests());
-    readonly playtestsOpen = signal(false);
-    readonly playtestSummary = computed(() => summarizePlaytests(this.playtests()));
+    /** Finished games and saved rule sets, kept in this browser. */
+    readonly records = new PlaytestRecords();
     /** The current game's record, once it has ended (for its note). */
     readonly currentRecord = computed(() => {
         const s = this.state();
-        return s?.phase === 'game-over' ? (this.playtests().find(r => r.id === this.game?.id) ?? null) : null;
+        return s?.phase === 'game-over' ? this.records.find(this.game?.id) : null;
     });
 
     /**
@@ -129,7 +115,7 @@ export class MeridianController {
     /** The saved rule set whose options are exactly the current ones, if any. */
     readonly activeRuleSet = computed(() => {
         const json = JSON.stringify(this.setup().options);
-        return this.ruleSets().find(r => JSON.stringify(r.options) === json) ?? null;
+        return this.records.ruleSets().find(r => JSON.stringify(r.options) === json) ?? null;
     });
 
     private readonly persistSetup = effect(() => writeJson(STORAGE.setup, this.setup()));
@@ -969,43 +955,12 @@ export class MeridianController {
 
     /** Saves the current options under `name` (replacing a set of that name). */
     saveRuleSet(name: string): void {
-        const trimmed = name.trim();
-        if (!trimmed) return;
-        const set: RuleSet = { name: trimmed, options: { ...this.setup().options }, savedAt: new Date().toISOString() };
-        this.ruleSets.update(list => [...list.filter(r => r.name !== trimmed), set]);
-        writeJson(STORAGE.ruleSets, this.ruleSets());
+        this.records.saveRuleSet(name, this.setup().options);
     }
 
     /** Loads a saved rule set exactly (layout and draft order included). */
     loadRuleSet(set: RuleSet): void {
         this.setup.update(s => ({ ...s, options: withDefaults(set.options) }));
-    }
-
-    deleteRuleSet(name: string): void {
-        this.ruleSets.update(list => list.filter(r => r.name !== name));
-        writeJson(STORAGE.ruleSets, this.ruleSets());
-    }
-
-    /** Sets the note on a recorded game. */
-    setNote(id: string, note: string): void {
-        this.playtests.update(list => list.map(r => (r.id === id ? { ...r, note } : r)));
-        writeJson(STORAGE.playtests, this.playtests());
-    }
-
-    deletePlaytest(id: string): void {
-        this.playtests.update(list => list.filter(r => r.id !== id));
-        writeJson(STORAGE.playtests, this.playtests());
-    }
-
-    clearPlaytests(): void {
-        this.playtests.set([]);
-        writeJson(STORAGE.playtests, []);
-    }
-
-    exportPlaytests(format: 'csv' | 'json'): void {
-        const stamp = new Date().toISOString().slice(0, 10);
-        if (format === 'csv') downloadText(`axis-playtests-${stamp}.csv`, playtestsCsv(this.playtests()), 'text/csv');
-        else downloadText(`axis-playtests-${stamp}.json`, JSON.stringify(this.playtests(), null, 2), 'application/json');
     }
 
     /**
@@ -1029,7 +984,7 @@ export class MeridianController {
         this.seed.set(record.seed);
         this.history.set(states);
         this.actions.set(record.actions.slice(0, states.length - 1));
-        this.playtestsOpen.set(false);
+        this.records.open.set(false);
         this.setupOpen.set(false);
         this.victoryDismissed.set(false);
         this.clearSelection();
@@ -1041,7 +996,7 @@ export class MeridianController {
         if (!game) return;
         const events = this.history().flatMap(state => state.lastEvents);
         const ended = [...s.lastEvents].reverse().find(e => e.type === 'Game Ended');
-        const previous = this.playtests().find(r => r.id === game.id);
+        const previous = this.records.find(game.id);
         const record: PlaytestRecord = {
             ...game,
             finishedAt: new Date().toISOString(),
@@ -1058,8 +1013,7 @@ export class MeridianController {
             actions: this.actions(),
             note: previous?.note ?? '',
         };
-        this.playtests.update(list => keepRecent([...list.filter(r => r.id !== game.id), record]));
-        writeJson(STORAGE.playtests, this.playtests());
+        this.records.save(record);
     }
 
     // ─── Views ──────────────────────────────────────────────────────────────

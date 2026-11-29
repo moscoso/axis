@@ -349,7 +349,7 @@ async function inPage({ cmd, position, state, top }) {
         g.hoveredMove.set(null);
         g.setupOpen.set(false);
         g.rulesOpen.set(false);
-        g.playtestsOpen.set(false);
+        g.records.open.set(false);
         g.victoryDismissed.set(false);
         page.setLog(false);
     };

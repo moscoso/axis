@@ -14,7 +14,6 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
-import { Position } from 'axis-models';
 import { cellKey, MeridianChange, MeridianController } from '../meridian.controller';
 import type { CellMark } from './world/board-view';
 import { ForceNotice, HudForceStatus } from './hud/hud-force-status';

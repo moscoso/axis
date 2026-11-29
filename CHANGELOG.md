@@ -33,6 +33,25 @@ There are no releases yet, so entries are grouped by date. The format follows
 - How it works: [docs/meridian-online.md](docs/meridian-online.md), which
   replaces the old event-sourcing plan.
 
+### Code
+
+- **world.ts is split.** The event playback (`event-player.ts`), the ray
+  geometry, the supply stack and the shared types have files of their own;
+  `world.ts` went from 1,768 lines to about 1,030. The playback reaches the
+  world only through an explicit `Stage`.
+- The controller's playtest records (finished games, saved rule sets, their
+  export) moved to `PlaytestRecords`.
+- One storage helper (`meridian-storage.ts`) replaces three, and one square
+  index (`cellKey`) replaces five copies of `row * 4 + col`.
+- Rule facts come from the engine: help texts take hit counts from
+  `toughness`, and the move summary and the 3D rays count the Atoms a ray
+  passes through with the engine's `atomsPassed`.
+- Dead code is gone (unused controller values, a material, a bloom field, a
+  text helper, unused imports), and so are names from older drafts
+  (`RIFT_X` is `FORCE_X`; Crystal, Place and Pass in comments).
+- The production build has no warnings: `axis-models` is a known CommonJS
+  dependency. Lint allows double quotes where they avoid escapes.
+
 ### Removed: the v18 game
 
 - **The earlier AXIS game is gone:** v18, dice and chains on a 6×6 board. Its

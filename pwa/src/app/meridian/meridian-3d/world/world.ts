@@ -5,8 +5,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Meridian, PlayerSide, Position } from 'axis-models';
-import { BoardView, CellMark } from './board-view';
-import { CRACK_COLOR, effectMark, Mark, markColor, useMark } from './mark-colors';
+import { BoardView } from './board-view';
+import { effectMark, Mark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment, WorldEnvironment } from './environment';
@@ -14,206 +14,27 @@ import { CrackView } from './crack-view';
 import { AbyssEnvironment } from './environment-abyss';
 import { worldTheme } from './theme';
 import { Fx } from './fx';
-import { CELL, cellCenter, computeLayout, Layout, RACK_TOP, RUNE_Y, TILE_TOP } from './layout';
-import { FACE_GLOW } from './piece-textures';
+import { cellCenter, computeLayout, Layout, RUNE_Y, TILE_TOP } from './layout';
 import { RayLine, RayPreview } from './ray-preview';
 import { ForceView } from './force-view';
-import { ForceDemo, forceTuning } from './force-tuning';
-import { RuneKit, RuneToken, StoneTier } from './rune-view';
+import { forceTuning } from './force-tuning';
+import { RuneKit, RuneToken } from './rune-view';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
-import { FX_COLOR, glowTexture, markerTexture, PALETTE, ringTexture } from './textures';
+import { glowTexture, markerTexture, ringTexture } from './textures';
 import { Animator, ease } from './tween';
 import { cellKey as key } from '../../meridian-moves';
+import { EventPlayer, sideColor, Stage } from './event-player';
+import { conducted, rayColor, rayLegs } from './ray-geometry';
+import { SupplyStack } from './supply-stack';
+import type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
 
-export interface WorldCallbacks {
-    /** True from the moment a change is queued until its animation has played. */
-    busy(busy: boolean): void;
-    hoverCell(position: Position | null): void;
-    /** A tap or click on a square, or off the board (null). */
-    tapCell(position: Position | null): void;
-    tapDie(dieId: number): void;
-    /** The pointer is over a die (null: over none). */
-    hoverDie(dieId: number | null): void;
-    /** A die is picked up to drag; false when it can't be dragged now. */
-    dragStart(dieId: number): boolean;
-    /** The dragged die is let go over `position` (null: off the board); `onTray` over the dice tray, `onForce` over the Force track. */
-    dragEnd(position: Position | null, onTray: boolean, onForce: boolean): void;
-    /** While a die is dragged: whether it is held over the Force track. */
-    dragOverForce(over: boolean): void;
-    /** A tap or click on the Force track (a Pull). */
-    tapForce(): void;
-    /** A short line describing what is being animated ('' when idle). */
-    narrate(text: string): void;
-    /** A large, brief title such as "Cycle 2". */
-    banner(title: string, subtitle: string): void;
-    /** The Force as the track shows it: after each move lands, and on every snap. */
-    forceShown?(value: number): void;
-    /** Where the Force's status label hangs, in canvas pixels; called when it moves. */
-    forceAnchor?(anchor: ForceAnchor): void;
-    /** A short notice about the Force, such as a side taking the lead. */
-    forceNotice?(text: string, side: PlayerSide | null): void;
-}
-
-/** Points on screen (canvas pixels) for the Force's status label: beside the marble, and above the track's far end. */
-export interface ForceAnchor {
-    x: number;
-    y: number;
-    farX: number;
-    farY: number;
-}
-
-type ForceMoved = Extract<Meridian.MeridianEvent, { type: 'Force Moved' }>;
-
-/** A change for the world to play: the engine's events and the state they lead to. */
-export interface WorldChange {
-    kind: 'action' | 'start' | 'undo';
-    to: Meridian.State;
-    events: Meridian.MeridianEvent[];
-}
-
-export interface Preview {
-    ghost: { position: Position; owner: PlayerSide; tier: StoneTier } | null;
-    effects: Meridian.CellEffect[];
-    force: number | null;
-    /** The pulse the move would fire, ray by ray. */
-    pulse?: PulseShape | null;
-    /** The Atom a Warp would sacrifice. */
-    consumed?: Position | null;
-}
-
-/** A pulse: who fired it, from where, and each ray's path and end. */
-export interface PulseShape {
-    player: PlayerSide;
-    position: Position;
-    rays: Meridian.PulseRay[];
-}
-
-export interface Interaction {
-    marks: Map<number, CellMark>;
-    markColor: string;
-    hovered: Position | null;
-    armed: Meridian.Element | null;
-    clickableDice: Set<number>;
-    /** The dice chosen, and the ones the previewed move would spend: they rise and glow. */
-    litDice: number[];
-    preview: Preview | null;
-    /** Your Atoms a Warp could sacrifice. */
-    warps?: ReadonlySet<number>;
-    /**
-     * In the draft, the pool die in focus and the side drafting it. Its rack
-     * is the bright guide; the squares it could play are only a faint hint.
-     */
-    draft?: { side: PlayerSide; dieId: number } | null;
-    /** While a die that can Pull is dragged: the side pulling. The Force track is a drop target. */
-    pullDrop?: PlayerSide | null;
-}
+export type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
 
 /** How high a dragged die is held over the table: above every piece. */
 const DRAG_Y = TILE_TOP + 1.0;
 /** How far (px) a press on a die must travel before it becomes a drag. */
 const DRAG_START = 10;
 const NO_KEYS: ReadonlySet<number> = new Set();
-
-/** What a die does to the piece it lands on, as the narration says it: the action, then its result. */
-const USE_VERB: Record<Meridian.DieUse, string> = {
-    evolve: 'evolves',
-    attack: 'attacks',
-    strike: 'strikes from',
-};
-const USE_RESULT: Partial<Record<Mark, string>> = {
-    'evolve-rune': 'Rune → Gem',
-    'evolve-gem': 'Gem → Atom',
-    'attack-atom': 'Atom → Gem',
-    'attack-gem': 'Gem → Rune',
-    'attack-rune': 'the Rune breaks',
-};
-
-/** What ended a game decided by Atoms, as the banner says it. */
-const ENDING_TEXT: Record<Meridian.Ending, string> = {
-    supply: 'A supply ran out',
-    'full-board': 'The board is full',
-    'cycle-cap': 'The last cycle is over',
-    deadlock: 'No one can act',
-};
-
-/** An event a pulse caused, which follows its Pulse Fired. */
-const isPulseEffect = (e: Meridian.MeridianEvent): boolean =>
-    ((e.type === 'Piece Evolved' || e.type === 'Piece Attacked' || e.type === 'Piece Cracked') && e.payload.cause === 'pulse') || (e.type === 'Force Moved' && e.payload.cause === 'attack');
-
-/** The ray's color: the orthogonal (+) rays Evolve, the diagonal (×) rays Attack. */
-const rayColor = (ray: Meridian.PulseRay): string => (ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.evolve : FX_COLOR.attack);
-
-const conducted = Meridian.atomsPassed;
-
-/**
- * Where a ray's light should stop, in world (x, z): short of an enemy Atom's
- * face, on a Rune, at an empty square's centre, or at the board's edge. A ray
- * that wraps is measured as if the board went on past its edges (see
- * `rayLegs`), so its end may lie off the board.
- */
-function rayEnd(source: Position, ray: Meridian.PulseRay, out = new THREE.Vector3()): THREE.Vector3 {
-    const n = ray.path.length;
-    const last = { row: source.row + ray.direction.row * n, col: source.col + ray.direction.col * n };
-    out.copy(cellCenter(last));
-    const len = Math.hypot(ray.direction.row, ray.direction.col);
-    const dx = ray.direction.col / len;
-    const dz = ray.direction.row / len;
-    if (ray.end === 'edge') {
-        // Off the board: run on to the edge of the last square (a stub when nothing conducted it).
-        const reach = (CELL / 2) * Math.max(Math.abs(ray.direction.row), Math.abs(ray.direction.col)) * len;
-        return out.set(out.x + dx * reach, out.y, out.z + dz * reach);
-    }
-    const back = ray.end === 'blocked' ? 0.34 : ray.end === 'empty' ? 0 : 0.16;
-    return out.set(out.x - dx * back, out.y, out.z - dz * back);
-}
-
-/** Half the board's width: the squares' edges on each side of its centre. */
-const BOARD_HALF = 2 * CELL;
-
-/** One straight stretch of a ray, from `start` along the whole ray. A ray that wraps round an edge runs as two or three. */
-interface RayLeg {
-    from: THREE.Vector3;
-    to: THREE.Vector3;
-    start: number;
-    length: number;
-}
-
-/**
- * A ray as straight stretches on the board. Laid out as if the board went on
- * past its edges, it is cut where it leaves the board and carried in from the
- * opposite edge, a board's width over (on a corner, on both axes at once).
- */
-function rayLegs(source: Position, ray: Meridian.PulseRay): RayLeg[] {
-    const legs: RayLeg[] = [];
-    let from = cellCenter(source);
-    let to = rayEnd(source, ray);
-    let start = 0;
-    const off = (v: THREE.Vector3, axis: 'x' | 'z') => Math.abs(v[axis]) > BOARD_HALF + 1e-6;
-    for (let guard = 0; guard < 4; guard++) {
-        // Where this stretch first leaves the board, if it does.
-        let t = 1;
-        let wraps = false;
-        for (const axis of ['x', 'z'] as const) {
-            const d = to[axis] - from[axis];
-            if (!off(to, axis) || d === 0) continue;
-            const at = (Math.sign(to[axis]) * BOARD_HALF - from[axis]) / d;
-            if (at < t) t = at;
-            wraps = true;
-        }
-        const exit = from.clone().lerp(to, t);
-        const length = from.distanceTo(exit);
-        legs.push({ from, to: exit, start, length });
-        if (!wraps) break;
-        start += length;
-        const shift = new THREE.Vector3();
-        for (const axis of ['x', 'z'] as const) {
-            if (off(to, axis) && Math.abs(exit[axis]) >= BOARD_HALF - 1e-6) shift[axis] = -Math.sign(to[axis]) * 4 * CELL;
-        }
-        from = exit.clone().add(shift);
-        to = to.clone().add(shift);
-    }
-    return legs;
-}
 
 /**
  * How close a match is to its end, 0…1, for the environment: the furthest of
@@ -234,62 +55,6 @@ const QUALITY = [
     { dpr: 1, pixels: 1.5e6 }, // 1: bloom (phones start here)
     { dpr: 1.25, pixels: 2.3e6 }, // 2: bloom
 ];
-const sideColor = (s: PlayerSide) => (s === 'light' ? '#dfe6f2' : PALETTE.dark);
-/** A side's energy on the Force track. */
-const forceColor = (s: PlayerSide) => (s === 'light' ? forceTuning.value.lightColor : forceTuning.value.darkColor);
-
-/** Coins waiting at a player's edge; one flies to the board with each Cast. */
-class SupplyStack {
-    readonly group = new THREE.Group();
-    private coins: THREE.Mesh[] = [];
-    private faceUp: StoneTier = 'rune';
-
-    constructor(
-        private readonly kit: RuneKit,
-        readonly side: PlayerSide
-    ) {}
-
-    setBase(base: THREE.Vector3): void {
-        this.group.position.copy(base);
-    }
-
-    setCount(count: number, faceUp: StoneTier): void {
-        if (count === this.coins.length && faceUp === this.faceUp) return;
-        this.faceUp = faceUp;
-        for (const c of this.coins) this.group.remove(c);
-        this.coins = [];
-        for (let i = 0; i < count; i++) {
-            const coin = new THREE.Mesh(this.kit.geometry[this.side], this.kit.materials[this.side]);
-            coin.scale.setScalar(0.72);
-            coin.rotation.x = faceUp === 'gem' ? 0 : Math.PI;
-            coin.rotation.y = this.kit.yaw[this.side];
-            // Stacks of three, side by side (nine Runes: three stacks), filled and emptied left to right.
-            const column = Math.floor(i / 3);
-            coin.position.set((column - 1) * 0.62, 0.06 + (i % 3) * 0.13, 0);
-            coin.castShadow = true;
-            coin.receiveShadow = true;
-            this.coins.push(coin);
-            this.group.add(coin);
-        }
-    }
-
-    /** Gives up the top coin: it lifts a little and shrinks away (the piece forms on the board, from the die). */
-    async take(animator: Animator, reducedMotion: boolean): Promise<void> {
-        const coin = this.coins.pop();
-        if (!coin) return;
-        const y = coin.position.y;
-        const size = coin.scale.x;
-        await animator.tween(reducedMotion ? 0.12 : 0.3, (_k, t) => {
-            coin.position.y = y + 0.25 * t;
-            coin.scale.setScalar(Math.max(0.001, size * (1 - t)));
-        });
-        this.group.remove(coin);
-    }
-
-    get count(): number {
-        return this.coins.length;
-    }
-}
 
 /**
  * The Meridian 3D scene. It owns the renderer and render loop, and animates
@@ -307,7 +72,6 @@ export class MeridianWorld {
     private readonly camUp = new THREE.Vector3();
     private readonly camOffset = new THREE.Vector3();
     private composer: EffectComposer | null = null;
-    private bloom: UnrealBloomPass | null = null;
     private readonly key: THREE.DirectionalLight;
     private readonly animator = new Animator();
     private readonly clock = new THREE.Clock();
@@ -388,6 +152,9 @@ export class MeridianWorld {
     private readonly unDemo: () => void;
     private readonly anchorPoint = new THREE.Vector3();
     private readonly anchor: ForceAnchor = { x: NaN, y: NaN, farX: NaN, farY: NaN };
+
+    /** Plays the engine's events on the scene. */
+    private readonly player = new EventPlayer(this.playbackStage());
 
     private interaction: Interaction | null = null;
     private hoverKey: number | null = null;
@@ -476,7 +243,7 @@ export class MeridianWorld {
         }
 
         this.force.setTarget(Meridian.DEFAULT_OPTIONS.forceTarget);
-        this.unDemo = forceTuning.onDemo(demo => void this.playDemo(demo));
+        this.unDemo = forceTuning.onDemo(demo => void this.player.playDemo(demo));
 
         const media = window.matchMedia('(prefers-reduced-motion: reduce)');
         this.setReducedMotion(media.matches);
@@ -499,7 +266,6 @@ export class MeridianWorld {
     private setupComposer(): void {
         this.composer?.dispose();
         this.composer = null;
-        this.bloom = null;
         if (this.quality <= 0) return;
         const composer = new EffectComposer(this.renderer);
         composer.addPass(new RenderPass(this.scene, this.camera));
@@ -508,7 +274,6 @@ export class MeridianWorld {
         composer.addPass(bloom);
         composer.addPass(new OutputPass());
         this.composer = composer;
-        this.bloom = bloom;
     }
 
     setReducedMotion(reduced: boolean): void {
@@ -1105,7 +870,7 @@ export class MeridianWorld {
         while (this.queue.length) {
             const change = this.queue.shift()!;
             try {
-                await this.play(change.events, generation);
+                await this.player.play(change.events, generation);
             } catch (e) {
                 // A failed effect must never strand the game: log it and fall through to the reconcile.
                 console.error('Meridian 3D: an animation failed; snapping to the engine state.', e);
@@ -1132,543 +897,39 @@ export class MeridianWorld {
         });
     }
 
-    private async play(events: Meridian.MeridianEvent[], generation: number): Promise<void> {
-        for (let i = 0; i < events.length; i++) {
-            const event = events[i];
-            if (generation !== this.animator.generation) return;
-            if (event.type === 'Pulse Fired') {
-                // The pulse's effects land together, each as its ray arrives; the Force moves after.
-                const effects: Meridian.MeridianEvent[] = [];
-                const forceMoves: Meridian.MeridianEvent[] = [];
-                while (i + 1 < events.length && isPulseEffect(events[i + 1])) {
-                    const next = events[++i];
-                    (next.type === 'Force Moved' ? forceMoves : effects).push(next);
-                }
-                await this.playPulse(event.payload, effects);
-                if (generation !== this.animator.generation) return;
-                // Every knock-down of the pulse moves the Force: one move, the whole way.
-                if (forceMoves.length) await this.playForce(forceMoves as ForceMoved[]);
-                continue;
-            }
-            if (event.type === 'Force Moved') {
-                // Force moves in a row play as one.
-                const moves: ForceMoved[] = [event];
-                while (i + 1 < events.length && events[i + 1].type === 'Force Moved') moves.push(events[++i] as ForceMoved);
-                await this.playForce(moves);
-                if (generation !== this.animator.generation) return;
-                continue;
-            }
-            await this.playEvent(event);
-            if (generation !== this.animator.generation) return;
-        }
-    }
-
-    /**
-     * A pulse. A ring leaves the source and eight rays run out in straight
-     * lines, the + rays in the Evolve color and the × rays in the Attack color.
-     * Each passes through the pulser's own Atoms, which light up as it goes, and
-     * stops where the engine says: on a piece it acts on (that effect plays as
-     * it arrives), against an enemy Atom as against a wall, or fading quickly at
-     * an empty square, the edge or a piece it leaves alone. No ray branches or
-     * carries on past its stop.
-     */
-    private async playPulse(pulse: PulseShape, effects: Meridian.MeridianEvent[]): Promise<void> {
-        const a = this.animator;
-        const { player, position, rays } = pulse;
-        const color = sideColor(player);
-        const origin = cellCenter(position);
-        this.sound.play('pulse');
-        this.fx.flash(origin.clone().setY(TILE_TOP + 0.3), color, 1.3, 0.35);
-        void this.fx.ringWave(origin, color, 0.9, a, 0.45);
-        const byKey = new Map<number, Meridian.MeridianEvent>();
-        for (const e of effects) if ('position' in e.payload && e.payload.position) byKey.set(key(e.payload.position), e);
-        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey)));
-        // Anything no ray reached (there shouldn't be any) still plays, so the scene stays honest.
-        for (const e of byKey.values()) await this.playEvent(e);
-    }
-
-    private async playRay(source: Position, ray: Meridian.PulseRay, effects: Map<number, Meridian.MeridianEvent>): Promise<void> {
-        const color = rayColor(ray);
-        const through = conducted(ray);
-        const strong = ray.end === 'effect' || ray.end === 'blocked' || through > 0;
-        // A ray that wraps runs in stretches: off one edge, back in at the other.
-        const legs = rayLegs(source, ray);
-        const { from, to } = legs[legs.length - 1];
-        // How far along the ray its head reaches each Atom it passes through.
-        const step = Math.hypot(ray.direction.row, ray.direction.col) * CELL;
-        const marks = ray.path.slice(0, through).map((_, i) => (i + 1) * step);
-        let next = 0;
-        for (const leg of legs) {
-            const arrived = await this.fx.ray(leg.from, leg.to, color, this.animator, {
-                seconds: (legs.length > 1 ? 0.03 : 0.06) + 0.13 * (leg.length / CELL),
-                width: strong ? 0.085 : 0.055,
-                strength: strong ? 1 : 0.55,
-                fade: strong ? 0.3 : 0.14,
-                onHead: k => {
-                    const along = leg.start + k * leg.length;
-                    while (next < marks.length && along >= marks[next] - 1e-6) {
-                        const p = ray.path[next++];
-                        this.atoms.energize(key(p), 1.8);
-                        this.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 0.9, 0.28);
-                    }
-                },
-            });
-            if (!arrived) return;
-        }
-        const stop = ray.path.at(-1);
-        if (ray.end === 'effect' && stop) {
-            const effect = effects.get(key(stop));
-            effects.delete(key(stop));
-            if (effect) await this.playEvent(effect);
-        } else if (ray.end === 'blocked' && stop) {
-            // An enemy Atom stops it dead, like a wall: sparks thrown back, the Atom untouched.
-            const back = from.clone().sub(to).setY(0).normalize();
-            const at = to.clone().setY(TILE_TOP + 0.24);
-            this.atoms.energize(key(stop), 1.2);
-            this.fx.flash(at, color, 1.2, 0.25);
-            this.fx.sparks(at, color, 12, 1.8, 0.4, back);
-            this.sound.play('dice-hit', { volume: 0.55, rate: 0.7 });
-        } else if (ray.end === 'unaffected' && stop) {
-            this.fx.flash(cellCenter(stop, RUNE_Y + 0.15), color, 0.6, 0.2);
-        }
-    }
-
-    /**
-     * The Force moves: any square that moved it flares and sends a streak to
-     * the marble (unless energy already flew there), the marble pulses and
-     * runs notch by notch with a tick at each, lands, and then the track says
-     * what changed: a side taking the lead sends a wave to its rack; reaching
-     * an end blazes.
-     */
-    private async playForce(moves: ForceMoved[]): Promise<void> {
-        const a = this.animator;
-        const generation = a.generation;
-        const last = moves[moves.length - 1].payload;
-        const from = this.force.current;
-        const to = last.to;
-        const target = this.force.forceTarget;
-        const toward: PlayerSide = to > from ? 'light' : 'dark';
-        const color = forceColor(toward);
-        this.callbacks.narrate(`Force ${to === 0 ? 'back to 0' : `${Math.abs(to)} toward ${to > 0 ? 'Light' : 'Dark'}`}.`);
-        if (!this.forceFed) {
-            const streaks: Promise<void>[] = [];
-            for (const m of moves) {
-                if (!m.payload.position) continue;
-                const at = cellCenter(m.payload.position, RUNE_Y + 0.25);
-                this.fx.flash(at, color, 1.1, 0.35);
-                streaks.push(this.fx.mote(at, this.force.orbPosition(), color, a, 0.45));
-            }
-            await Promise.all(streaks);
-            if (generation !== a.generation) return;
-        }
-        this.forceFed = false;
-        const steps = Math.abs(to - from);
-        this.sound.play('force-move', { rate: 1 + Math.min(0.3, (Math.abs(to) / Math.max(1, target)) * 0.3) });
-        const moved = await this.force.moveTo(to, a, {
-            cross: v => {
-                this.sound.play('force-tick', { rate: 1 + (Math.abs(v) / Math.max(1, target)) * 0.6 });
-                if (v === 0) this.fx.flash(this.force.orbPosition(), '#ffffff', 1.3, 0.3);
-            },
-            land: v => {
-                this.sound.play('force-arrive', { rate: 1 + (Math.abs(v) / Math.max(1, target)) * 0.25, volume: Math.min(1, 0.7 + steps * 0.1) });
-                const at = this.force.orbPosition();
-                this.fx.flash(at, color, 1.2 + Math.min(3, steps) * 0.3, 0.4);
-                this.fx.sparks(at, color, 6 + Math.min(4, steps) * 4, 1.1 + steps * 0.15, 0.45);
-            },
-        });
-        if (!moved) return;
-        this.callbacks.forceShown?.(to);
-        const before = Math.sign(from);
-        const after = Math.sign(to);
-        if (Math.abs(to) >= target) {
-            // Forcebreak: the marble reaches the end, and the end blazes.
-            const side: PlayerSide = to > 0 ? 'light' : 'dark';
-            this.force.win(side);
-            this.sound.play('force-victory');
-            const end = this.force.endPosition(side);
-            this.fx.flash(end, forceColor(side), 2.1, 0.8);
-            this.fx.sparks(end, forceColor(side), 24, 2.2, 0.9);
-            void this.fx.ringWave(end.clone().setY(0.42), forceColor(side), 1.4, a, 0.7);
-            this.environment.surge(forceColor(side), 0.55);
-            await a.wait(0.35);
-        } else if (after !== 0 && after !== before) {
-            // A side takes the lead: a wave runs from the marble to its rack.
-            const side: PlayerSide = after > 0 ? 'light' : 'dark';
-            this.force.seize(side);
-            this.sound.play('force-shift');
-            const rack = this.layout.rack[side].clone().setY(RACK_TOP + 0.3);
-            void this.fx.mote(this.force.orbPosition(), rack, forceColor(side), a, 0.5).then(() => {
-                this.dice.flareRack(side);
-                this.fx.flash(rack, forceColor(side), 2.2, 0.5);
-            });
-            if (this.force.leadByForce) this.callbacks.forceNotice?.(`${side === 'light' ? 'Light' : 'Dark'} seizes the Force`, side);
-        } else if (after === 0 && before !== 0) {
-            this.callbacks.forceNotice?.('The Force is even', null);
-        }
-    }
-
-    /** A debug animation preview: the track alone plays a move, then returns to the game's value. The game is not touched. */
-    private async playDemo(demo: ForceDemo): Promise<void> {
-        if (this.running || this.demoing) return;
-        this.demoing = true;
-        const a = this.animator;
-        const real = this.force.current;
-        const target = this.force.forceTarget;
-        const clamp = (v: number) => Math.max(-target, Math.min(target, v));
-        // A move of n notches from the game's value, turned back if it would run off the end.
-        const step = (n: number): [number, number] => {
-            const dir = real >= 0 ? 1 : -1;
-            const to = Math.abs(real + n * dir) > target ? real - n * dir : real + n * dir;
-            return [real, clamp(to)];
-        };
-        const [from, to]: [number, number] =
-            demo === 'one' ? step(1) : demo === 'two' ? step(2) : demo === 'cross' ? [-1, 1] : demo === 'seize' ? [0, -1] : [target - 2, target];
-        try {
-            this.force.setValue(from);
-            this.callbacks.forceShown?.(from);
-            if (!(await a.wait(0.3))) return;
-            this.forceFed = true;
-            const player: PlayerSide = to > from ? 'light' : 'dark';
-            await this.playForce([{ type: 'Force Moved', payload: { player, from, to, cause: 'pull' } } as ForceMoved]);
-            await a.wait(1.4);
-        } finally {
-            this.forceFed = false;
-            this.demoing = false;
-            if (!this.running) {
-                this.force.setValue(this.shown?.force ?? real);
-                this.callbacks.forceShown?.(this.shown?.force ?? real);
-            }
-        }
-    }
-
-    /** Animates one engine event and updates the scene's model to match it. */
-    private async playEvent(e: Meridian.MeridianEvent): Promise<void> {
-        const a = this.animator;
-        const side = (s: PlayerSide) => Meridian.sideName(s);
-        const sfx = (cue: SoundCue, options?: PlayOptions) => this.sound.play(cue, options);
-        switch (e.type) {
-            case 'Game Started':
-                return;
-            case 'Cycle Started': {
-                const { cycle, lead } = e.payload;
-                // The Force decides who leads; say so, since it changes from cycle to cycle.
-                const force = this.force.current;
-                const why =
-                    this.shown?.options.leadRule === 'alternate' || cycle === 1
-                        ? ''
-                        : force !== 0
-                          ? ` · the Force favors ${side(lead)}`
-                          : ' · the Force is even';
-                this.callbacks.banner(`Cycle ${cycle}`, `${side(lead)} leads${why}`);
-                sfx('cycle-start');
-                if (why.includes('favors')) {
-                    // The Force hands over the lead: a wave from the marble to the leader's rack.
-                    const rack = this.layout.rack[lead].clone().setY(RACK_TOP + 0.3);
-                    this.force.seize(lead);
-                    void this.fx.mote(this.force.orbPosition(), rack, forceColor(lead), a, 0.55).then(() => this.dice.flareRack(lead, 1.2));
-                }
-                this.callbacks.narrate(`Cycle ${cycle}: ${side(lead)} leads.`);
-                await a.wait(0.5);
-                return;
-            }
-            case 'Dice Rolled': {
-                this.callbacks.narrate('Rolling the dice…');
-                await this.dice.roll(e.payload.faces, a, this.reducedMotion);
-                this.callbacks.narrate(`Rolled ${e.payload.faces.map(Meridian.faceName).join(', ')}.`);
-                await a.wait(0.25);
-                return;
-            }
-            case 'Die Drafted': {
-                const { player, dieId, face, forced } = e.payload;
-                this.callbacks.narrate(
-                    forced ? `${side(player)} takes the last die, ${Meridian.faceName(face)}.` : `${side(player)} drafts ${Meridian.faceName(face)}.`
-                );
-                sfx('die-draft');
-                await this.dice.draft(dieId, player, a, this.reducedMotion);
-                if (this.dice.trayCount === 0) this.focusGoal = 1;
-                return;
-            }
-            case 'Piece Cast': {
-                const { player, position, tier, dieId, pairDieId, element, wild } = e.payload;
-                // One die Casts a Rune, a pair a Gem; either pulses as its tier.
-                const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Meridian.faceName(element)) ? 'an' : 'a'} ${Meridian.faceName(element)} pair`;
-                const tough = this.shown?.options.damage === 'toughness';
-                const tone = tough ? ' It pulses: + evolves, × hits.' : tier === 'gem' ? ' It pulses: + evolves, × attacks Runes.' : ' It pulses: + evolves.';
-                this.callbacks.narrate(
-                    `${side(player)} casts a ${tier === 'gem' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Meridian.faceName(element)}.${tone}`
-                );
-                // The die (or the pair) flies to the square and turns into the piece; the supply gives one up.
-                const to = cellCenter(position, RUNE_Y);
-                const at = cellCenter(position, RUNE_Y + 0.3);
-                void this.supplies[player].take(a, this.reducedMotion);
-                const token = new RuneToken(this.kit, player, tier);
-                token.group.position.copy(to);
-                token.group.scale.setScalar(0.001);
-                token.group.visible = false;
-                this.runes.add(token.group);
-                this.tokens.get(key(position))?.group.removeFromParent();
-                this.tokens.set(key(position), token);
-                const spent = pairDieId !== undefined ? [dieId, pairDieId] : [dieId];
-                const arrived = await Promise.all(spent.map((id, i) => this.dice.spend(id, at, a, this.reducedMotion, 0.5 + i * 0.07)));
-                if (arrived.includes(false)) return;
-                sfx('cast');
-                const glow = wild ? PALETTE.wild : PALETTE[element];
-                token.group.visible = true;
-                this.fx.flash(at, glow, 1.5, 0.35);
-                void this.fx.ringWave(to, wild ? PALETTE.wild : '#ffffff', 0.6, a, 0.4);
-                this.fx.sparks(at, sideColor(player), 10, 1.4, 0.45);
-                // The piece forms out of the die's light: it swells into place with a half turn.
-                const grew = await a.tween(this.reducedMotion ? 0.12 : 0.34, (_k, t) => {
-                    token.group.scale.setScalar(Math.max(0.001, ease.outBack(t)));
-                    if (!this.reducedMotion) token.group.rotation.y = (1 - t) * Math.PI * 0.6;
-                }, ease.linear);
-                token.group.scale.setScalar(1);
-                token.group.rotation.y = 0;
-                if (!grew) return;
-                return;
-            }
-            case 'Die Used': {
-                // A die used on a piece flies into it and is absorbed; the effect follows.
-                const { player, dieId, face, position, use, tier } = e.payload;
-                const mark = useMark(use, tier);
-                this.callbacks.narrate(
-                    use === 'strike'
-                        ? `${side(player)} strikes from ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: its × rays fire!`
-                        : `${side(player)} ${USE_VERB[use]} ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: ${USE_RESULT[mark]}.`
-                );
-                const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
-                sfx('pulse', { rate: 1.35, volume: 0.7 });
-                if (!(await this.dice.spend(dieId, at, a, this.reducedMotion, 0.48))) return;
-                this.fx.flash(at, FACE_GLOW[face], 1.3, 0.3);
-                void this.fx.ringWave(cellCenter(position), markColor(mark) ?? '#ffffff', 0.75, a, 0.4);
-                return;
-            }
-            case 'Piece Evolved': {
-                // A new tier, whole again.
-                this.cracks.clear(key(e.payload.position));
-                if (e.payload.to === 'gem') {
-                    // A Rune lights up into a Gem.
-                    const token = this.tokens.get(key(e.payload.position));
-                    if (!token) return;
-                    const at = cellCenter(e.payload.position, RUNE_Y + 0.2);
-                    this.fx.sparks(at, FX_COLOR.evolve, 14, 1.8, 0.6);
-                    this.fx.flash(at, FX_COLOR.evolve, 1.4);
-                    sfx('evolve', { rate: 0.95 + Math.random() * 0.1 });
-                    await token.flipTo('gem', a);
-                    return;
-                } else {
-                    // A Gem rises into an Atom.
-                    const { player: owner, position } = e.payload;
-                    const forged = e.payload.cause === 'direct';
-                    const k = key(position);
-                    const token = this.tokens.get(k);
-                    const color = sideColor(owner);
-                    const at = cellCenter(position, ATOM_CORE_Y);
-                    this.callbacks.narrate(
-                        forged
-                            ? `${Meridian.coordName(position)} evolves into an Atom for ${side(owner)}, and it pulses!`
-                            : `${Meridian.coordName(position)} evolves into an Atom for ${side(owner)}!`
-                    );
-                    // Anticipation: the Gem draws its light in and rises.
-                    sfx('evolve', { rate: 0.72 });
-                    if (token) {
-                        void token.burst(a, 2.6);
-                        const rose = await a.tween(
-                            0.24,
-                            (_k, t) => {
-                                token.group.position.y = RUNE_Y + (this.reducedMotion ? 0 : 0.14 * ease.outQuad(t));
-                                token.group.scale.setScalar(1 - 0.25 * t);
-                            },
-                            ease.linear
-                        );
-                        if (!rose) return;
-                        token.group.removeFromParent();
-                        token.dispose();
-                        this.tokens.delete(k);
-                    }
-                    // Impact: the Atom shoots up where the Gem stood, and the machinery answers.
-                    this.atoms.add(k, owner, 0);
-                    sfx('atom', { rate: 0.9 });
-                    this.environment.surge(color, 0.45);
-                    this.fx.flash(at, color, 2.6, 0.55);
-                    this.fx.sparks(at, color, 22, 2.3, 0.8);
-                    void this.fx.ringWave(cellCenter(position), color, 1.2, a, 0.55);
-                    await this.atoms.grow(k, a, this.reducedMotion);
-                    return;
-                }
-            }
-            case 'Piece Cracked': {
-                // A hit too light to knock it down: a fracture spreads under it, and a pip lights.
-                const { owner, position, tier, cracks, toughness } = e.payload;
-                const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.2);
-                this.callbacks.narrate(`${side(owner)}'s ${tier === 'atom' ? 'Atom' : tier === 'gem' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} cracks: ${cracks} of ${toughness} hits.`);
-                this.cracks.hit(key(position), cracks, toughness, owner, tier);
-                this.fx.flash(at, CRACK_COLOR, 1.1, 0.3);
-                this.fx.sparks(at, CRACK_COLOR, 10, 1.6, 0.4);
-                if (tier === 'atom') this.atoms.energize(key(position), 1.2);
-                sfx('break', { rate: 1.45, volume: 0.45 });
-                await a.wait(0.18);
-                return;
-            }
-            case 'Piece Attacked': {
-                this.cracks.clear(key(e.payload.position));
-                if (e.payload.from === 'atom') {
-                    // An attack splits an enemy Atom: it falls back to the tile as a Gem.
-                    const { player, owner, position } = e.payload;
-                    const k = key(position);
-                    const at = cellCenter(position, ATOM_CORE_Y);
-                    const to = cellCenter(position, RUNE_Y);
-                    this.callbacks.narrate(`${side(player)} attacks ${side(owner)}'s Atom on ${Meridian.coordName(position)}: Atom → Gem.`);
-                    sfx('break', { rate: 1.18, volume: 0.8 });
-                    this.environment.surge(FX_COLOR.attack, 0.3);
-                    this.fx.flash(at, sideColor(owner), 2.2, 0.35);
-                    this.fx.sparks(at, sideColor(owner), 24, 2.4, 0.7);
-                    void this.fx.ringWave(cellCenter(position), FX_COLOR.attack, 0.9, a, 0.45);
-                    this.atoms.remove(k);
-                    const token = new RuneToken(this.kit, owner, 'gem');
-                    const drop = this.reducedMotion ? 0 : 0.55;
-                    token.group.position.copy(to).setY(RUNE_Y + drop);
-                    this.runes.add(token.group);
-                    this.tokens.get(k)?.group.removeFromParent();
-                    this.tokens.set(k, token);
-                    const fell = await a.tween(0.3, k2 => (token.group.position.y = RUNE_Y + drop * (1 - k2)), ease.inQuad);
-                    if (!fell) return;
-                    token.group.position.copy(to);
-                    sfx('attack', { rate: 0.85 });
-                    void this.fx.ringWave(to, sideColor(owner), 0.6, a, 0.35);
-                    return;
-                } else if (e.payload.from === 'gem') {
-                    // A Gem drops to a Rune.
-                    const { position } = e.payload;
-                    const token = this.tokens.get(key(position));
-                    const at = cellCenter(position, RUNE_Y + 0.2);
-                    void this.fx.cross(cellCenter(position), FX_COLOR.attack, a, 0.8);
-                    this.fx.flash(at, FX_COLOR.attack, 1.3);
-                    sfx('attack');
-                    if (token) await token.flipTo('rune', a);
-                    return;
-                } else {
-                    const { position } = e.payload;
-                    const k = key(position);
-                    const token = this.tokens.get(k);
-                    const at = cellCenter(position, RUNE_Y);
-                    this.callbacks.narrate(`Attack at ${Meridian.coordName(position)}: the Rune breaks!`);
-                    sfx('break', { rate: 0.92 + Math.random() * 0.16 });
-                    this.environment.surge(FX_COLOR.attack, 0.35);
-                    if (token) {
-                        this.fx.shatter(at, [token.kit.materials[token.owner][0], token.kit.materials[token.owner][2]], FX_COLOR.attack);
-                        token.group.removeFromParent();
-                        token.dispose();
-                        this.tokens.delete(k);
-                    }
-                    if (!(await a.wait(0.2))) return;
-                    // Every knock-down moves the Force: the broken Rune's energy flies to it.
-                    this.forceFed = true;
-                    await this.fx.mote(at.clone().setY(RUNE_Y + 0.3), this.force.orbPosition(), FX_COLOR.attack, a, 0.55);
-                    return;
-                }
-            }
-            case 'Atom Warped': {
-                const { player, dieId, face, element, position } = e.payload;
-                const k = key(position);
-                const color = sideColor(player);
-                const at = cellCenter(position, ATOM_CORE_Y);
-                this.callbacks.narrate(`${side(player)} warps the Atom at ${Meridian.coordName(position)} with ${Meridian.faceName(face)}: its energy goes to the Force.`);
-                sfx('warp', { rate: 0.8 });
-                void this.board.flare(element, a);
-                // The die flies into the Atom and pours its light into it.
-                const generation = a.generation;
-                if (!(await this.dice.spend(dieId, at, a, this.reducedMotion, 0.5))) return;
-                this.fx.flash(at, FACE_GLOW[face], 1.4, 0.3);
-                this.atoms.energize(k, 1.5);
-                if (generation !== a.generation) return;
-                // It trembles, swells with light and comes apart.
-                sfx('evolve', { rate: 0.6 });
-                const broke = await this.atoms.dissolve(k, a, this.reducedMotion, () => {
-                    sfx('break', { rate: 0.68, volume: 0.75 });
-                    this.environment.surge(color, 0.5);
-                    this.fx.flash(at, color, 2.8, 0.55);
-                    this.fx.sparks(at, color, 26, 2.2, 0.9);
-                    void this.fx.ringWave(cellCenter(position), PALETTE[element], 1.2, a, 0.5);
-                });
-                if (!broke) return;
-                // Its energy runs to the Force.
-                sfx('force-gain');
-                this.forceFed = true;
-                await this.fx.mote(at, this.force.orbPosition(), color, a, 0.6);
-                return;
-            }
-            case 'Force Moved':
-                await this.playForce([e]);
-                return;
-            case 'Dice Pulled': {
-                // Each die flies into the Force's marble, is absorbed, and pulls it toward its side.
-                const { player, dieIds, faces, force } = e.payload;
-                this.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${faces.map(Meridian.faceName).join(' and ')}.`);
-                sfx('force-gain');
-                this.forceFed = true;
-                const orb = this.force.orbPosition();
-                await Promise.all(
-                    dieIds.map((dieId, i) =>
-                        this.dice.spend(dieId, orb, a, this.reducedMotion, 0.6 + i * 0.08).then(ok => {
-                            if (ok) this.fx.flash(orb, FACE_GLOW[faces[i]], 1.1, 0.3);
-                        })
-                    )
-                );
-                return;
-            }
-            case 'Cycle Ended':
-                this.focusGoal = 0;
-                await this.dice.gather(a, this.reducedMotion);
-                return;
-            case 'Game Ended': {
-                const { winner, reason, atoms, ending, line } = e.payload;
-                const how = reason === 'atommate' ? 'Atommate' : reason === 'forcebreak' ? 'Forcebreak' : 'Atoms';
-                // By Atoms: what ended it, and the count.
-                const tally = atoms ? `${atoms.light}–${atoms.dark}` : '';
-                const why = reason === 'atoms' && ending ? ENDING_TEXT[ending] : '';
-                if (winner === 'draw') {
-                    this.callbacks.narrate(why ? `${why}. Atoms ${tally}: the game is a draw.` : 'The game is a draw.');
-                    if (why) this.callbacks.banner('Draw', `Atoms ${tally} · ${why}`);
-                } else {
-                    this.callbacks.narrate(why ? `${why}. ${side(winner)} wins by Atoms, ${tally}!` : `${side(winner)} wins by ${how}!`);
-                }
-                sfx(winner !== 'draw' && (this.humanSide === null || winner === this.humanSide) ? 'win' : 'lose');
-                this.environment.setProgress(1);
-                if (winner !== 'draw') {
-                    this.environment.surge(sideColor(winner), 1);
-                    this.callbacks.banner(`${side(winner)} wins`, why ? `by Atoms · ${tally} · ${why}` : `by ${how}`);
-                    for (const [k, token] of this.tokens) {
-                        if (token.owner !== winner) continue;
-                        const at = cellCenter({ row: Math.floor(k / 4), col: k % 4 }, RUNE_Y + 0.2);
-                        this.fx.sparks(at, sideColor(winner), 16, 2.6, 0.9);
-                        void token.burst(a, 2.5);
-                    }
-                    // The winner's Atoms blaze.
-                    this.atoms.celebrate(winner, reason === 'atoms' ? 3.2 : 2);
-                    for (const k of this.atoms.keysOf(winner)) {
-                        this.fx.sparks(cellCenter({ row: Math.floor(k / 4), col: k % 4 }, ATOM_CORE_Y), sideColor(winner), 14, 2.2, 0.9);
-                    }
-                    if (reason === 'atommate' && line) {
-                        // Atommate: light runs down the line of four Atoms, end to end, and each one blazes.
-                        const color = sideColor(winner);
-                        for (const p of line) this.atoms.energize(key(p), 3.4);
-                        void this.fx.beam(cellCenter(line[0], ATOM_CORE_Y), cellCenter(line[3], ATOM_CORE_Y), color, a, { width: 0.16, seconds: 0.7, y: ATOM_CORE_Y });
-                        for (const p of line) this.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 2.4, 0.5);
-                    } else if (reason !== 'atoms') {
-                        this.fx.flash(this.force.orbPosition(), sideColor(winner), 3, 0.9);
-                    }
-                }
-                await a.wait(1.4);
-                return;
-            }
-        }
-    }
-
-    // ─── Snapping ───────────────────────────────────────────────────────────
-
-    /** Makes the scene match `state` with no animation. `withoutDice` leaves the tray empty for a roll. */
     /** Snaps, logging instead of throwing so one bad frame can't leave the board half drawn or the game locked. */
+    /** The parts of the world its event playback moves (see {@link EventPlayer}). */
+    private playbackStage(): Stage {
+        const w = this;
+        return {
+            get animator() { return w.animator; },
+            get atoms() { return w.atoms; },
+            get board() { return w.board; },
+            get callbacks() { return w.callbacks; },
+            get cracks() { return w.cracks; },
+            get dice() { return w.dice; },
+            get environment() { return w.environment; },
+            get force() { return w.force; },
+            get fx() { return w.fx; },
+            get kit() { return w.kit; },
+            get runes() { return w.runes; },
+            get sound() { return w.sound; },
+            get supplies() { return w.supplies; },
+            get tokens() { return w.tokens; },
+            get layout() { return w.layout; },
+            get reducedMotion() { return w.reducedMotion; },
+            get running() { return w.running; },
+            get shown() { return w.shown; },
+            get humanSide() { return w.humanSide; },
+            get demoing() { return w.demoing; },
+            set demoing(v) { w.demoing = v; },
+            get focusGoal() { return w.focusGoal; },
+            set focusGoal(v) { w.focusGoal = v; },
+            get forceFed() { return w.forceFed; },
+            set forceFed(v) { w.forceFed = v; },
+        };
+    }
+
     private safeSnap(state: Meridian.State, withoutDice = false): void {
         try {
             this.snap(state, withoutDice);
@@ -1765,3 +1026,4 @@ export class MeridianWorld {
         this.renderer.forceContextLoss();
     }
 }
+
