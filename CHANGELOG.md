@@ -12,6 +12,9 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ### Fixes
 
+- The target list (choose a move, then its squares) showed no result for an
+  Evolve or an Attack, and called every Strike "Gem → Rune". It now says what
+  each does, "Crack 1 of 2" included under Toughness, and so do move titles.
 - The dev server accepts ngrok's domains, so a phone can open it through a
   tunnel.
 

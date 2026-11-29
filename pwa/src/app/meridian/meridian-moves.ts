@@ -138,7 +138,7 @@ export function diceText(s: Meridian.State, move: Move): string {
     return `the ${faces.map(Meridian.faceName).join(' and ')} dice`;
 }
 
-/** How far a Pull with this move's die moves the Force: `pullForce`, or `wildPullForce` with a Wild. */
+/** How far a Pull with this move's dice moves the Force: `pullForce` for each. */
 export function pullForce(s: Meridian.State, move: Move): number {
     return Meridian.pullForceOf(s.options, move.dice.length);
 }
@@ -160,11 +160,27 @@ export function moveTitle(s: Meridian.State, move: Move): string {
         case 'strike':
             return `Strike from ${at}`;
         default:
-            return `${MOVE_NAME[move.kind]} ${at} · ${MARK_RESULT[move.mark] ?? ''}`.replace(/ · $/, '');
+            return `${MOVE_NAME[move.kind]} ${at} · ${moveResult(s, move)}`.replace(/ · $/, '');
     }
 }
 
-/** What a piece's Evolve or Attack does to it. */
+/**
+ * What an Evolve or Attack does to its piece: "Rune → Gem", "Rune breaks", or
+ * (with toughness, a hit short of a knock-down) "Crack 1 of 2". Empty for
+ * any other move.
+ */
+export function moveResult(s: Meridian.State, move: Move): string {
+    const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
+    if (move.kind === 'attack' && piece) {
+        const { damage, dieDamage } = s.options;
+        const taken = (piece.cracks ?? 0) + Meridian.hitDamage(damage, null, piece.tier, dieDamage ?? 1);
+        const toughness = Meridian.toughness(damage, piece.tier);
+        if (taken < toughness) return `Crack ${taken} of ${toughness}`;
+    }
+    return MARK_RESULT[move.mark] ?? '';
+}
+
+/** What a piece's Evolve or Attack does to it, when it changes tier. */
 export const MARK_RESULT: Partial<Record<Mark, string>> = {
     'evolve-rune': 'Rune → Gem',
     'evolve-gem': 'Gem → Atom',

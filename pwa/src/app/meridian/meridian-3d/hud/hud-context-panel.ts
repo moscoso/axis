@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Meridian } from 'axis-models';
 import { MeridianController } from '../../meridian.controller';
-import { diceText, distinctMoves, Move, MOVE_ICON, MOVE_KINDS, MOVE_MARK, MOVE_NAME, MOVE_SHORT, MoveKind, moveTitle } from '../../meridian-moves';
+import { diceText, distinctMoves, Move, MOVE_ICON, MOVE_KINDS, MOVE_MARK, MOVE_NAME, MOVE_SHORT, MoveKind, moveResult, moveTitle } from '../../meridian-moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudForceTrack } from './hud-force-track';
@@ -34,15 +34,6 @@ function opens(moves: Move[]): string {
         .map(p => `${MOVE_SHORT[p.kind]} ${p.n}`);
     return parts.length ? parts.join(' · ') : 'nothing now';
 }
-
-/** What an Evolve or Attack does to its piece, for the target list. */
-const RESULT: Record<string, string> = {
-    activate: 'Rune → Gem',
-    forge: 'Gem → Atom',
-    strike: 'Gem → Rune',
-    shatter: 'Rune breaks',
-    crack: 'Atom → Gem',
-};
 
 /**
  * The right-hand panel of the 3D HUD: the dice on offer in the draft; in the
@@ -149,7 +140,7 @@ export class HudContextPanel {
                 list.push({
                     move,
                     square: Meridian.coordName(move.target!),
-                    result: RESULT[move.mark] ?? '',
+                    result: moveResult(s, move),
                     faces,
                     color: markColor(move.mark) ?? '#ffffff',
                     staged: move.id === staged,

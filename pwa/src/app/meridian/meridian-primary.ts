@@ -1,6 +1,6 @@
 import { Meridian, PlayerSide } from 'axis-models';
 import type { MeridianController } from './meridian.controller';
-import { MARK_RESULT, Move, MOVE_ICON, MoveKind } from './meridian-moves';
+import { Move, MOVE_ICON, MoveKind, moveResult } from './meridian-moves';
 
 /**
  * What the primary action button says and does, from the game's live
@@ -94,7 +94,7 @@ function readyMove(s: Meridian.State, move: Move, after: Meridian.State | null):
     const force = gain > 0 ? `+${gain} Force` : '';
     const win = !!after && after.phase === 'game-over' && after.winner === side;
     const at = move.target ? Meridian.coordName(move.target) : '';
-    const result = MARK_RESULT[move.mark] ?? '';
+    const result = moveResult(s, move);
     const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
     let detail: string;
     let element: Meridian.Face | null = null;
@@ -108,13 +108,10 @@ function readyMove(s: Meridian.State, move: Move, after: Meridian.State | null):
         case 'evolve':
             detail = join(at, result, force);
             break;
-        case 'attack': {
-            // With toughness a die may only crack it: the engine's preview says how far.
-            const crack = after?.lastEvents.find(e => e.type === 'Piece Cracked');
-            const cracked = crack?.type === 'Piece Cracked' ? `Crack ${crack.payload.cracks} of ${crack.payload.toughness}` : '';
-            detail = join(at, force || cracked || result);
+        case 'attack':
+            // With toughness a die may only crack it: `moveResult` says how far.
+            detail = join(at, force || result);
             break;
-        }
         case 'warp':
             detail = join(at, force);
             break;
