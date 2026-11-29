@@ -3,12 +3,7 @@ import { ACCOUNT_ROUTES } from './account/account.routes';
 import { authGuard } from './guard/auth.guard';
 
 export const routes: Routes = [
-    { path: '', pathMatch: 'full', redirectTo: 'game' },
-    {
-        path: 'game',
-        canActivate: [authGuard],
-        loadComponent: () => import('./game/game.page').then(m => m.GamePage),
-    },
+    { path: '', pathMatch: 'full', redirectTo: 'meridian-3d' },
     /** The old 2D board's address; the 3D board's top view replaces it. */
     { path: 'meridian', pathMatch: 'full', redirectTo: 'meridian-3d' },
     /**
@@ -33,5 +28,5 @@ export const routes: Routes = [
      */
     { path: 'logout', children: [] },
     ...ACCOUNT_ROUTES,
-    { path: '**', redirectTo: 'game' },
+    { path: '**', redirectTo: 'meridian-3d' },
 ];

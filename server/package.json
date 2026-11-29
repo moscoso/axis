@@ -8,7 +8,6 @@
 		"build": "tsc",
 		"develop": "ts-node-dev ./src/start --watch",
 		"start": "node dist/start.js",
-		"bot:smoke": "ts-node src/Server/BotRunner.smoke.ts",
 		"test": "ts-mocha --reporter spec \"src/**/*.spec.ts\"",
 		"test:watch": "mocha --watch --watch-extensions ts --reporter spec --require ts-node/register src/**/*.spec.ts",
 		"lint": "eslint src/**"

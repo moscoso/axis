@@ -10,6 +10,20 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Removed: the v18 game
+
+- **The earlier AXIS game is gone:** v18, dice and chains on a 6×6 board. Its
+  last commit is tagged `v18-final`; check that tag out to see or run it.
+  - models: its engine (Board, Chain, Game, Glyph, Selectors and its bots),
+    the v16 to v18 rulebooks and its AI roadmap.
+  - server: the `blackhole` room and its bots. Rooms host Meridian only.
+  - pwa: the `/game` page, its client store and its socket service. The home
+    page is now Meridian's 3D board.
+- The table and the dealer stay: they host Meridian online. A table's options
+  are now Meridian's rules, and a hosted game is dealt with them (it always
+  got the defaults before).
+- Sign-in and profiles stay, for server games.
+
 ### Fixes
 
 - The target list (choose a move, then its squares) showed no result for an

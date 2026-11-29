@@ -1,12 +1,10 @@
 import { EventEmitter } from 'events';
-import { GameCommand, GameEvent } from '../Game';
-import { Game } from '../Game/Game';
 import { TableCommand, TableEvent } from '../Table';
 import { TableError } from '../Table/TableError/TableError';
 import { Table } from '../Table/Table';
 
 /** What a Dealer emits, typed by its game's state `S`, events `E` and commands `C`. */
-export type DealerEvents<S = Game, E = GameEvent, C = GameCommand> = {
+export type DealerEvents<S = unknown, E = unknown, C = unknown> = {
 	GameError:   (payload: { command: C; error: unknown }) => void;
 	GameUpdate:  (payload: { events: E[]; game: S }) => void;
 	TableError:  (payload: { command: TableCommand; error: TableError }) => void;
@@ -16,12 +14,12 @@ export type DealerEvents<S = Game, E = GameEvent, C = GameCommand> = {
 /**
  * A typed wrapper around Node's {@link EventEmitter} scoped to {@link DealerEvents}.
  */
-export interface DealerEmitter<S = Game, E = GameEvent, C = GameCommand> extends EventEmitter {
+export interface DealerEmitter<S = unknown, E = unknown, C = unknown> extends EventEmitter {
 	on<K extends keyof DealerEvents<S, E, C>>(event: K, listener: DealerEvents<S, E, C>[K]): this;
 	emit<K extends keyof DealerEvents<S, E, C>>(event: K, ...args: Parameters<DealerEvents<S, E, C>[K]>): boolean;
 }
 
-export const newDealerEmitter = <S = Game, E = GameEvent, C = GameCommand>(): DealerEmitter<S, E, C> =>
+export const newDealerEmitter = <S, E, C>(): DealerEmitter<S, E, C> =>
 	new EventEmitter() as DealerEmitter<S, E, C>;
 
 /**

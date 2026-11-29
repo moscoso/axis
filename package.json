@@ -34,9 +34,6 @@
         "lint:models": "npm run lint -w axis-models",
         "lint:server": "npm run lint -w axis-server",
 
-        "bot:smoke": "npm run bot:smoke -w axis-models",
-        "bot:smoke:server": "npm run bot:smoke -w axis-server",
-        "board": "npm run board -w axis-models",
 
         "clean": "rm -rf models/dist server/dist pwa/dist pwa/.angular",
         "fresh": "npm run clean && rm -rf node_modules && npm install"

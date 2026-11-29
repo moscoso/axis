@@ -132,15 +132,14 @@ describe('Meridian rooms on the server', function () {
 		expect(ana.errors).to.deep.equal([]);
 	});
 
-	it('keeps each room on its own game', async () => {
+	it('hosts only Meridian, and lists its rooms', async () => {
 		const ana = await player();
-		expect((await join(ana.socket, 'blackhole', 'axis')).game).to.equal('axis');
-		ana.socket.emit('joinRoom', { roomID: 'blackhole', game: 'meridian' });
+		ana.socket.emit('joinRoom', { roomID: 'elsewhere', game: 'axis' });
 		await waitFor(() => ana.errors.length === 1);
-		expect(ana.errors[0]).to.match(/hosts axis/);
+		expect(ana.errors[0]).to.match(/known game/);
 
 		const rooms = (await (await fetch(`${url}/rooms`)).json()) as { roomId: string; game: string }[];
 		expect(rooms).to.deep.include({ roomId: 'meridian', game: 'meridian', table: 'waiting', seated: 0 });
-		expect(rooms.find(r => r.roomId === 'blackhole')?.game).to.equal('axis');
+		expect(rooms.map(r => r.game)).to.deep.equal(rooms.map(() => 'meridian'));
 	});
 });

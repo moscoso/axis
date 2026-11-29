@@ -3,12 +3,11 @@ import { Server, Socket } from 'socket.io';
 import http from 'http';
 import { AddressInfo } from 'net';
 import { index as routes } from './routes';
-import { AXIS_GAME, Dealer, Meridian } from 'axis-models';
+import { Dealer } from 'axis-models';
 import { ClientToServerEvents, InterServerEvents, ServerToClientEvents } from './SocketEvents';
 import { SocketEventController } from './controllers/SocketEventController';
-import { BotRunner } from './BotRunner';
 import { MeridianBotRunner } from './MeridianBotRunner';
-import { GameKind } from './rooms';
+import { GAME_KINDS, GameKind } from './rooms';
 
 type RoomID = string;
 
@@ -24,7 +23,7 @@ export class GameServer {
 	private socketServer: Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents>;
 
 	public dealerMap: Map<RoomID, RoomDealer> = new Map();
-	public botRunners: Map<RoomID, BotRunner | MeridianBotRunner> = new Map();
+	public botRunners: Map<RoomID, MeridianBotRunner> = new Map();
 	public connections: Set<Socket> = new Set();
 
 	/** How long server bots wait before moving in Meridian rooms, so humans can follow. */
@@ -37,7 +36,6 @@ export class GameServer {
 		this.socketServer = this.createSockets(this.httpServer);
 		GameServer.instance = this;
 
-		this.openRoom('blackhole', 'axis');
 		this.openRoom('meridian', 'meridian');
 	}
 
@@ -54,15 +52,9 @@ export class GameServer {
 			}
 			return existing;
 		}
-		if (kind === 'meridian') {
-			const dealer = new Dealer(roomId, this.getSocketServer(), Meridian.MERIDIAN_GAME);
-			this.dealerMap.set(roomId, dealer);
-			this.botRunners.set(roomId, new MeridianBotRunner(dealer, this.botDelayMs));
-			return dealer;
-		}
-		const dealer = new Dealer(roomId, this.getSocketServer(), AXIS_GAME);
+		const dealer = new Dealer(roomId, this.getSocketServer(), GAME_KINDS[kind]);
 		this.dealerMap.set(roomId, dealer);
-		this.botRunners.set(roomId, new BotRunner(dealer));
+		this.botRunners.set(roomId, new MeridianBotRunner(dealer, this.botDelayMs));
 		return dealer;
 	}
 

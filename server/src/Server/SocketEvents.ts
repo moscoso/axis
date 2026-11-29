@@ -1,4 +1,4 @@
-import { GameEvent, Game, Table, TableEvent } from 'axis-models';
+import { Table, TableEvent } from 'axis-models';
 
 export interface ServerToClientEvents {
 	ServerError: (message: string) => void;
@@ -26,8 +26,8 @@ export interface SocketData {
 	age: number;
 }
 
-/** A game update: `events` and `game` are the hosted game's own (v18 or Meridian). */
-export interface GameUpdate  { events: GameEvent[] | unknown[]; game: Game | unknown; }
+/** A game update: `events` and `game` are the hosted game's own. */
+export interface GameUpdate  { events: unknown[]; game: unknown; }
 export interface TableUpdate { events: TableEvent[]; table: Table; }
 
 /** The answer to `joinRoom`: the room's game, table, state and the current game's events. */

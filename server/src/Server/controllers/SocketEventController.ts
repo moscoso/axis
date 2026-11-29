@@ -7,8 +7,6 @@ export class SocketEventController {
 	public static onConnect(socket: Socket) {
 		console.log(`${socket.id} connected`);
 		GameServer.getInstance().connections.add(socket);
-		// The v18 client expects to be in the shared room without asking.
-		socket.join('blackhole');
 		socket.on('joinRoom', (payload: { roomID: string; game?: string }) => SocketEventController.onJoinRoom(socket, payload));
 		socket.on('leaveRoom', (payload: { roomID: string }) => socket.leave(payload?.roomID));
 		socket.on('SyncRequested', (payload: any) => {
@@ -33,13 +31,13 @@ export class SocketEventController {
 	}
 
 	/**
-	 * Joins a room, opening it for `game` (default `axis`) if it doesn't exist,
+	 * Joins a room, opening it for `game` (default `meridian`) if it doesn't exist,
 	 * and answers with everything a client needs to catch up: the game it hosts,
 	 * the table, the game state and the current game's events.
 	 */
 	public static onJoinRoom(socket: Socket, payload: { roomID: string; game?: string }) {
 		const roomID = payload?.roomID;
-		const kind = payload?.game ?? 'axis';
+		const kind = payload?.game ?? 'meridian';
 		if (typeof roomID !== 'string' || !roomID || !isGameKind(kind)) {
 			socket.emit('ServerError', 'joinRoom needs a roomID and a known game.');
 			return;

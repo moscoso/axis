@@ -1,9 +1,6 @@
 import { Aggregate, AppEvent, Command } from '@moscoso/models';
-import { GameCommand, GameEvent } from '../Game';
-import { Game } from '../Game/Game';
 import { TableCommand, TableCommandFactory, TableCommandResult, TableEvent, INIT_TABLE_STATE, tableReducer } from '../Table';
 import { Table } from '../Table/Table';
-import { AXIS_GAME } from './AxisGame';
 import { DealerEmitter, DealerEvents, newDealerEmitter, RoomBroadcaster } from './DealerEmitter';
 import { DEALER_TRIGGERS } from './DealerTrigger';
 import { GameModule } from './GameModule';
@@ -11,26 +8,22 @@ import { GameModule } from './GameModule';
 /**
  * The {@link Dealer} orchestrates a room's {@link Table} and the game played at
  * it. It executes commands, applies events, fires automatic triggers, and
- * broadcasts updates. The game itself is pluggable through a {@link GameModule};
- * by default it hosts the v18 AXIS game.
+ * broadcasts updates. The game itself plugs in through a {@link GameModule}
+ * (Meridian's is `Meridian.MERIDIAN_GAME`).
  *
  * @typeParam S the game's state
  * @typeParam E the game's events
  * @typeParam C the game's commands
  */
-export class Dealer<
-	S = Game,
-	E extends AppEvent<string, any> = GameEvent,
-	C extends Command<any, any> = GameCommand<any>,
-> {
+export class Dealer<S, E extends AppEvent<string, any>, C extends Command<any, any>> {
 	private table = new Aggregate('_table', INIT_TABLE_STATE, tableReducer);
 	private game: Aggregate<E, S>;
 	private eventEmitter = newDealerEmitter<S, E, C>();
 
 	constructor(
 		private roomId: string,
-		private broadcaster?: RoomBroadcaster,
-		readonly module: GameModule<S, E, C> = AXIS_GAME as unknown as GameModule<S, E, C>
+		private broadcaster: RoomBroadcaster | undefined,
+		readonly module: GameModule<S, E, C>
 	) {
 		this.game = new Aggregate('_game', module.initState, module.reducer);
 		this.setupBroadcaster();

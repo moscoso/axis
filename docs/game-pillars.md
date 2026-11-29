@@ -6,9 +6,13 @@ the experience and strategic tensions the game exists to create. Use it to judge
 new mechanics, spaces, and balance changes — if an idea doesn't serve a pillar
 (or actively fights one), that's the conversation to have.
 
-**Source of truth:** [`AXIS_Rulebook_v18.md`](./AXIS_Rulebook_v18.md) — the
-**dice & chains** ruleset. Where this file states *intent* beyond the rules, it's
-marked 🅘 (interpretive) — those are the lines to argue with.
+**Source of truth:** the rules are now Meridian's, a 4×4 game; the current
+draft is [`AXIS_Rulebook_v3.10.md`](./AXIS_Rulebook_v3.10.md). This file was
+written for v18 (dice & chains, 6×6), which was removed after the git tag
+`v18-final`, and for the card game before it. Read its pillars as the durable
+themes; its mechanics and the 30-second model below are v18's. Where this file
+states *intent* beyond the rules, it's marked 🅘 (interpretive) — those are the
+lines to argue with.
 
 > ⚠️ **v18 transition.** AXIS was rebuilt from a card/Flux game to a dice/chain
 > game. The 30-second model below is updated for v18, but the seven pillars that

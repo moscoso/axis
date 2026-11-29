@@ -1,6 +1,6 @@
 import { AppEvent, User, UserID } from '@moscoso/models';
 import { PlayerSide } from '../../Player/Player';
-import { GameOptions } from '../../Game/GameOptions';
+import type { Options } from '../../Meridian/types';
 import { SidePreference } from '../Table';
 
 export const TABLE_EVENT_TYPES = [
@@ -28,7 +28,7 @@ type GameRecordedPayload = {
 	lightId: UserID;
 	darkId: UserID;
 	winner: PlayerSide | 'draw' | null;
-	/** The game's own win reason, e.g. v18 `'rift-break'` / `'end-score'`, or Meridian `'crux-lock'`. */
+	/** The game's own win reason, e.g. Meridian's `'forcebreak'`, `'atommate'` or `'atoms'`. */
 	reason: string | null;
 };
 export class GameRecorded extends TableEvents<GameRecordedPayload> {
@@ -37,7 +37,7 @@ export class GameRecorded extends TableEvents<GameRecordedPayload> {
 
 // ─── Options Changed ─────────────────────────────────────────────────────────
 
-type OptionsChangedPayload = { options: Partial<GameOptions> };
+type OptionsChangedPayload = { options: Partial<Options> };
 export class OptionsChanged extends TableEvents<OptionsChangedPayload> {
 	override readonly type = 'Options Changed';
 }

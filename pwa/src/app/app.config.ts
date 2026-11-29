@@ -18,8 +18,6 @@ import { authFeature } from './core/state/auth/auth.feature';
 import { authEffects } from './core/state/auth/auth.effects';
 import { profileFeature } from './core/state/profile/profile.feature';
 import { profileEffects } from './core/state/profile/profile.effects';
-import { dealerFeature } from './core/state/dealer/dealer.feature';
-import { dealerEffects } from './core/state/dealer/dealer.effects';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -35,8 +33,7 @@ export const appConfig: ApplicationConfig = {
     provideStore(),
     provideState(authFeature),
     provideState(profileFeature),
-    provideState(dealerFeature),
-    provideEffects(authEffects, profileEffects, dealerEffects),
+    provideEffects(authEffects, profileEffects),
     provideStoreDevtools({ maxAge: 25, logOnly: !isDevMode(), name: 'AXIS - PWA' })
   ]
 };

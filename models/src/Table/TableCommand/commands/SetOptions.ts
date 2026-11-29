@@ -1,14 +1,14 @@
 import { UserID } from '@moscoso/models';
 import { TableCommand, TableCommandResult, okTableCommand, failTableCommand } from '..';
 import { Table } from '../../Table';
-import { GameOptions } from '../../../Game/GameOptions';
+import type { Options } from '../../../Meridian/types';
 import { OptionsChanged } from '../../TableEvent/TableEvent';
 import { IS_PLAYER_SEATED, validateTable } from '../../TablePrecondition';
 
 export type SetOptionsParams = {
 	table: Table;
 	userId: UserID;
-	options: Partial<GameOptions>;
+	options: Partial<Options>;
 };
 
 /** Patches the table's house-rule options. Applied to the next game dealt from this table. */

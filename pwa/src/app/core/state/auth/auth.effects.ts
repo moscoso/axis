@@ -12,7 +12,7 @@ export const loggedInEffect = createEffect(
             ofType(AuthActions.loginCompleted),
             tap(() => {
                 toaster.dismiss();
-                router.navigateByUrl('/game');
+                router.navigateByUrl('/meridian-3d');
             })
         ),
     { functional: true, dispatch: false }

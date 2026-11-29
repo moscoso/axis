@@ -1,5 +1,5 @@
 import { User } from '@moscoso/models';
-import { DEFAULT_OPTIONS, GameOptions } from '../Game/GameOptions';
+import type { Options } from '../Meridian/types';
 
 /**
  * Derived purely from seat occupancy:
@@ -34,8 +34,8 @@ export interface Table {
 	/** The two seats — a {@link Seat} when occupied, null when empty. */
 	seats: [Seat | null, Seat | null];
 	status: TableStatus;
-	/** Tunable rules for games launched from this table. */
-	options: GameOptions;
+	/** The rules for games dealt at this table: changes from Meridian's defaults. */
+	options: Partial<Options>;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -44,7 +44,7 @@ export const INIT_TABLE_STATE: Table = {
 	id: '',
 	seats: [null, null],
 	status: 'waiting',
-	options: DEFAULT_OPTIONS,
+	options: {},
 	createdAt: 0,
 	updatedAt: 0,
 };

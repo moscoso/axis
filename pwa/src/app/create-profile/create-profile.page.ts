@@ -10,7 +10,7 @@ import { MatButtonModule } from '@angular/material/button';
         <main>
             <h1>Create your profile</h1>
             <p>Profile creation — coming soon.</p>
-            <button mat-raised-button routerLink="/game">Continue</button>
+            <button mat-raised-button routerLink="/meridian-3d">Continue</button>
         </main>
     `,
     styles: [`

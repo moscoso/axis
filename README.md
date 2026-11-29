@@ -4,7 +4,7 @@
 
 | Package | Path | Description |
 |---|---|---|
-| `axis-models` | [`models/`](./models) | Pure TypeScript game logic — board, rules, dealer, AI bots |
+| `axis-models` | [`models/`](./models) | Pure TypeScript game logic: the Meridian rules engine, its bot, and the table and dealer that host it online |
 | `axis-server` | [`server/`](./server) | Node + Socket.IO authoritative game server |
 | `axis-pwa` | [`pwa/`](./pwa) | Angular PWA client |
 
@@ -15,25 +15,25 @@ npm install            # links workspaces, installs all deps in one pass
 npm run build          # build every package
 npm test               # run tests in every package
 npm run develop:server # dev-mode server with auto-reload
-npm run start:pwa      # ng serve
+npm run develop:pwa    # ng serve, then open http://localhost:4200
 ```
 
 `models` is a workspace dependency of `server` and `pwa`. Edits in `models/`
 take effect in the consumers without a publish/install cycle.
 
-## Meridian (v19 playtest)
+## Meridian
 
-[AXIS v19 "Meridian"](./docs/AXIS_Rulebook_v19.md) is a 4×4 redesign being
-playtested alongside the v18 online game. Its rules engine and bot live in
-`models/src/Meridian/`. To play it locally against the bot or pass-and-play,
-with no server or login needed:
+AXIS is now Meridian, a 4×4 game of Runes, Gems and Atoms; the current rules
+draft is [v3.10](./docs/AXIS_Rulebook_v3.10.md). Its rules engine and bot live
+in `models/src/Meridian/`. To play it locally against the bot or
+pass-and-play, with no server or login needed:
 
 ```bash
 npm run build:models   # rebuild after changing models/
-npm run develop:pwa    # then open http://localhost:4200/meridian
+npm run develop:pwa    # then open http://localhost:4200
 ```
 
-`/meridian` opens the 3D board (three.js, with cannon-es physics dice); its
+The home page is the 3D board (`/meridian-3d`: three.js, with cannon-es physics dice); its
 **Top** button switches to a straight-down view. The game flow lives in one
 controller (`pwa/src/app/meridian/meridian.controller.ts`). The 3D scene
 animates the engine's domain events (`State.lastEvents`, see
@@ -55,6 +55,9 @@ needs one restart; if a page ever runs old rules, stop the server, delete
 `pwa/.angular/cache`, and start it again.
 
 ## History
+
+The earlier AXIS game (v18, dice & chains on a 6×6 board) was removed after the
+tag `v18-final`; check that tag out to see or run it.
 
 This repo was assembled from three formerly-separate repos via `git subtree add`,
 preserving each one's commit history under its current path.

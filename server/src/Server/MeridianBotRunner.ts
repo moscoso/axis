@@ -1,12 +1,19 @@
 import { Dealer, Meridian } from 'axis-models';
-import { isBotUser } from './BotRunner';
+
+/**
+ * The id prefix of synthetic bot users: any seated user whose id begins with
+ * it is a bot, and plays from the server.
+ */
+export const BOT_USER_PREFIX = 'bot-';
+
+export const isBotUser = (userId: string | undefined | null): boolean => !!userId && userId.startsWith(BOT_USER_PREFIX);
 
 type MeridianDealer = Dealer<Meridian.State, Meridian.MeridianAppEvent, Meridian.MeridianCommand>;
 
 /**
  * Plays Meridian for any seated bot user (id starting with `bot-`) in one room.
- * Reactive like {@link BotRunner}: every update that leaves a bot to move
- * schedules one move after `delayMs`, so humans can follow the bot's turns.
+ * Reactive: every update that leaves a bot to move schedules one move after
+ * `delayMs`, so humans can follow the bot's turns.
  */
 export class MeridianBotRunner {
 	private timer: ReturnType<typeof setTimeout> | null = null;

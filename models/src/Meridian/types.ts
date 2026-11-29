@@ -1,8 +1,11 @@
 import { PlayerSide } from '../Player/Player';
-import { Position } from '../Zone/Zone';
 import type { MeridianEvent } from './events';
 
-export type { Position };
+/** A square of the 4×4 board: row 0 is Dark's back row, col 0 the A file. */
+export interface Position {
+	row: number;
+	col: number;
+}
 
 /** The four elements. Each owns four squares of the board. */
 export type Element = 'fire' | 'water' | 'earth' | 'air';

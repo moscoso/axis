@@ -97,11 +97,4 @@ describe('Meridian on the Dealer', () => {
 		expect(dealer.gameState.phase).to.equal('draft');
 		expect(dealer.gameState.cycle).to.equal(1);
 	});
-
-	it('still deals the v18 game by default', async () => {
-		const dealer = await seat(new Dealer('room'));
-		expect(dealer.module.kind).to.equal('axis');
-		expect(dealer.gameState.phase).to.not.equal('setup');
-		expect(dealer.gameState.playerIds).to.deep.equal({ light: 'ana', dark: 'bo' });
-	});
 });

@@ -2,10 +2,9 @@ import { PlayerSide } from '../Player/Player';
 import { CellEffect, Element, Ending, Face, Options, Position, Tier, WinReason } from './types';
 
 /**
- * Meridian domain events, in the style of `GAME_EVENT_TYPES`: when Meridian goes
- * online, each one becomes an `AppEvent<MeridianEventType, Payload>` subclass
- * 1:1 (same `type` string, same `payload`). The store assigns `eventNumber`,
- * `aggregateID` and `timestamp`, so the engine leaves them out.
+ * Meridian domain events. Online, each one travels as a `MeridianAppEvent`
+ * (online.ts) with the same `type` and `payload`; the store assigns
+ * `eventNumber`, `aggregateID` and `timestamp`, so the engine leaves them out.
  */
 export const MERIDIAN_EVENT_TYPES = [
 	'Game Started',

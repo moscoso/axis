@@ -1,6 +1,6 @@
 import { Socket } from 'socket.io';
 import { GameServer, RoomDealer } from '../GameServer';
-import { gameCommand, Meridian, tableCommand } from 'axis-models';
+import { Meridian, tableCommand } from 'axis-models';
 import { LogErrors } from '../decorator/LogErrors';
 
 /** A command as clients send it: `{ name, params }`, as JSON text or an object. */
@@ -10,20 +10,18 @@ const parseCommand = (command: unknown): WireCommand =>
 	(typeof command === 'string' ? JSON.parse(command) : command) as WireCommand;
 
 /**
- * Rebuilds a client's game command for the game the room hosts, or explains why
- * it can't. Meridian clients may only act (MeridianAct); dealing is the server's
- * job, so a client can never start a game with a seed of its choosing.
+ * Rebuilds a client's game command, or explains why it can't. Clients may
+ * only act (MeridianAct); dealing is the server's job, so a client can never
+ * start a game with a seed of its choosing.
  */
 function buildGameCommand(dealer: RoomDealer, wire: WireCommand): { command?: any; error?: string } {
-	if (dealer.module.kind === 'meridian') {
-		if (wire?.name !== 'MeridianAct') return { error: `Unknown Meridian command: ${wire?.name}` };
-		const { player, action } = wire.params ?? {};
-		if ((player !== 'light' && player !== 'dark') || typeof action?.type !== 'string') {
-			return { error: 'MeridianAct needs a player side and an action.' };
-		}
-		return { command: Meridian.meridianCommand('MeridianAct', { player, action }) };
+	if (dealer.module.kind !== 'meridian') return { error: `Unknown game: ${dealer.module.kind}` };
+	if (wire?.name !== 'MeridianAct') return { error: `Unknown Meridian command: ${wire?.name}` };
+	const { player, action } = wire.params ?? {};
+	if ((player !== 'light' && player !== 'dark') || typeof action?.type !== 'string') {
+		return { error: 'MeridianAct needs a player side and an action.' };
 	}
-	return { command: gameCommand(wire.name as any, wire.params) };
+	return { command: Meridian.meridianCommand('MeridianAct', { player, action }) };
 }
 
 export class ActionController {

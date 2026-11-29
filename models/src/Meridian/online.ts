@@ -115,7 +115,7 @@ export const MERIDIAN_GAME: GameModule<State, MeridianAppEvent, MeridianCommand>
 		command.params.game = state;
 	},
 	isIdle: state => state.phase === 'setup',
-	start: table => new StartMeridian('StartMeridian', { table, game: emptyState() }),
+	start: table => new StartMeridian('StartMeridian', { table, game: emptyState(), options: table.options }),
 	endEvents: ['Game Ended'],
 	result: state =>
 		state.players && state.phase === 'game-over'
