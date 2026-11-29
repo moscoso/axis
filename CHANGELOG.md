@@ -83,6 +83,9 @@ There are no releases yet, so entries are grouped by date. The format follows
   Material and the CDK 22.3; NgRx 22; TypeScript 6.0 in the PWA too; vitest 5;
   Node's types 26. Known advisories went from 23 to 9; the 4 in production
   code are still the Firestore one.
+- Angular 22's migrations: the root component is OnPush like the rest, and
+  the HttpClient provider is gone (nothing used it). The first load is 118 kB
+  gzipped.
 - npm 12 runs no install scripts unless they're allowed; nothing here needs
   one, since the native pieces come prebuilt.
 - npm now puts the PWA's Angular packages in `pwa/node_modules`, so
