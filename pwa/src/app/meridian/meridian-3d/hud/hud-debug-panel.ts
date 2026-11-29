@@ -21,7 +21,7 @@ const TABS: Tab[] = [
         store: forceTuning as unknown as AnyStore,
         groups: [
             { title: 'Marble', keys: ['marbleRadius', 'hoverHeight', 'coreIntensity', 'swirlSpeed', 'transparency', 'roughness', 'veinIntensity'] },
-            { title: 'Track', keys: ['trackWidth', 'trackDepth', 'trackLength', 'trimThickness'] },
+            { title: 'Track', keys: ['trackStyle', 'trackLength', 'helixWidth', 'stairRise', 'trackWidth', 'trackDepth', 'trimThickness'] },
             { title: 'Energy', keys: ['glow', 'particles'] },
             { title: 'Motion', keys: ['moveSeconds', 'moveEasing'] },
             { title: 'Label', keys: ['labelSize', 'labelOffset'] },

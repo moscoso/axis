@@ -16,6 +16,7 @@ import {
     TRACK_TOP,
 } from './force-parts';
 import { MarbleMaterial, marbleMaterial, marbleMesh, MarblePalette, NEUTRAL_PALETTE, palette } from './force-marble';
+import { buildHelix, Helix } from './force-helix';
 import { FORCE_EASINGS, FORCE_GEOMETRY_KEYS, forceTuning, ForceTuning } from './force-tuning';
 import { RIFT_X } from './layout';
 import { glowTexture } from './textures';
@@ -40,13 +41,16 @@ interface Emblem {
 }
 
 /**
- * The Force track: an obsidian instrument along the board's left edge. A
- * glass marble with energy inside floats in a deep channel, over a seat for
- * every value the Force can take, numbered on the housing; Dark's Moon stands
- * at the far end, Light's Sun at the near end. The marble moves a notch at a
- * time, the channel lights from 0 to the marble in the leading side's color
- * (brighter as it nears a Forcebreak), and a ghost marble shows where a
- * previewed move would take it.
+ * The Force track along the board's left edge, in one of two styles
+ * (`trackStyle`). The helix (`force-helix.ts`): a stair of numbered steps
+ * inside a double helix pinched into an hourglass, the strands crossing under
+ * 0 and lit from 0 to the marble, which climbs the steps toward a crown. The
+ * channel: an obsidian housing with a glass marble in a deep channel over a
+ * seat for every value, numbered on the housing, the channel lit from 0 to
+ * the marble. Either way Dark's Moon stands at the far end and Light's Sun
+ * at the near end, the marble moves a notch at a time (brighter as it nears
+ * a Forcebreak), and a ghost marble shows where a previewed move would take
+ * it.
  *
  * The look comes from `forceTuning`; the track rebuilds its housing when a
  * size changes. It shows the engine's value: `setValue` snaps to it, and
@@ -56,6 +60,8 @@ export class ForceView {
     readonly group = new THREE.Group();
     private readonly built = new THREE.Group();
     private core: CoreMesh | null = null;
+    /** The helix style's parts, while it is the style built. */
+    private helix: Helix | null = null;
     private seats: THREE.InstancedMesh | null = null;
     private readonly time = { value: 0 };
     private tuning: ForceTuning = { ...forceTuning.value };
@@ -151,6 +157,11 @@ export class ForceView {
                 }
             });
         }
+        if (this.tuning.trackStyle === 'helix') {
+            this.buildHelix();
+            return;
+        }
+        this.helix = null;
         const { trackWidth: w, trackDepth: depth, trimThickness: trim } = this.tuning;
         const l = this.half;
         const cx = RIFT_X;
@@ -225,6 +236,50 @@ export class ForceView {
         this.z = this.zFor(this.value);
     }
 
+    /** The helix style: the stair in its double helix, the crowns at its ends, a seat on every step. */
+    private buildHelix(): void {
+        const cx = RIFT_X;
+        const helix = buildHelix(
+            { cx, half: this.half, target: this.target, width: this.tuning.helixWidth, rise: this.tuning.stairRise, lightColor: this.tuning.lightColor, darkColor: this.tuning.darkColor },
+            this.time
+        );
+        this.helix = helix;
+        this.core = null;
+        this.built.add(helix.group);
+        const outline = new THREE.Mesh(ribbonGeometry([rectLoop(cx, 0, helix.halfWidth, helix.end + 0.55)], { inset: -0.04, radius: 0.3, halfWidth: 0.06, y: 0.07 }), this.dropMat);
+        outline.renderOrder = 6;
+        outline.visible = false;
+        this.dropOutline = outline;
+        this.built.add(outline);
+        for (const side of SIDES) this.emblems[side].group.position.set(cx, 0.24, side === 'light' ? helix.end + 0.3 : -(helix.end + 0.3));
+        // A seat on every step's top.
+        const count = this.target * 2 + 1;
+        const ring = new THREE.RingGeometry(0.05, 0.066, 40);
+        ring.rotateX(-Math.PI / 2);
+        const seatMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: true });
+        seatMat.userData['own'] = true;
+        this.seats = new THREE.InstancedMesh(ring, seatMat, count);
+        this.seats.renderOrder = 4;
+        const m = new THREE.Matrix4();
+        for (let i = 0; i < count; i++) {
+            const v = i - this.target;
+            const z = this.zFor(v);
+            const scale = v === 0 ? 1.55 : Math.abs(v) === this.target ? 1.45 : 1;
+            m.makeScale(scale, 1, scale).setPosition(cx, helix.stepTop(z) + 0.006, z - 0.02);
+            this.seats.setMatrixAt(i, m);
+            this.seats.setColorAt(i, this.seatColor.setRGB(0, 0, 0));
+        }
+        this.seatFlash = new Float32Array(count);
+        this.built.add(this.seats);
+        this.z = this.zFor(this.value);
+    }
+
+    /** Where the marble's centre rests at `z`: on the helix's step there, or over the channel. */
+    private restY(z: number): number {
+        const t = this.tuning;
+        return this.helix ? this.helix.stepTop(z) + t.marbleRadius + 0.03 : TRACK_TOP + t.hoverHeight;
+    }
+
     /** Light's Sun or Dark's Moon, tilted to face the table, with its own glow. */
     private emblem(side: PlayerSide): Emblem {
         const group = new THREE.Group();
@@ -291,7 +346,7 @@ export class ForceView {
 
     /** The marble's centre: where energy flies to reach it. */
     orbPosition(out = new THREE.Vector3()): THREE.Vector3 {
-        return out.set(RIFT_X, TRACK_TOP + this.tuning.hoverHeight + this.lift, this.z);
+        return out.set(RIFT_X, this.restY(this.z) + this.lift, this.z);
     }
 
     /** A side's emblem, for effects at its end. */
@@ -301,12 +356,17 @@ export class ForceView {
 
     /** Where the status label hangs: just outside the housing's left edge, level with the marble. */
     statusAnchor(out: THREE.Vector3): THREE.Vector3 {
-        return out.set(RIFT_X - housingHalfX(this.tuning.trackWidth) - 0.1, TRACK_TOP, this.z);
+        return out.set(RIFT_X - this.halfWidth() - 0.1, TRACK_TOP, this.z);
     }
 
     /** The far (Dark) end of the housing, above its top. */
     farAnchor(out: THREE.Vector3): THREE.Vector3 {
-        return out.set(RIFT_X - housingHalfX(this.tuning.trackWidth), TRACK_TOP + 0.1, -housingHalfZ(this.half));
+        return out.set(RIFT_X - this.halfWidth(), TRACK_TOP + 0.1, this.helix ? -(this.helix.end + 0.55) : -housingHalfZ(this.half));
+    }
+
+    /** The track's half-width: the helix's lobes with their frame, or the channel's housing. */
+    private halfWidth(): number {
+        return this.helix ? this.helix.halfWidth : housingHalfX(this.tuning.trackWidth);
     }
 
     setTarget(target: number): void {
@@ -321,7 +381,6 @@ export class ForceView {
         this.lift = 0;
     }
 
-    /** Shows where a previewed move would take the Force (null: none); `side` is whose move it is. */
     /**
      * The track as a drop target while a die that can Pull is dragged: 1
      * outlined in the puller's color, 2 bright (the die is held over it), 0
@@ -430,7 +489,7 @@ export class ForceView {
         // The marble.
         const r = t.marbleRadius;
         const bob = reducedMotion ? 0 : Math.sin(this.time.value * 1.7) * 0.018;
-        const y = TRACK_TOP + t.hoverHeight + this.lift + bob;
+        const y = this.restY(this.z) + this.lift + bob;
         this.marble.scale.setScalar(r);
         this.marble.position.set(RIFT_X, y, this.z);
         const u = this.marbleMat.uniforms;
@@ -470,6 +529,22 @@ export class ForceView {
             c.uPreviewZ.value = this.preview === null ? this.z : this.zFor(this.preview);
             const mover = this.previewSide ?? (this.preview !== null && this.preview > this.value ? 'light' : 'dark');
             c.uPickColor.value.set(mover === 'light' ? t.lightColor : t.darkColor);
+        }
+
+        // The helix's strands carry the Force's light, as the channel's floor does.
+        if (this.helix) {
+            const h = this.helix.strands.uniforms;
+            h.uLight.value.set(t.lightColor);
+            h.uDark.value.set(t.darkColor);
+            h.uLean.value.copy(this.lean);
+            h.uValueZ.value = this.z;
+            h.uEnergy.value = Math.min(1, energy + this.victory * 0.5);
+            h.uFlash.value = this.flash;
+            h.uGlow.value = t.glow * (1 + 0.12 * this.drop);
+            h.uPreview.value = this.preview === null ? 0 : 1;
+            h.uPreviewZ.value = this.preview === null ? this.z : this.zFor(this.preview);
+            const mover = this.previewSide ?? (this.preview !== null && this.preview > this.value ? 'light' : 'dark');
+            h.uPickColor.value.set(mover === 'light' ? t.lightColor : t.darkColor);
         }
 
         // The seats: dim gold, the lit stretch in the lean's color, crossed ones flashing.
@@ -512,7 +587,7 @@ export class ForceView {
             const wins = Math.abs(this.preview) >= this.target;
             const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time.value * 4.5);
             this.ghost.scale.setScalar(r * (wins ? 1.08 + pulse * 0.06 : 1));
-            this.ghost.position.set(RIFT_X, TRACK_TOP + t.hoverHeight, gz);
+            this.ghost.position.set(RIFT_X, this.restY(gz), gz);
             const g = this.ghostMat.uniforms;
             g.uTime.value = this.time.value;
             g.uRim.value.set(mover === 'light' ? t.lightColor : t.darkColor).multiplyScalar(wins ? 2.4 : 1.7);

@@ -27,6 +27,12 @@ export interface ForceTuning {
     trackDepth: number;
     /** Half the channel's length: the notches spread evenly along it. */
     trackLength: number;
+    /** The track's shape: a stair inside a double helix pinched into an hourglass, or a straight channel. */
+    trackStyle: 'helix' | 'channel';
+    /** Helix: the lobes' half-width at their widest. */
+    helixWidth: number;
+    /** Helix: how much higher each step stands than the one before it, toward each crown. */
+    stairRise: number;
     /** The gold trim's width. */
     trimThickness: number;
     /** How much the marble and the channel glow (and so how much they bloom). */
@@ -71,6 +77,9 @@ export const FORCE_TUNING_DEFAULTS: Readonly<ForceTuning> = {
     trackWidth: 0.2,
     trackDepth: 0.16,
     trackLength: 2.6,
+    trackStyle: 'helix',
+    helixWidth: 0.62,
+    stairRise: 0.014,
     trimThickness: 0.03,
     glow: 1,
     particles: 1,
@@ -95,6 +104,8 @@ export const FORCE_TUNING_RANGES: Partial<Record<keyof ForceTuning, NumberSpec>>
     trackDepth: { min: 0.04, max: 0.24, step: 0.01, label: 'Track depth' },
     trackLength: { min: 1.6, max: 3.2, step: 0.05, label: 'Notch spacing (length)' },
     trimThickness: { min: 0.01, max: 0.08, step: 0.005, label: 'Gold trim' },
+    helixWidth: { min: 0.3, max: 0.7, step: 0.01, label: 'Helix width' },
+    stairRise: { min: 0, max: 0.03, step: 0.001, label: 'Stair rise' },
     glow: { min: 0, max: 2.5, step: 0.05, label: 'Glow (bloom)' },
     particles: { min: 0, max: 3, step: 0.1, label: 'Particle density' },
     moveSeconds: { min: 0.15, max: 1, step: 0.01, label: 'Move duration (s)' },
@@ -103,7 +114,7 @@ export const FORCE_TUNING_RANGES: Partial<Record<keyof ForceTuning, NumberSpec>>
 };
 
 /** Sizes that change the housing's geometry, which is rebuilt when one changes. */
-export const FORCE_GEOMETRY_KEYS: ReadonlyArray<keyof ForceTuning> = ['trackWidth', 'trackDepth', 'trackLength', 'trimThickness'];
+export const FORCE_GEOMETRY_KEYS: ReadonlyArray<keyof ForceTuning> = ['trackWidth', 'trackDepth', 'trackLength', 'trimThickness', 'trackStyle', 'helixWidth', 'stairRise'];
 
 /** The debug panel's animation previews: the track alone plays them, and the game is never touched. */
 export type ForceDemo = 'one' | 'two' | 'cross' | 'seize' | 'victory';
@@ -128,5 +139,5 @@ class ForceTuningStore extends TuningStore<ForceTuning> {
 export const forceTuning = new ForceTuningStore('meridian.force-tuning.v1', FORCE_TUNING_DEFAULTS, {
     numbers: FORCE_TUNING_RANGES,
     colors: { lightColor: 'Light energy', darkColor: 'Dark energy' },
-    choices: { moveEasing: { label: 'Easing', options: Object.keys(FORCE_EASINGS) } },
+    choices: { moveEasing: { label: 'Easing', options: Object.keys(FORCE_EASINGS) }, trackStyle: { label: 'Track style', options: ['helix', 'channel'] } },
 });

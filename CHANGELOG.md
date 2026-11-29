@@ -10,6 +10,30 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Looks: the helix Force track
+
+- **A new shape for the Force track**, now the default: a double helix
+  pinched into an hourglass.
+  - Two strands of light rise from under Dark's Moon, swell apart round
+    Dark's lobe, and cross under the 0 step, one passing just over the
+    other. They swell round Light's lobe and meet again under Light's Sun.
+  - The strands are violet in Dark's half and gold in Light's.
+  - The strands carry the Force's light from 0 to the marble, in the leading
+    side's color, flowing toward the marble. A previewed move adds its
+    stretch as a dashed line in the mover's color.
+- **A stair of steps runs between the strands,** one per value from 8 to 0
+  to 8.
+  - Each step is as wide as the helix there, with a glowing edge and its
+    number: violet on Dark's side, gold on Light's, white at 0. The 0 step
+    sits in a gold ring at the crossing.
+  - Each step stands a little higher toward its crown, and the marble rides
+    on them, climbing toward a Forcebreak.
+- **The board makes room:** the track sits a little further left, so the
+  camera frames slightly wider.
+- **The old channel track is still there.** Switch with Track style in the
+  debug panel (\`), which also tunes the helix's width and how steeply its
+  steps rise.
+
 ### Rules playtest: Toughness
 
 - **A new setup option, Damage: Tiers or Toughness.** Tiers is v3.10 and

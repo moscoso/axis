@@ -15,8 +15,8 @@ export const cellX = (col: number): number => (col - 1.5) * CELL;
 export const cellZ = (row: number): number => (row - 1.5) * CELL;
 export const cellCenter = (p: Position, y = TILE_TOP): THREE.Vector3 => new THREE.Vector3(cellX(p.col), y, cellZ(p.row));
 
-/** The Force track's centre line: it runs along the board's left edge, Dark's end far, Light's end near. */
-export const RIFT_X = -3.64;
+/** The Force track's centre line: it runs along the board's left edge, Dark's end far, Light's end near (room for the helix's lobes beside the board). */
+export const RIFT_X = -3.84;
 
 /**
  * Where the dice tray, racks and supplies sit. Landscape puts the tray beside
@@ -37,8 +37,8 @@ export interface Layout {
 export function computeLayout(aspect: number): Layout {
     const portrait = aspect < 1.05;
     const rackZ = 3.7;
-    // Left edge of the Force track's housing.
-    const minX = -4.3;
+    // Left edge of the Force track (the helix's widest lobes, with their frame).
+    const minX = -4.7;
     const focus = new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
     const rack = { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) };
     const supply = { dark: new THREE.Vector3(2.15, 0, -rackZ), light: new THREE.Vector3(2.15, 0, rackZ) };
