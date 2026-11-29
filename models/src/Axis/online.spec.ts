@@ -4,7 +4,9 @@ import { clientTableCommand } from '../Table';
 import { mulberry32 } from '../Utility/rng';
 import { chooseBotAction } from './bot';
 import { replay } from './evolve';
-import { AXIS_GAME, Act, ActParams, gameCommand, tableOptions, toEngineEvent } from './online';
+import { actionOf, commandFor, MOVE_COMMANDS } from './commands';
+import { toEngineEvent } from './events';
+import { AXIS_GAME, Draft, gameCommand, moveCommand, tableOptions } from './online';
 import { applyAction } from './rules';
 import { Action, State } from './types';
 
@@ -23,8 +25,7 @@ async function seat<D extends Dealer<any, any, any>>(dealer: D): Promise<D> {
 	return dealer;
 }
 
-const act = (player: State['turn'], action: Action) =>
-	new Act('Act', { player, action } as ActParams);
+const act = (player: State['turn'], action: Action) => moveCommand(player, action);
 
 /** The position, without per-action fields the aggregate doesn't keep. */
 const position = (s: State) => ({ ...s, lastEvents: [], lastEffects: [] });
@@ -64,17 +65,52 @@ describe('AXIS on the Dealer', () => {
 		const count = dealer.gameEvents.length;
 		const other = s.turn === 'light' ? 'dark' : 'light';
 		expect(dealer.executeGameCommand(act(other, { type: 'draft', dieId: 0 })).isFailure).to.equal(true);
-		expect(dealer.executeGameCommand(act(s.turn, { type: 'pass', dieId: 0 })).isFailure).to.equal(true);
+		expect(dealer.executeGameCommand(act(s.turn, { type: 'draft', dieId: 99 })).isFailure).to.equal(true);
 		expect(dealer.gameEvents.length).to.equal(count);
 	});
 
 	it('rebuilds commands from their wire form', async () => {
 		const dealer = await seat(new Dealer('room', undefined, AXIS_GAME));
 		const s = dealer.gameState;
-		const wire = JSON.parse(JSON.stringify({ name: 'Act', params: { player: s.turn, action: { type: 'draft', dieId: 0 } } }));
+		const wire = JSON.parse(JSON.stringify({ name: 'Draft', params: { player: s.turn, dieId: 0 } }));
 		const command = gameCommand(wire.name, wire.params);
-		expect(command).to.be.instanceOf(Act);
+		expect(command).to.be.instanceOf(Draft);
+		expect(command.name).to.equal('Draft');
 		expect(dealer.executeGameCommand(command).isSuccess).to.equal(true);
+	});
+
+	it('names one command per kind of action, and reads each back from the wire', () => {
+		const at = { row: 1, col: 2 };
+		const actions: Action[] = [
+			{ type: 'draft', dieId: 0 },
+			{ type: 'cast-rune', dieId: 1, target: at },
+			{ type: 'cast-gem', dieIds: [0, 2], target: at },
+			{ type: 'evolve', dieId: 1, target: at },
+			{ type: 'attack', dieId: 1, target: at },
+			{ type: 'strike', dieId: 1, target: at },
+			{ type: 'warp', dieId: 1, target: at },
+			{ type: 'pull', dieIds: [3] },
+			{ type: 'pull', dieIds: [1, 3] },
+		];
+		expect(new Set(actions.map(a => a.type))).to.have.length(Object.keys(MOVE_COMMANDS).length);
+		for (const action of actions) {
+			const wire = JSON.parse(JSON.stringify(commandFor(action)));
+			expect(wire.params).to.not.have.property('type');
+			expect(actionOf(wire.name, wire.params), wire.name).to.deep.equal(action);
+			expect(moveCommand('light', action).name).to.equal(wire.name);
+		}
+		expect(commandFor({ type: 'cast-rune', dieId: 1, target: at })).to.deep.equal({ name: 'CastRune', params: { dieId: 1, target: at } });
+	});
+
+	it('turns away move commands that are not moves or have the wrong fields', () => {
+		for (const name of ['Act', 'StartGame', 'toString', 'castRune', 42]) expect(actionOf(name, { dieId: 0 }), String(name)).to.equal(null);
+		expect(actionOf('CastRune', { dieId: 0 })).to.equal(null);
+		expect(actionOf('CastRune', { dieId: '0', target: { row: 0, col: 0 } })).to.equal(null);
+		expect(actionOf('CastGem', { dieIds: [0, 1, 2], target: { row: 0, col: 0 } })).to.equal(null);
+		expect(actionOf('Pull', { dieIds: [] })).to.equal(null);
+		expect(actionOf('Draft', null)).to.equal(null);
+		// Only the action's own fields come through: a sent player or game is dropped.
+		expect(actionOf('Evolve', { dieId: 1, target: { row: 0, col: 3, x: 1 }, player: 'dark', game: {} })).to.deep.equal({ type: 'evolve', dieId: 1, target: { row: 0, col: 3 } });
 	});
 
 	it('records the result at the table when the game ends, and deals again on restart', async () => {

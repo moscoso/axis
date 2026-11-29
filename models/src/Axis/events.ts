@@ -164,6 +164,9 @@ export type GameEventOf<T extends GameEventType> = { type: T; payload: Payloads[
 
 export type GameEvent = { [T in GameEventType]: GameEventOf<T> }[GameEventType];
 
+/** The engine's plain event for a stored one (the store's fields dropped). */
+export const toEngineEvent = (e: { type?: string; payload?: unknown }): GameEvent => ({ type: e.type, payload: e.payload }) as GameEvent;
+
 /** The per-square highlights (`State.lastEffects`) that a run of events adds up to. */
 export function effectsOf(events: GameEvent[]): CellEffect[] {
 	const out: CellEffect[] = [];

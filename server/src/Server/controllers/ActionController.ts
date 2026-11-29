@@ -25,19 +25,23 @@ const sideOf = (state: Axis.State, userId: string): 'light' | 'dark' | null =>
  * only seated players change the table or the game.
  */
 export class ActionController {
-	/** A move in the game: Act, for the side the asking player sits on. */
+	/**
+	 * A move in the game, as its own command (`Draft`, `CastRune`, `Pull`…),
+	 * made for the side the asking player sits on. Only a move's own fields
+	 * are read; dealing (`StartGame`) is the server's job.
+	 */
 	@LogErrors
 	public static gameAction(payload: any, socket: Socket) {
 		const found = ActionController.room(payload, socket);
 		if (!found) return;
 		const { dealer, player } = found;
 		const wire = parseCommand(payload.command);
-		if (wire?.name !== 'Act') return fail(socket, `GameError: Unknown AXIS command: ${wire?.name}`);
-		const action = wire.params?.action;
-		if (typeof action?.type !== 'string') return fail(socket, 'GameError: Act needs an action.');
+		if (!Axis.isMoveCommand(wire?.name)) return fail(socket, `GameError: Unknown AXIS command: ${wire?.name}`);
+		const action = Axis.actionOf(wire.name, wire.params);
+		if (!action) return fail(socket, `GameError: That ${wire.name} is missing its dice or its square.`);
 		const side = sideOf(dealer.gameState, player.id);
 		if (!side) return fail(socket, 'GameError: You are not playing in this game.');
-		const result = dealer.executeGameCommand(Axis.gameCommand('Act', { player: side, action }));
+		const result = dealer.executeGameCommand(Axis.moveCommand(side, action));
 		if (result.isFailure) fail(socket, `GameError: ${describe(result.error)}`);
 	}
 

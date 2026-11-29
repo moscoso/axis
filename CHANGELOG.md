@@ -11,6 +11,21 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Code: one command per move
+
+- Online, every kind of move is a command of its own: `Draft`, `CastRune`,
+  `CastGem`, `Evolve`, `Attack`, `Strike`, `Warp` and `Pull` (with
+  `StartGame` for the deal). Before, one `Act` command carried them all in
+  its params, so the Dealer, the wire and the logs only ever saw "Act".
+- A move travels as `{ name: 'CastRune', params: { dieId, target } }`. The
+  server reads only the move's own fields and takes the player from their
+  seat; a move with missing or mistyped fields is refused before it reaches
+  the game.
+- The engine still decides every move: each command checks the turn and hands
+  the action to the engine, which validates it and gives its events.
+- `commands.ts` names the commands and converts them to and from the engine's
+  actions, with nothing else imported, for clients and the server alike.
+
 ### Dependencies
 
 - **No more Realtime Database at startup.** Nothing used it (profiles live in

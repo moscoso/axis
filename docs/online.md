@@ -32,8 +32,13 @@ Online, the same engine runs on the server, inside a `Dealer`
   game. Its game plugs in through a `GameModule`; AXIS's is
   `AXIS_GAME` (`online.ts`), whose reducer is the engine's `applyEvent`.
 - Commands: `StartGame` deals a game from the seats (the Dealer runs it
-  when both seats fill); `Act { player, action }` checks the turn,
-  validates the action with the engine and returns its events.
+  when both seats fill), and each kind of move has a command of its own:
+  `Draft`, `CastRune`, `CastGem`, `Evolve`, `Attack`, `Strike`, `Warp` and
+  `Pull`. Their params are the move's own fields (its dice, and its square
+  for most) and the player making it. Each one checks the turn, has the
+  engine validate the action and returns its events, so the rules stay in
+  the engine. `commands.ts` names them and converts them to and from the
+  engine's actions; it imports nothing else, so clients use it too.
 - Every update goes out as `GameUpdate { events, game }`. Each event carries
   its `eventNumber` (0, 1, 2… within a game).
 
@@ -98,7 +103,7 @@ the state's `rngSeed` and Game Started's `seed` are 0.
 | `createRoom { options, side }` | A new table; answered `RoomJoined`. |
 | `joinRoom { roomID }` | Watch (and catch up with) a table; answered `RoomJoined`. |
 | `tableAction { roomID, command }` | `JoinTable`, `SelectSide`, `LeaveTable`, `SetOptions`, `VacateTable`, `CleanTable`. |
-| `gameAction { roomID, command }` | `{ name: 'Act', params: { action } }`. |
+| `gameAction { roomID, command }` | A move as its own command, e.g. `{ name: 'CastRune', params: { dieId, target } }` or `{ name: 'Pull', params: { dieIds } }`. |
 | `addBot { roomID }` | A server bot takes the empty seat. |
 | `restartGame { roomID }` | A new game with the same players. |
 

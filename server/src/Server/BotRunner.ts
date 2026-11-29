@@ -48,7 +48,7 @@ export class BotRunner {
 		if (!isBotUser(state.players?.[state.turn])) return;
 
 		const action = Axis.chooseBotAction(state, this.random);
-		const result = this.dealer.executeGameCommand(Axis.gameCommand('Act', { player: state.turn, action }));
+		const result = this.dealer.executeGameCommand(Axis.moveCommand(state.turn, action));
 		if (result.isFailure) console.warn('[BotRunner] rejected bot move:', result.error);
 	}
 }

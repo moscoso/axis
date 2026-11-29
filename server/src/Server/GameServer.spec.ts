@@ -71,7 +71,7 @@ describe('AXIS rooms on the server', function () {
 	};
 
 	const act = (c: Client, roomID: string, action: Axis.Action) =>
-		c.socket.emit('gameAction', { roomID, command: JSON.stringify({ name: 'Act', params: { action } }) });
+		c.socket.emit('gameAction', { roomID, command: JSON.stringify(Axis.commandFor(action)) });
 
 	const position = (s: Axis.State) => ({ ...s, lastEvents: [], lastEffects: [] });
 
@@ -138,13 +138,18 @@ describe('AXIS rooms on the server', function () {
 		act(cy, room, legal);
 		await waitFor(() => cy.errors.length === 1);
 		expect(cy.errors[0]).to.match(/not playing/);
-		// The command's own "player" is ignored: the seat decides.
-		cy.socket.emit('gameAction', { roomID: room, command: JSON.stringify({ name: 'Act', params: { player: state.turn, action: legal } }) });
+		// A sent "player" is ignored: the seat decides.
+		const { name, params } = Axis.commandFor(legal);
+		cy.socket.emit('gameAction', { roomID: room, command: JSON.stringify({ name, params: { ...params, player: state.turn } }) });
 		await waitFor(() => cy.errors.length === 2);
 		expect(cy.errors[1]).to.match(/not playing/);
-		cy.socket.emit('gameAction', { roomID: room, command: JSON.stringify({ name: 'StartGame', params: { seed: 1 } }) });
-		await waitFor(() => cy.errors.length === 3);
-		expect(cy.errors[2]).to.match(/Unknown AXIS command/);
+		for (const command of [{ name: 'StartGame', params: { seed: 1 } }, { name: 'Act', params: { action: legal } }]) cy.socket.emit('gameAction', { roomID: room, command });
+		await waitFor(() => cy.errors.length === 4);
+		expect(cy.errors[2]).to.match(/Unknown AXIS command: StartGame/);
+		expect(cy.errors[3]).to.match(/Unknown AXIS command: Act/);
+		cy.socket.emit('gameAction', { roomID: room, command: { name: 'CastRune', params: { dieId: 0 } } });
+		await waitFor(() => cy.errors.length === 5);
+		expect(cy.errors[4]).to.match(/CastRune is missing its dice or its square/);
 
 		const seen = ana.updates.length;
 		act(mover, room, legal);

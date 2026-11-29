@@ -3,7 +3,8 @@ import type { GameModule } from '../Dealer/GameModule';
 import { PlayerSide } from '../Player/Player';
 import { resolveSides } from '../Table/resolveSides';
 import { Table } from '../Table/Table';
-import { GameEvent, GameEventPayload, GameEventType } from './events';
+import { commandFor, MoveParams } from './commands';
+import { GameEvent, GameEventPayload, GameEventType, toEngineEvent } from './events';
 import { applyEvent, cloneState, emptyState } from './evolve';
 import { applyAction, createGame, sideName, validateAction } from './rules';
 import { Action, DEFAULT_OPTIONS, Options, State } from './types';
@@ -23,10 +24,6 @@ export class GameAppEvent<T extends GameEventType = GameEventType> extends AppEv
 		this.payload = event.payload;
 	}
 }
-
-/** The engine's plain event for a stored one (store fields dropped). */
-export const toEngineEvent = (e: { type?: string; payload?: unknown }): GameEvent =>
-	({ type: e.type, payload: e.payload }) as GameEvent;
 
 export type GameCommandResult = CommandResult<GameAppEvent, GameCommand>;
 export interface GameCommand<P = any> extends Command<GameCommandResult, P> {}
@@ -65,29 +62,101 @@ export class StartGame implements GameCommand<StartGameParams> {
 	}
 }
 
-export type ActParams = {
-	/** Injected by the Dealer. */
-	game: State;
-	/** The side taking the action; it must be that side's turn. */
-	player: PlayerSide;
-	action: Action;
-};
+/**
+ * A move command's params: the game (injected by the Dealer), the side
+ * making the move (the server takes it from the player's seat), and the
+ * move's own fields (its dice, and its square for most).
+ */
+export type MoveCommandParams<T extends Action['type']> = { game: State; player: PlayerSide } & MoveParams<T>;
 
-/** One player decision (a draft pick, or a die's move: a Cast, Evolve, Attack, Strike, Warp or Pull), validated by the engine. */
-export class Act implements GameCommand<ActParams> {
-	constructor(public name: string, public params: ActParams) {}
+/**
+ * Decides one move: it must be the player's turn and a legal action, and the
+ * engine then gives its events. Every move command comes here, so the rules
+ * live in one place, the engine.
+ */
+function decide<T extends Action['type']>({ game, player, ...move }: MoveCommandParams<T>, type: T): GameCommandResult {
+	if (game.phase === 'setup') return failWith('The game has not started.');
+	if (game.phase !== 'game-over' && player !== game.turn) return failWith(`It is ${sideName(game.turn)}'s turn.`);
+	const action = { type, ...move } as unknown as Action;
+	const error = validateAction(game, action);
+	if (error) return failWith(error);
+	return okEvents(applyAction(game, action).lastEvents);
+}
+
+/** Drafts a die from the pool. */
+export class Draft implements GameCommand<MoveCommandParams<'draft'>> {
+	constructor(public name: string, public params: MoveCommandParams<'draft'>) {}
 
 	execute(): GameCommandResult {
-		const { game, player, action } = this.params;
-		if (game.phase === 'setup') return failWith('The game has not started.');
-		if (game.phase !== 'game-over' && player !== game.turn) return failWith(`It is ${sideName(game.turn)}'s turn.`);
-		const error = validateAction(game, action);
-		if (error) return failWith(error);
-		return okEvents(applyAction(game, action).lastEvents);
+		return decide(this.params, 'draft');
 	}
 }
 
-export const GAME_COMMANDS = { StartGame, Act };
+/** Casts a Rune with one die on an empty square. */
+export class CastRune implements GameCommand<MoveCommandParams<'cast-rune'>> {
+	constructor(public name: string, public params: MoveCommandParams<'cast-rune'>) {}
+
+	execute(): GameCommandResult {
+		return decide(this.params, 'cast-rune');
+	}
+}
+
+/** Casts a Gem with a pair of dice on an empty square. */
+export class CastGem implements GameCommand<MoveCommandParams<'cast-gem'>> {
+	constructor(public name: string, public params: MoveCommandParams<'cast-gem'>) {}
+
+	execute(): GameCommandResult {
+		return decide(this.params, 'cast-gem');
+	}
+}
+
+/** Evolves your Rune or Gem a tier with one die; it pulses. */
+export class Evolve implements GameCommand<MoveCommandParams<'evolve'>> {
+	constructor(public name: string, public params: MoveCommandParams<'evolve'>) {}
+
+	execute(): GameCommandResult {
+		return decide(this.params, 'evolve');
+	}
+}
+
+/** Hits an enemy piece with one die. */
+export class Attack implements GameCommand<MoveCommandParams<'attack'>> {
+	constructor(public name: string, public params: MoveCommandParams<'attack'>) {}
+
+	execute(): GameCommandResult {
+		return decide(this.params, 'attack');
+	}
+}
+
+/** Makes your Atom fire its × rays with one die (with the Strike option). */
+export class Strike implements GameCommand<MoveCommandParams<'strike'>> {
+	constructor(public name: string, public params: MoveCommandParams<'strike'>) {}
+
+	execute(): GameCommandResult {
+		return decide(this.params, 'strike');
+	}
+}
+
+/** Sacrifices your Atom with one die to pull the Force. */
+export class Warp implements GameCommand<MoveCommandParams<'warp'>> {
+	constructor(public name: string, public params: MoveCommandParams<'warp'>) {}
+
+	execute(): GameCommandResult {
+		return decide(this.params, 'warp');
+	}
+}
+
+/** Pulls the Force toward you with one die, or both. */
+export class Pull implements GameCommand<MoveCommandParams<'pull'>> {
+	constructor(public name: string, public params: MoveCommandParams<'pull'>) {}
+
+	execute(): GameCommandResult {
+		return decide(this.params, 'pull');
+	}
+}
+
+/** Every game command, by name: the deal, and one command per kind of move. */
+export const GAME_COMMANDS = { StartGame, Draft, CastRune, CastGem, Evolve, Attack, Strike, Warp, Pull };
 
 export const GameCommandFactory: ConstructorFactory<typeof GAME_COMMANDS> = new ConstructorFactory(GAME_COMMANDS);
 
@@ -99,6 +168,12 @@ export const gameCommand = <K extends keyof typeof GAME_COMMANDS>(
 	GameCommandFactory.get(name, params as ConstructorParameters<(typeof GAME_COMMANDS)[K]>[1]) as InstanceType<
 		(typeof GAME_COMMANDS)[K]
 	>;
+
+/** The command that makes `action` for `player` (the Dealer adds the game). */
+export function moveCommand(player: PlayerSide, action: Action): GameCommand {
+	const { name, params } = commandFor(action);
+	return GameCommandFactory.get(name, { player, ...params } as never) as GameCommand;
+}
 
 // ─── Module ─────────────────────────────────────────────────────────────────
 

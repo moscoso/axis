@@ -102,8 +102,9 @@ export class OnlineClient {
         void this.emit('addBot', {});
     }
 
+    /** Sends a move as its own command: `{ name: 'CastRune', params: { dieId, target } }`. */
     act(action: Axis.Action): void {
-        void this.emit('gameAction', { command: { name: 'Act', params: { action } } });
+        void this.emit('gameAction', { command: Axis.commandFor(action) });
     }
 
     /** A new game at the same table, with the same players. */

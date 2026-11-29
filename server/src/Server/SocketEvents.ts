@@ -19,7 +19,7 @@ export interface ClientToServerEvents {
 	createRoom: (a: { options?: object; side?: 'light' | 'dark' | 'random' }) => void;
 	joinRoom: (a: { roomID: string }) => void;
 	leaveRoom: (a: { roomID: string }) => void;
-	/** A move: `{ name: 'Act', params: { action } }`, for the client's own seat. */
+	/** A move, as its own command (`{ name: 'CastRune', params: { dieId, target } }`), for the client's own seat. */
 	gameAction: (a: { roomID: string; command: string | object }) => void;
 	tableAction: (a: { roomID: string; command: string | object }) => void;
 	/** Seats a server bot in the empty seat. */
