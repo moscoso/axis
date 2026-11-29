@@ -100,22 +100,20 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
             detail = join(at, result, force);
             break;
         case 'attack':
-            // With toughness a die may only crack it: `moveResult` says how far.
+            // A die on a healthy piece only cracks it: `moveResult` says so.
             detail = join(at, force || result);
             break;
         case 'warp':
             detail = join(at, force);
             break;
-        case 'strike': {
-            // How many enemy pieces its × rays hit, from the engine's preview.
-            const hits = after?.lastEvents.filter(e => e.type === 'Piece Cracked' || e.type === 'Piece Attacked').length ?? 0;
-            detail = join(at, hits ? `${hits} ${hits === 1 ? 'hit' : 'hits'}` : '', force);
+        case 'pull': {
+            // A Wild names the element it counts; two faces would not fit (the side panel names them).
+            const pulled = after?.lastEvents.find(e => e.type === 'Dice Pulled');
+            const element = pulled?.type === 'Dice Pulled' ? pulled.payload.element : undefined;
+            const dice = faces.length === 2 ? 'both dice' : faces[0] === 'wild' && element ? `Wild → ${Axis.faceName(element)}` : Axis.faceName(faces[0]);
+            detail = join(force || 'Force at its end', dice);
             break;
         }
-        case 'pull':
-            // Two faces would not fit; the side panel names them.
-            detail = join(force || 'Force at its end', faces.length === 2 ? 'both dice' : Axis.faceName(faces[0]));
-            break;
     }
     if (win) {
         const how = WIN_BY[after!.winReason!];

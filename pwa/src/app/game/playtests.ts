@@ -18,6 +18,14 @@ export interface RuleSet {
 
 /** How often each kind of move and effect happened in a game. The names are the CSV's columns. */
 export interface PlaytestCounts {
+    /** Healthy pieces cracked (by a die or a pulse). */
+    cracks?: number;
+    /** Cracked pieces healed by a + ray. */
+    heals?: number;
+    /** Actions passed over: a player with dice but no move. */
+    passes?: number;
+    /** The Force moved by Pulls, in all. */
+    pullForce?: number;
     /** Every Cast, a Rune or a Gem. */
     casts: number;
     /** Gems Cast with a pair (also counted in `casts`). */
@@ -97,14 +105,18 @@ export const STORAGE = {
 /** Old records are dropped past this many, so storage stays small. */
 const MAX_RECORDS = 500;
 
+/** Options saved before v3.11, which had no territory Pulls: their rules are v3.10's. */
+export const isBeforeV311 = (options: object): boolean => !('pull' in options);
+
 /**
  * Saved options, from this build or an earlier one, as a valid rule set: an
  * option keeps its saved value (when it is of the right type) and otherwise
  * takes its default, and options that no longer exist are dropped, so setups
- * and rule sets saved under earlier drafts still load.
+ * and rule sets saved under earlier drafts still load. Options from before
+ * v3.11 take v3.10's rules for what they don't say, so their games replay.
  */
 export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.Options {
-    const defaults = Axis.DEFAULT_OPTIONS;
+    const defaults = options && isBeforeV311(options) ? Axis.PRESETS['v3.10'] : Axis.DEFAULT_OPTIONS;
     const old = renamed((options ?? {}) as Record<string, unknown>, OLD_OPTIONS);
     if (old['leadRule'] === 'rift') old['leadRule'] = 'force';
     // A setup from before v3.9 (it has Pass options) with v3.8's two-dice Warp of 2 takes v3.9's one-die Warp of 3.
@@ -114,7 +126,7 @@ export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.O
     // Options saved as a preset (whatever its layout and draft order) stay that preset, with any rule it has gained since.
     const rules = keys.filter(k => k !== 'layout' && k !== 'draftOrder');
     const preset = Object.values(Axis.PRESETS).find(p => rules.every(k => p[k] === saved[k]));
-    return { ...(preset ?? defaults), ...saved };
+    return Axis.normalizeOptions({ ...(preset ?? defaults), ...saved });
 }
 
 export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
@@ -217,6 +229,10 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
         atomAttacks: 0,
         warps: 0,
         pulls: 0,
+        cracks: 0,
+        heals: 0,
+        passes: 0,
+        pullForce: 0,
     };
     for (const e of events) {
         switch (e.type) {
@@ -237,11 +253,21 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
                 else if (cause === 'direct') c.gemAttacksByDie++;
                 break;
             }
-            case 'Atom Warped':
+            case 'Piece Warped':
                 c.warps++;
                 break;
             case 'Dice Pulled':
                 c.pulls += e.payload.dieIds.length;
+                c.pullForce! += e.payload.force;
+                break;
+            case 'Piece Cracked':
+                c.cracks!++;
+                break;
+            case 'Piece Healed':
+                c.heals!++;
+                break;
+            case 'Turn Passed':
+                c.passes!++;
                 break;
         }
     }

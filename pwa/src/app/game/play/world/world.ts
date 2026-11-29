@@ -952,7 +952,7 @@ export class GameWorld {
             this.callbacks.forceShown?.(state.force);
         }
         this.atoms.setBoard(state.board);
-        this.cracks.sync(state.board, state.options.damage);
+        this.cracks.sync(state.board);
 
         for (const row of state.board) {
             for (const cell of row) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { CRACK_COLOR, markColor, MARKS, useMark } from './mark-colors';
+import { CRACK_COLOR, HEAL_COLOR, markColor, MARKS, useMark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
@@ -34,6 +34,8 @@ const isPulseEffect = (e: Axis.GameEvent): boolean =>
     ((e.type === 'Piece Evolved' || e.type === 'Piece Attacked' || e.type === 'Piece Cracked') && e.payload.cause === 'pulse') || (e.type === 'Force Moved' && e.payload.cause === 'attack');
 
 /** A side's color on the board. */
+const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
+
 export const sideColor = (s: PlayerSide) => (s === 'light' ? '#dfe6f2' : PALETTE.dark);
 /** A side's energy on the Force track. */
 const forceColor = (s: PlayerSide) => (s === 'light' ? forceTuning.value.lightColor : forceTuning.value.darkColor);
@@ -332,8 +334,8 @@ export class EventPlayer {
                 const { player, position, tier, dieId, pairDieId, element, wild } = e.payload;
                 // One die Casts a Rune, a pair a Gem; either pulses as its tier.
                 const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Axis.faceName(element)) ? 'an' : 'a'} ${Axis.faceName(element)} pair`;
-                const tough = this.w.shown?.options.damage === 'toughness';
-                const tone = tough ? ' It pulses: + evolves, × hits.' : tier === 'gem' ? ' It pulses: + evolves, × attacks Runes.' : ' It pulses: + evolves.';
+                const anyTier = this.w.shown?.options.pulseReach !== 'lower';
+                const tone = anyTier ? ' It pulses: + evolves and heals, × hits.' : tier === 'gem' ? ' It pulses: + evolves, × attacks Runes.' : ' It pulses: + evolves.';
                 this.w.callbacks.narrate(
                     `${side(player)} casts a ${tier === 'gem' ? 'Gem' : 'Rune'} on ${Axis.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element)}.${tone}`
                 );
@@ -371,11 +373,7 @@ export class EventPlayer {
                 // A die used on a piece flies into it and is absorbed; the effect follows.
                 const { player, dieId, face, position, use, tier } = e.payload;
                 const mark = useMark(use, tier);
-                this.w.callbacks.narrate(
-                    use === 'strike'
-                        ? `${side(player)} strikes from ${Axis.coordName(position)} with ${Axis.faceName(face)}: its × rays fire!`
-                        : `${side(player)} ${Axis.DIE_USE_VERB[use]} ${Axis.coordName(position)} with ${Axis.faceName(face)}: ${MARKS[mark].result ?? ''}.`
-                );
+                this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]} ${Axis.coordName(position)} with ${Axis.faceName(face)}: ${MARKS[mark].result ?? ''}.`);
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('pulse', { rate: 1.35, volume: 0.7 });
                 if (!(await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.48))) return;
@@ -438,11 +436,11 @@ export class EventPlayer {
                 }
             }
             case 'Piece Cracked': {
-                // A hit too light to knock it down: a fracture spreads under it, and a pip lights.
-                const { owner, position, tier, cracks, toughness } = e.payload;
+                // A healthy piece cracks: a fracture spreads under it, and its badge lights. The next hit breaks it.
+                const { owner, position, tier } = e.payload;
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.2);
-                this.w.callbacks.narrate(`${side(owner)}'s ${tier === 'atom' ? 'Atom' : tier === 'gem' ? 'Gem' : 'Rune'} on ${Axis.coordName(position)} cracks: ${cracks} of ${toughness} hits.`);
-                this.w.cracks.hit(key(position), cracks, toughness, owner, tier);
+                this.w.callbacks.narrate(`${side(owner)}'s ${TIER_NAME[tier]} on ${Axis.coordName(position)} cracks: the next hit breaks it.`);
+                this.w.cracks.hit(key(position), owner, tier);
                 this.w.fx.flash(at, CRACK_COLOR, 1.1, 0.3);
                 this.w.fx.sparks(at, CRACK_COLOR, 10, 1.6, 0.4);
                 if (tier === 'atom') this.w.atoms.energize(key(position), 1.2);
@@ -450,8 +448,27 @@ export class EventPlayer {
                 await a.wait(0.18);
                 return;
             }
+            case 'Piece Healed': {
+                // A + ray seals the crack with light. Healing never pulses.
+                const { player, position, tier } = e.payload;
+                const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.2);
+                this.w.callbacks.narrate(`${side(player)}'s ${TIER_NAME[tier]} on ${Axis.coordName(position)} is healed.`);
+                this.w.cracks.clear(key(position));
+                this.w.fx.flash(at, HEAL_COLOR, 1.3, 0.35);
+                this.w.fx.sparks(at, HEAL_COLOR, 12, 1.4, 0.5);
+                sfx('evolve', { rate: 1.5, volume: 0.5 });
+                await a.wait(0.15);
+                return;
+            }
+            case 'Turn Passed':
+                this.w.callbacks.narrate(`${side(e.payload.player)} has no move and passes.`);
+                await a.wait(0.3);
+                return;
             case 'Piece Attacked': {
-                this.w.cracks.clear(key(e.payload.position));
+                // A cracked piece that breaks stays cracked on its new tier (`cracked`); otherwise it is whole.
+                const { owner, position: hitAt, to, cracked } = e.payload;
+                if (cracked && to) this.w.cracks.set(key(hitAt), true, owner, to);
+                else this.w.cracks.clear(key(hitAt));
                 if (e.payload.from === 'atom') {
                     // An attack splits an enemy Atom: it falls back to the tile as a Gem.
                     const { player, owner, position } = e.payload;
@@ -508,10 +525,30 @@ export class EventPlayer {
                     return;
                 }
             }
-            case 'Atom Warped': {
-                const { player, dieId, face, element, position } = e.payload;
+            case 'Piece Warped': {
+                const { player, dieId, face, element, position, tier } = e.payload;
                 const k = key(position);
                 const color = sideColor(player);
+                this.w.cracks.clear(k);
+                if (tier !== 'atom') {
+                    // A Rune or a Gem (warpAnyTier): the die flies in, the piece comes apart, and its energy runs to the Force.
+                    const near = cellCenter(position, RUNE_Y + 0.2);
+                    this.w.callbacks.narrate(`${side(player)} warps the ${TIER_NAME[tier]} at ${Axis.coordName(position)} with ${Axis.faceName(face)}: its energy goes to the Force.`);
+                    sfx('warp', { rate: 1.1 });
+                    if (!(await this.w.dice.spend(dieId, near, a, this.w.reducedMotion, 0.5))) return;
+                    const token = this.w.tokens.get(k);
+                    if (token) {
+                        this.w.fx.shatter(near, [token.kit.materials[token.owner][0], token.kit.materials[token.owner][2]], color);
+                        token.group.removeFromParent();
+                        token.dispose();
+                        this.w.tokens.delete(k);
+                    }
+                    void this.w.fx.ringWave(cellCenter(position), PALETTE[element], 0.9, a, 0.45);
+                    sfx('force-gain');
+                    this.w.forceFed = true;
+                    await this.w.fx.mote(near, this.w.force.orbPosition(), color, a, 0.6);
+                    return;
+                }
                 const at = cellCenter(position, ATOM_CORE_Y);
                 this.w.callbacks.narrate(`${side(player)} warps the Atom at ${Axis.coordName(position)} with ${Axis.faceName(face)}: its energy goes to the Force.`);
                 sfx('warp', { rate: 0.8 });
@@ -543,8 +580,11 @@ export class EventPlayer {
                 return;
             case 'Dice Pulled': {
                 // Each die flies into the Force's marble, is absorbed, and pulls it toward its side.
-                const { player, dieIds, faces, force } = e.payload;
-                this.w.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${faces.map(Axis.faceName).join(' and ')}.`);
+                const { player, dieIds, faces, force, element } = e.payload;
+                const from = element && faces.length === 1 && faces[0] === 'wild' ? ` (${Axis.faceName(element)})` : '';
+                this.w.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${faces.map(Axis.faceName).join(' and ')}${from}.`);
+                // A territory Pull draws on the element's squares: they flare as the dice go in.
+                if (element) void this.w.board.flare(element, a);
                 sfx('force-gain');
                 this.w.forceFed = true;
                 const orb = this.w.force.orbPosition();

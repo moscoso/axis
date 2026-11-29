@@ -78,12 +78,12 @@ describe('AXIS rooms on the server', function () {
 	it('plays a full game between two players at a new table, streaming every event without the seed', async () => {
 		const ana = await player('Ana');
 		const bo = await player('Bo');
-		const created = await create(ana, { forceTarget: 5, strike: true, nonsense: 1, supply: 'many' }, 'light');
+		const created = await create(ana, { forceTarget: 5, gemCast: true, nonsense: 1, supply: 'many' }, 'light');
 		const room: string = created.roomID;
 		expect(room).to.match(/^[A-Z2-9]{4}$/);
 		expect(created.table.seats[0].user).to.deep.equal({ id: ana.id, name: 'Ana', photoURL: '' });
 		// Only real options, with values of the right type.
-		expect(created.table.options).to.deep.equal({ forceTarget: 5, strike: true });
+		expect(created.table.options).to.deep.equal({ forceTarget: 5, gemCast: true });
 
 		expect((await join(bo, room.toLowerCase())).roomID).to.equal(room);
 		sit(bo, room, 'dark');
@@ -91,7 +91,7 @@ describe('AXIS rooms on the server', function () {
 
 		let state = ana.updates.at(-1)!.game;
 		expect(state.players).to.deep.equal({ light: ana.id, dark: bo.id });
-		expect(state.options).to.include({ forceTarget: 5, strike: true });
+		expect(state.options).to.include({ forceTarget: 5, gemCast: true });
 		const seats = { light: ana, dark: bo };
 		const rng = mulberry32(3);
 		while (state.phase !== 'game-over') {

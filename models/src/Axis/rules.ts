@@ -1,8 +1,9 @@
 import { PlayerSide } from '../Player/Player';
 import { elementDraws, elementMap } from './board';
-import { dieById, draws, emit, heldDice, opponent, forceSign } from './core';
+import { dieById, draws, emit, faceName, heldDice, opponent, forceSign } from './core';
 import {
 	atommateOf,
+	canPull,
 	DiceAction,
 	diceActions,
 	atomCount,
@@ -10,12 +11,13 @@ import {
 	dealSetup,
 	nextLead,
 	pullDice,
+	pullOf,
 	resolveDiceAction,
 	validateDiceAction,
 } from './moves';
 import { effectsOf } from './events';
 import { cloneState, emptyState } from './evolve';
-import { Action, Ending, DEFAULT_OPTIONS, Die, FACES, Options, Position, State, WinReason } from './types';
+import { Action, Ending, Die, Face, FACES, isElement, normalizeOptions, Options, Position, State, WinReason } from './types';
 
 export { cellAt, coordName, faceName, heldDice, opponent, forceSign, sideName } from './core';
 
@@ -43,7 +45,7 @@ export function actOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
 
 /** Deals a new game. `players` names who plays each side when the game is hosted at a table. */
 export function createGame(seed: number, options: Partial<Options> = {}, players: Record<PlayerSide, string> | null = null): State {
-	const opts: Options = { ...DEFAULT_OPTIONS, ...options };
+	const opts: Options = normalizeOptions(options);
 	let rngCursor = 0;
 	const count = elementDraws(opts.layout);
 	const elements = elementMap(opts.layout, draws(seed, rngCursor, count));
@@ -72,11 +74,28 @@ export function legalActions(state: State): Action[] {
 	return playsFor(state, state.turn, heldDice(state, state.turn));
 }
 
-/** Every action `player` could take with `dice`: their board actions, a Pull with each die, and (holding two) a Pull with both. */
+/**
+ * Every action `player` could take with `dice`: their board actions, and a
+ * Pull with each die that can Pull (v3.10: holding two, also both at once).
+ */
 export function playsFor(state: State, player: PlayerSide, dice: Die[]): Play[] {
-	const pulls = dice.map((d): Play => ({ type: 'pull', dieIds: [d.id] }));
-	if (dice.length === 2) pulls.push({ type: 'pull', dieIds: [dice[0].id, dice[1].id] });
+	const pulls: Play[] = [];
+	if (canPull(state, player)) {
+		for (const d of dice) if (pullOf(state, player, d.face)) pulls.push({ type: 'pull', dieIds: [d.id] });
+		if (state.options.pullBoth && dice.length === 2 && pulls.length === 2) pulls.push({ type: 'pull', dieIds: [dice[0].id, dice[1].id] });
+	}
 	return [...diceActions(state, player, dice), ...pulls];
+}
+
+/** Why `player` can't Pull with a die showing `face` right now, or null when they can. */
+export function whyNoPull(state: State, player: PlayerSide, face: Face): string | null {
+	const o = state.options;
+	if (!canPull(state, player)) return 'You have already Pulled this cycle.';
+	if (pullOf(state, player, face)) return null;
+	if (o.pullDice === 'elemental' && face === 'wild') return "A Wild can't Pull in these rules.";
+	if (o.pullDice === 'wild' && face !== 'wild') return 'Only a Wild can Pull in these rules.';
+	const what = o.pull === 'population' ? 'no pieces' : 'no more pieces than they do';
+	return `You have ${what} on ${isElement(face) ? faceName(face) : 'any element'}.`;
 }
 
 /** Why `action` is illegal for `state.turn`, or null when it is legal. */
@@ -93,8 +112,15 @@ export function validateAction(state: State, action: Action): string | null {
 	const held = heldDice(state, player);
 	if (action.type === 'pull') {
 		const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
-		if (ids.length < 1 || ids.length > 2 || new Set(ids).size !== ids.length) return 'Pull with one die, or both.';
-		return ids.every(id => held.some(d => d.id === id)) ? null : 'You do not hold that die.';
+		const most = state.options.pullBoth ? 2 : 1;
+		if (ids.length < 1 || ids.length > most || new Set(ids).size !== ids.length) return most === 2 ? 'Pull with one die, or both.' : 'Pull with one die.';
+		const dice = ids.map(id => held.find(d => d.id === id));
+		if (dice.some(d => !d)) return 'You do not hold that die.';
+		for (const d of dice) {
+			const why = whyNoPull(state, player, d!.face);
+			if (why) return why;
+		}
+		return null;
 	}
 	return validateDiceAction(state, player, held, action);
 }
@@ -157,13 +183,19 @@ function draft(s: State, player: PlayerSide, dieId: number): void {
 
 /**
  * Hands the next action to whoever's slot it is, from `step` on: empty slots
- * are passed over. A player holding a die always has a move (a Pull).
+ * are passed over, and so is a player whose dice have no move (there is no
+ * Discard): a Turn Passed says so, and they keep their dice for a later slot.
  */
 function advanceAct(s: State, step: number): void {
 	const order = actOrder(s);
 	for (; step < order.length; step++) {
 		const player = order[step];
-		if (heldDice(s, player).length === 0) continue;
+		const held = heldDice(s, player);
+		if (held.length === 0) continue;
+		if (playsFor(s, player, held).length === 0) {
+			emit(s, 'Turn Passed', { player, step });
+			continue;
+		}
 		emit(s, 'Turn Started', { player, phase: 'act', step });
 		return;
 	}

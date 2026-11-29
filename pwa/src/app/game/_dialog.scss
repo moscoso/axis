@@ -51,4 +51,6 @@
         button { padding: 6px 12px; border: 0; background: transparent; color: #fff; font-size: 0.85rem; white-space: nowrap; cursor: pointer; }
         button.on { background: #fff; color: #06101f; font-weight: 700; }
     }
+    // A long row of choices (v3.11's variants) takes a line of its own and wraps.
+    .seg.wrap { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
 }

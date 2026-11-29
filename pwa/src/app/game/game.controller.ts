@@ -1,7 +1,8 @@
 import { computed, effect, Injectable, signal, untracked } from '@angular/core';
 import { Axis, PlayerSide, Position } from 'axis-models';
-import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_UI, moveId, MoveKind, moveTitle, pullForce, toMove } from './moves';
-import { countEvents, PlaytestRecord, RuleSet, STORAGE, withDefaults } from './playtests';
+import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_UI, moveId, MoveKind, moveTitle, pullForce, pullOfMove, toMove } from './moves';
+import { countEvents, isBeforeV311, PlaytestRecord, RuleSet, STORAGE, withDefaults } from './playtests';
+import { NumberOption } from './rule-options';
 import { PlaytestRecords } from './playtest-records';
 import { readJson, writeJson } from './storage';
 import { OnlineClient, ServerEvent } from './online';
@@ -33,6 +34,7 @@ export type GameChange =
 export { cellKey } from './moves';
 
 export type PresetName = keyof typeof Axis.PRESETS;
+export type VariantName = Axis.VariantName;
 
 /** Options compared as rules: layout and draft order don't make a different rule set. */
 const rulesKey = (o: Axis.Options): string => JSON.stringify({ ...o, layout: null, draftOrder: null });
@@ -46,13 +48,18 @@ const WIN_REASON: Record<Axis.WinReason, string> = {
 const BOT_DELAY_MS = 700;
 
 
-/** The setup remembered from the last visit, or the defaults. */
+/**
+ * The setup remembered from the last visit, or the defaults. A setup saved
+ * before v3.11 starts on v3.11, keeping only its board's regions and draft
+ * order (its rules are v3.10's, still a preset).
+ */
 function storedSetup(): Setup {
     const saved = readJson<Partial<Setup> | null>(STORAGE.setup, null);
+    const old = saved?.options && isBeforeV311(saved.options);
     return {
         mode: saved?.mode === 'local' || saved?.mode === 'online' ? saved.mode : 'bot',
         humanSide: saved?.humanSide === 'dark' ? 'dark' : 'light',
-        options: withDefaults(saved?.options),
+        options: old ? withDefaults({ ...Axis.DEFAULT_OPTIONS, layout: saved.options!.layout, draftOrder: saved.options!.draftOrder }) : withDefaults(saved?.options),
     };
 }
 
@@ -337,8 +344,8 @@ export class GameController {
 
     /**
      * The Pull the context button and the Force track offer: with the chosen
-     * die, or both chosen dice; with none chosen, one die, keeping a Wild in
-     * hand. Every die pulls `pullForce`, so choose both to pull with both.
+     * die (or, v3.10, both chosen dice); with none chosen, the die that Pulls
+     * furthest, keeping a Wild in hand on a tie.
      */
     readonly pullMove = computed<Move | null>(() => {
         const s = this.state();
@@ -346,7 +353,7 @@ export class GameController {
         if (!s || !pulls.length) return null;
         const chosen = this.chosenHeld();
         if (chosen.length) return pulls.find(m => m.dice.length === chosen.length && chosen.every(d => m.dice.includes(d.id))) ?? null;
-        return [...pulls].sort((a, b) => compareMoves(s, a, b))[0];
+        return [...pulls].sort((a, b) => pullForce(s, b) - pullForce(s, a) || compareMoves(s, a, b))[0];
     });
 
     /**
@@ -512,9 +519,11 @@ export class GameController {
         if (staged) return { mode: 'confirm', action: staged.action, label: `Confirm · ${moveTitle(s, staged)}`, short: 'Confirm', mark: staged.mark };
         const pull = this.pullMove();
         if (!pull) return null;
-        const force = pullForce(s, pull);
-        const faces = pull.dice.map(id => Axis.faceName(s.dice.find(d => d.id === id)!.face)).join(' + ');
-        return { mode: 'pull', action: pull.action, label: `Pull +${force} · ${faces}`, short: `Pull +${force}`, mark: 'pull' };
+        const { force, element } = pullOfMove(s, pull);
+        const faces = pull.dice.map(id => s.dice.find(d => d.id === id)!.face);
+        // A Wild names the element it counts: "Wild → Earth".
+        const dice = faces.length === 1 && faces[0] === 'wild' && element ? `Wild → ${Axis.faceName(element)}` : faces.map(Axis.faceName).join(' + ');
+        return { mode: 'pull', action: pull.action, label: `Pull +${force} · ${dice}`, short: `Pull +${force}`, mark: 'pull' };
     });
 
     /** The position after the previewed move, used to show its effects. */
@@ -595,18 +604,30 @@ export class GameController {
         const dice = pair ? (fits ? ' with the pair' : ' with both dice') : die ? ` with the ${Axis.faceName(die.face)} die` : '';
         if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${MOVE_UI[kind].pick}`;
         if (pair) {
-            const pull = `Pull +${Axis.pullForceOf(s.options, 2)} with both`;
-            if (!fits) return `${who}: ${pair.map(d => Axis.faceName(d.face)).join(' and ')}: ${pull}, or tap a die to let it go.`;
-            const name = fits === 'any' ? 'Wild' : Axis.faceName(fits);
-            return `${who}: ${name} pair: Cast a Gem on a lit square, or ${pull.charAt(0).toLowerCase() + pull.slice(1)}. Tap a die to let it go.`;
+            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Gem Cast, or v3.10's Pull with both.
+            const both = this.pullMoves().find(m => m.dice.length === 2);
+            const moves = [fits && s.options.gemCast ? 'Cast a Gem on a lit square' : '', both ? `Pull +${pullForce(s, both)} with both` : ''].filter(Boolean);
+            const name = fits ? `${fits === 'any' ? 'Wild' : Axis.faceName(fits)} pair` : pair.map(d => Axis.faceName(d.face)).join(' and ');
+            return `${who}: ${name}: ${moves.join(', or ') || 'nothing takes both'}. Tap a die to let it go.`;
         }
         if (die) {
-            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere. Tap it again to let it go.`;
+            const pull = this.pullHint(s, die);
+            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere.${pull} Tap it again to let it go.`;
             const name = Axis.faceName(die.face);
-            if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Evolve yours or Attack theirs on ${name}.`;
-            return `${who}: ${name}: Cast a Rune, Evolve yours or Attack theirs, on ${name} squares.`;
+            if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Evolve yours or Attack theirs on ${name}.${pull}`;
+            return `${who}: ${name}: Cast a Rune, Evolve yours or Attack theirs, on ${name} squares.${pull}`;
         }
         return `${who}: pick a move or a die to light its squares, or try any square.`;
+    }
+
+    /** What a Pull with `die` would do now, for the prompt: " Or Pull +2 (Earth)." or why it can't. */
+    private pullHint(s: Axis.State, die: Axis.Die): string {
+        const why = Axis.whyNoPull(s, s.turn, die.face);
+        if (why) return ` No Pull: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
+        const pull = Axis.pullOf(s, s.turn, die.face);
+        if (!pull) return '';
+        const from = die.face === 'wild' && pull.element ? ` (${Axis.faceName(pull.element)})` : '';
+        return ` Or Pull +${pull.force}${from}.`;
     }
 
     readonly showVictory = computed(
@@ -694,9 +715,11 @@ export class GameController {
         const s = this.state();
         if (!s || !this.heldNow().some(d => d.id === die.id)) return;
         const chosen = this.chosenHeld();
+        // Two dice go together only when a move takes both (a Gem Cast, or v3.10's Pull with both); otherwise the tap switches dice.
+        const together = (a: number, b: number) => this.moves().some(m => m.dice.length === 2 && m.dice.includes(a) && m.dice.includes(b));
         let next: number[];
         if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);
-        else if (chosen.length === 1) next = [chosen[0].id, die.id];
+        else if (chosen.length === 1 && together(chosen[0].id, die.id)) next = [chosen[0].id, die.id];
         else next = [die.id];
         this.chosenDice.set(next);
         // Drop what the new dice can't do: the staged move, then the move named.
@@ -827,7 +850,7 @@ export class GameController {
     }
 
     stepOption(
-        key: 'forceTarget' | 'supply' | 'attackForce' | 'warpForce' | 'pullForce' | 'cycleCap',
+        key: NumberOption,
         delta: number,
         min: number,
         max: number
@@ -836,17 +859,32 @@ export class GameController {
         this.setOption(key, value);
     }
 
+    /** The rule drafts and v3.11's playtest variants, for the setup's buttons. */
+    readonly presetNames = Object.keys(Axis.PRESETS) as PresetName[];
+    readonly variantNames = Object.keys(Axis.VARIANTS) as VariantName[];
+
     /** Loads a named rule set, keeping the layout and draft order already chosen. */
     applyPreset(name: PresetName): void {
         const { layout, draftOrder } = this.setup().options;
         this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS[name], layout, draftOrder } }));
     }
 
-    /** The rule set the current options match, ignoring layout and draft order. */
-    readonly preset = computed<PresetName | 'custom'>(() => {
+    /** Loads one of v3.11's playtest variants (v3.11 with one change), keeping the layout and draft order. */
+    applyVariant(name: VariantName): void {
+        const { layout, draftOrder } = this.setup().options;
+        this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS['v3.11'], ...Axis.VARIANTS[name], layout, draftOrder } }));
+    }
+
+    /**
+     * The rule set the current options match, ignoring layout and draft order:
+     * a preset ("v3.11"), a variant ("v3.11 B · Aggressive"), or "custom".
+     */
+    readonly preset = computed<string>(() => {
         const key = rulesKey(this.setup().options);
-        const names = Object.keys(Axis.PRESETS) as PresetName[];
-        return names.find(name => rulesKey(Axis.PRESETS[name]) === key) ?? 'custom';
+        const preset = this.presetNames.find(name => rulesKey(Axis.PRESETS[name]) === key);
+        if (preset) return preset;
+        const variant = this.variantNames.find(name => rulesKey({ ...Axis.PRESETS['v3.11'], ...Axis.VARIANTS[name] }) === key);
+        return variant ? `v3.11 ${variant}` : 'custom';
     });
 
     start(): void {

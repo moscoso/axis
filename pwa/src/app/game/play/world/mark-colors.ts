@@ -9,8 +9,9 @@ import type { Axis } from 'axis-models';
  * | ------ | ------------------------------------------------- |
  * | Cast   | pearl `#eef0fb` (a Rune; a Gem with both dice)    |
  * | Evolve | mint `#7dffb0` (the + rays that evolve)           |
+ * | Heal   | pale mint `#c6ffe8` (a + ray seals a crack)       |
  * | Attack | crimson `#ff3d5a` (the × attack rays)             |
- * | Strike | crimson too: your Atom fires its × rays          |
+ * | Crack  | white-hot `#fff1cf`                               |
  * | Warp   | ice blue `#8fe3ff`                                |
  * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
  *
@@ -21,10 +22,12 @@ import type { Axis } from 'axis-models';
  */
 export const CAST_COLOR = '#eef0fb';
 export const EVOLVE_COLOR = '#7dffb0';
+/** A heal: the + rays' mint, paler, as light sealing a crack. */
+export const HEAL_COLOR = '#c6ffe8';
 export const ATTACK_COLOR = '#ff3d5a';
 export const WARP_COLOR = '#8fe3ff';
 export const FORCE_COLOR = '#ffd25a';
-/** A crack (the damage models with toughness): white-hot, apart from every element's color. */
+/** A crack: white-hot, apart from every element's color. */
 export const CRACK_COLOR = '#fff1cf';
 
 /** How one mark looks and reads, wherever it shows. */
@@ -45,7 +48,8 @@ export interface MarkLook {
  * lifts a Rune to a Gem, and `attack-atom` knocks an Atom down to a Gem.
  * Every mark with its color and its words: the one table the board, the
  * preview's chips, the codex and the HUD read. A climb is an Evolve (◆ when
- * it makes an Atom), every knock-down an Attack (a Rune it breaks says so).
+ * it makes an Atom), a sealed crack a Heal, a hit on a healthy piece a Crack,
+ * and every knock-down an Attack (a Rune it breaks says so).
  */
 const MARK_TABLE = {
     'cast-rune': { color: CAST_COLOR, chip: '', badge: 'Cast' },
@@ -55,8 +59,8 @@ const MARK_TABLE = {
     'attack-atom': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Atom → Gem' },
     'attack-gem': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Gem → Rune' },
     'attack-rune': { color: ATTACK_COLOR, chip: '× Breaks', badge: 'Breaks', result: 'Rune breaks' },
-    crack: { color: CRACK_COLOR, chip: '× Crack', badge: 'Crack' },
-    strike: { color: ATTACK_COLOR, chip: '× Strike', badge: 'Strike' },
+    heal: { color: HEAL_COLOR, chip: '+ Heal', badge: 'Heal', result: 'healed' },
+    crack: { color: CRACK_COLOR, chip: '× Crack', badge: 'Crack', result: 'cracks' },
     warp: { color: WARP_COLOR, chip: 'Warp', badge: 'Warp' },
     pull: { color: FORCE_COLOR, chip: '', badge: '' },
 } satisfies Record<string, MarkLook>;
@@ -71,8 +75,8 @@ export const markLook = (mark: string): MarkLook | undefined => (MARKS as Record
 /** A mark's color, or undefined for a name that is not a mark (a draft). */
 export const markColor = (mark: string): string | undefined => markLook(mark)?.color;
 
-/** The mark of a die used on a piece of `tier` (a Strike's is its own, from your Atom). */
-export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => (use === 'strike' ? 'strike' : (`${use}-${tier}` as Mark));
+/** The mark of a die used on a piece of `tier` (an Attack that only cracks is a `crack`; see `toMove`). */
+export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => `${use}-${tier}` as Mark;
 
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */
 export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark {
@@ -81,6 +85,8 @@ export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark
             return effect.tier === 'gem' ? 'cast-gem' : 'cast-rune';
         case 'evolved':
             return effect.tier === 'atom' ? 'evolve-gem' : 'evolve-rune';
+        case 'healed':
+            return 'heal';
         case 'attacked':
             return effect.tier === 'gem' ? 'attack-atom' : 'attack-gem';
         case 'broken':

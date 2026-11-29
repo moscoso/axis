@@ -17,7 +17,7 @@
         <div class="dialog sheet setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <header class="head">
                 <h2 id="setup-title">New game</h2>
-                <p class="muted">AXIS playtest build of the v3.10 rules draft: one die Casts a Rune, Evolves your piece, Warps your Atom, Attacks theirs or Pulls the Force; a pair Casts a Gem, and both dice can Pull at once. Every pulse evolves along + and attacks along ×, but only a lower tier, and its rays wrap round the edges. Only Attacks, Warps and Pulls move the Force. Win by Forcebreak or Atommate, or with the most Atoms. Earlier drafts live in git history.</p>
+                <p class="muted">AXIS playtest build of the v3.11 rules draft, Formation &amp; Dominion: one die Casts a Rune, Evolves your healthy piece, Warps your Atom, Attacks theirs or Pulls the Force. A hit cracks a healthy piece and breaks a cracked one; only a + ray heals. Pulses evolve and heal along + and hit any tier along ×, and wrap round the edges. A Pull counts your pieces on the die's element against theirs, once a cycle. Win by Forcebreak or Atommate, or with the most Atoms when the last cycle ends. Every rule below is an option; v3.10 is still a preset.</p>
             </header>
             <div class="body">
                 <div class="groups">
@@ -26,9 +26,19 @@
                         <div class="field">
                             <span class="label">Rules</span>
                             <div class="seg">
-                                <button type="button" [class.on]="game.preset() === 'v3.10'" (click)="game.applyPreset('v3.10')">v3.10</button>
+                                @for (name of game.presetNames; track name) {
+                                    <button type="button" [class.on]="game.preset() === name" (click)="game.applyPreset(name)">{{ name }}</button>
+                                }
                                 @if (game.preset() === 'custom') {
                                     <button type="button" class="on" disabled>Custom</button>
+                                }
+                            </div>
+                        </div>
+                        <div class="field">
+                            <span class="label">v3.11 playtest variants</span>
+                            <div class="seg wrap">
+                                @for (name of game.variantNames; track name) {
+                                    <button type="button" [class.on]="game.preset() === (name === 'A · Dominion' ? 'v3.11' : 'v3.11 ' + name)" (click)="game.applyVariant(name)">{{ name }}</button>
                                 }
                             </div>
                         </div>
@@ -101,165 +111,29 @@
                             </div>
                         }
                     </section>
-                    <section class="card">
-                        <h3 class="group">Winning and ending</h3>
-                        <div class="field">
-                            <span class="label">Force to win</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Less: Force to win" (click)="game.stepOption('forceTarget', -1, 2, 12)">−</button>
-                                <b>{{ o.forceTarget }}</b>
-                                <button type="button" aria-label="More: Force to win" (click)="game.stepOption('forceTarget', 1, 2, 12)">+</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Four Atoms in a line win (Atommate)</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.atommate" (click)="game.setOption('atommate', true)">On</button>
-                                <button type="button" [class.on]="!o.atommate" (click)="game.setOption('atommate', false)">Off</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Cycle limit</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Less: Cycle limit" (click)="game.stepOption('cycleCap', -1, 0, 30)">−</button>
-                                <b>{{ o.cycleCap || 'None' }}</b>
-                                <button type="button" aria-label="More: Cycle limit" (click)="game.stepOption('cycleCap', 1, 0, 30)">+</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">A full board ends the game</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', true)">On</button>
-                                <button type="button" [class.on]="!o.fullBoardEnds" (click)="game.setOption('fullBoardEnds', false)">Off</button>
-                            </div>
-                        </div>
-                    </section>
-                    <section class="card">
-                        <h3 class="group">Moving the Force</h3>
-                        <div class="field">
-                            <span class="label">Force per knock-down</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Less: Force per knock-down" (click)="game.stepOption('attackForce', -1, 0, 3)">−</button>
-                                <b>{{ o.attackForce || 'None' }}</b>
-                                <button type="button" aria-label="More: Force per knock-down" (click)="game.stepOption('attackForce', 1, 0, 3)">+</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Force per Pull</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Less: Force per Pull" (click)="game.stepOption('pullForce', -1, 0, 3)">−</button>
-                                <b>{{ o.pullForce }}</b>
-                                <button type="button" aria-label="More: Force per Pull" (click)="game.stepOption('pullForce', 1, 0, 3)">+</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Force per Warp</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Less: Force per Warp" (click)="game.stepOption('warpForce', -1, 0, 5)">−</button>
-                                <b>{{ o.warpForce || 'Off' }}</b>
-                                <button type="button" aria-label="More: Force per Warp" (click)="game.stepOption('warpForce', 1, 0, 5)">+</button>
-                            </div>
-                        </div>
-                    </section>
-                    <section class="card">
-                        <h3 class="group">Pieces and pulses</h3>
-                        <div class="field">
-                            <span class="label">Dice play only on their element's squares</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.castOnElement" (click)="game.setOption('castOnElement', true)">On</button>
-                                <button type="button" [class.on]="!o.castOnElement" (click)="game.setOption('castOnElement', false)">Off</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Pulses pass your Atoms</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.conduction" (click)="game.setOption('conduction', true)">On</button>
-                                <button type="button" [class.on]="!o.conduction" (click)="game.setOption('conduction', false)">Off</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Pulses wrap round the edges</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.wrapPulses" (click)="game.setOption('wrapPulses', true)">On</button>
-                                <button type="button" [class.on]="!o.wrapPulses" (click)="game.setOption('wrapPulses', false)">Off</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Starting Atoms</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.startAtoms === 'random'" (click)="game.setOption('startAtoms', 'random')">Random</button>
-                                <button type="button" [class.on]="o.startAtoms === 'mirrored'" (click)="game.setOption('startAtoms', 'mirrored')">Mirrored</button>
-                                <button type="button" [class.on]="o.startAtoms === 'none'" (click)="game.setOption('startAtoms', 'none')">None</button>
-                            </div>
-                        </div>
-                    </section>
-                    <section class="card">
-                        <h3 class="group">Damage (playtest)</h3>
-                        <div class="field">
-                            <span class="label">How pieces take hits</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.damage !== 'toughness'" (click)="game.setOption('damage', 'tiers')" title="v3.10: every hit knocks a piece down a tier; pulses reach only lower tiers">Tiers</button>
-                                <button type="button" [class.on]="o.damage === 'toughness'" (click)="game.setOption('damage', 'toughness')" title="A Rune takes 1 hit to drop, a Gem 2, an Atom 3; short of that a hit cracks it. Pulses reach any tier, for 1 more per tier above. Every hit moves the Force.">Toughness</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">A die hits for <small>(Toughness)</small></span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.dieDamage !== 2" (click)="game.setOption('dieDamage', 1)">1</button>
-                                <button type="button" [class.on]="o.dieDamage === 2" (click)="game.setOption('dieDamage', 2)">2</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Strike <small>(a die makes your Atom fire its × rays)</small></span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.strike" (click)="game.setOption('strike', true)" title="One die on your Atom's element fires its four × rays, as an Atom's pulse; the Atom stays. Open only when a ray would hit.">On</button>
-                                <button type="button" [class.on]="!o.strike" (click)="game.setOption('strike', false)">Off</button>
-                            </div>
-                        </div>
-                    </section>
-                    <section class="card">
-                        <h3 class="group">Lead</h3>
-                        <div class="field">
-                            <span class="label">Each cycle, lead goes to</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.leadRule === 'force'" (click)="game.setOption('leadRule', 'force')">The Force</button>
-                                <button type="button" [class.on]="o.leadRule === 'alternate'" (click)="game.setOption('leadRule', 'alternate')">Alternate</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">First lead</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.firstLead === 'random'" (click)="game.setOption('firstLead', 'random')">Random</button>
-                                <button type="button" [class.on]="o.firstLead === 'light'" (click)="game.setOption('firstLead', 'light')">Light</button>
-                            </div>
-                        </div>
-                    </section>
-                    <section class="card">
-                        <h3 class="group">Table</h3>
-                        <div class="field">
-                            <span class="label">Draft order</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.draftOrder === 'alternate'" (click)="game.setOption('draftOrder', 'alternate')">Alternate</button>
-                                <button type="button" [class.on]="o.draftOrder === 'snake'" (click)="game.setOption('draftOrder', 'snake')">Snake</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Regions</span>
-                            <div class="seg">
-                                <button type="button" [class.on]="o.layout === 'quadrants'" (click)="game.setOption('layout', 'quadrants')">Quadrants</button>
-                                <button type="button" [class.on]="o.layout === 'pinwheel'" (click)="game.setOption('layout', 'pinwheel')">Pinwheel</button>
-                                <button type="button" [class.on]="o.layout === 'random'" (click)="game.setOption('layout', 'random')">Random</button>
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="label">Runes each</span>
-                            <div class="stepper">
-                                <button type="button" aria-label="Fewer Runes" (click)="game.stepOption('supply', -1, 4, 16)">−</button>
-                                <b>{{ o.supply }}</b>
-                                <button type="button" aria-label="More Runes" (click)="game.stepOption('supply', 1, 4, 16)">+</button>
-                            </div>
-                        </div>
-                    </section>
+                    @for (group of groups(); track group.title) {
+                        <section class="card">
+                            <h3 class="group">{{ group.title }}</h3>
+                            @for (f of group.fields; track f.key) {
+                                <div class="field">
+                                    <span class="label">{{ f.label }}</span>
+                                    @if (f.range; as range) {
+                                        <div class="stepper">
+                                            <button type="button" [attr.aria-label]="'Less: ' + f.label" (click)="step(f, -1)">−</button>
+                                            <b>{{ shown(f) }}</b>
+                                            <button type="button" [attr.aria-label]="'More: ' + f.label" (click)="step(f, 1)">+</button>
+                                        </div>
+                                    } @else {
+                                        <div class="seg">
+                                            @for (c of f.choices ?? []; track c.label) {
+                                                <button type="button" [class.on]="value(f) === c.value" [attr.title]="c.title ?? null" (click)="set(f, c.value)">{{ c.label }}</button>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
                 </div>
             </div>
             <div class="row">

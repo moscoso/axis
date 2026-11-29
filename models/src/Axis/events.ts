@@ -16,11 +16,13 @@ export const GAME_EVENT_TYPES = [
 	'Pulse Fired',
 	'Die Used',
 	'Piece Evolved',
+	'Piece Healed',
 	'Piece Attacked',
 	'Piece Cracked',
 	'Force Moved',
-	'Atom Warped',
+	'Piece Warped',
 	'Dice Pulled',
+	'Turn Passed',
 	'Cycle Ended',
 	'Game Ended',
 ] as const;
@@ -30,11 +32,8 @@ export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 /** What changed a piece: a pulse's ray, or a die used on it directly. */
 export type EffectCause = 'pulse' | 'direct';
 
-/**
- * What a die does to the piece it is used on: it Evolves your own piece and
- * Attacks an enemy's; with `Options.strike` it can make your Atom Strike.
- */
-export type DieUse = 'evolve' | 'attack' | 'strike';
+/** What a die does to the piece it is used on: it Evolves your own healthy Rune or Gem, and Attacks an enemy's piece. */
+export type DieUse = 'evolve' | 'attack';
 
 /**
  * One ray of a pulse. `path` runs outward from the source: any of the
@@ -86,26 +85,27 @@ interface Payloads {
 		wild?: boolean;
 	};
 	/**
-	 * A pulse: `+` rays Evolve the pulser's pieces, `×` rays Attack enemy pieces
-	 * of a lower tier than `tier`, the tier of the piece that fired it. `rays`:
-	 * each ray's path through the pulser's Atoms and why it stopped. Effects follow.
-	 * `strike`: a Strike's pulse, its four × rays only.
+	 * A pulse: `+` rays Evolve or heal the pulser's pieces, `×` rays hit enemy
+	 * pieces (any tier, or with `pulseReach: 'lower'` only lower tiers than
+	 * `tier`, the tier of the piece that fired it). `rays`: each ray's path
+	 * through the pulser's Atoms and why it stopped. Effects follow.
 	 */
-	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; tier: Tier; strike?: true };
+	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; tier: Tier };
 	/**
-	 * A die used on a piece of `tier`: `evolve` on the player's own, `attack`
-	 * on an enemy's. A Piece Evolved and a Pulse Fired follow, or a Piece
-	 * Attacked and a Force Moved (with a damage model with toughness, maybe
-	 * a Piece Cracked instead). `strike` on the player's own Atom: a Pulse
-	 * Fired (× rays only) follows.
+	 * A die used on a piece of `tier`: `evolve` on the player's own healthy
+	 * Rune or Gem (a Piece Evolved and a Pulse Fired follow), `attack` on an
+	 * enemy's (a Piece Cracked, or a Piece Attacked and maybe a Force Moved).
 	 */
 	'Die Used': { player: PlayerSide; dieId: number; face: Face; position: Position; use: DieUse; tier: Tier };
-	/** `player`'s piece rose one tier, to `to`. After a die (`direct`), a Pulse Fired follows. */
+	/** `player`'s piece rose one tier, to `to`, healthy. After a die (`direct`), a Pulse Fired follows. */
 	'Piece Evolved': { player: PlayerSide; position: Position; to: 'gem' | 'atom'; cause: EffectCause };
+	/** A + ray healed `player`'s cracked piece of `tier`. Healing never pulses. */
+	'Piece Healed': { player: PlayerSide; position: Position; tier: Tier; cause: 'pulse' };
 	/**
-	 * `player` knocked `owner`'s piece down one tier, from `from` to `to`. A
-	 * Rune has no tier below it: `to` is null, and it breaks and is out of the
-	 * game. A Force Moved follows.
+	 * `player` knocked `owner`'s piece down one tier (a Break), from `from` to
+	 * `to`. A Rune has no tier below it: `to` is null, and it breaks and is out
+	 * of the game. `cracked`: it stays cracked on its new tier
+	 * (`cracksPersist`). A Force Moved may follow (`knockForce`).
 	 */
 	'Piece Attacked': {
 		player: PlayerSide;
@@ -114,14 +114,10 @@ interface Payloads {
 		from: Tier;
 		to: 'gem' | 'rune' | null;
 		cause: EffectCause;
+		cracked?: boolean;
 	};
-	/**
-	 * Toughness (`Options.damage`): `player` hit `owner`'s piece of `tier`,
-	 * by a die or a pulse, and it now has `cracks` hits of the `toughness`
-	 * that knocks it down. A hit that knocks it down is a Piece Attacked
-	 * instead. Either way a Force Moved follows.
-	 */
-	'Piece Cracked': { player: PlayerSide; owner: PlayerSide; position: Position; tier: Tier; cracks: number; toughness: number; cause: EffectCause };
+	/** `player` cracked `owner`'s healthy piece of `tier`, by a die or a pulse: the next hit breaks it. A crack never moves the Force. */
+	'Piece Cracked': { player: PlayerSide; owner: PlayerSide; position: Position; tier: Tier; cause: EffectCause };
 	/**
 	 * The Force moves toward `player`, for an Attack, a Warp or a Pull.
 	 * Positive `to` is toward Light. `position` is the square the energy came
@@ -134,14 +130,18 @@ interface Payloads {
 		position?: Position;
 		cause: 'attack' | 'warp' | 'pull';
 	};
-	/** Warp: one die (`face`) sacrificed `player`'s Atom on an `element` square. A Force Moved follows. */
-	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; element: Element; position: Position };
+	/** Warp: one die (`face`) sacrificed `player`'s piece of `tier` (an Atom, unless `warpAnyTier`) on an `element` square. A Force Moved follows. */
+	'Piece Warped': { player: PlayerSide; dieId: number; face: Face; element: Element; position: Position; tier: Tier };
 	/**
-	 * Pull: one die or both (`faces`) pulled the Force `force` toward
-	 * `player`: `pullForce` for each die, whatever its face. A Force Moved
-	 * (cause `pull`) follows, unless the Force was already at its end.
+	 * Pull: one die (v3.10: or both; `faces`) pulled the Force `force` toward
+	 * `player`. A flat Pull counts `pullForce` for each die; a population or
+	 * advantage Pull counts pieces on `element`'s squares (a Wild's is the
+	 * player's best). A Force Moved (cause `pull`) follows, unless the Force
+	 * was already at its end.
 	 */
-	'Dice Pulled': { player: PlayerSide; dieIds: number[]; faces: Face[]; force: number };
+	'Dice Pulled': { player: PlayerSide; dieIds: number[]; faces: Face[]; force: number; element?: Element };
+	/** `player` holds dice but has no move at `step`: their action is passed over (there is no Discard). */
+	'Turn Passed': { player: PlayerSide; step: number };
 	'Cycle Ended': { cycle: number };
 	/**
 	 * `atoms`: the Atoms each side owned. `ending`: what ended a game decided
@@ -178,15 +178,18 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 			case 'Piece Evolved':
 				out.push({ position: { ...e.payload.position }, kind: 'evolved', tier: e.payload.to });
 				break;
+			case 'Piece Healed':
+				out.push({ position: { ...e.payload.position }, kind: 'healed', tier: e.payload.tier });
+				break;
 			case 'Piece Attacked':
-				if (e.payload.to) out.push({ position: { ...e.payload.position }, kind: 'attacked', tier: e.payload.to });
+				if (e.payload.to) out.push({ position: { ...e.payload.position }, kind: 'attacked', tier: e.payload.to, ...(e.payload.cracked ? { cracked: true } : {}) });
 				else out.push({ position: { ...e.payload.position }, kind: 'broken' });
 				break;
-			case 'Atom Warped':
+			case 'Piece Warped':
 				out.push({ position: { ...e.payload.position }, kind: 'warped' });
 				break;
 			case 'Piece Cracked':
-				out.push({ position: { ...e.payload.position }, kind: 'cracked', tier: e.payload.tier, cracks: e.payload.cracks, toughness: e.payload.toughness });
+				out.push({ position: { ...e.payload.position }, kind: 'cracked', tier: e.payload.tier, cracked: true });
 				break;
 		}
 	}

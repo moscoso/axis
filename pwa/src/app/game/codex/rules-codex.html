@@ -37,11 +37,11 @@
                         }
                     </ul>
                     @if (topic.id === 'pulse') {
-                        <p class="more">A piece a pulse changes doesn't pulse in turn.</p>
+                        <p class="more">A piece a pulse changes doesn't pulse in turn, and healing never pulses.</p>
                     }
                     @if (topic.id === 'win') {
                         <p class="more">
-                            <b>Otherwise</b> the most Atoms wins when a supply runs out{{ o.fullBoardEnds ? ', the board fills' : '' }}{{ o.cycleCap ? ' or cycle ' + o.cycleCap + ' ends' : '' }}; equal Atoms is a draw.
+                            <b>Otherwise</b> the most Atoms wins when {{ o.earlyEndings ? 'a supply runs out, the board fills, or ' : '' }}cycle {{ o.cycleCap }} ends (cracked Atoms count); equal Atoms is a draw.
                         </p>
                     }
                 </section>

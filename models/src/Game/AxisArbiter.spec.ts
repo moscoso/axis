@@ -88,7 +88,6 @@ describe('AXIS on the Dealer', () => {
 			{ type: 'cast-gem', dieIds: [0, 2], target: at },
 			{ type: 'evolve', dieId: 1, target: at },
 			{ type: 'attack', dieId: 1, target: at },
-			{ type: 'strike', dieId: 1, target: at },
 			{ type: 'warp', dieId: 1, target: at },
 			{ type: 'pull', dieIds: [3] },
 			{ type: 'pull', dieIds: [1, 3] },
@@ -139,20 +138,20 @@ describe('AXIS on the Dealer', () => {
 		const broadcaster = { to: () => ({ emit: (event: string, payload: any) => sent.push({ event, payload }) }) };
 		const dealer = new Dealer('room', broadcaster, AXIS_ARBITER, AXIS_TABLE);
 		dealer.executeTableCommand(clientTableCommand('JoinTable', { user: { id: 'ana', name: 'Ana', photoURL: '' } }));
-		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, strike: true } }));
+		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, gemCast: true } }));
 		await seat(dealer);
 		const update = sent.find(s => s.event === 'GameUpdate')!.payload;
 		expect(update.game.rngSeed).to.equal(0);
 		expect(update.events[0].type).to.equal('Game Started');
 		expect(update.events[0].payload.seed).to.equal(0);
 		expect(dealer.clientEvents[0].payload).to.include({ seed: 0 });
-		expect(dealer.clientState.options).to.include({ forceTarget: 5, strike: true });
+		expect(dealer.clientState.options).to.include({ forceTarget: 5, gemCast: true });
 		// The server keeps the seed: the game still rolls from it.
 		expect(dealer.gameEvents[0].payload).to.have.property('seed', dealer.gameState.rngSeed);
 	});
 
 	it('keeps a table to real options with values of the right type', () => {
-		expect(tableOptions({ forceTarget: 6, strike: true, bogus: 1, supply: '9', damage: 'toughness' })).to.deep.equal({ forceTarget: 6, strike: true, damage: 'toughness' });
+		expect(tableOptions({ forceTarget: 6, gemCast: true, bogus: 1, supply: '9', pull: 'population', leadRule: 'chaos' })).to.deep.equal({ forceTarget: 6, gemCast: true, pull: 'population' });
 		expect(tableOptions(null)).to.deep.equal({});
 		expect(tableOptions('forceTarget')).to.deep.equal({});
 	});

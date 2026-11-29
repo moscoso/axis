@@ -4,33 +4,11 @@ import { HudFace } from '../play/hud/hud-face';
 import { HudMoveSummary } from '../play/hud/hud-move-summary';
 import { faceColor, summarize } from '../play/hud/hud-text';
 import { moveTitle, toMove } from '../moves';
+import { OPTION_LABEL } from '../rule-options';
 import { MiniBoard } from './mini-board';
 
 /** How long an example rests on its position before the move is made. */
 const BEFORE_MS = 1200;
-
-/** Each option as the setup dialog names it, to say how a game's setup differs from the standard rules. */
-const OPTION_LABEL: Record<keyof Axis.Options, string> = {
-    forceTarget: 'Force to win',
-    supply: 'Runes each',
-    layout: 'Regions',
-    draftOrder: 'Draft order',
-    attackForce: 'Force per knock-down',
-    atommate: 'Four Atoms in a line win',
-    castOnElement: "Dice play only on their element's squares",
-    pullForce: 'Force per Pull',
-    warpForce: 'Force per Warp',
-    startAtoms: 'Starting Atoms',
-    conduction: 'Pulses pass your Atoms',
-    wrapPulses: 'Pulses wrap round the edges',
-    cycleCap: 'Cycle limit',
-    fullBoardEnds: 'A full board ends the game',
-    leadRule: 'Each cycle, lead goes to',
-    firstLead: 'First lead',
-    damage: 'Damage',
-    dieDamage: 'A die hits for',
-    strike: 'Strike',
-};
 
 /**
  * The rules, by example. Every rule in the list is one of the engine's own

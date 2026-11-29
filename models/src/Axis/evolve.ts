@@ -52,30 +52,34 @@ export function applyEvent(s: State, e: GameEvent): void {
 			die(s, e.payload.dieId).used = true;
 			return;
 		case 'Dice Pulled':
-			for (const id of e.payload.dieIds) die(s, id).used = true;
+			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, pulled: true });
 			return;
 		case 'Piece Evolved': {
 			// A new tier, whole again.
 			const p = piece(s, e.payload.position);
 			p.tier = e.payload.to;
-			delete p.cracks;
+			delete p.cracked;
 			return;
 		}
+		case 'Piece Healed':
+			delete piece(s, e.payload.position).cracked;
+			return;
 		case 'Piece Cracked':
-			piece(s, e.payload.position).cracks = e.payload.cracks;
+			piece(s, e.payload.position).cracked = true;
 			return;
 		case 'Piece Attacked':
 			if (e.payload.to) {
 				const p = piece(s, e.payload.position);
 				p.tier = e.payload.to;
-				delete p.cracks;
+				if (e.payload.cracked) p.cracked = true;
+				else delete p.cracked;
 			} else {
 				// A Rune has no tier below it: it breaks and is out of the game.
 				s.board[e.payload.position.row][e.payload.position.col].piece = null;
 				s.lost[e.payload.owner]++;
 			}
 			return;
-		case 'Atom Warped':
+		case 'Piece Warped':
 			die(s, e.payload.dieId).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
@@ -88,6 +92,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.winReason = e.payload.reason;
 			return;
 		case 'Pulse Fired':
+		case 'Turn Passed':
 		case 'Cycle Ended':
 			return;
 	}

@@ -25,8 +25,8 @@ export interface MoveUi {
 
 /**
  * The moves the HUD offers, each with everything it says and shows, in the
- * order it offers them and prefers them on a square (a tap on your Atom
- * Strikes before it Warps). A draft pick isn't here: it has a place of its own.
+ * order it offers them and prefers them on a square (a tap on your Rune
+ * Evolves it before it Warps). A draft pick isn't here: it has a place of its own.
  */
 const MOVE_TABLE = {
     evolve: {
@@ -37,7 +37,7 @@ const MOVE_TABLE = {
         icon: 'keyboard_double_arrow_up',
         mark: 'evolve-rune',
         pick: 'pick your lit piece.',
-        brief: () => 'One die: your Rune → Gem or Gem → Atom, on its element. Then it pulses.',
+        brief: () => 'One die: your healthy Rune → Gem or Gem → Atom, on its element. Then it pulses. (Only a + ray heals a crack.)',
     },
     attack: {
         action: 'attack',
@@ -48,9 +48,9 @@ const MOVE_TABLE = {
         mark: 'attack-gem',
         pick: 'pick their lit piece.',
         brief: o =>
-            o.damage === 'toughness'
-                ? `One die: a hit on their piece, on its element (a Rune breaks; a Gem drops after ${Axis.toughness('toughness', 'gem')} hits, an Atom after ${Axis.toughness('toughness', 'atom')}). ${o.attackForce} Force a hit.`
-                : `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
+            o.dieAttack === 'crack'
+                ? `One die on its element: cracks their healthy piece, or breaks a cracked one a tier down (${knockText(o)}).`
+                : `One die: their piece one tier down, on its element (a Rune breaks; ${knockText(o)}).`,
     },
     rune: {
         action: 'cast-rune',
@@ -72,17 +72,6 @@ const MOVE_TABLE = {
         pick: 'pick a lit empty square (both dice).',
         brief: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
     },
-    strike: {
-        action: 'strike',
-        name: 'Strike',
-        short: 'Strike',
-        verb: 'Strike',
-        icon: 'bolt',
-        mark: 'strike',
-        pick: 'pick your lit Atom.',
-        brief: o =>
-            `One die on its element: your Atom fires its × rays and stays. They ${o.damage === 'toughness' ? 'hit every piece of theirs they reach' : 'knock down the Gems and Runes of theirs they reach'}, ${o.attackForce} Force a hit.`,
-    },
     warp: {
         action: 'warp',
         name: 'Warp',
@@ -90,8 +79,11 @@ const MOVE_TABLE = {
         verb: 'Warp',
         icon: 'cyclone',
         mark: 'warp',
-        pick: 'pick your lit Atom.',
-        brief: o => `One die on its element sacrifices your Atom for ${o.warpForce} Force.`,
+        pick: 'pick your lit piece.',
+        brief: o =>
+            o.warpAnyTier
+                ? `One die on its element sacrifices your piece for Force: a Rune 1, a Gem 2, an Atom ${o.warpForce}.`
+                : `One die on its element sacrifices your Atom, cracked or not, for ${o.warpForce} Force.`,
     },
     pull: {
         action: 'pull',
@@ -102,7 +94,7 @@ const MOVE_TABLE = {
         icon: 'call_received',
         mark: 'pull',
         pick: 'confirm it.',
-        brief: o => `Each die pulls the Force ${o.pullForce} toward you, a Wild no further: one die, or both at once.`,
+        brief: o => pullText(o),
     },
 } satisfies Record<string, MoveUi>;
 
@@ -140,11 +132,11 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     const dice = 'dieIds' in action ? [...action.dieIds] : 'dieId' in action ? [action.dieId] : [];
     const target = 'target' in action ? action.target : null;
     let mark: Mark = MOVE_UI[kind].mark;
-    // A die on a piece is marked by the piece's tier: an Evolve from a Rune, an Attack on an Atom.
+    // A die on a piece is marked by the piece's tier: an Evolve from a Rune, an Attack on an Atom (a Crack when it only cracks it).
     if (action.type === 'evolve' || action.type === 'attack') {
         const piece = s.board[action.target.row][action.target.col].piece;
         if (!piece) return null;
-        mark = useMark(action.type, piece.tier);
+        mark = action.type === 'attack' && Axis.hitOutcome(s.options, null, piece) === 'crack' ? 'crack' : useMark(action.type, piece.tier);
     }
     return { action, kind, mark, dice, target, id: moveId(action) };
 }
@@ -189,9 +181,36 @@ export function diceText(s: Axis.State, move: Move): string {
     return `the ${faces.map(Axis.faceName).join(' and ')} dice`;
 }
 
-/** How far a Pull with this move's dice moves the Force: `pullForce` for each. */
-export function pullForce(s: Axis.State, move: Move): number {
-    return Axis.pullForceOf(s.options, move.dice.length);
+/** How far a Pull with this move's dice moves the Force for the player to act, and (one die) the element it counts. */
+export function pullOfMove(s: Axis.State, move: Move): { force: number; element?: Axis.Element } {
+    const pulls = move.dice.map(id => s.dice.find(d => d.id === id)).map(d => (d ? Axis.pullOf(s, s.turn, d.face) : null));
+    return { force: pulls.reduce((sum, p) => sum + (p?.force ?? 0), 0), element: move.dice.length === 1 ? pulls[0]?.element : undefined };
+}
+
+/** How far a Pull with this move's dice moves the Force. */
+export const pullForce = (s: Axis.State, move: Move): number => pullOfMove(s, move).force;
+
+/** How the Force moves for knock-downs under `o`: "1 Force a Break", or "no Force". */
+export function knockText(o: Axis.Options): string {
+    if (o.attackForce <= 0) return 'no Force';
+    if (o.knockForce === 'per-pulse') return `${o.attackForce} Force a pulse that breaks, none for a die`;
+    return `${o.attackForce} Force a Break${o.knockForce === 'pulses' ? ' by a pulse' : ''}`;
+}
+
+/** What a Pull does under `o`, in a line. */
+export function pullText(o: Axis.Options): string {
+    const once = o.pullLimit === 'cycle' ? ' Once a cycle.' : '';
+    if (o.pull === 'flat') return `Each die pulls the Force ${o.pullForce} toward you${o.pullBoth ? ': one die, or both at once' : ''}.${once}`;
+    const count = o.pull === 'population' ? 'your pieces on its element' : 'your pieces on its element, less theirs';
+    const healthy = o.pullHealthyOnly ? ' (healthy ones)' : '';
+    const cap = o.pullCap < 4 ? `, ${o.pullCap} at most` : '';
+    const dice =
+        o.pullDice === 'wild'
+            ? 'Only a Wild Pulls, on your best element'
+            : o.pullDice === 'elemental'
+              ? 'An elemental die (not a Wild) Pulls'
+              : 'One die Pulls (a Wild on your best element)';
+    return `${dice}: the Force moves by ${count}${healthy}${cap}. None when that is 0.${once}`;
 }
 
 /** What a move does in a few words: "Evolve B2 · Rune → Gem", "Cast a Gem on C1", "Pull · +2 Force". */
@@ -199,34 +218,36 @@ export function moveTitle(s: Axis.State, move: Move): string {
     const at = move.target ? Axis.coordName(move.target) : '';
     switch (move.kind) {
         case 'pull': {
-            const force = pullForce(s, move);
-            return force > 0 ? `Pull · +${force} Force` : 'Pull';
+            const { force, element } = pullOfMove(s, move);
+            const wild = !!element && move.dice.length === 1 && s.dice.find(d => d.id === move.dice[0])?.face === 'wild';
+            return `${force > 0 ? `Pull · +${force} Force` : 'Pull'}${wild ? ` · Wild → ${Axis.faceName(element!)}` : ''}`;
         }
         case 'rune':
             return `Cast a Rune on ${at}`;
         case 'gem':
             return `Cast a Gem on ${at}`;
-        case 'warp':
-            return `Warp ${at} · +${s.options.warpForce} Force`;
-        case 'strike':
-            return `Strike from ${at}`;
+        case 'warp': {
+            const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
+            return `Warp ${at} · +${Axis.warpForceOf(s.options, piece?.tier ?? 'atom')} Force`;
+        }
         default:
             return `${MOVE_UI[move.kind].name} ${at} · ${moveResult(s, move)}`.replace(/ · $/, '');
     }
 }
 
 /**
- * What an Evolve or Attack does to its piece: "Rune → Gem", "Rune breaks", or
- * (with toughness, a hit short of a knock-down) "Crack 1 of 2". Empty for
+ * What an Evolve or Attack does to its piece: "Rune → Gem", "Rune breaks",
+ * "Gem cracks", or a cracked Atom's "Atom → Gem, still cracked". Empty for
  * any other move.
  */
 export function moveResult(s: Axis.State, move: Move): string {
     const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
     if (move.kind === 'attack' && piece) {
-        const { damage, dieDamage } = s.options;
-        const taken = (piece.cracks ?? 0) + Axis.hitDamage(damage, null, piece.tier, dieDamage ?? 1);
-        const toughness = Axis.toughness(damage, piece.tier);
-        if (taken < toughness) return `Crack ${taken} of ${toughness}`;
+        if (move.mark === 'crack') return `${TIER_NAME[piece.tier]} cracks`;
+        const stays = piece.cracked && piece.tier !== 'rune' && s.options.cracksPersist;
+        return `${MARKS[move.mark].result ?? ''}${stays ? ', still cracked' : ''}`;
     }
     return MARKS[move.mark].result ?? '';
 }
+
+const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };

@@ -31,15 +31,15 @@ interface Slot {
 }
 
 /**
- * Cracks on the board (the damage models with toughness). Two layers:
- * - A health badge over the piece, in screen space (the same size at any
- *   zoom, drawn over everything): one segment for each hit its tier takes,
- *   whole ones in the owner's color, cracked ones dark with a white
- *   lightning bolt. It shows on every damaged piece, and on the piece
- *   pointed at, so its toughness can be read before it is hit.
- * - Glowing lightning fractures etched into the square under it, one bolt
- *   for each hit: the board's own sign of damage.
- * A new crack flashes the fracture and pops the badge.
+ * Cracks on the board: a cracked piece breaks at the next hit. Two layers, so
+ * a crack never rests on color alone:
+ * - A badge over the piece, in screen space (the same size at any zoom,
+ *   drawn over everything): two segments, the first whole in the owner's
+ *   color, the second dark with a white lightning bolt. It shows on every
+ *   cracked piece.
+ * - Glowing lightning fractures etched into the square under it, flickering
+ *   as if energy leaks through: the board's own sign of damage.
+ * A new crack flashes the fracture and pops the badge; a heal clears both.
  */
 export class CrackView {
     readonly group = new THREE.Group();
@@ -82,13 +82,15 @@ export class CrackView {
         }
     }
 
-    /** Shows `cracks` hits of `toughness` on a square's piece, at once (0 cracks: whole; no piece: nothing). */
-    set(key: number, cracks: number, toughness: number, owner: PlayerSide | null = null, tier: Axis.Tier | null = null): void {
+    /** Shows a square's piece cracked or whole, at once (no piece: nothing). */
+    set(key: number, cracked: boolean, owner: PlayerSide | null = null, tier: Axis.Tier | null = null): void {
         const slot = this.slots[key];
         if (!slot) return;
         const was = slot.cracks;
+        const cracks = cracked ? 1 : 0;
         slot.cracks = cracks;
-        slot.toughness = toughness;
+        // One crack of the two hits that break a piece: what the badge draws.
+        slot.toughness = cracked ? 2 : 0;
         slot.owner = owner;
         slot.tier = tier;
         if (cracks > 0) {
@@ -103,20 +105,20 @@ export class CrackView {
         this.placeBadge(key);
     }
 
-    /** A new hit lands on a square: its fracture flashes and spreads, and its badge pops. */
-    hit(key: number, cracks: number, toughness: number, owner: PlayerSide, tier: Axis.Tier): void {
+    /** A healthy piece cracks: its fracture flashes and spreads, and its badge pops. */
+    hit(key: number, owner: PlayerSide, tier: Axis.Tier): void {
         const fresh = (this.slots[key]?.cracks ?? 0) === 0;
-        this.set(key, cracks, toughness, owner, tier);
+        this.set(key, true, owner, tier);
         const slot = this.slots[key];
         if (!slot) return;
         slot.flash = 1;
         if (fresh) slot.grow = 0;
     }
 
-    /** A square's piece is whole again: it changed tier, or left. */
+    /** A square's piece is whole again: healed, evolved, or gone. */
     clear(key: number): void {
         const slot = this.slots[key];
-        this.set(key, 0, 0, slot?.owner ?? null, null);
+        this.set(key, false, slot?.owner ?? null, null);
     }
 
     /** The square pointed at (null: none): its piece shows its badge, cracked or not. */
@@ -129,11 +131,11 @@ export class CrackView {
     }
 
     /** Every square from the engine's board. */
-    sync(board: Axis.Cell[][], damage: Axis.Options['damage'] | undefined): void {
+    sync(board: Axis.Cell[][]): void {
         for (const row of board) {
             for (const cell of row) {
                 const p = cell.piece;
-                this.set(cellKey(cell.position), p?.cracks ?? 0, p ? Axis.toughness(damage, p.tier) : 0, p?.owner ?? null, p?.tier ?? null);
+                this.set(cellKey(cell.position), !!p?.cracked, p?.owner ?? null, p?.tier ?? null);
             }
         }
     }
@@ -142,7 +144,7 @@ export class CrackView {
     private placeBadge(key: number): void {
         const slot = this.slots[key];
         const { badge, owner, tier, toughness, cracks } = slot;
-        const show = !!owner && !!tier && toughness > 1 && (cracks > 0 || this.hovered === key);
+        const show = !!owner && !!tier && cracks > 0;
         badge.visible = show;
         if (!show) return;
         const id = `${owner}|${toughness}|${cracks}`;

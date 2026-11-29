@@ -4,7 +4,7 @@ import { commandFor, MoveCommandName, MoveParamsOf, MOVES } from '../Axis/comman
 import { GameEvent, GameEventPayload, GameEventType, toEngineEvent } from '../Axis/events';
 import { applyEvent, cloneState, emptyState } from '../Axis/evolve';
 import { applyAction, createGame, sideName, validateAction } from '../Axis/rules';
-import { Action, DEFAULT_OPTIONS, Options, State } from '../Axis/types';
+import { Action, DEFAULT_OPTIONS, OPTION_CHOICES, Options, State } from '../Axis/types';
 import { PlayerSide } from '../Player/Player';
 import { resolveSides } from '../Table/resolveSides';
 import { GameResult } from '../Table/GameResult';
@@ -104,7 +104,7 @@ export class CastRune implements GameCommand<MoveCommandParams<'CastRune'>> {
 	}
 }
 
-/** Casts a Gem with a pair of dice on an empty square. */
+/** Casts a Gem with a pair of dice on an empty square (with the Gem Cast option). */
 export class CastGem implements GameCommand<MoveCommandParams<'CastGem'>> {
 	constructor(public name: string, public params: MoveCommandParams<'CastGem'>) {}
 
@@ -113,7 +113,7 @@ export class CastGem implements GameCommand<MoveCommandParams<'CastGem'>> {
 	}
 }
 
-/** Evolves your Rune or Gem a tier with one die; it pulses. */
+/** Evolves your healthy Rune or Gem a tier with one die; it pulses. */
 export class Evolve implements GameCommand<MoveCommandParams<'Evolve'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Evolve'>) {}
 
@@ -131,16 +131,7 @@ export class Attack implements GameCommand<MoveCommandParams<'Attack'>> {
 	}
 }
 
-/** Makes your Atom fire its × rays with one die (with the Strike option). */
-export class Strike implements GameCommand<MoveCommandParams<'Strike'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Strike'>) {}
-
-	execute(): GameCommandResult {
-		return decide('Strike', this.params);
-	}
-}
-
-/** Sacrifices your Atom with one die to pull the Force. */
+/** Sacrifices your Atom (or any piece, with that option) with one die to pull the Force. */
 export class Warp implements GameCommand<MoveCommandParams<'Warp'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Warp'>) {}
 
@@ -149,7 +140,7 @@ export class Warp implements GameCommand<MoveCommandParams<'Warp'>> {
 	}
 }
 
-/** Pulls the Force toward you with one die, or both. */
+/** Pulls the Force toward you with one die (v3.10: or both). */
 export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Pull'>) {}
 
@@ -161,7 +152,7 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Draft, CastRune, CastGem, Evolve, Attack, Strike, Warp, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Draft, CastRune, CastGem, Evolve, Attack, Warp, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };
@@ -196,7 +187,8 @@ export function tableOptions(raw: unknown): Partial<Options> {
 	const out: Record<string, unknown> = {};
 	if (!raw || typeof raw !== 'object') return out;
 	for (const [key, value] of Object.entries(raw)) {
-		if (key in DEFAULT_OPTIONS && typeof value === typeof DEFAULT_OPTIONS[key as keyof Options]) out[key] = value;
+		const choices = (OPTION_CHOICES as Record<string, readonly unknown[]>)[key];
+		if (key in DEFAULT_OPTIONS && typeof value === typeof DEFAULT_OPTIONS[key as keyof Options] && (!choices || choices.includes(value))) out[key] = value;
 	}
 	return out as Partial<Options>;
 }

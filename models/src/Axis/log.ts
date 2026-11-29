@@ -1,7 +1,7 @@
 import { PlayerSide } from '../Player/Player';
 import { DieUse, GameEvent, GameEventPayload } from './events';
 import { coordName, faceName, sideName } from './rules';
-import { Ending, LogEntry } from './types';
+import { Ending, LogEntry, Tier } from './types';
 
 /**
  * The game log as a projection of the event stream: one line per decision, with
@@ -54,21 +54,29 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(player, `${sideName(player)} ${DIE_USE_VERB[use]} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
-			case 'Atom Warped': {
-				const { player, face, position } = e.payload;
-				line(player, `${sideName(player)} warps the Atom at ${coordName(position)} with ${faceName(face)}.`, true);
+			case 'Piece Warped': {
+				const { player, face, position, tier } = e.payload;
+				line(player, `${sideName(player)} warps the ${TIER_NAME[tier]} at ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Dice Pulled': {
-				const { player, faces, force } = e.payload;
-				line(player, `${sideName(player)} pulls +${force} with ${faces.map(faceName).join(' and ')}.`, true);
+				const { player, faces, force, element } = e.payload;
+				// A Wild's Pull names the element it counted.
+				const from = element && faces.length === 1 && faces[0] === 'wild' ? ` (${faceName(element)})` : '';
+				line(player, `${sideName(player)} pulls +${force} with ${faces.map(faceName).join(' and ')}${from}.`, true);
 				break;
 			}
+			case 'Turn Passed':
+				line(e.payload.player, `${sideName(e.payload.player)} has no move and passes.`);
+				break;
 			case 'Piece Attacked':
 				effect(`${e.payload.to ? 'Devolved' : 'Broke'} ${coordName(e.payload.position)}`);
 				break;
 			case 'Piece Cracked':
-				effect(`Cracked ${coordName(e.payload.position)} (${e.payload.cracks})`);
+				effect(`Cracked ${coordName(e.payload.position)}`);
+				break;
+			case 'Piece Healed':
+				effect(`Healed ${coordName(e.payload.position)}`);
 				break;
 			case 'Piece Evolved':
 				// A die's Evolve already names its square.
@@ -97,8 +105,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 export const DIE_USE_VERB: Record<DieUse, string> = {
 	evolve: 'evolves',
 	attack: 'attacks',
-	strike: 'strikes from',
 };
+
+const TIER_NAME: Record<Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
 
 const ENDING_TEXT: Record<Ending, string> = {
 	'supply': 'a supply ran out',

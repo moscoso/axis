@@ -1,8 +1,8 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { dieUse, hasAtomOf, LINES, pieceCount, toughness } from './moves';
+import { dieUse, hasAtomOf, LINES, pieceCount, territory } from './moves';
 import { applyAction, forceSign, heldDice, legalActions, opponent, playsFor, simulatePlay } from './rules';
-import { Action, Cell, Die, isElement, State, Tier } from './types';
+import { Action, Cell, Die, ELEMENTS, isElement, State, Tier } from './types';
 
 const WIN = 1000;
 
@@ -33,23 +33,34 @@ export function evaluate(state: State, me: PlayerSide): number {
 		1.5 * (gemSetups(state, me) - gemSetups(state, them)) +
 		(state.options.atommate ? lineThreat(state, me) - 1.3 * lineThreat(state, them) : 0) -
 		crackLoss(state, me) +
-		crackLoss(state, them)
+		crackLoss(state, them) +
+		(state.options.pull === 'flat' ? 0 : dominion(state, me) - dominion(state, them))
 	);
 }
 
 /** What the next knock-down of a tier costs, in `evaluate`'s terms. */
 const DROP_VALUE: Record<Tier, number> = { atom: 9.5, gem: 1.5, rune: 1 };
 
-/** Toughness: what `side`'s cracked pieces have already lost, as a share of their next knock-down. */
+/** What `side`'s cracked pieces stand to lose: half their next knock-down each, since any hit now breaks them. */
 function crackLoss(state: State, side: PlayerSide): number {
-	const mode = state.options.damage ?? 'tiers';
 	let total = 0;
 	for (const cell of state.board.flat()) {
 		const p = cell.piece;
-		if (p?.owner !== side || !p.cracks) continue;
-		total += (p.cracks / toughness(mode, p.tier)) * DROP_VALUE[p.tier];
+		if (p?.owner === side && p.cracked) total += 0.5 * DROP_VALUE[p.tier];
 	}
 	return total;
+}
+
+/**
+ * Territory for population and advantage Pulls: what `side` could Pull on
+ * each element (their pieces there, less the opponent's for an advantage
+ * Pull), the best element counting double, as it is what a Wild would Pull.
+ */
+function dominion(state: State, side: PlayerSide): number {
+	const counts = territory(state);
+	const them = opponent(side);
+	const pulls = ELEMENTS.map(e => Math.min(state.options.pullCap, Math.max(0, counts[e][side] - (state.options.pull === 'advantage' ? counts[e][them] : 0))));
+	return 0.6 * pulls.reduce((a, b) => a + b, 0) + 0.6 * Math.max(...pulls);
 }
 
 /**

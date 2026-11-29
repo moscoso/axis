@@ -1,42 +1,40 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { cellAt, dieById, draws, emit, faceName, forceSign } from './core';
+import { cellAt, dieById, draws, emit, faceName, forceSign, opponent } from './core';
 import { DieUse, EffectCause, PulseRay } from './events';
-import { Action, Cell, Die, Element, Ending, Face, isElement, Options, Position, State, Tier } from './types';
+import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options, Piece, Position, State, Tier } from './types';
 
 /**
- * Rules draft v3.10: Runes, Gems and Atoms, and the Force.
+ * Rules draft v3.11 (Formation & Dominion), with v3.10 as options.
  *
- * - Pieces stand on three tiers: a Rune, a Gem and an Atom.
+ * - Pieces stand on three tiers, a Rune, a Gem and an Atom, and each is
+ *   healthy or cracked. A cracked piece breaks at the next hit, whatever hits
+ *   it; only a + ray heals it, and it never pulses.
  * - Every die plays on its own element's squares (with `castOnElement`), and
- *   a Wild anywhere.
- * - One die Casts a Rune on an empty square; a pair (two of an element, an
- *   element and a Wild, or two Wilds) Casts a Gem on an empty square of its
- *   element. What is Cast pulses. Atoms only come by evolving.
- * - A die on your own Rune or Gem Evolves it a tier, and it pulses as its new
- *   tier. A die on your own Atom Warps it: the Atom is sacrificed to pull the
- *   Force `warpForce`. A die on any enemy piece Attacks it down a tier: an
- *   Atom to a Gem, a Gem to a Rune, and a Rune breaks.
- * - A pulse sends eight rays: + rays Evolve your pieces a tier; × rays Attack
- *   enemy pieces of a lower tier than the pulser only (other damage models
- *   reach further and crack; see `Options.damage` and `hitDamage`). Rays
- *   pass through your own Atoms (with `conduction`) and stop at anything
- *   else, an empty square included. With `wrapPulses` a ray leaving one edge comes back in at the
- *   other, for at most three steps. A pulse changes a piece at most once, and
- *   pieces a pulse changes never pulse in turn.
- * - With `strike`, a die on your own Atom can Strike instead of Warping: it
- *   fires its four × rays as an Atom's pulse, and stays.
- * - Every Attack moves the Force `attackForce` toward the attacker. Pull: one
- *   die, or both at once, pull the Force `pullForce` per die toward you (a
- *   Wild counts as one die like any other).
+ *   a Wild anywhere. One die Casts a Rune on an empty square (with `gemCast`,
+ *   a pair Casts a Gem). What is Cast pulses. Atoms only come by evolving.
+ * - A die on your own healthy Rune or Gem Evolves it a tier, and it pulses as
+ *   its new tier. A die on your own Atom (with `warpAnyTier`, any piece)
+ *   Warps it for Force. A die on an enemy piece hits it (see `hit`).
+ * - A pulse sends eight rays. + rays Evolve your healthy Runes and Gems and
+ *   heal your cracked pieces; × rays hit enemy pieces: a higher tier breaks a
+ *   healthy lower one at once, anything else cracks it, and a cracked piece
+ *   breaks. With `pulseReach: 'lower'` (v3.10) × reaches only lower tiers.
+ *   Rays pass through your healthy Atoms (with `conduction`) and stop at
+ *   anything else. With `wrapPulses` a ray leaving one edge comes back in at
+ *   the other, for at most three steps. A pulse changes a piece at most once,
+ *   and pieces a pulse changes never pulse in turn.
+ * - A Break knocks a piece down a tier and moves the Force `attackForce`
+ *   (`knockForce` says which). A Pull moves it by your pieces on the die's
+ *   element, less theirs (`pull`), once a cycle (`pullLimit`).
  * - The Force wins at once at ±`forceTarget` (Forcebreak), and so do four of
  *   a side's Atoms in a line (Atommate, with `atommate`). Otherwise the most
- *   Atoms wins when a supply runs out (or the board fills, or the cycle cap
- *   is reached, or nobody could ever act again).
+ *   Atoms wins at the cycle limit (with `earlyEndings`, also when a supply
+ *   runs out, the board fills, or nobody could ever act again).
  */
 
 /** An action that uses dice on the board. */
-export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'strike' | 'warp' }>;
+export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp' }>;
 
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
 	{ row: -1, col: 0 },
@@ -55,30 +53,13 @@ const ANY_FACE: Face[] = ['fire', 'water', 'earth', 'air', 'wild'];
 /** How far a ray goes at most: three steps (a fourth would bring a wrapping ray back to its source). */
 const MAX_STEPS = 3;
 
-/** Each tier's rank. A pulse's × rays reach only pieces of a lower rank. */
+/** Each tier's rank: a higher rank's × breaks a healthy lower one at once. */
 export const RANK: Record<Tier, number> = { rune: 1, gem: 2, atom: 3 };
-
-/** How many hits a piece of `tier` takes before it drops a tier: 1 in v3.10's tiers, its rank with toughness (a Rune 1, a Gem 2, an Atom 3). */
-export function toughness(mode: Options['damage'] | undefined, tier: Tier): number {
-	return mode === 'toughness' ? RANK[tier] : 1;
-}
-
-/**
- * How hard a hit lands on an enemy piece of tier `target`, from a die (`by`
- * null) or a pulse of tier `by`; 0 when it can't reach it. In v3.10's tiers
- * a hit knocks a piece down at once, and a × ray reaches only lower tiers.
- * With toughness a die hits for `dieDamage` (1 by default), and a pulse for
- * 1 and 1 more for each tier it stands above its target.
- */
-export function hitDamage(mode: Options['damage'] | undefined, by: Tier | null, target: Tier, dieDamage: number = 1): number {
-	if (mode !== 'toughness') return by === null || RANK[by] > RANK[target] ? 1 : 0;
-	return by === null ? dieDamage : 1 + Math.max(0, RANK[by] - RANK[target]);
-}
 
 /** The tier an Evolve lifts a Rune or a Gem to. */
 const TIER_UP: Record<'rune' | 'gem', 'gem' | 'atom'> = { rune: 'gem', gem: 'atom' };
 
-/** The tier an Attack knocks a piece down to; a Rune has none, so it breaks. */
+/** The tier a Break knocks a piece down to; a Rune has none, so it is gone. */
 const TIER_DOWN: Record<Tier, 'gem' | 'rune' | null> = { atom: 'gem', gem: 'rune', rune: null };
 
 export const isEmptySquare = (cell: Cell): boolean => !cell.piece;
@@ -94,9 +75,10 @@ export const LINES: ReadonlyArray<ReadonlyArray<Position>> = [
 	[0, 1, 2, 3].map(i => ({ row: i, col: 3 - i })),
 ];
 
-/** A line of four of `side`'s Atoms, if they have one (Atommate). */
+/** A line of four of `side`'s Atoms, if they have one (Atommate). With `atommateHealthy`, a cracked Atom doesn't count. */
 export function atommateOf(state: State, side: PlayerSide): Position[] | null {
-	const line = LINES.find(l => l.every(p => hasAtomOf(state.board[p.row][p.col], side)));
+	const counts = (cell: Cell) => hasAtomOf(cell, side) && !(state.options.atommateHealthy && cell.piece!.cracked);
+	const line = LINES.find(l => l.every(p => counts(state.board[p.row][p.col])));
 	return line ? line.map(p => ({ ...p })) : null;
 }
 
@@ -107,7 +89,7 @@ export function pieceCount(state: State): Record<PlayerSide, Record<Tier, number
 	return count;
 }
 
-/** Atoms each side owns on the board. */
+/** Atoms each side owns on the board, cracked ones included. */
 export function atomCount(state: State): Record<PlayerSide, number> {
 	const count = pieceCount(state);
 	return { light: count.light.atom, dark: count.dark.atom };
@@ -121,15 +103,39 @@ const castFits = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolea
 
 /**
  * What `player` using a die showing `face` on `cell`'s piece would do: Evolve
- * their own Rune or Gem, or Attack any enemy piece. Null when the die can't be
- * used there: the wrong element, an empty square, or their own Atom, which is
- * already the top tier.
+ * their own healthy Rune or Gem, or Attack any enemy piece. Null when the die
+ * can't be used that way there: the wrong element, an empty square, their own
+ * Atom (the top tier; it can Warp, see `canWarp`), or their own cracked piece
+ * (only a + ray heals it).
  */
 export function dieUse(player: PlayerSide, face: Face, cell: Cell): DieUse | null {
 	if (!cell.piece || !matchesSquare(face, cell)) return null;
 	if (cell.piece.owner !== player) return 'attack';
-	return cell.piece.tier === 'atom' ? null : 'evolve';
+	return cell.piece.tier === 'atom' || cell.piece.cracked ? null : 'evolve';
 }
+
+/** Whether `player` could Warp the piece on `cell` with a die that fits it: their own Atom (with `warpAnyTier`, any of their pieces), cracked or not. */
+export const canWarp = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
+	state.options.warpForce > 0 && cell.piece?.owner === player && (cell.piece.tier === 'atom' || state.options.warpAnyTier);
+
+/** How far Warping a piece of `tier` pulls the Force: an Atom `warpForce`; with `warpAnyTier` a Gem 2 and a Rune 1. */
+export const warpForceOf = (options: Pick<Options, 'warpForce'>, tier: Tier): number => (tier === 'atom' ? options.warpForce : tier === 'gem' ? 2 : 1);
+
+/**
+ * What a hit does to `piece`: a die's (`by` null) or a pulse's of tier `by`.
+ * A cracked piece breaks, whatever hits it. A healthy one breaks when a
+ * higher tier's pulse hits it, or a die with `dieAttack: 'break'`; anything
+ * else cracks it.
+ */
+export function hitOutcome(options: Pick<Options, 'dieAttack'>, by: Tier | null, piece: Pick<Piece, 'tier' | 'cracked'>): 'crack' | 'break' {
+	if (piece.cracked) return 'break';
+	if (by === null) return options.dieAttack === 'break' ? 'break' : 'crack';
+	return RANK[by] > RANK[piece.tier] ? 'break' : 'crack';
+}
+
+/** Whether a pulse of tier `by` can hit an enemy piece of tier `target`: any tier, or (`pulseReach: 'lower'`) only a lower one. */
+export const pulseReaches = (options: Pick<Options, 'pulseReach'>, by: Tier, target: Tier): boolean =>
+	options.pulseReach !== 'lower' || RANK[by] > RANK[target];
 
 /**
  * What a pair of dice fits: an element (two of it, or it and a Wild), `any`
@@ -157,15 +163,11 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 		}
 		for (const cell of cells) {
 			const use = dieUse(player, die.face, cell);
-			if (use === 'evolve' || use === 'attack') out.push({ type: use, dieId: die.id, target: cell.position });
-			// A die on your own Atom (its square's element, or a Wild) Warps it, or Strikes with it.
-			else if (hasAtomOf(cell, player) && matchesSquare(die.face, cell)) {
-				if (state.options.warpForce > 0) out.push({ type: 'warp', dieId: die.id, target: cell.position });
-				if (state.options.strike && strikeReaches(state, player, cell.position)) out.push({ type: 'strike', dieId: die.id, target: cell.position });
-			}
+			if (use) out.push({ type: use, dieId: die.id, target: cell.position });
+			if (canWarp(state, player, cell) && matchesSquare(die.face, cell)) out.push({ type: 'warp', dieId: die.id, target: cell.position });
 		}
 	}
-	if (dice.length === 2) {
+	if (dice.length === 2 && state.options.gemCast) {
 		const pair = pairOf(dice[0].face, dice[1].face);
 		const dieIds: [number, number] = [dice[0].id, dice[1].id];
 		if (pair) {
@@ -193,6 +195,7 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			return castFits(state, die.face, cell) ? null : `A ${faceName(die.face)} die can only Cast on ${faceName(die.face)} squares.`;
 		}
 		case 'cast-gem': {
+			if (!state.options.gemCast) return 'There is no Gem Cast in these rules.';
 			const [a, b] = action.dieIds.map(own);
 			if (!a || !b || a.id === b.id) return 'A Gem needs both of your dice.';
 			const pair = pairOf(a.face, b.face);
@@ -212,24 +215,17 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			if (hasAtomOf(cell, player)) return 'Your Atom is already the top tier.';
 			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only be used on ${faceName(die.face)} squares.`;
 			if (dieUse(player, die.face, cell) === action.type) return null;
-			return action.type === 'evolve' ? 'Evolve one of your own pieces.' : 'Attack an enemy piece.';
-		}
-		case 'strike': {
-			const die = own(action.dieId);
-			if (!state.options.strike) return 'There is no Strike in these rules.';
-			if (!die) return 'You do not hold that die.';
-			const cell = cellAt(state, action.target);
-			if (!cell || !hasAtomOf(cell, player)) return 'Strike with one of your own Atoms.';
-			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only Strike with an Atom on a ${faceName(die.face)} square.`;
-			return strikeReaches(state, player, cell.position) ? null : 'No × ray from that Atom would hit anything.';
+			if (action.type === 'attack') return 'Attack an enemy piece.';
+			return cell.piece.owner === player ? 'A cracked piece is healed only by a + ray.' : 'Evolve one of your own pieces.';
 		}
 		case 'warp': {
 			const die = own(action.dieId);
 			if (state.options.warpForce <= 0) return 'There is no Warp in these rules.';
 			if (!die) return 'You do not hold that die.';
 			const cell = cellAt(state, action.target);
-			if (!cell || !hasAtomOf(cell, player)) return 'Warp one of your own Atoms.';
-			return matchesSquare(die.face, cell) ? null : `A ${faceName(die.face)} die can only Warp an Atom on a ${faceName(die.face)} square.`;
+			const what = state.options.warpAnyTier ? 'piece' : 'Atom';
+			if (!cell || !canWarp(state, player, cell)) return `Warp one of your own ${what}s.`;
+			return matchesSquare(die.face, cell) ? null : `A ${faceName(die.face)} die can only Warp ${what === 'Atom' ? 'an Atom' : 'a piece'} on a ${faceName(die.face)} square.`;
 		}
 		default:
 			return 'That is not a move in these rules.';
@@ -272,7 +268,7 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			return;
 		}
 		case 'evolve': {
-			// Your Rune or Gem rises a tier, then pulses as its new tier.
+			// Your healthy Rune or Gem rises a tier, then pulses as its new tier.
 			const die = dieById(s, action.dieId);
 			const tier = cell.piece!.tier as 'rune' | 'gem';
 			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'evolve', tier });
@@ -281,25 +277,19 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			return;
 		}
 		case 'attack': {
-			// Their piece drops a tier. A direct Attack does not pulse.
+			// A die hits their piece. A direct Attack does not pulse.
 			const die = dieById(s, action.dieId);
 			const { tier } = cell.piece!;
 			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'attack', tier });
-			strike(s, player, cell, hitDamage(s.options.damage, null, tier, s.options.dieDamage ?? 1), 'direct');
-			return;
-		}
-		case 'strike': {
-			// Your Atom fires its × rays, and stays as it is.
-			const die = dieById(s, action.dieId);
-			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'strike', tier: 'atom' });
-			firePulse(s, player, position, true);
+			hit(s, player, cell, null, 'direct');
 			return;
 		}
 		case 'warp': {
-			// Your Atom is sacrificed to pull the Force.
+			// Your piece is sacrificed to pull the Force.
 			const die = dieById(s, action.dieId);
-			emit(s, 'Atom Warped', { player, dieId: die.id, face: die.face, element: cell.element, position });
-			moveForce(s, player, s.options.warpForce, position, 'warp');
+			const { tier } = cell.piece!;
+			emit(s, 'Piece Warped', { player, dieId: die.id, face: die.face, element: cell.element, position, tier });
+			moveForce(s, player, warpForceOf(s.options, tier), position, 'warp');
 			return;
 		}
 	}
@@ -307,61 +297,66 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 
 /**
  * Sends a pulse from `source` for `player`, as the tier of the piece there.
- * + rays Evolve `player`'s pieces a tier; × rays Attack enemy pieces of a
- * lower tier (nothing is below a Rune, so a Rune fires only its + rays). Each
- * ray passes through `player`'s Atoms (with conduction) and acts on at most
- * the first square after them. With `wrapPulses` a ray leaving one edge comes
- * back in at the other, for at most three steps (a fourth would reach the
- * source). On a 4×4 torus two rays can reach the same square (both side rays
- * meet on the square opposite, past your Atoms), so a pulse changes each piece
- * at most once. Every ray is read from the board as it stands before any
- * effect, so applying the effects in turn is the same as applying them at
- * once: pieces a pulse changes never pulse in turn. A Strike (`strike`)
- * fires the × rays only.
+ * + rays Evolve `player`'s healthy Runes and Gems and heal their cracked
+ * pieces; × rays hit enemy pieces (see `hit`). Each ray passes through
+ * `player`'s healthy Atoms (with conduction) and acts on at most the first
+ * square after them. With `wrapPulses` a ray leaving one edge comes back in
+ * at the other, for at most three steps (a fourth would reach the source). On
+ * a 4×4 torus two rays can reach the same square, so a pulse changes each
+ * piece at most once. Every ray is read from the board as it stands before
+ * any effect, so applying the effects in turn is the same as applying them at
+ * once: pieces a pulse changes never pulse in turn.
  */
-export function firePulse(s: State, player: PlayerSide, source: Position, crossOnly = false): void {
-	const { rays, hits, tier } = tracePulse(s, player, source, crossOnly);
-	emit(s, 'Pulse Fired', { player, position: { ...source }, rays, tier, ...(crossOnly ? { strike: true as const } : {}) });
-	for (const hit of hits.values()) {
-		const position = { ...hit.cell.position };
-		const { tier: from } = hit.cell.piece!;
-		if (hit.use === 'evolve') {
-			emit(s, 'Piece Evolved', { player, position, to: TIER_UP[from as 'rune' | 'gem'], cause: 'pulse' });
-			continue;
-		}
-		strike(s, player, hit.cell, hit.damage, 'pulse');
+export function firePulse(s: State, player: PlayerSide, source: Position): void {
+	const { rays, hits, tier } = tracePulse(s, player, source);
+	emit(s, 'Pulse Fired', { player, position: { ...source }, rays, tier });
+	let breaks = 0;
+	for (const { cell, use } of hits.values()) {
+		const position = { ...cell.position };
+		const { tier: from } = cell.piece!;
+		if (use === 'evolve') emit(s, 'Piece Evolved', { player, position, to: TIER_UP[from as 'rune' | 'gem'], cause: 'pulse' });
+		else if (use === 'heal') emit(s, 'Piece Healed', { player, position, tier: from, cause: 'pulse' });
+		else if (hit(s, player, cell, tier, 'pulse')) breaks++;
 	}
+	// `per-pulse`: one Force step for the whole pulse, if it broke anything.
+	if (breaks > 0 && s.options.knockForce === 'per-pulse') moveForce(s, player, s.options.attackForce, source, 'attack');
 }
 
-/** Whether a Strike from `player`'s Atom on `source` would hit anything. */
-export const strikeReaches = (state: State, player: PlayerSide, source: Position): boolean => tracePulse(state, player, source, true).hits.size > 0;
+/** What a + ray does to its own side's piece: evolve a healthy Rune or Gem, or heal a cracked piece (with `healFirst`; a cracked Atom is always healed). */
+function plusEffect(options: Pick<Options, 'healFirst'>, piece: Piece): 'evolve' | 'heal' | null {
+	if (piece.cracked) return options.healFirst || piece.tier === 'atom' ? 'heal' : 'evolve';
+	return piece.tier === 'atom' ? null : 'evolve';
+}
 
 /** A pulse's rays and what they would change, read from the board as it stands (see `firePulse`). */
-function tracePulse(s: State, player: PlayerSide, source: Position, crossOnly: boolean) {
+function tracePulse(s: State, player: PlayerSide, source: Position) {
 	const rays: PulseRay[] = [];
-	const hits = new Map<number, { cell: Cell; use: DieUse; damage: number }>();
+	const hits = new Map<number, { cell: Cell; use: 'evolve' | 'heal' | 'attack' }>();
 	const tier = cellAt(s, source)!.piece!.tier;
-	const wrap = s.options.wrapPulses;
-	const mode = s.options.damage ?? 'tiers';
+	const { wrapPulses: wrap, conduction, crackedConduct } = s.options;
 	// One step along a ray: off the board without wrapping (null), or round to the other edge with it.
 	const step = (p: Position, d: { row: number; col: number }): Position | null => {
 		const next = { row: p.row + d.row, col: p.col + d.col };
 		if (!wrap) return inBounds(next) ? next : null;
 		return { row: (next.row + 4) % 4, col: (next.col + 4) % 4 };
 	};
+	// A ray passes through the pulser's Atoms, but a cracked one stops it unless `crackedConduct`.
+	const conducts = (p: Position): boolean => {
+		const cell = s.board[p.row][p.col];
+		return conduction && hasAtomOf(cell, player) && (crackedConduct || !cell.piece!.cracked);
+	};
 	for (const direction of DIRECTIONS) {
 		const orthogonal = direction.row === 0 || direction.col === 0;
-		if (orthogonal && crossOnly) continue;
-		// In v3.10's tiers nothing is below a Rune, so its × rays would reach nothing.
-		if (tier === 'rune' && !orthogonal && mode === 'tiers') continue;
+		// Reaching only lower tiers (v3.10), nothing is below a Rune: its × rays would reach nothing.
+		if (tier === 'rune' && !orthogonal && s.options.pulseReach === 'lower') continue;
 		const path: Position[] = [];
 		let p = step(source, direction);
-		while (p && path.length < MAX_STEPS - 1 && s.options.conduction && hasAtomOf(s.board[p.row][p.col], player)) {
+		while (p && path.length < MAX_STEPS - 1 && conducts(p)) {
 			path.push(p);
 			p = step(p, direction);
 		}
 		// Off the board (without wrapping), or (wrapping) three steps through your own Atoms with nothing past them.
-		if (!p || (s.options.conduction && hasAtomOf(s.board[p.row][p.col], player))) {
+		if (!p || conducts(p)) {
 			if (p) path.push(p);
 			rays.push({ direction: { ...direction }, path, end: 'edge' });
 			continue;
@@ -369,15 +364,15 @@ function tracePulse(s: State, player: PlayerSide, source: Position, crossOnly: b
 		const cell = s.board[p.row][p.col];
 		const target = cell.piece;
 		path.push(p);
+		let use: 'evolve' | 'heal' | 'attack' | null = null;
+		if (target?.owner === player) use = orthogonal ? plusEffect(s.options, target) : null;
+		else if (target && !orthogonal && pulseReaches(s.options, tier, target.tier)) use = 'attack';
 		let end: PulseRay['end'];
-		// + Evolves your Rune or Gem; × hits an enemy piece it can reach (see `hitDamage`).
-		const damage = target && target.owner !== player && !orthogonal ? hitDamage(mode, tier, target.tier) : 0;
-		const use: DieUse | null = !target ? null : target.owner === player ? (orthogonal && target.tier !== 'atom' ? 'evolve' : null) : damage > 0 ? 'attack' : null;
 		if (!target) end = 'empty';
 		else if (use) {
 			end = 'effect';
 			// Two rays can meet on one square: it changes once.
-			hits.set(p.row * 4 + p.col, { cell, use, damage });
+			hits.set(p.row * 4 + p.col, { cell, use });
 		}
 		// An Atom no ray can change stops it.
 		else if (target.tier === 'atom') end = 'blocked';
@@ -388,33 +383,76 @@ function tracePulse(s: State, player: PlayerSide, source: Position, crossOnly: b
 }
 
 /**
- * `player` lands a hit of `damage` on the enemy piece in `cell`. Short of
- * its toughness it cracks; at it, it drops one tier (extra damage is lost).
- * Every hit moves the Force, a crack included: with tough pieces a hit that
- * only cracks must still be worth as much as a Pull.
+ * `player` hits the enemy piece in `cell`, with a die (`by` null) or a pulse
+ * of tier `by` (see `hitOutcome`). A crack only marks it. A Break knocks it
+ * down a tier (a Rune is gone): a cracked piece stays cracked on its new tier
+ * with `cracksPersist`, and the Force moves `attackForce` toward the attacker
+ * (by `knockForce`'s rule). Returns whether it broke.
  */
-function strike(s: State, player: PlayerSide, cell: Cell, damage: number, cause: EffectCause): void {
+function hit(s: State, player: PlayerSide, cell: Cell, by: Tier | null, cause: EffectCause): boolean {
 	const position = { ...cell.position };
-	const { owner, tier } = cell.piece!;
-	const mode = s.options.damage ?? 'tiers';
-	const taken = (cell.piece!.cracks ?? 0) + damage;
-	const tough = toughness(mode, tier);
-	if (taken < tough) {
-		emit(s, 'Piece Cracked', { player, owner, position, tier, cracks: taken, toughness: tough, cause });
-		moveForce(s, player, s.options.attackForce, position, 'attack');
-		return;
+	const { owner, tier, cracked } = cell.piece!;
+	if (hitOutcome(s.options, by, cell.piece!) === 'crack') {
+		emit(s, 'Piece Cracked', { player, owner, position, tier, cause });
+		return false;
 	}
-	emit(s, 'Piece Attacked', { player, owner, position, from: tier, to: TIER_DOWN[tier], cause });
-	moveForce(s, player, s.options.attackForce, position, 'attack');
+	const to = TIER_DOWN[tier];
+	const stays = !!to && !!cracked && s.options.cracksPersist;
+	emit(s, 'Piece Attacked', { player, owner, position, from: tier, to, cause, ...(stays ? { cracked: true } : {}) });
+	const { knockForce } = s.options;
+	if (knockForce === 'all' || (knockForce === 'pulses' && cause === 'pulse')) moveForce(s, player, s.options.attackForce, position, 'attack');
+	return true;
 }
 
-/** How far a Pull with `dice` dice (one, or both) moves the Force: `pullForce` for each, whatever its face. */
-export const pullForceOf = (options: Pick<Options, 'pullForce'>, dice: number): number => options.pullForce * dice;
+/** Each element's pieces, by side: what population and advantage Pulls count (healthy ones only with `pullHealthyOnly`). */
+export function territory(state: State): Record<Element, Record<PlayerSide, number>> {
+	const out = Object.fromEntries(ELEMENTS.map(e => [e, { light: 0, dark: 0 }])) as Record<Element, Record<PlayerSide, number>>;
+	for (const cell of state.board.flat()) {
+		const p = cell.piece;
+		if (p && !(state.options.pullHealthyOnly && p.cracked)) out[cell.element][p.owner]++;
+	}
+	return out;
+}
 
-/** `player` Pulls with `dice` (one die, or both): the Force moves toward them `pullForce` for each. */
+/** A Pull's strength on `element` for `player`, before the cap: their pieces there, less the opponent's for an advantage Pull. */
+function territoryPull(state: State, player: PlayerSide, element: Element, counts = territory(state)): number {
+	const here = counts[element];
+	return state.options.pull === 'population' ? here[player] : here[player] - here[opponent(player)];
+}
+
+/**
+ * What a Pull with one die showing `face` would do for `player`: how far it
+ * moves the Force, and the element it counts (a Wild counts `player`'s best,
+ * the first in `ELEMENTS` order on a tie). Null when that die can't Pull: it
+ * isn't a die that may Pull (`pullDice`), or a population or advantage Pull
+ * would be 0 or less. A flat Pull is always open, even of 0 (as in v3.10,
+ * where every die always had a move). It doesn't look at `pullLimit` (see
+ * `canPull`).
+ */
+export function pullOf(state: State, player: PlayerSide, face: Face): { force: number; element?: Element } | null {
+	const o = state.options;
+	if ((o.pullDice === 'elemental' && face === 'wild') || (o.pullDice === 'wild' && face !== 'wild')) return null;
+	if (o.pull === 'flat') return { force: o.pullForce };
+	const counts = territory(state);
+	const options = isElement(face) ? [face] : ELEMENTS;
+	let best: { force: number; element: Element } | null = null;
+	for (const element of options) {
+		const force = Math.min(o.pullCap, territoryPull(state, player, element, counts));
+		if (force > 0 && (!best || force > best.force)) best = { force, element };
+	}
+	return best;
+}
+
+/** Whether `player` may still Pull this cycle: always with `pullLimit: 'die'`, otherwise not after a Pull. */
+export const canPull = (state: State, player: PlayerSide): boolean =>
+	state.options.pullLimit === 'die' || !state.dice.some(d => d.owner === player && d.pulled);
+
+/** `player` Pulls with `dice` (one die; v3.10 also both): the Force moves toward them by each die's Pull. */
 export function pullDice(s: State, player: PlayerSide, dice: Die[]): void {
-	const force = pullForceOf(s.options, dice.length);
-	emit(s, 'Dice Pulled', { player, dieIds: dice.map(d => d.id), faces: dice.map(d => d.face), force });
+	const pulls = dice.map(d => pullOf(s, player, d.face));
+	const force = pulls.reduce((sum, p) => sum + (p?.force ?? 0), 0);
+	const element = dice.length === 1 ? pulls[0]?.element : undefined;
+	emit(s, 'Dice Pulled', { player, dieIds: dice.map(d => d.id), faces: dice.map(d => d.face), force, ...(element ? { element } : {}) });
 	moveForce(s, player, force, undefined, 'pull');
 }
 
@@ -428,7 +466,7 @@ function moveForce(s: State, player: PlayerSide, steps: number, position: Positi
 	emit(s, 'Force Moved', { player, from, to, ...(position ? { position: { ...position } } : {}), cause });
 }
 
-/** Whether `side` could ever use a die on the board again with some roll (a Pull, always open, doesn't count). */
+/** Whether `side` could ever use a die on the board again with some roll (a Pull doesn't count). */
 export function canEverAct(state: State, side: PlayerSide): boolean {
 	for (const face of ANY_FACE) {
 		if (diceActions(state, side, [{ id: -1, face, owner: side, used: false }]).length > 0) return true;
@@ -438,17 +476,26 @@ export function canEverAct(state: State, side: PlayerSide): boolean {
 
 /** Why the game ends at the end of this cycle, or null to play on. */
 export function endingOf(s: State): Ending | null {
-	if (s.supply.light <= 0 || s.supply.dark <= 0) return 'supply';
-	if (s.options.fullBoardEnds && s.board.flat().every(c => !isEmptySquare(c))) return 'full-board';
-	if (s.options.cycleCap > 0 && s.cycle >= s.options.cycleCap) return 'cycle-cap';
-	if (!canEverAct(s, 'light') && !canEverAct(s, 'dark')) return 'deadlock';
+	const early = s.options.earlyEndings;
+	if (early && (s.supply.light <= 0 || s.supply.dark <= 0)) return 'supply';
+	if (early && s.board.flat().every(c => !isEmptySquare(c))) return 'full-board';
+	if (s.cycle >= s.options.cycleCap) return 'cycle-cap';
+	if (early && !canEverAct(s, 'light') && !canEverAct(s, 'dark')) return 'deadlock';
 	return null;
 }
 
-/** Who leads the cycle after `s`: the side the Force favors, or (an even Force, or the alternate rule) the other side. */
+/**
+ * Who leads the cycle after `s`: the other side (`alternate`), or the side
+ * the Force favors (`force`) or is against (`trailing`). An even Force
+ * alternates.
+ */
 export function nextLead(s: State): PlayerSide {
-	if (s.options.leadRule === 'force' && s.force !== 0) return s.force > 0 ? 'light' : 'dark';
-	return s.lead === 'light' ? 'dark' : 'light';
+	const rule = s.options.leadRule;
+	if (rule !== 'alternate' && s.force !== 0) {
+		const favored: PlayerSide = s.force > 0 ? 'light' : 'dark';
+		return rule === 'force' ? favored : opponent(favored);
+	}
+	return opponent(s.lead);
 }
 
 /**

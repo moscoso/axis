@@ -1,11 +1,13 @@
 import { Axis, PlayerSide } from 'axis-models';
-import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, WARP_COLOR, CRACK_COLOR } from '../world/mark-colors';
+import { knockText, pullText } from '../../moves';
+import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, HEAL_COLOR, WARP_COLOR, CRACK_COLOR } from '../world/mark-colors';
 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
- * events: the pieces are Runes, Gems and Atoms; the actions are Cast, Evolve
- * (any climb), Attack (any knock-down), Warp and Pull, each in its color from
- * `mark-colors.ts`; the tug-of-war track is the Force.
+ * events: the pieces are Runes, Gems and Atoms, healthy or cracked; the
+ * actions are Cast, Evolve (any climb), Attack (a crack or a knock-down), Warp
+ * and Pull, each in its color from `mark-colors.ts`; the tug-of-war track is
+ * the Force.
  */
 
 /** The Material symbol for each die face, and for each side (their sigils). The Wild is drawn by `HudFace`. */
@@ -71,41 +73,51 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const element = o.castOnElement;
     const gemWhere = !element || pair === 'any' ? 'any empty square' : `an empty ${pair ? faceName(pair) : ''} square`;
     const gem =
-        held.length !== 2
+        held.length !== 2 || !o.gemCast
             ? []
             : pair
               ? [line(CAST_COLOR, 'Cast', `a Gem with both dice as a pair, on ${gemWhere}. It pulses.`)]
               : [plain("Your two dice don't pair, so they can't Cast a Gem (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
-    const warp = o.warpForce > 0 ? [line(WARP_COLOR, 'Warp', `your Atom${where}: it is sacrificed for ${o.warpForce} Force.`)] : [];
-    const strike = o.strike
-        ? [line(ATTACK_COLOR, 'Strike', `your Atom${where}: it fires its × rays, as an Atom's pulse, and stays. Only when a ray would hit.`)]
-        : [];
-    const pull = [plain(`Pull: instead, this die pulls the Force ${Axis.pullForceOf(o, 1)} toward you (both your dice at once: ${Axis.pullForceOf(o, 2)}).`)];
+    const warp =
+        o.warpForce <= 0
+            ? []
+            : o.warpAnyTier
+              ? [line(WARP_COLOR, 'Warp', `your piece${where}: it is sacrificed for Force (a Rune 1, a Gem 2, an Atom ${o.warpForce}).`)]
+              : [line(WARP_COLOR, 'Warp', `your Atom${where}, cracked or not: it is sacrificed for ${o.warpForce} Force.`)];
+    // What this die would Pull right now, or why it can't.
+    const why = Axis.whyNoPull(s, s.turn, face);
+    const now = Axis.pullOf(s, s.turn, face);
+    const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
+    const attack =
+        o.dieAttack === 'crack'
+            ? `any piece of theirs${where}: a healthy one cracks; a cracked one breaks a tier down (a Rune is gone).`
+            : `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`;
+    const cross =
+        o.pulseReach === 'any'
+            ? '× hits theirs of any tier: a higher tier breaks a healthy lower one at once, anything else cracks it, and a cracked piece breaks'
+            : "× attacks theirs of a lower tier only (a Rune's × does nothing)";
     const lines: DetailLine[] = [
         line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It pulses.`),
         ...gem,
-        line(EVOLVE_COLOR, 'Evolve', `your Rune or Gem${where} one tier up, then it pulses as its new tier.`),
-        o.damage === 'toughness'
-            ? line(ATTACK_COLOR, 'Attack', `any piece of theirs${where}: a hit for ${o.dieDamage ?? 1}. A Rune breaks; a Gem drops a tier after ${Axis.toughness('toughness', 'gem')} hits, an Atom after ${Axis.toughness('toughness', 'atom')} (cracks show how many it has taken).`)
-            : line(ATTACK_COLOR, 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
-        ...strike,
+        line(EVOLVE_COLOR, 'Evolve', `your healthy Rune or Gem${where} one tier up, then it pulses as its new tier.`),
+        line(ATTACK_COLOR, 'Attack', attack),
         ...warp,
         plain(
-            `Pulse: + evolves your pieces; ${o.damage === 'toughness' ? '× hits every piece of theirs it reaches, from any tier: a higher tier knocks a lower one down at once, anything else cracks it' : "× attacks theirs of a lower tier only (a Rune's × does nothing)"}.${o.conduction ? ' Rays pass through your Atoms.' : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`
+            `Pulse: + evolves your healthy pieces and heals your cracked ones; ${cross}.${o.conduction ? ` Rays pass through your ${o.crackedConduct ? '' : 'healthy '}Atoms.` : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`
         ),
-        plain(`Force: ${forceMovers(o)} move it, ${o.attackForce} a ${o.damage === 'toughness' ? 'hit' : 'knock-down'}. ${o.forceTarget} on your side wins (Forcebreak).`),
-        ...pull,
+        plain(`Force: ${forceMovers(o)} move it (${knockText(o)}). ${o.forceTarget} on your side wins (Forcebreak).`),
+        plain(`Pull: ${pullText(o)}${nowText}`),
     ];
-    if (o.atommate) lines.push(plain('Atommate: four of your Atoms in a row, column or long diagonal win.'));
+    if (o.atommate) lines.push(plain(`Atommate: four of your ${o.atommateHealthy ? 'healthy ' : ''}Atoms in a row, column or long diagonal win.`));
     return lines;
 }
 
-/** What moves the Force under these options: "attacks and Pulls", "attacks, Warps and Pulls"… */
+/** What moves the Force under these options: "Breaks, Warps and Pulls", "only Pulls"… */
 function forceMovers(o: Axis.Options): string {
-    const others = [o.warpForce > 0 ? 'Warps' : '', o.pullForce > 0 ? 'Pulls' : ''].filter(Boolean);
-    if (!others.length) return 'only attacks';
-    return others.length === 1 ? `attacks and ${others[0]}` : `attacks, ${others[0]} and ${others[1]}`;
+    const movers = [o.attackForce > 0 ? 'Breaks' : '', o.warpForce > 0 ? 'Warps' : '', o.pull !== 'flat' || o.pullForce > 0 ? 'Pulls' : ''].filter(Boolean);
+    if (!movers.length) return 'nothing';
+    return movers.length === 1 ? `only ${movers[0]}` : `${movers.slice(0, -1).join(', ')} and ${movers.at(-1)}`;
 }
 
 export interface MoveChip {
@@ -174,24 +186,31 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
             }
             case 'Piece Attacked': {
                 // A die's Attack names its square already; a ray's says where it hit.
-                const { cause, position, from, to } = e.payload;
-                const result = to ? `${TIER_NAME[from]} → ${TIER_NAME[to]}` : `the ${TIER_NAME[from]} breaks`;
+                const { cause, position, from, to, cracked } = e.payload;
+                const result = to ? `${TIER_NAME[from]} → ${TIER_NAME[to]}${cracked ? ', still cracked' : ''}` : `the ${TIER_NAME[from]} breaks`;
                 attack(cause === 'direct' ? result.charAt(0).toUpperCase() + result.slice(1) : `Attacks ${coordName(position)} · ${result}`, from !== 'gem');
                 break;
             }
             case 'Piece Cracked': {
-                // A hit short of a knock-down: how many it has taken, of how many.
-                const { cause, position, tier, cracks, toughness } = e.payload;
-                const text = `${TIER_NAME[tier]} cracks · ${cracks} of ${toughness}`;
-                chips.push({ text: cause === 'direct' ? text : `Cracks ${coordName(position)} · ${cracks} of ${toughness}`, color: CRACK_COLOR });
+                // A hit that cracks a healthy piece: the next one breaks it.
+                const { cause, position, tier } = e.payload;
+                chips.push({ text: cause === 'direct' ? `${TIER_NAME[tier]} cracks` : `Cracks ${coordName(position)} · ${TIER_NAME[tier]}`, color: CRACK_COLOR });
                 break;
             }
-            case 'Atom Warped': {
-                const { player: who, face, position } = e.payload;
-                decide(who, `Warps the Atom on ${coordName(position)}`);
+            case 'Piece Healed': {
+                const { position, tier } = e.payload;
+                chips.push({ text: `Heals ${coordName(position)} · ${TIER_NAME[tier]}`, color: HEAL_COLOR });
+                break;
+            }
+            case 'Piece Warped': {
+                const { player: who, face, position, tier } = e.payload;
+                decide(who, `Warps the ${TIER_NAME[tier]} on ${coordName(position)}`);
                 chips.push({ text: `${faceName(face)} die`, color: WARP_COLOR });
                 break;
             }
+            case 'Turn Passed':
+                chips.push({ text: `${sideName(e.payload.player)} has no move and passes`, color: sideColor(e.payload.player) });
+                break;
             case 'Pulse Fired': {
                 // How the rays ran through Atoms.
                 const rays = e.payload.rays ?? [];
@@ -202,8 +221,9 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 break;
             }
             case 'Dice Pulled': {
-                const { player: who, faces, force } = e.payload;
-                decide(who, `Pulls +${force} with ${faces.map(faceName).join(' and ')}`);
+                const { player: who, faces, force, element } = e.payload;
+                const from = element && faces.length === 1 && faces[0] === 'wild' ? ` (${faceName(element)})` : '';
+                decide(who, `Pulls +${force} with ${faces.map(faceName).join(' and ')}${from}`);
                 break;
             }
             case 'Force Moved':
