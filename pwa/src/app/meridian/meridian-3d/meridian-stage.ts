@@ -20,6 +20,7 @@ import type { CellMark } from './world/board-view';
 import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
 import { forceTuning } from './world/force-tuning';
 import { CAST_COLOR, MARK_COLORS } from './world/mark-colors';
+import { setWorldTheme, ThemeId } from './world/theme';
 import { ForceAnchor, Interaction, MeridianWorld, PulseShape, WorldChange } from './world/world';
 
 export interface Banner {
@@ -79,6 +80,8 @@ export class MeridianStage {
     /** Look straight down on the board instead of from the tabletop tilt. */
     readonly topView = input(false);
     readonly muted = input(false);
+    /** The look the table is built in. Fixed for the stage's life: the page builds a new stage to change it. */
+    readonly theme = input<ThemeId>('celestial');
 
     readonly narration = output<string>();
     readonly banner = output<Banner>();
@@ -173,6 +176,7 @@ export class MeridianStage {
         afterNextRender(() => {
             this.zone.runOutsideAngular(() => {
                 try {
+                    setWorldTheme(this.theme());
                     this.world = new MeridianWorld(this.canvas().nativeElement, {
                         busy: b => this.game.busy.set(b),
                         hoverCell: p => this.game.hovered.set(p),

@@ -9,7 +9,9 @@ import { BoardView, CellMark } from './board-view';
 import { effectMark, Mark, markColor, useMark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
-import { CelestialEnvironment } from './environment';
+import { CelestialEnvironment, WorldEnvironment } from './environment';
+import { AbyssEnvironment } from './environment-abyss';
+import { worldTheme } from './theme';
 import { Fx } from './fx';
 import { CELL, cellCenter, computeLayout, Layout, RACK_TOP, RUNE_Y, TILE_TOP } from './layout';
 import { FACE_GLOW } from './piece-textures';
@@ -317,8 +319,8 @@ export class MeridianWorld {
     private readonly ghosts = new Map<string, RuneToken>();
     private readonly markers: THREE.Sprite[] = [];
     private readonly markerTextures = new Map<Mark, THREE.Texture>();
-    /** Sky, platform, distant structures and ambient particles. */
-    private readonly environment = new CelestialEnvironment();
+    /** Everything around the play area, in the theme the world is built in. */
+    private readonly environment: WorldEnvironment = worldTheme().id === 'abyss' ? new AbyssEnvironment() : new CelestialEnvironment();
 
     private layout: Layout = computeLayout(16 / 9);
     private shown: Meridian.State | null = null;
@@ -391,7 +393,8 @@ export class MeridianWorld {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.0;
+        const theme = worldTheme();
+        this.renderer.toneMappingExposure = theme.renderer.exposure;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         const mobile = Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -402,15 +405,17 @@ export class MeridianWorld {
         this.environment.setQuality(this.quality);
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        this.scene.environmentIntensity = 0.45;
+        this.scene.environmentIntensity = theme.renderer.envIntensity;
         this.atoms.setEnvironment(this.scene.environment);
         pmrem.dispose();
 
-        // Lighting: cool navy-violet ambience, one warm golden key that casts the
-        // shadows, a cool violet rim from behind, and a faint warm back light from
-        // the monument behind Dark's side.
-        this.scene.add(new THREE.HemisphereLight('#8290e8', '#120c22', 0.5));
-        this.key = new THREE.DirectionalLight('#ffdcaa', 2.3);
+        // Lighting (celestial): cool navy-violet ambience, one warm golden key that
+        // casts the shadows, a cool violet rim from behind, and a faint warm back
+        // light from the monument behind Dark's side. The station's is cool and
+        // cyan, with amber from behind.
+        const lights = theme.lights;
+        this.scene.add(new THREE.HemisphereLight(lights.sky, lights.ground, lights.ambient));
+        this.key = new THREE.DirectionalLight(lights.key, lights.keyIntensity);
         this.key.position.set(-5, 12, 7);
         this.key.target.position.set(1, 0, 0);
         this.key.castShadow = true;
@@ -419,9 +424,9 @@ export class MeridianWorld {
         this.key.shadow.bias = -0.0004;
         this.key.shadow.normalBias = 0.02;
         this.scene.add(this.key, this.key.target);
-        const rim = new THREE.DirectionalLight('#8a7dff', 0.95);
+        const rim = new THREE.DirectionalLight(lights.rim, lights.rimIntensity);
         rim.position.set(6, 6, -10);
-        const back = new THREE.DirectionalLight('#ffb867', 0.35);
+        const back = new THREE.DirectionalLight(lights.back, lights.backIntensity);
         back.position.set(0, 7, -20);
         this.scene.add(rim, back);
 
@@ -479,7 +484,8 @@ export class MeridianWorld {
         if (this.quality <= 0) return;
         const composer = new EffectComposer(this.renderer);
         composer.addPass(new RenderPass(this.scene, this.camera));
-        const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.5, 0.93);
+        const [strength, radius, threshold] = worldTheme().renderer.bloom;
+        const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), strength, radius, threshold);
         composer.addPass(bloom);
         composer.addPass(new OutputPass());
         this.composer = composer;
@@ -1679,5 +1685,7 @@ export class MeridianWorld {
         this.composer?.dispose();
         this.sound.dispose();
         this.renderer.dispose();
+        // The canvas goes with the stage (a theme change builds a new one): free its context now, not at collection.
+        this.renderer.forceContextLoss();
     }
 }

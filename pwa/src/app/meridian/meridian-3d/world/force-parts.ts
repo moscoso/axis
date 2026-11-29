@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlayerSide } from 'axis-models';
 import { baseStoneMaterial, darkMetalMaterial, goldMaterial, lightMetalMaterial, roundedShape, slab, solid, stoneMaterial } from './board-kit';
 import { drawGlyph } from './textures';
+import { worldTheme } from './theme';
 
 /**
  * Building blocks of the Force track (`force-view.ts`): the obsidian housing
@@ -18,18 +19,32 @@ const TRACK_BASE = 0.12;
 export const housingHalfX = (w: number): number => w + 0.32;
 export const housingHalfZ = (l: number): number => l + 1.02;
 
-let glassFloor: THREE.MeshStandardMaterial | null = null;
 let satinSilver: THREE.MeshStandardMaterial | null = null;
-let channelWall: THREE.MeshStandardMaterial | null = null;
+/** The channel's materials, one pair per theme. */
+const channelMaterials = new Map<string, { floor: THREE.MeshStandardMaterial; wall: THREE.MeshStandardMaterial }>();
 
-/** The channel's floor: black glass that catches the room's reflections. */
+function channel(): { floor: THREE.MeshStandardMaterial; wall: THREE.MeshStandardMaterial } {
+    const theme = worldTheme();
+    let m = channelMaterials.get(theme.id);
+    if (!m) {
+        const glass = theme.table.trackGlass;
+        m = {
+            floor: new THREE.MeshStandardMaterial({ color: glass.color, emissive: glass.emissive, emissiveIntensity: glass.emissiveIntensity, metalness: 0.55, roughness: 0.16, envMapIntensity: 1.6 }),
+            wall: new THREE.MeshStandardMaterial({ color: theme.table.trackWall, metalness: 0.7, roughness: 0.18, envMapIntensity: 1.2 }),
+        };
+        channelMaterials.set(theme.id, m);
+    }
+    return m;
+}
+
+/** The channel's floor: black glass that catches the room's reflections (lit from within in the station). */
 function glassFloorMaterial(): THREE.MeshStandardMaterial {
-    return (glassFloor ??= new THREE.MeshStandardMaterial({ color: '#06070d', metalness: 0.55, roughness: 0.16, envMapIntensity: 1.6 }));
+    return channel().floor;
 }
 
 /** The channel's walls: polished obsidian, darker than the housing. */
 function channelWallMaterial(): THREE.MeshStandardMaterial {
-    return (channelWall ??= new THREE.MeshStandardMaterial({ color: '#0d0e16', metalness: 0.7, roughness: 0.18, envMapIntensity: 1.2 }));
+    return channel().wall;
 }
 
 export interface HousingSize {

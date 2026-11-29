@@ -9,6 +9,7 @@ import { Mark, MARK_COLORS } from './mark-colors';
 import { cellLoops, rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
 import { prepareTerritories, territoryMaps, whenTerritory } from './territory-textures';
 import { Animator, ease } from './tween';
+import { worldTheme } from './theme';
 
 /**
  * How a square is highlighted for the current selection: by the mark of the
@@ -169,7 +170,7 @@ export class BoardView {
         // Lit trim: a fine warm line around the well's lip, and the near emblem's core.
         const trim = new THREE.Mesh(
             ribbonGeometry([rectLoop(0, 0, WELL_HALF, WELL_HALF)], { inset: -0.04, radius: 0.12, halfWidth: 0.035, y: FRAME_TOP + 0.002 }),
-            ribbonMaterial('#ffc46e', 0.42, 0.26, 0.3)
+            ribbonMaterial(worldTheme().table.lip, worldTheme().id === 'abyss' ? 0.55 : 0.42, 0.26, 0.3)
         );
         trim.renderOrder = 3;
         const emblem = new THREE.Mesh(
@@ -180,7 +181,7 @@ export class BoardView {
                 y: FRAME_TOP + 0.01,
                 segments: 1,
             }),
-            ribbonMaterial('#ffd38a', 1.1, 0.4, 0.5)
+            ribbonMaterial(worldTheme().table.emblem, 1.1, 0.4, 0.5)
         );
         emblem.renderOrder = 3;
         this.group.add(trim, emblem);
@@ -225,8 +226,8 @@ export class BoardView {
         ctx.font = '700 84px Orbitron, Oxanium, system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#d9b46c';
-        ctx.shadowColor = '#d9b46c';
+        ctx.fillStyle = worldTheme().table.labels;
+        ctx.shadowColor = worldTheme().table.labels;
         ctx.shadowBlur = 14;
         texts.forEach((t, i) => ctx.fillText(t, cellW * (i + 0.5), cellH / 2 + 4));
         const map = new THREE.CanvasTexture(atlas);

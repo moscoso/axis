@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { brushedRoughness, obsidianMaps } from './board-textures';
+import { brushedRoughness, hullMaps, obsidianMaps } from './board-textures';
+import { worldTheme } from './theme';
 
 /**
  * The board's shared material language: obsidian stone, brushed gold inlay,
  * dark channel metal and the two side metals (pale gold for Light, violet
  * for Dark), plus helpers that extrude beveled stone pieces. The board and the
- * Force track both build from these, so they read as one artifact.
+ * Force track both build from these, so they read as one artifact. In the
+ * Abyss theme the stone is brushed hull steel and the gold is cyan-lit steel.
  *
- * Materials are created once and shared. Stone pieces are extruded, which
+ * Materials are created once per theme and shared. Stone pieces are extruded, which
  * gives them UVs in world units, so the stone texture keeps one scale
  * everywhere.
  */
@@ -15,16 +17,17 @@ import { brushedRoughness, obsidianMaps } from './board-textures';
 /** World units per repeat of the stone texture. */
 const STONE_SPAN = 2.4;
 
-let stone: THREE.MeshStandardMaterial | null = null;
-let stoneDark: THREE.MeshStandardMaterial | null = null;
-let gold: THREE.MeshStandardMaterial | null = null;
-let channel: THREE.MeshStandardMaterial | null = null;
-let lightMetal: THREE.MeshStandardMaterial | null = null;
-let darkMetal: THREE.MeshStandardMaterial | null = null;
-let floor: THREE.MeshStandardMaterial | null = null;
+/** Materials built for each theme, shared by everything built in it. */
+const cache = new Map<string, THREE.MeshStandardMaterial>();
+function cached(name: string, make: () => THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+    const key = worldTheme().id + ':' + name;
+    let m = cache.get(key);
+    if (!m) cache.set(key, (m = make()));
+    return m;
+}
 
 function stoneLike(tone: string, normalScale: number): THREE.MeshStandardMaterial {
-    const maps = obsidianMaps();
+    const maps = worldTheme().table.surface === 'hull' ? hullMaps() : obsidianMaps();
     const repeat = (t: THREE.Texture) => {
         const c = t.clone();
         c.repeat.set(1 / STONE_SPAN, 1 / STONE_SPAN);
@@ -43,67 +46,76 @@ function stoneLike(tone: string, normalScale: number): THREE.MeshStandardMateria
     });
 }
 
-/** Polished obsidian: the foundation, frame and track housings. */
+/** Polished obsidian (or the station's hull steel): the foundation, frame and track housings. */
 export function stoneMaterial(): THREE.MeshStandardMaterial {
-    return (stone ??= stoneLike('#ffffff', 0.7));
+    return cached('stone', () => stoneLike(worldTheme().table.tone, 0.7));
 }
 
 /** A darker, rougher cut of the same stone for bases and plinths. */
 export function baseStoneMaterial(): THREE.MeshStandardMaterial {
-    if (!stoneDark) {
-        stoneDark = stoneLike('#8a8a9a', 0.5);
-        stoneDark.roughness = 1.35;
-    }
-    return stoneDark;
+    return cached('base', () => {
+        const m = stoneLike(worldTheme().table.baseTone, 0.5);
+        m.roughness = 1.35;
+        return m;
+    });
 }
 
-/** Brushed gold for inlays, bands and fittings. */
+/** Brushed gold (or the station's steel) for inlays, bands and fittings. */
 export function goldMaterial(): THREE.MeshStandardMaterial {
-    return (gold ??= new THREE.MeshStandardMaterial({
-        color: '#c99a4e',
-        metalness: 1,
-        roughness: 0.62,
-        roughnessMap: brushedRoughness(),
-        emissive: '#3a2408',
-        emissiveIntensity: 0.35,
-    }));
+    return cached('trim', () => {
+        const t = worldTheme().table.trim;
+        return new THREE.MeshStandardMaterial({
+            color: t.color,
+            metalness: 1,
+            roughness: t.roughness,
+            roughnessMap: brushedRoughness(),
+            emissive: t.emissive,
+            emissiveIntensity: t.emissiveIntensity,
+        });
+    });
 }
 
 /** Dark gunmetal for channel walls, carriages and clamps. */
 export function channelMaterial(): THREE.MeshStandardMaterial {
-    return (channel ??= new THREE.MeshStandardMaterial({
-        color: '#2a2f3e',
-        metalness: 0.9,
-        roughness: 0.62,
-        roughnessMap: brushedRoughness(),
-    }));
+    return cached('channel', () =>
+        new THREE.MeshStandardMaterial({
+            color: worldTheme().table.channel,
+            metalness: 0.9,
+            roughness: 0.62,
+            roughnessMap: brushedRoughness(),
+        })
+    );
 }
 
 /** The channel floor and the board's grout: nearly black, matte. */
 export function floorMaterial(): THREE.MeshStandardMaterial {
-    return (floor ??= new THREE.MeshStandardMaterial({ color: '#05060b', metalness: 0.4, roughness: 0.7 }));
+    return cached('floor', () => new THREE.MeshStandardMaterial({ color: worldTheme().table.floor, metalness: 0.4, roughness: 0.7 }));
 }
 
 /** Light's side: pale polished silver (gold is the table's, and belongs to neither side). */
 export function lightMetalMaterial(): THREE.MeshStandardMaterial {
-    return (lightMetal ??= new THREE.MeshStandardMaterial({
-        color: '#a3a9b3',
-        metalness: 0.9,
-        roughness: 0.4,
-        emissive: '#30343b',
-        emissiveIntensity: 0.3,
-    }));
+    return cached('light', () =>
+        new THREE.MeshStandardMaterial({
+            color: '#a3a9b3',
+            metalness: 0.9,
+            roughness: 0.4,
+            emissive: '#30343b',
+            emissiveIntensity: 0.3,
+        })
+    );
 }
 
 /** Dark's side: deep violet-black metal. */
 export function darkMetalMaterial(): THREE.MeshStandardMaterial {
-    return (darkMetal ??= new THREE.MeshStandardMaterial({
-        color: '#3a2c6e',
-        metalness: 0.85,
-        roughness: 0.32,
-        emissive: '#1c1240',
-        emissiveIntensity: 0.6,
-    }));
+    return cached('dark', () =>
+        new THREE.MeshStandardMaterial({
+            color: '#3a2c6e',
+            metalness: 0.85,
+            roughness: 0.32,
+            emissive: '#1c1240',
+            emissiveIntensity: 0.6,
+        })
+    );
 }
 
 // ─── Geometry ───────────────────────────────────────────────────────────────

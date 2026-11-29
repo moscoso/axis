@@ -78,12 +78,12 @@
     padding: 0;
     border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--el) 50%, transparent);
-    background: rgba(10, 12, 26, 0.84);
+    background: var(--hud-btn);
     color: var(--el);
     font-size: 24px;
     cursor: pointer;
     &:disabled { cursor: default; }
-    &:hover:not(:disabled) { background: color-mix(in srgb, var(--el) 16%, #0a0c1a); }
+    &:hover:not(:disabled) { background: color-mix(in srgb, var(--el) 16%, #{hud.$base}); }
     &:focus-visible { outline: 2px solid hud.$gold; outline-offset: 2px; }
     &.used { opacity: 0.3; }
     &.selected { border-color: hud.$gold; box-shadow: 0 0 0 2px hud.$gold, 0 0 14px color-mix(in srgb, var(--el) 50%, transparent); animation: chosen 2.6s ease-in-out infinite; }

@@ -10,6 +10,34 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Looks: the Abyss theme
+
+- **A second look for the 3D table.** The new theme button in the top bar
+  switches between Celestial (the floating stone platform in space) and
+  Abyss, an observation deck in a deep-sea station. The choice is
+  remembered; `?theme=abyss` in the address opens it directly. Switching
+  mid-game rebuilds the scene around the same position.
+- **The station.** The table stands on a plated steel console with a cyan
+  line around its top and an amber running light beneath. A narrow deck
+  rings it, then a glass floor framed by struts. Sunlight from far above
+  ripples across the console and the deck as moving caustics.
+  - On the deck: an open jellyfish tank, a glass dome of glowing coral and
+    a sonar table with a turning sweep.
+- **The abyss below the glass.** The camera looks down at the table, so the
+  deep is what it sees past the deck.
+  - A sunken city: lit towers ringed with saucer decks, spires and domes on
+    the sea floor, with cyan and amber windows. Its lights fade more slowly
+    than its walls, so they glimmer through the haze.
+  - Shafts of sunlight, schools of fish, a manta gliding under the glass, a
+    whale far below, jellyfish, bubbles and drifting specks.
+  - The city glows brighter as the match nears its end. Big moments send a
+    surge through the station's lights and the city's rims.
+- **The board and HUD follow.** The board's frame and the Force track turn
+  to brushed hull steel with cyan trim; the Force track's channel glows like
+  a lit glass tube. The HUD turns to teal glass with cyan edges and amber
+  accents.
+- **The screenshot tool** takes `--theme abyss`.
+
 ### Playing: the action button
 
 - **One place to commit.** A large action button on the right of the screen

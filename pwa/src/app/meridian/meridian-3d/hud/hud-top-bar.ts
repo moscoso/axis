@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output } from '@angular/core';
 import { MeridianController } from '../../meridian.controller';
 import { ICON } from './hud-text';
+import { THEMES, ThemeId } from '../world/theme';
 
 /** The 3D HUD's header: the AXIS wordmark, cycle, phase and turn, and the page's buttons. */
 @Component({
@@ -35,6 +36,9 @@ import { ICON } from './hud-text';
                 <button type="button" class="btn" title="Top view: look straight down on the board" aria-label="Top view" [attr.aria-pressed]="topView()" (click)="topView.set(!topView())">
                     <span class="material-symbols-outlined" aria-hidden="true">{{ topView() ? 'view_in_ar' : 'grid_view' }}</span><span class="lbl">{{ topView() ? '3D' : 'Top' }}</span>
                 </button>
+                <button type="button" class="btn" [title]="'Theme: ' + themeInfo().name + ' (switch to ' + nextTheme().name + ')'" aria-label="Theme" (click)="theme.set(nextTheme().id)">
+                    <span class="material-symbols-outlined" aria-hidden="true">{{ themeInfo().icon }}</span><span class="lbl">{{ themeInfo().name }}</span>
+                </button>
                 <button type="button" class="btn" title="Fast animations" aria-label="Fast animations" [attr.aria-pressed]="fast()" (click)="fast.set(!fast())">
                     <span class="material-symbols-outlined" aria-hidden="true">fast_forward</span><span class="lbl">Fast</span>
                 </button>
@@ -66,6 +70,10 @@ export class HudTopBar {
     readonly logOpen = model(false);
     readonly soundOn = input(true);
     readonly soundToggle = output<void>();
+    /** The table's look. */
+    readonly theme = model<ThemeId>('celestial');
+    readonly themeInfo = computed(() => THEMES.find(t => t.id === this.theme()) ?? THEMES[0]);
+    readonly nextTheme = computed(() => THEMES[(THEMES.indexOf(this.themeInfo()) + 1) % THEMES.length]);
 
     readonly icon = ICON;
 

@@ -4,6 +4,7 @@
 //   npm run shots                          the core set (builds a dev bundle first)
 //   npm run shots -- --url http://localhost:4200   use a running `ng serve` instead
 //   npm run shots -- --suite full          every state, viewport and view
+//   npm run shots -- --theme abyss         in another of the table's themes
 //   npm run shots -- --viewports phone --states staged
 //   npm run shots:view                     serve the gallery at http://localhost:4420
 //   node tools/screenshots/shots.mjs gallery   rewrite the gallery from the last run
@@ -126,6 +127,8 @@ async function run() {
     const source = { commit: git('rev-parse --short HEAD'), dirty: !!git('status --porcelain -- src ../models/src') };
     const suite = value('suite', 'core');
     const only = { viewports: list('viewports'), views: list('views'), positions: list('positions'), states: list('states') };
+    // The table's look (`celestial`, `abyss`); the page's own default when not given.
+    const theme = value('theme', '');
     const png = flag('png');
     // Evidence: the shots go to evidence/<slug>/before or /after instead of latest/.
     const evidence = value('evidence', null)?.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || null;
@@ -166,7 +169,7 @@ async function run() {
             const context = await browser.newContext({ viewport: { width: VIEWPORTS[viewport].width, height: VIEWPORTS[viewport].height }, ...VIEWPORTS[viewport] });
             const page = await context.newPage();
             page.on('pageerror', e => console.warn(`  page error: ${e.message}`));
-            await page.goto(`${url}/meridian-3d`, { waitUntil: 'load' });
+            await page.goto(`${url}/meridian-3d${theme ? `?theme=${theme}` : ''}`, { waitUntil: 'load' });
             await page.waitForFunction(() => window.ng && document.querySelector('app-meridian-stage'), null, { timeout: 30000 });
             await page.evaluate(inPage, { cmd: 'init' });
 

@@ -441,6 +441,63 @@ function* obsidianBake(): Bake<SurfaceMaps> {
     return yield* surfaceMaps(buf, 1);
 }
 
+let hull: SurfaceMaps | null = null;
+
+/**
+ * The station theme's housing: brushed blue-grey hull steel, its streaks
+ * running one way, with soft mottling and a few bright scuffs.
+ */
+export function hullMaps(): SurfaceMaps {
+    return (hull ??= bakeNow(hullBake()));
+}
+
+function* hullBake(): Bake<SurfaceMaps> {
+    const S = 512;
+    const buf = surfaceBuffers(S);
+    const dark = rgb('#1b262f');
+    const light = rgb('#3a4a56');
+    const scuffTone = rgb('#6d808c');
+    const scuffs = wrappedMask(S, ctx => {
+        ctx.strokeStyle = '#fff';
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 18; i++) {
+            const x = hash3(i, 1, 940) * S;
+            const y = hash3(i, 2, 940) * S;
+            const a = (hash3(i, 3, 940) - 0.5) * 0.5;
+            const len = 14 + hash3(i, 4, 940) * 60;
+            ctx.globalAlpha = 0.2 + hash3(i, 5, 940) * 0.45;
+            ctx.lineWidth = 0.6 + hash3(i, 6, 940) * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+            ctx.stroke();
+        }
+    });
+    const base = new Fbm(4, 71, 3);
+    // Periodic noise read at a multiple of v stays seamless: streaks that run along u.
+    const streaks = new Fbm(8, 73, 2);
+    const fine = new Fbm(64, 79, 1);
+    const G = 128;
+    const n0 = coarse(G, (u, v) => base.sample(u, v));
+    for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+            const i = y * S + x;
+            const u = x / S;
+            const v = y / S;
+            const n = grid(n0, G, u, v);
+            const streak = streaks.sample(u, (v * 24) % 1) * 0.65 + fine.sample(u, (v * 6) % 1) * 0.35;
+            const s = scuffs[i];
+            paint(buf, i, dark, light, smoothstep(0.25, 0.85, n) * 0.55 + streak * 0.3);
+            tint(buf, i, scuffTone, s * 0.4);
+            buf.rough[i] = 0.3 + 0.22 * streak + 0.1 * n - s * 0.08;
+            buf.metal[i] = 0.88;
+            buf.height[i] = streak * 0.003 + n * 0.006 - s * 0.003;
+        }
+        if ((y & 63) === 63) yield;
+    }
+    return yield* surfaceMaps(buf, 1);
+}
+
 let basalt: SurfaceMaps | null = null;
 
 /**

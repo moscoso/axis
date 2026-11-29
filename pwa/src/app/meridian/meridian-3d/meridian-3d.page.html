@@ -1,12 +1,16 @@
-<app-meridian-stage
-    [slot]="slot"
-    [fast]="fast()"
-    [topView]="topView()"
-    [muted]="!soundOn()"
-    (narration)="narration.set($event)"
-    (banner)="showBanner($event)"
-    (failed)="failure.set($event)">
-</app-meridian-stage>
+<!-- A new stage (and world) for each theme: the table is built in its theme. -->
+@for (t of [theme()]; track t) {
+    <app-meridian-stage
+        [slot]="slot"
+        [fast]="fast()"
+        [topView]="topView()"
+        [muted]="!soundOn()"
+        [theme]="t"
+        (narration)="narration.set($event)"
+        (banner)="showBanner($event)"
+        (failed)="failure.set($event)">
+    </app-meridian-stage>
+}
 
 <div class="hud">
     <app-hud-top-bar
@@ -17,7 +21,9 @@
         [soundOn]="soundOn()"
         (soundToggle)="toggleSound()"
         [logOpen]="logOpen()"
-        (logOpenChange)="setLog($event)">
+        (logOpenChange)="setLog($event)"
+        [theme]="theme()"
+        (themeChange)="setTheme($event)">
     </app-hud-top-bar>
 
     @if (game.state()) {

@@ -6,6 +6,7 @@ import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geom
 import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
 import { Animator, ease } from './tween';
+import { worldTheme } from './theme';
 
 /**
  * The canonical die: material slots 0–5 are the faces +X, −X, +Y, −Y, +Z, −Z
@@ -46,7 +47,7 @@ type Place = 'tray' | 'rack';
 /** Everything the dice share: geometry, base materials (one per face, built on first use) and decals. */
 class DiceKit {
     readonly geometry = chamferedCube(DIE, CHAMFER);
-    readonly trim = new THREE.MeshStandardMaterial({ color: '#86683a', metalness: 1, roughness: 0.4 });
+    readonly trim = new THREE.MeshStandardMaterial({ color: worldTheme().dice.trim, metalness: 1, roughness: 0.4 });
     readonly decal = flatPlane();
     readonly poolTexture = poolTexture();
     readonly contact = new THREE.MeshBasicMaterial({
@@ -269,10 +270,10 @@ export class DiceView {
     private relaid = false;
 
     // Furniture materials live as long as the view; geometry is rebuilt per layout.
-    private readonly obsidian = new THREE.MeshPhysicalMaterial({ color: '#0c0d15', metalness: 0.15, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.18 });
-    private readonly gunmetal = new THREE.MeshStandardMaterial({ color: '#3d3f4d', metalness: 1, roughness: 0.3 });
-    private readonly brass = new THREE.MeshStandardMaterial({ color: '#a07c3c', metalness: 1, roughness: 0.3 });
-    private readonly trayInlay = new THREE.MeshStandardMaterial({ color: '#86652e', metalness: 1, roughness: 0.3, emissive: '#ffae4d', emissiveIntensity: 0 });
+    private readonly obsidian = new THREE.MeshPhysicalMaterial({ color: worldTheme().dice.base, metalness: 0.15, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.18 });
+    private readonly gunmetal = new THREE.MeshStandardMaterial({ color: worldTheme().dice.walls, metalness: 1, roughness: 0.3 });
+    private readonly brass = new THREE.MeshStandardMaterial({ color: worldTheme().dice.fittings, metalness: 1, roughness: 0.3 });
+    private readonly trayInlay = new THREE.MeshStandardMaterial({ color: worldTheme().dice.inlay, metalness: 1, roughness: 0.3, emissive: '#ffae4d', emissiveIntensity: 0 });
     private readonly rackInlay: Record<PlayerSide, THREE.MeshStandardMaterial> = {
         light: new THREE.MeshStandardMaterial({ color: '#7f848e', metalness: 1, roughness: 0.3, emissive: RUNE_GLOW.light, emissiveIntensity: 0 }),
         dark: new THREE.MeshStandardMaterial({ color: '#5e5688', metalness: 1, roughness: 0.3, emissive: RUNE_GLOW.dark, emissiveIntensity: 0 }),

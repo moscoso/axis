@@ -7,6 +7,22 @@ import { OrbitalRings, RING_DEFAULTS, RingOptions } from './environment-rings';
 import { EnvContext } from './environment-shared';
 import { SKY_DEFAULTS, SkyDome, SkyOptions } from './environment-sky';
 
+/** What the world needs of its surroundings, whichever theme draws them. */
+export interface WorldEnvironment {
+    readonly group: THREE.Group;
+    readonly background: THREE.Color | THREE.Texture;
+    readonly fog: THREE.Fog | THREE.FogExp2;
+    /** Slow ambient motion. With `reducedMotion` the scene holds still. */
+    tick(dt: number, reducedMotion: boolean): void;
+    /** How close the match is to its end, 0…1. */
+    setProgress(progress: number): void;
+    /** A major event (a claim, a shatter, the win) sends energy through the surroundings. `strength` is 0…1. */
+    surge(color: THREE.ColorRepresentation, strength?: number): void;
+    /** 2 = full, 1 = lighter (phones), 0 = minimal (slow GPUs, no bloom). */
+    setQuality(level: number): void;
+    dispose(): void;
+}
+
 /** Everything about the environment that can be tuned; each part falls back to its defaults. */
 export interface EnvironmentOptions {
     seed?: number;
@@ -51,7 +67,7 @@ export interface EnvironmentOptions {
  * motion is reduced; the fog follows the camera's distance so it never
  * touches the play area.
  */
-export class CelestialEnvironment {
+export class CelestialEnvironment implements WorldEnvironment {
     readonly group = new THREE.Group();
     readonly background: THREE.Color | THREE.Texture;
     readonly fog: THREE.Fog | THREE.FogExp2;

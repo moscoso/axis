@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { PlayerSide } from 'axis-models';
 import { MeridianController } from '../meridian.controller';
 import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
@@ -13,6 +13,7 @@ import { HudMoveSummary } from './hud/hud-move-summary';
 import { summarize } from './hud/hud-text';
 import { HudTopBar } from './hud/hud-top-bar';
 import { Banner, MeridianStage } from './meridian-stage';
+import { initialTheme, storeTheme, ThemeId } from './world/theme';
 
 const SOUND_KEY = 'axis.meridian.sound';
 const LOG_KEY = 'axis.meridian.log';
@@ -84,6 +85,8 @@ export class Meridian3dPage {
     readonly debugOpen = signal(new URLSearchParams(location.search).has('debug'));
     /** The action button's tuning (the debug panel changes it live). */
     readonly button = signal<ActionButtonTuning>({ ...actionButtonTuning.value });
+    /** The table's look (and the HUD's, through `data-theme` on the document): `?theme=` or the last chosen. */
+    readonly theme = signal<ThemeId>(initialTheme());
 
     /**
      * The cards follow the table: Light's rack is always on the near side and
@@ -107,7 +110,11 @@ export class Meridian3dPage {
         if (media.matches) this.logOpen.set(false);
         media.addEventListener('change', update);
         const offButton = actionButtonTuning.subscribe(t => this.button.set({ ...t }));
+        // The HUD's colors follow the theme (dialogs too: they live outside the page).
+        const root = document.documentElement;
+        effect(() => (root.dataset['theme'] = this.theme()));
         inject(DestroyRef).onDestroy(() => {
+            delete root.dataset['theme'];
             offButton();
             media.removeEventListener('change', update);
             clearTimeout(this.bannerTimer);
@@ -141,6 +148,11 @@ export class Meridian3dPage {
     setTopView(top: boolean): void {
         this.topView.set(top);
         store(VIEW_KEY, top ? 'top' : 'tilt');
+    }
+
+    setTheme(theme: ThemeId): void {
+        this.theme.set(theme);
+        storeTheme(theme);
     }
 
     setLog(open: boolean): void {

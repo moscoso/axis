@@ -176,6 +176,7 @@ camera of the Top button.
 | `--views tilt,top` | Only these views |
 | `--positions act-rich,win` | Only positions whose name contains one of these |
 | `--states staged,die` | Only states whose name contains one of these |
+| `--theme abyss` | Shoot the table in another theme (`celestial`, `abyss`) |
 | `--url http://localhost:4200` | Shoot a running dev server instead of building |
 | `--no-build` | Reuse the last build in `pwa/dist/screenshots` |
 | `--evidence <name> --before` or `--after` | Shoot one half of an evidence set |

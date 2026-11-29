@@ -24,7 +24,7 @@ import { MeridianLog } from '../../meridian-log/meridian-log';
         @use '../../meridian-hud' as hud;
 
         :host { display: block; }
-        .log { @include hud.glass(12px); background: rgba(7, 9, 20, 0.8); box-shadow: none; overflow: hidden; }
+        .log { @include hud.glass(12px); background: var(--hud-log); box-shadow: none; overflow: hidden; }
         .head {
             display: flex;
             align-items: center;

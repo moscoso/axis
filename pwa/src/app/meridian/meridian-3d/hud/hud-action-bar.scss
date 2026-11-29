@@ -47,7 +47,7 @@
     white-space: nowrap;
     .material-symbols-outlined { font-size: 15px; }
 }
-.prompt { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.35; color: #f3ecdc; }
+.prompt { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.35; color: hud.$text; }
 .bar:not(.live) .prompt { color: hud.$dim; }
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
@@ -69,7 +69,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
     }
     &[aria-pressed='true'] {
         border-color: var(--el);
-        background: color-mix(in srgb, var(--el) 20%, #0a0c1a);
+        background: color-mix(in srgb, var(--el) 20%, #{hud.$base});
         color: #fff;
         box-shadow: 0 0 14px color-mix(in srgb, var(--el) 35%, transparent);
     }
@@ -83,8 +83,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
     border-color: var(--el);
     color: var(--el);
     &.confirm {
-        border-color: var(--el);
-        background: color-mix(in srgb, var(--el) 24%, #0a0c1a);
+        background: color-mix(in srgb, var(--el) 24%, #{hud.$base});
         color: #fff;
         box-shadow: 0 0 18px color-mix(in srgb, var(--el) 40%, transparent);
         animation: ready 1.8s ease-in-out infinite;
@@ -100,7 +99,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
     .bar { gap: 8px; padding: 9px 10px; border-radius: 14px; }
     // The tag leads the prompt's first line rather than taking a line of its own.
     .head { display: block; text-align: center; line-height: 1.35; }
-    .tag { display: inline-flex; margin-right: 6px; padding: 1px 8px 1px 5px; font-size: 0.6rem; vertical-align: 1px; }
+    .tag { margin-right: 6px; padding: 1px 8px 1px 5px; font-size: 0.6rem; vertical-align: 1px; }
     .prompt { display: inline; font-size: 0.86rem; }
     .controls { gap: 6px; }
     .btn { padding: 0 10px; font-size: 0.74rem; }
@@ -123,7 +122,7 @@ app-hud-face { font-size: 20px; color: var(--el); }
         padding: 0 4px;
         line-height: 16px;
         font-size: 0.6rem;
-        background: #0a0c1a;
+        background: hud.$base;
         border: 1px solid var(--el);
     }
 }
