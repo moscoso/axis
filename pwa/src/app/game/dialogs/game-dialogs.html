@@ -87,6 +87,9 @@
                                 <button type="button" class="btn" (click)="game.joinOnline(code.value)">Join</button>
                             </div>
                             <p class="muted">Or Create table: it opens one on the game server with these rules, and a link to send.</p>
+                            @if (game.online.error(); as error) {
+                                <p class="muted" role="alert">{{ error }}</p>
+                            }
                         }
                         @if (game.setup().mode !== 'local') {
                             <div class="field">
