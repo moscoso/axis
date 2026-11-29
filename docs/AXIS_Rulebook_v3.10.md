@@ -1,7 +1,10 @@
 # AXIS — Rules Draft v3.10
 
+> **Superseded by [v3.11](./AXIS_Rulebook_v3.11.md), Formation & Dominion.**
+> v3.10 is still a preset in the setup, so its games replay.
+>
 > **Build note.** This is the rules source for the engine's `v3.10` preset, the
-> default for new games on `/play` (`/meridian` redirects there). It is
+> default for new games on `/play` (`/meridian` redirects there) until v3.11. It is
 > [v3.9](./AXIS_Rulebook_v3.9.md) with one change:
 >
 > - **A Pull counts dice, not faces.** Every die pulls the Force 1, a Wild

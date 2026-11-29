@@ -11,6 +11,49 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules draft v3.11: Formation & Dominion
+
+The new default rules, explained in full in the
+[v3.11 rulebook](./docs/AXIS_Rulebook_v3.11.md). v3.10 is still a preset, so
+its games replay and the two can be compared.
+
+- **One crack system.** Every piece is healthy or cracked. A hit cracks a
+  healthy piece; any hit on a cracked piece breaks it a tier down, and it stays
+  cracked. A higher tier's pulse breaks a healthy lower piece at once. A crack
+  moves no Force; every Break moves it 1, as before.
+- **Pulses reach every tier.** A Cast Rune's × rays crack enemy pieces, Atoms
+  too, and break cracked ones. Enemy Atoms are no longer walls.
+- **Only + rays heal.** A die can't Evolve your cracked Rune or Gem; a + ray
+  heals it instead of evolving it, and healing never pulses. A cracked Atom
+  stops a ray instead of passing it on. A die on your cracked Atom still Warps it.
+- **Every piece starts as a Rune.** Gem Cast with a pair is an option, off.
+- **Pull counts territory:** one die moves the Force by your pieces on its
+  element less theirs, once a cycle; a Wild uses your best element. Nothing
+  when that's 0 or less. No more Pull with both dice.
+- **The lead alternates** every cycle, whatever the Force.
+- **Only the cycle limit ends a game early,** at 16 cycles (12 to 99). A full
+  board, an empty supply or a deadlock don't anymore.
+- **No Discard:** a player whose dice have no move is passed over for that
+  action, and keeps the dice for later in the cycle.
+- **Strike and Toughness are gone.**
+- **Options for everything in question:** how a die hits, how far × rays
+  reach, whether broken pieces stay cracked, whether + rays heal first,
+  whether cracked Atoms pass rays, which Breaks move the Force, the Pull's
+  count, cap, dice and frequency, Warping any piece, a trailing-side lead, and
+  Atommate with healthy Atoms only. The setup dialog draws every option from
+  one list (`rule-options.ts`), shows each only where it matters, and offers
+  v3.11's playtest variants, A to H, in one tap.
+- **On the board:** cracked pieces show a lightning badge over a glowing
+  fracture; heals flash and clear it; a territory Pull flares the element's
+  squares; the context button and the prompt say how far a die would Pull
+  (a Wild: which element) or why it can't. Playtest records count cracks,
+  heals, passes and the Force from Pulls.
+- **Bot results** (300 games a row, `models/scripts/simulate.cjs`): Atommate
+  wins 26% of games (9% in v3.10) and draws fall from 29 to 16 of 300, but the
+  Force still comes mostly from Breaks (about 21 steps a game, against 5 from
+  Pulls and 5 from Warps). Without combat Force (variant H) Pulls and Warps
+  carry the race and the sides are the most even.
+
 ### Code: each list written once
 
 - **Moves:** `MOVES` (`commands.ts`) is the one list of moves: each command's
