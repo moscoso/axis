@@ -1392,7 +1392,8 @@ export class MeridianWorld {
                 const { player, position, tier, dieId, pairDieId, element, wild } = e.payload;
                 // One die Casts a Rune, a pair a Gem; either pulses as its tier.
                 const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Meridian.faceName(element)) ? 'an' : 'a'} ${Meridian.faceName(element)} pair`;
-                const tone = tier === 'gem' ? ' It pulses: + evolves, × attacks Runes.' : ' It pulses: + evolves.';
+                const tough = this.shown?.options.damage === 'toughness';
+                const tone = tough ? ' It pulses: + evolves, × hits.' : tier === 'gem' ? ' It pulses: + evolves, × attacks Runes.' : ' It pulses: + evolves.';
                 this.callbacks.narrate(
                     `${side(player)} casts a ${tier === 'gem' ? 'Gem' : 'Rune'} on ${Meridian.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Meridian.faceName(element)}.${tone}`
                 );

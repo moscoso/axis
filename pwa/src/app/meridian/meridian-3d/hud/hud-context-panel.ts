@@ -14,7 +14,10 @@ type Mode = 'draft' | 'act' | 'last';
 /** What each move does, in a line, for the move list. */
 const BRIEF: Record<MoveKind, (o: Meridian.Options) => string> = {
     evolve: () => 'One die: your Rune → Gem or Gem → Atom, on its element. Then it pulses.',
-    attack: o => `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
+    attack: o =>
+        o.damage === 'toughness'
+            ? `One die: a hit on their piece, on its element (a Rune breaks; a Gem drops after 2 hits, an Atom after 3). ${o.attackForce} Force a hit.`
+            : `One die: their piece one tier down, on its element (a Rune breaks). ${o.attackForce} Force each.`,
     rune: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
     gem: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
     warp: o => `One die on its element sacrifices your Atom for ${o.warpForce} Force.`,

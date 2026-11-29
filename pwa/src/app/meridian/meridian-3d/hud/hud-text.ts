@@ -88,10 +88,14 @@ export function dieDetail(s: Meridian.State, face: Meridian.Face): DetailLine[] 
         line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It pulses.`),
         ...gem,
         line(EVOLVE_COLOR, 'Evolve', `your Rune or Gem${where} one tier up, then it pulses as its new tier.`),
-        line(ATTACK_COLOR, 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
+        o.damage === 'toughness'
+            ? line(ATTACK_COLOR, 'Attack', `any piece of theirs${where}: a hit for ${o.dieDamage ?? 1}. A Rune breaks; a Gem drops a tier after 2 hits, an Atom after 3 (cracks show how many it has taken).`)
+            : line(ATTACK_COLOR, 'Attack', `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`),
         ...warp,
-        plain(`Pulse: + evolves your pieces; × attacks theirs of a lower tier only (a Rune's × does nothing).${o.conduction ? ' Rays pass through your Atoms.' : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`),
-        plain(`Force: ${forceMovers(o)} move it, ${o.attackForce} a knock-down. ${o.forceTarget} on your side wins (Forcebreak).`),
+        plain(
+            `Pulse: + evolves your pieces; ${o.damage === 'toughness' ? '× hits every piece of theirs it reaches, from any tier: a higher tier knocks a lower one down at once, anything else cracks it' : "× attacks theirs of a lower tier only (a Rune's × does nothing)"}.${o.conduction ? ' Rays pass through your Atoms.' : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`
+        ),
+        plain(`Force: ${forceMovers(o)} move it, ${o.attackForce} a ${o.damage === 'toughness' ? 'hit' : 'knock-down'}. ${o.forceTarget} on your side wins (Forcebreak).`),
         ...pull,
     ];
     if (o.atommate) lines.push(plain('Atommate: four of your Atoms in a row, column or long diagonal win.'));
