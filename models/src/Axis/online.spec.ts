@@ -4,7 +4,7 @@ import { clientTableCommand } from '../Table';
 import { mulberry32 } from '../Utility/rng';
 import { chooseBotAction } from './bot';
 import { replay } from './evolve';
-import { actionOf, commandFor, MOVE_COMMANDS } from './commands';
+import { actionOf, commandFor, MOVES } from './commands';
 import { toEngineEvent } from './events';
 import { AXIS_GAME, Draft, gameCommand, moveCommand, tableOptions } from './online';
 import { applyAction } from './rules';
@@ -92,7 +92,7 @@ describe('AXIS on the Dealer', () => {
 			{ type: 'pull', dieIds: [3] },
 			{ type: 'pull', dieIds: [1, 3] },
 		];
-		expect(new Set(actions.map(a => a.type))).to.have.length(Object.keys(MOVE_COMMANDS).length);
+		expect(new Set(actions.map(a => a.type))).to.have.length(Object.keys(MOVES).length);
 		for (const action of actions) {
 			const wire = JSON.parse(JSON.stringify(commandFor(action)));
 			expect(wire.params).to.not.have.property('type');

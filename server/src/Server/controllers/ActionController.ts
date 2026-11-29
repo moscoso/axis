@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io';
-import { Axis, moveCommand, Table, tableCommand, tableOptions } from 'axis-models';
+import { Axis, isPlayerTableCommand, moveCommand, PlayerTableCommand, Table, tableCommand, tableOptions } from 'axis-models';
 import { GameServer, RoomDealer } from '../GameServer';
 import { Player } from '../identity';
 import { LogErrors } from '../decorator/LogErrors';
@@ -14,6 +14,22 @@ const parseCommand = (command: unknown): WireCommand =>
 export const playerOf = (socket: Socket): Player | undefined => socket.data.player;
 
 export const isSeated = (table: Table, userId: string): boolean => table.seats.some(seat => seat?.user.id === userId);
+
+const onlySeated = (seated: boolean): object | string => (seated ? {} : 'Only a seated player can clear the table.');
+
+/**
+ * How the server fills in each table command players may send: always as the
+ * asking player, never as whoever the params name. The compiler checks every
+ * player table command has its entry; the rest (RecordGame) are refused.
+ */
+const TABLE_PARAMS = {
+	JoinTable: (_sent, player) => ({ user: player }),
+	SelectSide: (sent, player) => ({ userId: player.id, sidePreference: sent.sidePreference }),
+	LeaveTable: (_sent, player) => ({ userId: player.id }),
+	SetOptions: (sent, player) => ({ userId: player.id, options: tableOptions(sent.options) }),
+	VacateTable: (_sent, _player, seated) => onlySeated(seated),
+	CleanTable: (_sent, _player, seated) => onlySeated(seated)
+} satisfies Record<PlayerTableCommand, (sent: any, player: Player, seated: boolean) => object | string>;
 
 /** The side `userId` plays in the current game, if they play in it. */
 const sideOf = (state: Axis.State, userId: string): 'light' | 'dark' | null =>
@@ -64,22 +80,8 @@ export class ActionController {
 
 	/** The params a table command runs with, filled in from the asking player, or why it can't run. */
 	private static tableParams(wire: WireCommand, table: Table, player: Player): object | string {
-		const seated = isSeated(table, player.id);
-		switch (wire?.name) {
-			case 'JoinTable':
-				return { user: player };
-			case 'SelectSide':
-				return { userId: player.id, sidePreference: wire.params?.sidePreference };
-			case 'LeaveTable':
-				return { userId: player.id };
-			case 'SetOptions':
-				return { userId: player.id, options: tableOptions(wire.params?.options) };
-			case 'VacateTable':
-			case 'CleanTable':
-				return seated ? {} : 'Only a seated player can clear the table.';
-			default:
-				return `Clients may not send ${wire?.name}.`;
-		}
+		if (!isPlayerTableCommand(wire?.name)) return `Clients may not send ${wire?.name}.`;
+		return TABLE_PARAMS[wire.name](wire.params ?? {}, player, isSeated(table, player.id));
 	}
 
 	/** Seats a server bot in the table's empty seat, for a seated player who wants one. */

@@ -1,27 +1,48 @@
 import { Action, Position } from './types';
 
+/** A field a move carries: one die, a pair or more of dice, or the square it targets. */
+type MoveField = 'dieId' | 'dieIds' | 'target';
+
+interface MoveSpec {
+	/** The engine action the move makes. */
+	readonly action: Action['type'];
+	/** The fields it carries, besides its name. */
+	readonly fields: readonly MoveField[];
+	/** How many dice a move with `dieIds` takes, at least and at most. */
+	readonly dice?: readonly [number, number];
+}
+
 /**
- * The move commands, one per kind of action: what a player sends to make a
- * move, as `{ name, params }` (`{ name: 'CastRune', params: { dieId, target } }`).
- * This file names them and converts between them and the engine's actions;
- * the commands themselves (online.ts) run on the server. Clients use this
- * one, which needs nothing but the engine's types.
+ * The moves players make, one command each: the one list the rest derives
+ * from (the names on the wire, reading moves back, the server's commands and
+ * which commands players may send). A move travels as
+ * `{ name: 'CastRune', params: { dieId, target } }`. The commands themselves
+ * (online.ts) run on the server; clients use this file, which needs nothing
+ * but the engine's types.
  */
-export const MOVE_COMMANDS = {
-	'draft': 'Draft',
-	'cast-rune': 'CastRune',
-	'cast-gem': 'CastGem',
-	'evolve': 'Evolve',
-	'attack': 'Attack',
-	'strike': 'Strike',
-	'warp': 'Warp',
-	'pull': 'Pull',
-} as const satisfies Record<Action['type'], string>;
+export const MOVES = {
+	Draft: { action: 'draft', fields: ['dieId'] },
+	CastRune: { action: 'cast-rune', fields: ['dieId', 'target'] },
+	CastGem: { action: 'cast-gem', fields: ['dieIds', 'target'], dice: [2, 2] },
+	Evolve: { action: 'evolve', fields: ['dieId', 'target'] },
+	Attack: { action: 'attack', fields: ['dieId', 'target'] },
+	Strike: { action: 'strike', fields: ['dieId', 'target'] },
+	Warp: { action: 'warp', fields: ['dieId', 'target'] },
+	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 2] },
+} as const satisfies Record<string, MoveSpec>;
 
-export type MoveCommandName = (typeof MOVE_COMMANDS)[Action['type']];
+export type MoveCommandName = keyof typeof MOVES;
 
-/** A move command's params: its action without the `type`, which the command's name already says. */
+// Every kind of action has its command: the compiler names any that doesn't.
+type WithoutCommand = Exclude<Action['type'], (typeof MOVES)[MoveCommandName]['action']>;
+const everyActionHasACommand: [WithoutCommand] extends [never] ? true : WithoutCommand = true;
+void everyActionHasACommand;
+
+/** A move's params: its action without the `type`, which the command's name already says. */
 export type MoveParams<T extends Action['type'] = Action['type']> = Omit<Extract<Action, { type: T }>, 'type'>;
+
+/** The params of the move command called `N`. */
+export type MoveParamsOf<N extends MoveCommandName> = MoveParams<(typeof MOVES)[N]['action']>;
 
 /** A move as it travels. */
 export interface MoveCommandData {
@@ -29,41 +50,47 @@ export interface MoveCommandData {
 	params: MoveParams;
 }
 
+/** The command that makes each kind of action. */
+const COMMAND_OF = Object.fromEntries(Object.entries(MOVES).map(([name, move]) => [move.action, name])) as Record<Action['type'], MoveCommandName>;
+
 /** The command that makes `action`, as it travels. */
 export function commandFor(action: Action): MoveCommandData {
 	const { type, ...params } = action;
-	return { name: MOVE_COMMANDS[type], params };
+	return { name: COMMAND_OF[type], params };
 }
 
-const ACTION_TYPE = Object.fromEntries(Object.entries(MOVE_COMMANDS).map(([type, name]) => [name, type])) as Record<MoveCommandName, Action['type']>;
-
-export const isMoveCommand = (name: unknown): name is MoveCommandName => typeof name === 'string' && Object.hasOwn(ACTION_TYPE, name);
+/** Whether `name` is a move: the commands players may send. */
+export const isMoveCommand = (name: unknown): name is MoveCommandName => typeof name === 'string' && Object.hasOwn(MOVES, name);
 
 const isPosition = (v: unknown): v is Position =>
 	!!v && typeof v === 'object' && Number.isInteger((v as Position).row) && Number.isInteger((v as Position).col);
 
+/** How each field is read from what was sent: its value, or null when it doesn't fit. */
+const READ: Record<MoveField, (value: unknown, move: MoveSpec) => unknown> = {
+	dieId: v => (Number.isInteger(v) ? v : null),
+	target: v => (isPosition(v) ? { row: v.row, col: v.col } : null),
+	dieIds: (v, move) => {
+		const [least, most] = move.dice ?? [1, 2];
+		const fits = Array.isArray(v) && v.length >= least && v.length <= most && v.every(d => Number.isInteger(d));
+		return fits ? [...v] : null;
+	},
+};
+
 /**
  * The action a move command makes, from its name and params as received (over
- * the wire, say): only the fields its kind of action has, with the right
- * types. Null for a name that isn't a move or params that don't fit; whether
- * the move is legal is the engine's to say.
+ * the wire, say): only the fields its move carries, with the right types.
+ * Null for a name that isn't a move or params that don't fit; whether the move
+ * is legal is the engine's to say.
  */
 export function actionOf(name: unknown, params: unknown): Action | null {
 	if (!isMoveCommand(name) || !params || typeof params !== 'object') return null;
-	const p = params as Record<string, unknown>;
-	const dieId = Number.isInteger(p['dieId']) ? (p['dieId'] as number) : null;
-	const target = isPosition(p['target']) ? { row: p['target'].row, col: p['target'].col } : null;
-	const dieIds = Array.isArray(p['dieIds']) && p['dieIds'].every(d => Number.isInteger(d)) ? (p['dieIds'] as number[]) : null;
-	const type = ACTION_TYPE[name];
-	switch (type) {
-		case 'draft':
-			return dieId === null ? null : { type, dieId };
-		case 'cast-gem':
-			return dieIds?.length === 2 && target ? { type, dieIds: [dieIds[0], dieIds[1]], target } : null;
-		case 'pull':
-			if (dieIds?.length === 1) return { type, dieIds: [dieIds[0]] };
-			return dieIds?.length === 2 ? { type, dieIds: [dieIds[0], dieIds[1]] } : null;
-		default:
-			return dieId !== null && target ? ({ type, dieId, target } as Action) : null;
+	const move: MoveSpec = MOVES[name];
+	const sent = params as Record<string, unknown>;
+	const action: Record<string, unknown> = { type: move.action };
+	for (const field of move.fields) {
+		const value = READ[field](sent[field], move);
+		if (value === null) return null;
+		action[field] = value;
 	}
+	return action as Action;
 }
