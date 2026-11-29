@@ -15,12 +15,14 @@ import {
     withDefaults,
     writeJson,
 } from './meridian-playtests';
+import { MeridianOnline, ServerEvent } from './meridian-online';
 
-export type Mode = 'bot' | 'local';
+/** Against the bot, pass and play on one screen, or online at a table on the game server. */
+export type Mode = 'bot' | 'local' | 'online';
 
 export interface Setup {
     mode: Mode;
-    /** The human's side when playing the bot. */
+    /** The human's side when playing the bot; online, the side they ask the table for. */
     humanSide: PlayerSide;
     options: Meridian.Options;
 }
@@ -31,10 +33,11 @@ export type Target = Meridian.Action;
 /**
  * How the position changed, for views that animate. `action` carries the
  * engine's events in resolution order; `start` is a new game (its events are
- * the opening roll); `undo` jumps back with nothing to play.
+ * the opening roll); `undo` jumps back with nothing to play. Online, the
+ * server's events arrive as `action` changes without the action itself.
  */
 export type MeridianChange =
-    | { kind: 'action'; from: Meridian.State; to: Meridian.State; action: Meridian.Action; events: Meridian.MeridianEvent[] }
+    | { kind: 'action'; from: Meridian.State; to: Meridian.State; action?: Meridian.Action; events: Meridian.MeridianEvent[] }
     | { kind: 'start'; to: Meridian.State; events: Meridian.MeridianEvent[] }
     | { kind: 'undo'; to: Meridian.State };
 
@@ -68,19 +71,20 @@ const KIND_PICK: Record<MoveKind, string> = {
 function storedSetup(): Setup {
     const saved = readJson<Partial<Setup> | null>(STORAGE.setup, null);
     return {
-        mode: saved?.mode === 'local' ? 'local' : 'bot',
+        mode: saved?.mode === 'local' || saved?.mode === 'online' ? saved.mode : 'bot',
         humanSide: saved?.humanSide === 'dark' ? 'dark' : 'light',
         options: withDefaults(saved?.options),
     };
 }
 
 /**
- * Game flow for a local Meridian game: setup, history and undo, the bot loop,
+ * Game flow for a Meridian game: setup, history and undo, the bot loop,
  * choosing a move (by name, dice or square), its preview and its confirmation.
  * Provide one per page.
  *
- * The engine stays the only authority: every move goes through
- * `Meridian.applyAction`. A view that animates sets `busy` while it plays a
+ * The engine stays the only authority: every local move goes through
+ * `Meridian.applyAction`. Online, moves go to the game server, and its
+ * events, folded with `Meridian.evolve`, build the same history. A view that animates sets `busy` while it plays a
  * change; that blocks human input and holds the bot until it clears.
  */
 @Injectable()
@@ -175,7 +179,41 @@ export class MeridianController {
 
     private readonly listeners = new Set<(change: MeridianChange) => void>();
 
+    // ─── Online ─────────────────────────────────────────────────────────────
+
+    /** The game server, for online play: its events become this controller's history. */
+    readonly online = new MeridianOnline({
+        joined: events => this.onlineJoined(events),
+        update: events => this.onlineUpdate(events),
+        reset: () => this.onlineReset(),
+        refused: () => this.pending.set(false),
+    });
+    /** Online: a move sent to the server and not answered yet. */
+    readonly pending = signal(false);
+    /** Online, at a table whose game hasn't started: the lobby shows. */
+    readonly lobbyOpen = computed(() => this.setup().mode === 'online' && !!this.online.room() && !this.state() && !this.setupOpen());
+
     // ─── Whose move ─────────────────────────────────────────────────────────
+
+    /** The side this screen plays: yours against the bot, your seat online, none in pass and play. */
+    readonly mySide = computed<PlayerSide | null>(() => {
+        const { mode, humanSide } = this.setup();
+        if (mode === 'bot') return humanSide;
+        if (mode !== 'online') return null;
+        const players = this.state()?.players;
+        const me = this.online.me()?.id;
+        if (!players || !me) return null;
+        return players.light === me ? 'light' : players.dark === me ? 'dark' : null;
+    });
+
+    /** Who plays `side`, for tags: "You", "Bot", the other player's name online, or nothing in pass and play. */
+    playerLabel(side: PlayerSide): string {
+        const { mode } = this.setup();
+        if (mode === 'local') return '';
+        if (side === this.mySide()) return 'You';
+        if (mode === 'bot') return 'Bot';
+        return this.online.nameOf(this.state()?.players?.[side]) ?? '';
+    }
 
     readonly isBotTurn = computed(() => {
         const s = this.state();
@@ -183,10 +221,20 @@ export class MeridianController {
         return !!s && s.phase !== 'game-over' && mode === 'bot' && s.turn !== humanSide;
     });
 
+    /** Online: the other player is to move (or we only watch), or our move is on its way. */
+    readonly waiting = computed(() => {
+        const s = this.state();
+        if (this.setup().mode !== 'online' || !s || s.phase === 'game-over') return false;
+        return this.pending() || s.turn !== this.mySide();
+    });
+
     readonly canAct = computed(() => {
         const s = this.state();
-        return !!s && s.phase !== 'game-over' && !this.isBotTurn() && !this.busy();
+        return !!s && s.phase !== 'game-over' && !this.isBotTurn() && !this.waiting() && !this.busy();
     });
+
+    /** Undo is for games on this screen; an online game's moves are the server's. */
+    readonly canUndo = computed(() => this.setup().mode !== 'online' && this.history().length > 1);
 
     readonly legal = computed(() => {
         const s = this.state();
@@ -544,8 +592,10 @@ export class MeridianController {
         const s = this.state();
         if (!s) return '';
         if (s.phase === 'game-over') return this.resultText();
-        const who = this.setup().mode === 'bot' && !this.isBotTurn() ? 'You' : Meridian.sideName(s.turn);
+        const who = s.turn === this.mySide() ? 'You' : Meridian.sideName(s.turn);
         if (this.isBotTurn()) return `${Meridian.sideName(s.turn)} (bot) is thinking…`;
+        if (this.pending()) return 'Sending your move…';
+        if (this.waiting()) return `Waiting for ${this.playerLabel(s.turn) || Meridian.sideName(s.turn)} (${Meridian.sideName(s.turn)})…`;
         if (s.phase === 'draft') return this.draftPrompt(s, who);
         return this.actPrompt(s, who);
     });
@@ -789,7 +839,7 @@ export class MeridianController {
 
     undo(): void {
         const h = this.history();
-        if (h.length <= 1) return;
+        if (!this.canUndo()) return;
         let i = h.length - 2;
         const { mode, humanSide } = this.setup();
         if (mode === 'bot') while (i > 0 && h[i].turn !== humanSide) i--;
@@ -838,8 +888,14 @@ export class MeridianController {
     });
 
     start(): void {
-        const seed = Math.floor(Math.random() * 2 ** 31);
         const { options, mode, humanSide } = this.setup();
+        if (mode === 'online') {
+            // The server deals once someone takes the other seat; the lobby shows until then.
+            this.leaveGame();
+            void this.online.create(options, humanSide);
+            return;
+        }
+        const seed = Math.floor(Math.random() * 2 ** 31);
         const first = Meridian.createGame(seed, options);
         const playedAt = new Date().toISOString();
         this.game = { id: `${playedAt}-${seed}`, playedAt, rules: this.activeRules(), options, seed, mode, humanSide: mode === 'bot' ? humanSide : null };
@@ -850,6 +906,77 @@ export class MeridianController {
         this.victoryDismissed.set(false);
         this.clearSelection();
         this.emit({ kind: 'start', to: first, events: first.lastEvents });
+    }
+
+    /** The same players again: a new local game, or a new deal at the online table. */
+    rematch(): void {
+        if (this.setup().mode === 'online') this.online.restart();
+        else this.start();
+    }
+
+    /** Joins an online table by its code (an invite link's), taking a free seat. */
+    joinOnline(code: string): void {
+        this.setMode('online');
+        this.leaveGame();
+        void this.online.join(code);
+    }
+
+    /** Leaves the online table, back to the setup. */
+    leaveOnline(): void {
+        this.online.leave();
+        this.leaveGame();
+        this.setupOpen.set(true);
+    }
+
+    /** Drops the game on screen (to wait for an online one). */
+    private leaveGame(): void {
+        this.game = null;
+        this.history.set([]);
+        this.actions.set([]);
+        this.pending.set(false);
+        this.victoryDismissed.set(false);
+        this.clearSelection();
+    }
+
+    /** Caught up with a table: its game so far, shown as it stands (nothing to animate). */
+    private onlineJoined(events: ServerEvent[]): void {
+        this.setupOpen.set(false);
+        this.leaveGame();
+        if (!events.length) return;
+        const s = Meridian.replay(events.map(Meridian.toEngineEvent));
+        this.history.set([s]);
+        this.emit({ kind: 'start', to: s, events: [] });
+    }
+
+    /** New events from the table: a new game's opening, or the next steps of this one, played like local moves. */
+    private onlineUpdate(events: ServerEvent[]): void {
+        const engine = events.map(Meridian.toEngineEvent);
+        if (engine[0].type === 'Game Started') {
+            const first = this.fold(Meridian.emptyState(), engine);
+            this.leaveGame();
+            this.history.set([first]);
+            this.setupOpen.set(false);
+            this.emit({ kind: 'start', to: first, events: first.lastEvents });
+            return;
+        }
+        const from = this.state();
+        if (!from) return;
+        const to = this.fold(from, engine);
+        this.history.update(h => [...h, to]);
+        this.pending.set(false);
+        this.clearSelection();
+        this.emit({ kind: 'action', from, to, events: to.lastEvents });
+    }
+
+    /** The table was cleared: back to its lobby. */
+    private onlineReset(): void {
+        this.leaveGame();
+    }
+
+    /** `state` after `events`, with them as its latest events (as `applyAction` leaves them). */
+    private fold(state: Meridian.State, events: Meridian.MeridianEvent[]): Meridian.State {
+        const s = events.reduce(Meridian.evolve, { ...state, lastEvents: [], lastEffects: [] });
+        return { ...s, lastEffects: Meridian.effectsOf(s.lastEvents) };
     }
 
     // ─── Rule sets and playtests ────────────────────────────────────────────
@@ -960,6 +1087,14 @@ export class MeridianController {
     private commit(action: Meridian.Action): void {
         const s = this.state();
         if (!s) return;
+        if (this.setup().mode === 'online') {
+            // The server decides; its events come back as the move.
+            if (this.pending()) return;
+            this.pending.set(true);
+            this.online.act(action);
+            this.clearSelection();
+            return;
+        }
         let next: Meridian.State;
         try {
             next = Meridian.applyAction(s, action);

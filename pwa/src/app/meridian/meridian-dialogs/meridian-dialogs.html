@@ -66,9 +66,29 @@
                             <div class="seg">
                                 <button type="button" [class.on]="game.setup().mode === 'bot'" (click)="game.setMode('bot')">Bot</button>
                                 <button type="button" [class.on]="game.setup().mode === 'local'" (click)="game.setMode('local')">Pass and play</button>
+                                <button type="button" [class.on]="game.setup().mode === 'online'" (click)="game.setMode('online')">Online</button>
                             </div>
                         </div>
-                        @if (game.setup().mode === 'bot') {
+                        @if (game.setup().mode === 'online') {
+                            <div class="field">
+                                <span class="label">Your name</span>
+                                <input
+                                    class="text"
+                                    type="text"
+                                    maxlength="24"
+                                    placeholder="Player"
+                                    aria-label="Your name"
+                                    [value]="game.online.name()"
+                                    (change)="game.online.setName($any($event.target).value)" />
+                            </div>
+                            <div class="field">
+                                <span class="label">Join a table</span>
+                                <input #code class="text" type="text" maxlength="8" placeholder="Code" aria-label="Table code" (keydown.enter)="game.joinOnline(code.value)" />
+                                <button type="button" class="btn" (click)="game.joinOnline(code.value)">Join</button>
+                            </div>
+                            <p class="muted">Or Create table: it opens one on the game server with these rules, and a link to send.</p>
+                        }
+                        @if (game.setup().mode !== 'local') {
                             <div class="field">
                                 <span class="label">You play</span>
                                 <div class="seg">
@@ -242,7 +262,7 @@
             <div class="row">
                 <app-launch-bar>
                     <button type="button" class="btn" barStart (click)="game.playtestsOpen.set(true)">Playtests ({{ game.playtests().length }})</button>
-                    <button type="button" appJewel (click)="game.start()">Start</button>
+                    <button type="button" appJewel (click)="game.start()">{{ game.setup().mode === 'online' ? 'Create table' : 'Start' }}</button>
                     @if (game.state()) {
                         <button type="button" class="btn" barEnd (click)="game.setupOpen.set(false)">Cancel</button>
                     }
@@ -332,8 +352,12 @@
             <div class="row">
                 <app-launch-bar>
                     <button type="button" class="btn" barStart (click)="game.victoryDismissed.set(true)">View board</button>
-                    <button type="button" appJewel (click)="game.start()">Rematch</button>
-                    <button type="button" class="btn" barEnd (click)="game.setupOpen.set(true)">Change setup</button>
+                    <button type="button" appJewel (click)="game.rematch()">Rematch</button>
+                    @if (game.setup().mode === 'online') {
+                        <button type="button" class="btn" barEnd (click)="game.leaveOnline()">Leave table</button>
+                    } @else {
+                        <button type="button" class="btn" barEnd (click)="game.setupOpen.set(true)">Change setup</button>
+                    }
                 </app-launch-bar>
             </div>
         </div>

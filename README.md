@@ -40,6 +40,8 @@ animates the engine's domain events (`State.lastEvents`, see
 `models/src/Meridian/events.ts`), and the engine stays the only authority.
 There is no 2D fallback: without WebGL the page says so.
 
+To play online, run the game server too (`npm run develop:server`): **Online** in the New game screen opens a table and gives you a link for the other player. How it works is in [docs/meridian-online.md](./docs/meridian-online.md).
+
 What changed, and when, is in [CHANGELOG.md](./CHANGELOG.md).
 
 To review the board's UI, `npm run shots` screenshots it in every state worth

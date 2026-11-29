@@ -19,8 +19,8 @@ import { MeridianController } from '../meridian.controller';
                     <span class="sigil material-symbols-outlined" aria-hidden="true">{{ icon[side()] }}</span>
                     <div class="who">
                         <h2>{{ game.sideName(side()) }}</h2>
-                        @if (game.setup().mode === 'bot') {
-                            <span class="tag">{{ side() === game.setup().humanSide ? 'You' : 'Bot' }}</span>
+                        @if (game.playerLabel(side()); as who) {
+                            <span class="tag">{{ who }}</span>
                         }
                         @if (s.lead === side()) {
                             <span class="tag lead" title="Leads this cycle">Lead</span>

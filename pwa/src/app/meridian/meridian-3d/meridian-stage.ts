@@ -238,10 +238,10 @@ export class MeridianStage {
         });
         effect(() => {
             const muted = this.muted();
-            const { mode, humanSide } = this.game.setup();
+            const mine = this.game.mySide();
             if (!this.ready()) return;
             this.world?.setMuted(muted);
-            this.world?.setPerspective(mode === 'bot' ? humanSide : null);
+            this.world?.setPerspective(mine);
         });
 
         effect(() => {

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { PlayerSide } from 'axis-models';
 import { MeridianController } from '../meridian.controller';
 import { MeridianDialogs } from '../meridian-dialogs/meridian-dialogs';
+import { MeridianLobby } from '../meridian-dialogs/meridian-lobby';
 import { MeridianPlayerPanel } from '../meridian-player-panel/meridian-player-panel';
 import { HudActionBar } from './hud/hud-action-bar';
 import { HudContextPanel } from './hud/hud-context-panel';
@@ -46,6 +47,7 @@ const store = (key: string, value: string): void => {
     imports: [
         MeridianStage,
         MeridianDialogs,
+        MeridianLobby,
         MeridianPlayerPanel,
         HudTopBar,
         HudActionBar,
@@ -113,7 +115,11 @@ export class Meridian3dPage {
         // The HUD's colors follow the theme (dialogs too: they live outside the page).
         const root = document.documentElement;
         effect(() => (root.dataset['theme'] = this.theme()));
+        // An invite link (?room=CODE) joins that table and takes its free seat.
+        const room = new URLSearchParams(location.search).get('room');
+        if (room) this.game.joinOnline(room);
         inject(DestroyRef).onDestroy(() => {
+            this.game.online.dispose();
             delete root.dataset['theme'];
             offButton();
             media.removeEventListener('change', update);

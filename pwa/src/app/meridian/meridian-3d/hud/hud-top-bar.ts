@@ -48,7 +48,7 @@ import { THEMES, ThemeId } from '../world/theme';
                 <button type="button" class="btn" title="Game log" aria-label="Game log" [attr.aria-pressed]="logOpen()" (click)="logOpen.set(!logOpen())">
                     <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span><span class="lbl">Log</span>
                 </button>
-                <button type="button" class="btn" title="Undo" aria-label="Undo" [disabled]="game.history().length <= 1" (click)="game.undo()">
+                <button type="button" class="btn" title="Undo" aria-label="Undo" [disabled]="!game.canUndo()" (click)="game.undo()">
                     <span class="material-symbols-outlined" aria-hidden="true">undo</span><span class="lbl">Undo</span>
                 </button>
                 <button type="button" class="btn" title="Rules" aria-label="Rules" (click)="game.rulesOpen.set(true)">
@@ -83,10 +83,9 @@ export class HudTopBar {
         return phase === 'draft' ? 'Draft' : phase === 'act' ? 'Act' : phase === 'game-over' ? 'Game over' : '';
     });
 
-    /** Against the bot: whether the side to move is you or the bot. */
+    /** Who is to move: you, the bot or the other player (nothing in pass and play). */
     readonly turnWho = computed(() => {
         const s = this.game.state();
-        const { mode, humanSide } = this.game.setup();
-        return !s || mode !== 'bot' ? '' : s.turn === humanSide ? 'You' : 'Bot';
+        return s ? this.game.playerLabel(s.turn) : '';
     });
 }

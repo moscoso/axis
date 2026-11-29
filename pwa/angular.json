@@ -71,7 +71,8 @@
           "builder": "@angular/build:dev-server",
           "options": {
             "prebundle": false,
-            "allowedHosts": [".ngrok-free.app", ".ngrok.app", ".ngrok.io"]
+            "allowedHosts": [".ngrok-free.app", ".ngrok.app", ".ngrok.io"],
+            "proxyConfig": "proxy.conf.json"
           },
           "configurations": {
             "production": {

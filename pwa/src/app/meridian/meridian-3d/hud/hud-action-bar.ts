@@ -135,13 +135,13 @@ export class HudActionBar {
         return !s || s.phase === 'game-over' || this.game.busy() ? null : s.turn;
     });
 
-    /** Who acts: "Light · You", "Dark · Bot", or just the side in pass and play. */
+    /** Who acts: "Light · You", "Dark · Bot", "Dark · Bo" online, or just the side in pass and play. */
     readonly barTag = computed(() => {
         const side = this.barSide();
         if (!side) return null;
-        const { mode, humanSide } = this.game.setup();
         const name = this.game.sideName(side);
-        return mode === 'bot' ? `${name} · ${side === humanSide ? 'You' : 'Bot'}` : name;
+        const who = this.game.playerLabel(side);
+        return who ? `${name} · ${who}` : name;
     });
 
     /** The prompt without its "You:" or "Light:" lead-in, since the tag already says who. */
@@ -149,6 +149,7 @@ export class HudActionBar {
         const text = this.prompt();
         if (!this.barSide()) return text;
         if (this.game.isBotTurn()) return 'Thinking…';
+        if (this.game.waiting()) return text;
         const rest = text.replace(/^(You|Light|Dark): /, '');
         return rest.charAt(0).toUpperCase() + rest.slice(1);
     });

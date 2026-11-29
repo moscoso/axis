@@ -10,6 +10,29 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Playing online
+
+- **Online play.** Choose **Online** in the New game screen and **Create
+  table**: the game server opens a table with your rules and gives you a link
+  (or its four-letter code) to send. Whoever opens it takes the free seat, and
+  the game starts. **Play the server bot** fills the seat with the bot
+  instead. Run the game server (`npm run develop:server`) next to the PWA;
+  the dev server forwards the game connection, so an ngrok tunnel to it lets a
+  phone play online too.
+- No account needed: each browser keeps a secret, and the server makes your
+  player id from it. You can only move for your own seat, and only seated
+  players can clear the table or start a new game.
+- Both screens play the server's events through the same engine as local play,
+  so moves animate the same way. Undo is off online.
+- Each player's card and the action bar show who plays which side (You, Bot,
+  or the other player's name).
+- The game server keeps the dice seed to itself: clients could have worked out
+  every future roll from it.
+- Sides follow the players' choices: one player asking for a side now gets it
+  (before, only opposite choices were honoured).
+- How it works: [docs/meridian-online.md](docs/meridian-online.md), which
+  replaces the old event-sourcing plan.
+
 ### Removed: the v18 game
 
 - **The earlier AXIS game is gone:** v18, dice and chains on a 6×6 board. Its
