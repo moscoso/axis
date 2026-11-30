@@ -36,8 +36,8 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options,
  *   element, less theirs (`pull`), once a cycle (`pullLimit`).
  * - The Force wins at once at ±`forceTarget` (Forcebreak), and so do four of
  *   a side's Atoms in a line (Atommate, with `atommate`). Otherwise the most
- *   Atoms wins at the cycle limit (with `earlyEndings`, also when a supply
- *   runs out, the board fills, or nobody could ever act again).
+ *   Atoms wins at the cycle limit (with `earlyEndings`, also when the board
+ *   fills, or nobody could ever act again).
  */
 
 /** An action that uses dice on the board. */
@@ -61,13 +61,21 @@ const ANY_FACE: Face[] = ['fire', 'water', 'earth', 'air', 'wild'];
 const MAX_STEPS = 3;
 
 /** Each tier's rank: a higher rank's × breaks a healthy lower one at once. */
-export const RANK: Record<Tier, number> = { rune: 1, gem: 2, atom: 3 };
+export const RANK: Record<Tier, number> = { rune: 1, gem: 2, core: 3, atom: 4 };
 
-/** The tier an Evolve lifts a Rune or a Gem to. */
-const TIER_UP: Record<'rune' | 'gem', 'gem' | 'atom'> = { rune: 'gem', gem: 'atom' };
+/** The tier an Evolve lifts a piece to: Rune → Spar → Core → Atom (with three tiers a Spar → Atom). None above an Atom. */
+export function tierUp(options: Pick<Options, 'tiers'>, tier: Tier): Tier | null {
+	if (tier === 'rune') return 'gem';
+	if (tier === 'gem') return options.tiers === 4 ? 'core' : 'atom';
+	return tier === 'core' ? 'atom' : null;
+}
 
-/** The tier a Break knocks a piece down to; a Rune has none, so it is gone. */
-const TIER_DOWN: Record<Tier, 'gem' | 'rune' | null> = { atom: 'gem', gem: 'rune', rune: null };
+/** The tier a Break knocks a piece down to: Atom → Core → Spar → Rune (with three tiers an Atom → Spar). A Rune has none, so it is gone. */
+export function tierDown(options: Pick<Options, 'tiers'>, tier: Tier): Tier | null {
+	if (tier === 'atom') return options.tiers === 4 ? 'core' : 'gem';
+	if (tier === 'core') return 'gem';
+	return tier === 'gem' ? 'rune' : null;
+}
 
 export const isEmptySquare = (cell: Cell): boolean => !cell.piece;
 
@@ -91,7 +99,7 @@ export function atommateOf(state: State, side: PlayerSide): Position[] | null {
 
 /** Each side's pieces on the board, by tier. */
 export function pieceCount(state: State): Record<PlayerSide, Record<Tier, number>> {
-	const count = { light: { rune: 0, gem: 0, atom: 0 }, dark: { rune: 0, gem: 0, atom: 0 } };
+	const count = { light: { rune: 0, gem: 0, core: 0, atom: 0 }, dark: { rune: 0, gem: 0, core: 0, atom: 0 } };
 	for (const cell of state.board.flat()) if (cell.piece) count[cell.piece.owner][cell.piece.tier]++;
 	return count;
 }
@@ -126,7 +134,7 @@ export const canWarp = (state: Pick<State, 'options'>, player: PlayerSide, cell:
 	state.options.warpForce > 0 && cell.piece?.owner === player && (cell.piece.tier === 'atom' || state.options.warpAnyTier);
 
 /** How far Warping a piece of `tier` pulls the Force: an Atom `warpForce`; with `warpAnyTier` a Gem 2 and a Rune 1. */
-export const warpForceOf = (options: Pick<Options, 'warpForce'>, tier: Tier): number => (tier === 'atom' ? options.warpForce : tier === 'gem' ? 2 : 1);
+export const warpForceOf = (options: Pick<Options, 'warpForce'>, tier: Tier): number => (tier === 'atom' ? options.warpForce : RANK[tier]);
 
 /**
  * The element two dice Nuke on as doubles: two identical elemental dice,
@@ -227,19 +235,21 @@ export const nukeForceOf = (state: State, player: PlayerSide, position: Position
 
 /**
  * What a hit does to `piece`: a die's (`by` null) or a pulse's of tier `by`.
- * A cracked piece breaks, whatever hits it. A healthy one breaks when a
- * higher tier's pulse hits it, or a die with `dieAttack: 'break'`; anything
- * else cracks it.
+ * Without cracks (v3.10, v3.13) every hit breaks. With them, a cracked
+ * piece breaks, whatever hits it; a healthy one breaks when a higher tier's
+ * pulse hits it, or a die with `dieAttack: 'break'`; anything else cracks it.
  */
-export function hitOutcome(options: Pick<Options, 'dieAttack'>, by: Tier | null, piece: Pick<Piece, 'tier' | 'cracked'>): 'crack' | 'break' {
-	if (piece.cracked) return 'break';
+export function hitOutcome(options: Pick<Options, 'dieAttack' | 'cracks'>, by: Tier | null, piece: Pick<Piece, 'tier' | 'cracked'>): 'crack' | 'break' {
+	if (!options.cracks || piece.cracked) return 'break';
 	if (by === null) return options.dieAttack === 'break' ? 'break' : 'crack';
 	return RANK[by] > RANK[piece.tier] ? 'break' : 'crack';
 }
 
-/** Whether a pulse of tier `by` can hit an enemy piece of tier `target`: any tier, or (`pulseReach: 'lower'`) only a lower one. */
-export const pulseReaches = (options: Pick<Options, 'pulseReach'>, by: Tier, target: Tier): boolean =>
-	options.pulseReach !== 'lower' || RANK[by] > RANK[target];
+/** Whether a pulse of tier `by` can hit an enemy piece of tier `target`: any tier, its own tier or lower (`equal`), or only a lower one (`lower`). */
+export function pulseReaches(options: Pick<Options, 'pulseReach'>, by: Tier, target: Tier): boolean {
+	if (options.pulseReach === 'lower') return RANK[by] > RANK[target];
+	return options.pulseReach !== 'equal' || RANK[by] >= RANK[target];
+}
 
 /**
  * What a pair of dice fits: an element (two of it, or it and a Wild), `any`
@@ -255,18 +265,13 @@ export function pairOf(a: Face, b: Face): Element | 'any' | null {
 /** Whether a pair that fits `pair` can be used on `cell` (its square's element, or any square for two Wilds). */
 export const pairFits = (pair: Element | 'any' | null, cell: Cell): boolean => pair !== null && (pair === 'any' || cell.element === pair);
 
-/** Whether `player` can Cast: no supply (`supply: 0`) never runs out. */
-export const hasSupply = (state: State, player: PlayerSide): boolean => state.options.supply === 0 || state.supply[player] > 0;
-
 /** Every board action `player` could take with `dice` (a Gem needs both of them). Pulls are added by `playsFor`. */
 export function diceActions(state: State, player: PlayerSide, dice: Die[]): DiceAction[] {
 	const out: DiceAction[] = [];
 	const cells = state.board.flat();
 	for (const die of dice) {
-		if (hasSupply(state, player)) {
-			for (const cell of cells) {
-				if (isEmptySquare(cell) && castFits(state, die.face, cell)) out.push({ type: 'cast-rune', dieId: die.id, target: cell.position });
-			}
+		for (const cell of cells) {
+			if (isEmptySquare(cell) && castFits(state, die.face, cell)) out.push({ type: 'cast-rune', dieId: die.id, target: cell.position });
 		}
 		for (const cell of cells) {
 			const use = dieUse(player, die.face, cell);
@@ -300,7 +305,7 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 		if (pair) {
 			for (const cell of cells) {
 				const fits = pairFits(pair, cell);
-				if (hasSupply(state, player) && isEmptySquare(cell) && (fits || !state.options.castOnElement)) {
+				if (isEmptySquare(cell) && (fits || !state.options.castOnElement)) {
 					out.push({ type: 'cast-gem', dieIds, target: cell.position });
 				}
 			}
@@ -316,7 +321,6 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 		case 'cast-rune': {
 			const die = own(action.dieId);
 			if (!die) return 'You do not hold that die.';
-			if (!hasSupply(state, player)) return 'Your supply is empty.';
 			const cell = cellAt(state, action.target);
 			if (!cell || !isEmptySquare(cell)) return 'That square is not empty.';
 			return castFits(state, die.face, cell) ? null : `A ${faceName(die.face)} die can only Cast on ${faceName(die.face)} squares.`;
@@ -327,7 +331,6 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			if (!a || !b || a.id === b.id) return 'A Gem needs both of your dice.';
 			const pair = pairOf(a.face, b.face);
 			if (!pair) return 'A Gem needs a pair: two of an element, one with a Wild, or two Wilds.';
-			if (!hasSupply(state, player)) return 'Your supply is empty.';
 			const cell = cellAt(state, action.target);
 			if (!cell || !isEmptySquare(cell)) return 'Cast a Gem on an empty square.';
 			if (!state.options.castOnElement) return null;
@@ -439,11 +442,11 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			return;
 		}
 		case 'evolve': {
-			// Your healthy Rune or Gem rises a tier, then pulses as its new tier.
+			// Your healthy piece below an Atom rises a tier, then pulses as its new tier.
 			const die = dieById(s, action.dieId);
-			const tier = cell.piece!.tier as 'rune' | 'gem';
+			const tier = cell.piece!.tier;
 			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'evolve', tier });
-			emit(s, 'Piece Evolved', { player, position, to: TIER_UP[tier], cause: 'direct' });
+			emit(s, 'Piece Evolved', { player, position, to: tierUp(s.options, tier) as Exclude<Tier, 'rune'>, cause: 'direct' });
 			firePulse(s, player, position);
 			return;
 		}
@@ -526,7 +529,7 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 	for (const { cell, use } of hits.values()) {
 		const position = { ...cell.position };
 		const { tier: from } = cell.piece!;
-		if (use === 'evolve') emit(s, 'Piece Evolved', { player, position, to: TIER_UP[from as 'rune' | 'gem'], cause: 'pulse' });
+		if (use === 'evolve') emit(s, 'Piece Evolved', { player, position, to: tierUp(s.options, from) as Exclude<Tier, 'rune'>, cause: 'pulse' });
 		else if (use === 'heal') emit(s, 'Piece Healed', { player, position, tier: from, cause: 'pulse' });
 		else if (hit(s, player, cell, tier, 'pulse')) breaks++;
 	}
@@ -534,10 +537,16 @@ export function firePulse(s: State, player: PlayerSide, source: Position): void 
 	if (breaks > 0 && s.options.knockForce === 'per-pulse') moveForce(s, player, s.options.attackForce, source, 'attack');
 }
 
-/** What a + ray does to its own side's piece: evolve a healthy Rune or Gem, or heal a cracked piece (with `healFirst`; a cracked Atom is always healed). */
-function plusEffect(options: Pick<Options, 'healFirst'>, piece: Piece): 'evolve' | 'heal' | null {
+/**
+ * What a pulse of tier `by`'s + ray does to its own side's piece: evolve a
+ * healthy piece below an Atom (with `plusReach: 'lower'`, only one below
+ * `by`), or heal a cracked piece (with `healFirst`; a cracked Atom is
+ * always healed).
+ */
+function plusEffect(options: Pick<Options, 'healFirst' | 'plusReach'>, piece: Piece, by: Tier): 'evolve' | 'heal' | null {
 	if (piece.cracked) return options.healFirst || piece.tier === 'atom' ? 'heal' : 'evolve';
-	return piece.tier === 'atom' ? null : 'evolve';
+	if (piece.tier === 'atom') return null;
+	return options.plusReach === 'lower' && RANK[piece.tier] >= RANK[by] ? null : 'evolve';
 }
 
 /**
@@ -583,7 +592,7 @@ function tracePulse(s: State, player: PlayerSide, source: Position, opts: { cros
 		const target = cell.piece;
 		path.push(p);
 		let use: 'evolve' | 'heal' | 'attack' | null = null;
-		if (target?.owner === player) use = orthogonal ? plusEffect(s.options, target) : null;
+		if (target?.owner === player) use = orthogonal ? plusEffect(s.options, target, tier) : null;
 		else if (target && !orthogonal && pulseReaches(s.options, tier, target.tier)) use = 'attack';
 		let end: PulseRay['end'];
 		if (!target) end = 'empty';
@@ -615,7 +624,7 @@ function hit(s: State, player: PlayerSide, cell: Cell, by: Tier | null, cause: E
 		emit(s, 'Piece Cracked', { player, owner, position, tier, cause });
 		return false;
 	}
-	const to = TIER_DOWN[tier];
+	const to = tierDown(s.options, tier) as Exclude<Tier, 'atom'> | null;
 	const stays = !!to && !!cracked && s.options.cracksPersist;
 	emit(s, 'Piece Attacked', { player, owner, position, from: tier, to, cause, ...(stays ? { cracked: true } : {}) });
 	const { knockForce } = s.options;
@@ -699,7 +708,6 @@ export function canEverAct(state: State, side: PlayerSide): boolean {
 /** Why the game ends at the end of this cycle, or null to play on. */
 export function endingOf(s: State): Ending | null {
 	const early = s.options.earlyEndings;
-	if (early && s.options.supply > 0 && (s.supply.light <= 0 || s.supply.dark <= 0)) return 'supply';
 	if (early && s.board.flat().every(c => !isEmptySquare(c))) return 'full-board';
 	if (s.cycle >= s.options.cycleCap) return 'cycle-cap';
 	if (early && !canEverAct(s, 'light') && !canEverAct(s, 'dark')) return 'deadlock';

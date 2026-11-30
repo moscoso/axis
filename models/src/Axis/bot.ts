@@ -25,10 +25,10 @@ export function evaluate(state: State, me: PlayerSide): number {
 		5 * force +
 		(force === target - 1 ? 8 : 0) -
 		(force === 1 - target ? 8 : 0) +
+		5.5 * (pieces[me].core - pieces[them].core) +
 		2.5 * (pieces[me].gem - pieces[them].gem) +
 		(pieces[me].rune - pieces[them].rune) +
-		0.4 * (state.supply[me] - state.supply[them]) -
-		exposure(state, me) +
+		-		exposure(state, me) +
 		exposure(state, them) +
 		1.5 * (gemSetups(state, me) - gemSetups(state, them)) +
 		(state.options.atommate ? lineThreat(state, me) - 1.3 * lineThreat(state, them) : 0) -
@@ -72,7 +72,7 @@ function nukeOutlook(state: State, side: PlayerSide): number {
 }
 
 /** What the next knock-down of a tier costs, in `evaluate`'s terms. */
-const DROP_VALUE: Record<Tier, number> = { atom: 9.5, gem: 1.5, rune: 1 };
+const DROP_VALUE: Record<Tier, number> = { atom: 9.5, core: 3, gem: 1.5, rune: 1 };
 
 /** What `side`'s cracked pieces stand to lose: half their next knock-down each, since any hit now breaks them. */
 function crackLoss(state: State, side: PlayerSide): number {

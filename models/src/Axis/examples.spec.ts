@@ -49,10 +49,13 @@ describe('AXIS rule examples', () => {
 
 	it('tells when another setup changes a rule: the example no longer holds there', () => {
 		expect(under('pulse-conduction', { conduction: false }).holds).to.equal(false);
-		expect(under('attack-break', { attackForce: 2 }).holds).to.equal(false);
-		expect(under('attack-crack', { dieAttack: 'break' }).holds).to.equal(false);
+		expect(under('attack-tier', { attackForce: 2 }).holds).to.equal(false);
+		expect(under('attack-tier', { cracks: true, dieAttack: 'crack' }).holds).to.equal(false);
+		expect(under('evolve-spar', { tiers: 3 }).holds).to.equal(false);
+		expect(under('attack-atom', { tiers: 3 }).holds).to.equal(false);
 		expect(under('pulse-rune-cross', { pulseReach: 'lower' }).holds).to.equal(false);
-		expect(under('pulse-cracked-atom', { crackedConduct: true }).holds).to.equal(false);
+		expect(under('pulse-cross', { pulseReach: 'any' }).holds).to.equal(false);
+		expect(under('pulse-plus-cast', { plusReach: 'lower' }).holds).to.equal(false);
 		expect(under('pull', { pull: 'population' }).holds).to.equal(false);
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		// A move the setup takes away is not legal at all.

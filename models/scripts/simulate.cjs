@@ -1,6 +1,6 @@
 // Bot-versus-bot games under each rule set, with the numbers the rulebooks report.
 // Usage (after `npm run build` in models):
-//   node models/scripts/simulate.cjs [games per row] [--rows all|nuke|pulse] [--json out.json]
+//   node models/scripts/simulate.cjs [games per row] [--rows all|nuke|pulse|tiers] [--json out.json]
 const { Axis } = require('../dist');
 
 const args = process.argv.slice(2);
@@ -30,14 +30,27 @@ const PULSE_ROWS = [
 	[`${draft} one-die Nuke, no Atom Pulse (before)`, { ...current, nukeDice: 'single', nukeWild: false, atomPulse: false }],
 	[`${draft} one-die Nuke and Atom Pulse`, { ...current, nukeDice: 'single', nukeWild: false }],
 ];
+/** Four Tiers against v3.12, and each of its pulse rules undone. */
+const TIER_ROWS = [
+	[`${draft} (Four Tiers)`, current],
+	[`${draft} + rays lift lower tiers only`, { ...current, plusReach: 'lower' }],
+	[`${draft} one-die Nuke`, { ...current, nukeDice: 'single', nukeWild: false }],
+	[`${draft} cycle limit 20`, { ...current, cycleCap: 20 }],
+	[`${draft} × rays reach any tier`, { ...current, pulseReach: 'any' }],
+	[`${draft} three tiers, no cracks`, { ...current, tiers: 3 }],
+	['v3.12', Axis.PRESETS['v3.12']],
+];
 const ROWS =
-	only === 'nuke'
+	only === 'tiers'
+		? TIER_ROWS
+		: only === 'nuke'
 		? NUKE_ROWS
 		: only === 'pulse'
 		? PULSE_ROWS
 		: [
 				['v3.10', Axis.PRESETS['v3.10']],
 				['v3.11', Axis.PRESETS['v3.11']],
+				['v3.12', Axis.PRESETS['v3.12']],
 				...Object.entries(Axis.VARIANTS).map(([name, change]) => [`${draft} ${name}`, { ...current, ...change }]),
 				[`${draft} Force to win 8`, { ...current, forceTarget: 8 }],
 				[`${draft} Force to win 10`, { ...current, forceTarget: 10 }],
@@ -115,7 +128,7 @@ function tally(name, options) {
 		atomsMade: 0, atomsDowngraded: 0, runesLost: 0, multiPulses: 0, largestPulse: 0, conducted: 0, passes: 0, warps: 0,
 		comebacks: 0, firstLeadWins: 0, atomsAtEnd: 0,
 		nukes: 0, nukeForce: 0, maxNuke: 0, nukeChances: 0, nukeDenials: 0, finishers: 0, midgame: 0,
-		rejected: 0, rejectGap: 0, rejections: {}, atomPulses: 0, shifts: 0, shiftMates: 0, shiftsAcross: 0, strongChances: 0, strongNukes: 0, shiftChances: 0,
+		rejected: 0, rejectGap: 0, rejections: {}, atomPulses: 0, coresMade: 0, shifts: 0, shiftMates: 0, shiftsAcross: 0, strongChances: 0, strongNukes: 0, shiftChances: 0,
 	};
 	for (let seed = 0; seed < GAMES; seed++) {
 		const { s, events, m } = playOne(seed, options, t);
@@ -184,6 +197,7 @@ function tally(name, options) {
 				case 'Piece Evolved':
 					t[p.cause === 'direct' ? 'evolvesByDie' : 'evolvesByRay']++;
 					if (p.to === 'atom') t.atomsMade++;
+					if (p.to === 'core') t.coresMade++;
 					break;
 				case 'Turn Passed':
 					t.passes++;
@@ -252,7 +266,7 @@ table(
 	results.map(t => [t.rules, per(t.atomPulses, t.games), per(t.pulls, t.games), t.pulls ? (t.pullForce / t.pulls).toFixed(2) : '–', per(t.blockedPulls, t.games), `${per(t.forceByPull, t.games)} / ${per(t.forceByWarp, t.games)} / ${per(t.forceByNuke, t.games)} / ${per(t.forceByCombat, t.games)}`, per(t.warps, t.games), per(t.passes, t.games)])
 );
 table(
-	['Rules', 'Die attacks', 'Cracks (die / pulse)', 'Breaks (die / pulse)', 'Heals', 'Evolves (die / ray)', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target pulses', 'Largest pulse', 'Rays conducted', 'Atoms at end'],
-	results.map(t => [t.rules, per(t.dieAttacks, t.games), `${per(t.dieCracks, t.games)} / ${per(t.pulseCracks, t.games)}`, `${per(t.dieBreaks, t.games)} / ${per(t.pulseBreaks, t.games)}`, per(t.heals, t.games), `${per(t.evolvesByDie, t.games)} / ${per(t.evolvesByRay, t.games)}`, per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiPulses, t.games), t.largestPulse, per(t.conducted, t.games), per(t.atomsAtEnd, t.games)])
+	['Rules', 'Die attacks', 'Cracks (die / pulse)', 'Breaks (die / pulse)', 'Heals', 'Evolves (die / ray)', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target pulses', 'Largest pulse', 'Rays conducted', 'Atoms at end'],
+	results.map(t => [t.rules, per(t.dieAttacks, t.games), `${per(t.dieCracks, t.games)} / ${per(t.pulseCracks, t.games)}`, `${per(t.dieBreaks, t.games)} / ${per(t.pulseBreaks, t.games)}`, per(t.heals, t.games), `${per(t.evolvesByDie, t.games)} / ${per(t.evolvesByRay, t.games)}`, per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiPulses, t.games), t.largestPulse, per(t.conducted, t.games), per(t.atomsAtEnd, t.games)])
 );
 if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify(results, null, 2));

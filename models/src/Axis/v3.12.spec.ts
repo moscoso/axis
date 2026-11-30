@@ -5,7 +5,7 @@ import { chooseBotAction } from './bot';
 import { GameEventOf, GameEventType } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
-import { applyAction, actOrder, createGame, legalActions, validateAction } from './rules';
+import { applyAction, actOrder, createGame as newGame, legalActions, validateAction } from './rules';
 import { Action, Element, Face, Options, Position, PRESETS, State, Tier, VARIANTS } from './types';
 
 /**
@@ -36,6 +36,9 @@ const types = (s: State) => s.lastEvents.map(e => e.type);
  * these tests were written for (it cracks what it drains) unless the options
  * say otherwise; v3.12's default (one die, nothing cracked) has its own.
  */
+/** A v3.12 game, whatever the current draft. */
+const createGame = (seed: number, options: Partial<Options> = {}): State => newGame(seed, { ...PRESETS['v3.12'], ...options });
+
 const lightTwo = (a: Face, b: Face, pieces: Piece[] = [], options: Partial<Options> = {}, force = 0): State => {
 	const s = createGame(1, { startAtoms: 'none', firstLead: 'light', nukeDice: 'doubles', nukeCracks: true, nukeWild: false, ...options });
 	for (const cell of s.board.flat()) Object.assign(cell, { element: MAP[cell.position.row][cell.position.col], piece: null });
@@ -88,18 +91,6 @@ describe('AXIS v3.12: Nuke', () => {
 		expect(g.phase).to.not.equal('draft');
 	});
 
-	it('has no supply: Casts never run out, and the count never moves (supply 9 brings it back)', () => {
-		const none = lightOne('fire', [], { supply: 0 });
-		none.supply = { light: 0, dark: 0 };
-		const fire = none.board.flat().find(c => c.element === 'fire' && !c.piece)!;
-		const cast = applyAction(none, { type: 'cast-rune', dieId: 0, target: fire.position });
-		expect(cast.board[fire.position.row][fire.position.col].piece).to.deep.include({ owner: 'light', tier: 'rune' });
-		expect(cast.supply).to.deep.equal({ light: 0, dark: 0 });
-		const capped = lightOne('fire', [], { supply: 9 });
-		capped.supply = { light: 0, dark: 9 };
-		expect(() => applyAction(capped, { type: 'cast-rune', dieId: 0, target: fire.position })).to.throw(/supply/);
-	});
-
 	it('pulls a flat 1 with a Wild, wherever the board stands; its best element with wildPull best', () => {
 		const water: Piece[] = [['C1', 'light', 'rune'], ['D1', 'light', 'atom'], ['C2', 'light', 'gem']];
 		expect(applyAction(lightOne('wild', water, { wildPull: 'one' }), { type: 'pull', dieIds: [0] }).force).to.equal(1);
@@ -110,12 +101,12 @@ describe('AXIS v3.12: Nuke', () => {
 
 	it('is the default: v3.11 with the Nuke instead of Warp (a pair of its element, nothing cracked), Atom Pulse, Shift, and Forcebreak at 9', () => {
 		expect(createGame(1).options).to.deep.equal(PRESETS['v3.12']);
-		expect(PRESETS['v3.12']).to.include({ wildPull: 'one', supply: 0, atomPulse: true });
+		expect(PRESETS['v3.12']).to.include({ wildPull: 'one', atomPulse: true });
 		expect(PRESETS['v3.12']).to.include({ nuke: true, nukeStrength: 'formation', nukeDice: 'doubles', nukeWild: true, nukeCracks: false, shift: true, warpForce: 0, forceTarget: 9 });
 		const s = applyAction(lightOne('fire', reactor, { nukeDice: 'single', nukeCracks: false }), nukeWith('B2', 0));
 		expect(s.force).to.equal(5);
 		expect(piece(s, 'B1')).to.deep.equal({ owner: 'light', tier: 'rune' });
-		expect({ ...PRESETS['v3.12'], nuke: false, warpForce: 3, forceTarget: 8, shift: false, nukeCracks: true, nukeWild: false, atomPulse: false, wildPull: 'best', supply: 9 }).to.deep.equal({ ...PRESETS['v3.11'], nuke: false });
+		expect({ ...PRESETS['v3.12'], nuke: false, warpForce: 3, forceTarget: 8, shift: false, nukeCracks: true, nukeWild: false, atomPulse: false, wildPull: 'best' }).to.deep.equal({ ...PRESETS['v3.11'], nuke: false });
 	});
 
 	describe('Atom Pulse', () => {

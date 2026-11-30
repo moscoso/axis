@@ -69,11 +69,10 @@ const gem = (name: string): Action => ({ type: 'cast-gem', dieIds: [0, 2], targe
 
 describe('AXIS', () => {
 	describe('setup', () => {
-		it('deals four squares of each element, 9 Runes and an Atom each, Light leading cycle 1, and element and Wild dice', () => {
+		it('deals four squares of each element, an Atom each, Light leading cycle 1, and element and Wild dice', () => {
 			const s = createGame(1);
 			expect(s.options).to.deep.equal(PRESETS['v3.10']);
 			for (const element of ELEMENTS) expect(s.board.flat().filter(c => c.element === element)).to.have.length(4);
-			expect(s.supply).to.deep.equal({ light: 9, dark: 9 });
 			expect(s.board.flat().filter(c => c.piece).map(c => c.piece!.owner).sort()).to.deep.equal(['dark', 'light']);
 			const leads = new Set<PlayerSide>();
 			for (let seed = 0; seed < 20; seed++) {
@@ -138,7 +137,6 @@ describe('AXIS', () => {
 		it("Casts a Rune with one die on its own element's squares, and a Wild anywhere", () => {
 			const s = applyAction(lightWith('fire'), castOn('A1'));
 			expect(piece(s, 'A1')).to.deep.equal({ owner: 'light', tier: 'rune' });
-			expect(s.supply.light).to.equal(8);
 			const water = lightWith('water');
 			expect(legalActions(water).filter(a => a.type === 'cast-rune').map(a => (a.type === 'cast-rune' ? coordName(a.target) : ''))).to.have.members(['C1', 'D1', 'C2', 'D2'].map(sq));
 			expect(validateAction(water, castOn('A1'))).to.match(/only Cast on Water squares/);
@@ -166,7 +164,6 @@ describe('AXIS', () => {
 			const s = applyAction(lightPair('fire', 'wild', pieces), gem('B2'));
 			expect(piece(s, 'B2')).to.deep.equal({ owner: 'light', tier: 'gem' });
 			expect(only(s, 'Piece Cast')[0]).to.include({ dieId: 0, pairDieId: 2, element: 'fire', tier: 'gem' });
-			expect(s.supply.light).to.equal(8);
 			expect(only(s, 'Pulse Fired')[0].tier).to.equal('gem');
 			expect(piece(s, 'C2')!.tier).to.equal('gem', '+ evolves your Rune');
 			expect(piece(s, 'C3')).to.equal(null, '× breaks their Rune');
@@ -454,35 +451,33 @@ describe('AXIS', () => {
 
 	describe('the end', () => {
 		/** Dark's last action of a cycle (a Wild Cast on D4). */
-		const endOfRound = (pieces: Piece[] = [], options: Partial<Options> = {}, supply = { light: 5, dark: 5 }, cycle = 1) => {
-			const s = position({
+		const endOfRound = (pieces: Piece[] = [], options: Partial<Options> = {}, cycle = 1) => {
+			return position({
 				step: 3,
 				dice: [{ ...SPENT, owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, { face: 'wild', owner: 'dark' }],
 				pieces,
 				options: { atommate: false, ...options },
 				cycle,
 			});
-			s.supply = { ...supply };
-			return s;
 		};
 		const placeD4 = castOn('D4', 3);
 
-		it('ends on Atoms when a supply is empty at the end of the cycle; ties are draws whatever the Force', () => {
-			const won = endOfRound([['A1', 'light', 'atom'], ['B1', 'light', 'atom'], ['C1', 'dark', 'atom']], {}, { light: 0, dark: 4 });
+		it('ends on Atoms when the last cycle ends; ties are draws whatever the Force', () => {
+			const won = endOfRound([['A1', 'light', 'atom'], ['B1', 'light', 'atom'], ['C1', 'dark', 'atom']], {}, 12);
 			won.force = -3;
 			const end = applyAction(won, placeD4);
 			expect(end).to.include({ winner: 'light', winReason: 'atoms' });
-			expect(only(end, 'Game Ended')[0]).to.include({ ending: 'supply' });
+			expect(only(end, 'Game Ended')[0]).to.include({ ending: 'cycle-cap' });
 			expect(only(end, 'Game Ended')[0].atoms).to.deep.equal({ light: 2, dark: 1 });
 			expect(types(end).slice(-2)).to.deep.equal(['Cycle Ended', 'Game Ended']);
-			const tie = endOfRound([['A1', 'light', 'atom'], ['C1', 'dark', 'atom']], {}, { light: 0, dark: 4 });
+			const tie = endOfRound([['A1', 'light', 'atom'], ['C1', 'dark', 'atom']], {}, 12);
 			tie.force = 3;
 			expect(applyAction(tie, placeD4).winner).to.equal('draw');
 		});
 
 		it('ends after the cycle cap and on a full board, each only when set', () => {
-			expect(only(applyAction(endOfRound([], {}, undefined, 12), placeD4), 'Game Ended')[0]).to.include({ ending: 'cycle-cap' });
-			expect(applyAction(endOfRound([], { cycleCap: 0 }, undefined, 12), placeD4).cycle).to.equal(13);
+			expect(only(applyAction(endOfRound([], {}, 12), placeD4), 'Game Ended')[0]).to.include({ ending: 'cycle-cap' });
+			expect(applyAction(endOfRound([], { cycleCap: 0 }, 12), placeD4).cycle).to.equal(13);
 			const names = ['A1', 'B1', 'C1', 'D1', 'A2', 'B2', 'C2', 'D2', 'A3', 'B3', 'C3', 'D3', 'A4', 'B4', 'C4'];
 			const atoms = names.map((name, i): Piece => [name, i % 2 ? 'dark' : 'light', 'atom']);
 			expect(only(applyAction(endOfRound(atoms), placeD4), 'Game Ended')[0]).to.include({ ending: 'full-board' });
@@ -490,10 +485,9 @@ describe('AXIS', () => {
 		});
 
 		it('knows when a side could never act again', () => {
+			// A board full of Light's Atoms: nothing to Cast on, Evolve or Attack; only a Warp.
 			const s = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }] });
-			s.supply.light = 0;
-			expect(canEverAct(s, 'light')).to.equal(false);
-			s.board[0][0].piece = { owner: 'light', tier: 'atom' };
+			for (const row of s.board) for (const cell of row) cell.piece = { owner: 'light', tier: 'atom' };
 			expect(canEverAct(s, 'light')).to.equal(true, 'a Warp');
 			expect(canEverAct({ ...s, options: { ...s.options, warpForce: 0 } }, 'light')).to.equal(false);
 		});

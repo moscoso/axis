@@ -123,10 +123,10 @@ export const DIE_USE_VERB: Record<DieUse, string> = {
 	pulse: 'pulses the Atom on',
 };
 
-const TIER_NAME: Record<Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
+/** Each tier's name as players read it: the second tier is the Spar (the Gem before v3.13). */
+export const TIER_NAME: Record<Tier, string> = { rune: 'Rune', gem: 'Spar', core: 'Core', atom: 'Atom' };
 
 const ENDING_TEXT: Record<Ending, string> = {
-	'supply': 'a supply ran out',
 	'full-board': 'the board is full',
 	'cycle-cap': 'the last cycle is over',
 	'deadlock': 'no one can act',

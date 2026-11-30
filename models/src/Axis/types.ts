@@ -18,10 +18,14 @@ export const FACES: Face[] = ['fire', 'water', 'earth', 'air', 'wild', 'wild'];
 
 export const isElement = (face: Face): face is Element => (ELEMENTS as Face[]).includes(face);
 
-/** A piece's tier: a Rune is the lowest, a Gem the middle and an Atom the highest. */
-export type Tier = 'rune' | 'gem' | 'atom';
+/**
+ * A piece's tier, lowest to highest: Rune, Spar (`gem`, the Gem before
+ * v3.13), Core and Atom. With three tiers (`tiers: 3`, before v3.13) there
+ * is no Core: a Spar grows straight into an Atom.
+ */
+export type Tier = 'rune' | 'gem' | 'core' | 'atom';
 /** The tiers from lowest to highest. */
-export const TIERS: Tier[] = ['rune', 'gem', 'atom'];
+export const TIERS: Tier[] = ['rune', 'gem', 'core', 'atom'];
 
 export interface Piece {
 	owner: PlayerSide;
@@ -66,14 +70,12 @@ export type DraftOrder = 'alternate' | 'snake';
  */
 export type WinReason = 'forcebreak' | 'atommate' | 'atoms';
 /** What ended a game decided by Atoms. */
-export type Ending = 'supply' | 'cycle-cap' | 'full-board' | 'deadlock';
+export type Ending = 'cycle-cap' | 'full-board' | 'deadlock';
 
 /** Playtest knobs from the rulebook's open decisions. */
 export interface Options {
 	/** Forcebreak: the Force reaching this on your side wins. The track ends there. */
 	forceTarget: number;
-	/** Runes per player: each Cast takes one, and an empty supply Casts no more. 0: no supply (v3.12), Casts are unlimited. */
-	supply: number;
 	layout: Layout;
 	/**
 	 * alternate: draft lead, other, lead, other, then act in the reverse order.
@@ -159,13 +161,23 @@ export interface Options {
 	shiftDice: 'element-wild' | 'wilds' | 'pair';
 	/** A Shift can also swap the piece with your piece beside it. */
 	shiftSwap: boolean;
+	/** How many tiers a piece climbs: 4 (v3.13: Rune, Spar, Core, Atom) or 3 (no Core). */
+	tiers: 3 | 4;
 	/**
-	 * Which enemy pieces a pulse's × rays reach: `any` tier (an equal or
-	 * higher tier is cracked, a lower one breaks), or only `lower` tiers than
-	 * the pulser's, which break (v3.10: a Rune's × reaches nothing, and enemy
-	 * Atoms are walls).
+	 * A hit on a healthy piece can crack it (v3.11, v3.12: the next hit
+	 * breaks it, and a + ray heals it). Off, every hit knocks a piece down a
+	 * tier at once (v3.10, v3.13).
 	 */
-	pulseReach: 'any' | 'lower';
+	cracks: boolean;
+	/**
+	 * Which enemy pieces a pulse's × rays reach: `any` tier (with cracks, an
+	 * equal or higher tier is cracked and a lower one breaks), the pulser's
+	 * tier or lower (`equal`, v3.13), or only `lower` tiers than the
+	 * pulser's (v3.10: a Rune's × reaches nothing, and enemy Atoms are walls).
+	 */
+	pulseReach: 'any' | 'equal' | 'lower';
+	/** Which of your pieces a pulse's + rays lift a tier: `any` below an Atom, or only those `lower` than the pulser. */
+	plusReach: 'any' | 'lower';
 	/** A die on an enemy piece: `crack` cracks a healthy piece and breaks a cracked one; `break` breaks it at once (v3.10). */
 	dieAttack: 'crack' | 'break';
 	/** A cracked piece that breaks stays cracked on its new tier (a cracked Rune that breaks is gone). */
@@ -186,7 +198,7 @@ export interface Options {
 	wrapPulses: boolean;
 	/** The game ends after this many cycles, `CYCLE_CAP.min` to `CYCLE_CAP.max`. */
 	cycleCap: number;
-	/** v3.10: the game also ends at the end of a cycle when a supply is out, the board is full, or nobody could ever use a die on the board again. */
+	/** v3.10: the game also ends at the end of a cycle when the board is full, or nobody could ever use a die on the board again. */
 	earlyEndings: boolean;
 	/** Who leads each cycle: `alternate`; the side the Force favors (`force`); or the side it is against (`trailing`). An even Force alternates. */
 	leadRule: 'force' | 'alternate' | 'trailing';
@@ -206,14 +218,13 @@ export const CYCLE_CAP = { min: 12, max: 99 } as const;
  * die's element against theirs (once a cycle), the lead alternates, and only
  * the cycle limit ends a game early. `v3.10` is the draft before it: pulses
  * reach only lower tiers, a pair Casts a Gem, any die Pulls 1 (both at once
- * for 2), the Force favors the lead, and a full board, an empty supply or a
- * deadlock end the game. Earlier drafts live in git history (tag
+ * for 2), the Force favors the lead, and a full board or a deadlock end the
+ * game. (There is no supply of Runes in any preset now.) Earlier drafts live in git history (tag
  * `meridian-all-presets` for the oldest).
  */
-export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
+const DRAFTS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
 	'v3.12': {
 		forceTarget: 9,
-		supply: 0,
 		layout: 'random',
 		draftOrder: 'snake',
 		attackForce: 1,
@@ -244,7 +255,10 @@ export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
 		shift: true,
 		shiftDice: 'element-wild',
 		shiftSwap: false,
+		tiers: 3,
+		cracks: true,
 		pulseReach: 'any',
+		plusReach: 'any',
 		dieAttack: 'crack',
 		cracksPersist: true,
 		healFirst: true,
@@ -259,7 +273,6 @@ export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
 	},
 	'v3.11': {
 		forceTarget: 8,
-		supply: 9,
 		layout: 'random',
 		draftOrder: 'snake',
 		attackForce: 1,
@@ -290,7 +303,10 @@ export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
 		shift: false,
 		shiftDice: 'element-wild',
 		shiftSwap: false,
+		tiers: 3,
+		cracks: true,
 		pulseReach: 'any',
+		plusReach: 'any',
 		dieAttack: 'crack',
 		cracksPersist: true,
 		healFirst: true,
@@ -305,7 +321,6 @@ export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
 	},
 	'v3.10': {
 		forceTarget: 8,
-		supply: 9,
 		layout: 'random',
 		draftOrder: 'snake',
 		attackForce: 1,
@@ -336,7 +351,10 @@ export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
 		shift: false,
 		shiftDice: 'element-wild',
 		shiftSwap: false,
+		tiers: 3,
+		cracks: false,
 		pulseReach: 'lower',
+		plusReach: 'any',
 		dieAttack: 'break',
 		cracksPersist: true,
 		healFirst: true,
@@ -351,8 +369,20 @@ export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
 	},
 };
 
+/**
+ * Named rule sets, newest first. `v3.13` (Four Tiers) is the current draft
+ * and the default: v3.12 with four tiers (Rune, Spar, Core, Atom) and no
+ * cracks. Every hit knocks a piece down a tier (a Rune is gone); a pulse's ×
+ * rays reach enemy pieces of its own tier or lower, and its + rays lift any of
+ * your pieces below an Atom. The drafts before it are described above.
+ */
+export const PRESETS: Record<'v3.13' | 'v3.12' | 'v3.11' | 'v3.10', Options> = {
+	'v3.13': { ...DRAFTS['v3.12'], tiers: 4, cracks: false, dieAttack: 'break', pulseReach: 'equal' },
+	...DRAFTS,
+};
+
 /** The current rules draft: the default for new games, and what the variants change. */
-export const CURRENT_DRAFT = 'v3.12' as const;
+export const CURRENT_DRAFT = 'v3.13' as const;
 
 export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
@@ -388,7 +418,9 @@ export const OPTION_CHOICES = {
 	nukeStrength: ['formation', 'flat'],
 	nukeDice: ['doubles', 'flexible', 'single', 'enhanced'],
 	shiftDice: ['element-wild', 'wilds', 'pair'],
-	pulseReach: ['any', 'lower'],
+	tiers: [3, 4],
+	pulseReach: ['any', 'equal', 'lower'],
+	plusReach: ['any', 'lower'],
 	dieAttack: ['crack', 'break'],
 	startAtoms: ['random', 'mirrored', 'none'],
 	leadRule: ['force', 'alternate', 'trailing'],
@@ -416,7 +448,6 @@ export function normalizeOptions(options: Partial<Options> = {}): Options {
 		cycleCap: o.cycleCap <= 0 ? CYCLE_CAP.max : clamp(o.cycleCap, CYCLE_CAP.min, CYCLE_CAP.max),
 		pullCap: clamp(o.pullCap, 1, 4),
 		forceTarget: clamp(o.forceTarget, 1, 99),
-		supply: clamp(o.supply, 0, 99),
 		nukeForce: clamp(o.nukeForce, 0, 9),
 	};
 }
@@ -463,7 +494,6 @@ export interface State {
 	turn: PlayerSide;
 	/** Index into the current phase's order of play. */
 	step: number;
-	supply: Record<PlayerSide, number>;
 	/** Runes broken: out of the game for good. */
 	lost: Record<PlayerSide, number>;
 	/** The Force: positive toward Light, negative toward Dark. */

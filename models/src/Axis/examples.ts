@@ -177,46 +177,55 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'evolve-rune',
 		topic: 'evolve',
-		rule: 'A die on your own healthy Rune Evolves it into a Gem. (A cracked piece is healed only by a + ray.)',
+		rule: 'A die on your own Rune Evolves it into a Spar. Every piece climbs Rune, Spar, Core, Atom.',
 		pieces: [['B3', 'light', 'rune']],
 		dice: ['fire'],
 		move: { type: 'evolve', on: 'B3' },
 		after: { pieces: [['B3', 'light', 'gem']] },
 	},
 	{
-		id: 'evolve-gem',
+		id: 'evolve-spar',
 		topic: 'evolve',
-		rule: 'A die on your own Gem Evolves it into an Atom. Atoms only come this way, or from a + ray.',
+		rule: 'A die on your own Spar Evolves it into a Core.',
 		pieces: [['B3', 'light', 'gem']],
+		dice: ['fire'],
+		move: { type: 'evolve', on: 'B3' },
+		after: { pieces: [['B3', 'light', 'core']] },
+	},
+	{
+		id: 'evolve-core',
+		topic: 'evolve',
+		rule: 'A die on your own Core Evolves it into an Atom. Atoms only come this way, or from a + ray.',
+		pieces: [['B3', 'light', 'core']],
 		dice: ['fire'],
 		move: { type: 'evolve', on: 'B3' },
 		after: { pieces: [['B3', 'light', 'atom']] },
 	},
 
-	// ─── Attack and cracks ──────────────────────────────────────────────────
+	// ─── Attack ─────────────────────────────────────────────────────────────
 	{
-		id: 'attack-crack',
+		id: 'attack-tier',
 		topic: 'attack',
-		rule: 'A die on a healthy enemy piece cracks it: the next hit breaks it. A crack moves no Force.',
+		rule: 'A die on an enemy piece on its element knocks it down a tier, for {attackForce} Force toward you.',
 		pieces: [['C3', 'dark', 'gem']],
 		dice: ['water'],
 		move: { type: 'attack', on: 'C3' },
-		after: { pieces: [['C3', 'dark', 'gem', 'cracked']] },
+		after: { pieces: [['C3', 'dark', 'rune']], force: 1 },
 	},
 	{
-		id: 'attack-break',
+		id: 'attack-atom',
 		topic: 'attack',
-		rule: 'Any hit on a cracked piece breaks it: it drops a tier and stays cracked, for {attackForce} Force toward you. Even an Atom.',
-		pieces: [['C3', 'dark', 'atom', 'cracked']],
+		rule: 'Even an Atom: one hit knocks it down to a Core.',
+		pieces: [['C3', 'dark', 'atom']],
 		dice: ['water'],
 		move: { type: 'attack', on: 'C3' },
-		after: { pieces: [['C3', 'dark', 'gem', 'cracked']], force: 1 },
+		after: { pieces: [['C3', 'dark', 'core']], force: 1 },
 	},
 	{
 		id: 'attack-rune',
 		topic: 'attack',
-		rule: 'Nothing is below a Rune: a cracked Rune that breaks is out of the game.',
-		pieces: [['C3', 'dark', 'rune', 'cracked']],
+		rule: 'Nothing is below a Rune: a Rune knocked down is out of the game.',
+		pieces: [['C3', 'dark', 'rune']],
 		dice: ['wild'],
 		move: { type: 'attack', on: 'C3' },
 		after: { pieces: [], force: 1 },
@@ -226,54 +235,54 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'pulse-plus',
 		topic: 'pulse',
-		rule: 'What you Cast pulses. Its + rays Evolve your healthy pieces on the squares beside it.',
+		rule: 'A piece you Evolve pulses as its new tier. Its + rays lift each of your pieces beside it a tier, up to an Atom.',
 		pieces: [
+			['B3', 'light', 'gem'],
 			['A3', 'light', 'rune'],
 			['B4', 'light', 'gem'],
 		],
 		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'B3' },
+		move: { type: 'evolve', on: 'B3' },
 		after: {
 			pieces: [
-				['B3', 'light', 'rune'],
+				['B3', 'light', 'core'],
 				['A3', 'light', 'gem'],
-				['B4', 'light', 'atom'],
+				['B4', 'light', 'core'],
 			],
 		},
 	},
 	{
-		id: 'pulse-heal',
+		id: 'pulse-plus-cast',
 		topic: 'pulse',
-		rule: 'A + ray heals your cracked piece instead of evolving it. Healing never pulses.',
+		rule: 'What you Cast pulses too: even a Rune\'s + rays lift your pieces beside it.',
 		pieces: [
-			['A3', 'light', 'gem', 'cracked'],
-			['B4', 'light', 'rune'],
+			['A3', 'light', 'rune'],
+			['B4', 'light', 'core'],
 		],
 		dice: ['fire'],
 		move: { type: 'cast-rune', on: 'B3' },
 		after: {
 			pieces: [
-				['B3', 'light', 'rune'],
 				['A3', 'light', 'gem'],
-				['B4', 'light', 'gem'],
+				['B3', 'light', 'rune'],
+				['B4', 'light', 'atom'],
 			],
 		},
 	},
 	{
 		id: 'pulse-rune-cross',
 		topic: 'pulse',
-		rule: "A Rune's × rays crack enemy pieces of any tier, an Atom too, and break a cracked one.",
+		rule: "A Rune's × rays reach only enemy Runes, and knock them out. A higher tier stands.",
 		pieces: [
 			['A4', 'dark', 'atom'],
-			['C2', 'dark', 'gem', 'cracked'],
+			['C2', 'dark', 'rune'],
 		],
 		dice: ['fire'],
 		move: { type: 'cast-rune', on: 'B3' },
 		after: {
 			pieces: [
 				['B3', 'light', 'rune'],
-				['A4', 'dark', 'atom', 'cracked'],
-				['C2', 'dark', 'rune', 'cracked'],
+				['A4', 'dark', 'atom'],
 			],
 			force: 1,
 		},
@@ -281,28 +290,30 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'pulse-cross',
 		topic: 'pulse',
-		rule: 'A piece you Evolve pulses as its new tier. Its × rays break a healthy enemy of a lower tier at once, and crack one of its own tier or higher.',
+		rule: 'Its × rays knock each enemy piece of its tier or lower down a tier, for {attackForce} Force each. A higher tier stands.',
 		pieces: [
 			['B3', 'light', 'rune'],
 			['C2', 'dark', 'rune'],
 			['A4', 'dark', 'gem'],
+			['C4', 'dark', 'core'],
 		],
 		dice: ['fire'],
 		move: { type: 'evolve', on: 'B3' },
 		after: {
 			pieces: [
 				['B3', 'light', 'gem'],
-				['A4', 'dark', 'gem', 'cracked'],
+				['A4', 'dark', 'rune'],
+				['C4', 'dark', 'core'],
 			],
-			force: 1,
+			force: 2,
 		},
 	},
 	{
 		id: 'pulse-atom',
 		topic: 'pulse',
-		rule: "An Atom's × rays break healthy Gems and Runes at once, and crack another Atom.",
+		rule: "An Atom's × rays reach every enemy piece, knocking each down a tier.",
 		pieces: [
-			['B3', 'light', 'gem'],
+			['B3', 'light', 'core'],
 			['A4', 'dark', 'gem'],
 			['C4', 'dark', 'atom'],
 			['C2', 'dark', 'rune'],
@@ -313,9 +324,9 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			pieces: [
 				['B3', 'light', 'atom'],
 				['A4', 'dark', 'rune'],
-				['C4', 'dark', 'atom', 'cracked'],
+				['C4', 'dark', 'core'],
 			],
-			force: 2,
+			force: 3,
 		},
 	},
 	{
@@ -335,36 +346,19 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'pulse-conduction',
 		topic: 'pulse',
-		rule: 'Rays pass through your own healthy Atoms and act on the square beyond them.',
+		rule: 'Rays pass through your own Atoms and act on the square beyond them.',
 		pieces: [
+			['B3', 'light', 'gem'],
 			['C3', 'light', 'atom'],
 			['D3', 'light', 'rune'],
 		],
 		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'B3' },
+		move: { type: 'evolve', on: 'B3' },
 		after: {
 			pieces: [
-				['B3', 'light', 'rune'],
+				['B3', 'light', 'core'],
 				['C3', 'light', 'atom'],
 				['D3', 'light', 'gem'],
-			],
-		},
-	},
-	{
-		id: 'pulse-cracked-atom',
-		topic: 'pulse',
-		rule: 'A cracked Atom stops a ray: a + ray heals it instead of passing through.',
-		pieces: [
-			['C3', 'light', 'atom', 'cracked'],
-			['D3', 'light', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'rune'],
-				['C3', 'light', 'atom'],
-				['D3', 'light', 'rune'],
 			],
 		},
 	},
@@ -372,12 +366,15 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		id: 'pulse-wrap',
 		topic: 'pulse',
 		rule: "Rays wrap around the board's edges: a ray leaving one side comes back in at the other.",
-		pieces: [['D3', 'light', 'rune']],
+		pieces: [
+			['A3', 'light', 'rune'],
+			['D3', 'light', 'rune'],
+		],
 		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'A3' },
+		move: { type: 'evolve', on: 'A3' },
 		after: {
 			pieces: [
-				['A3', 'light', 'rune'],
+				['A3', 'light', 'gem'],
 				['D3', 'light', 'gem'],
 			],
 		},
@@ -387,7 +384,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'atom-pulse',
 		topic: 'nuke',
-		rule: 'One die of its element, or a Wild, Pulses your healthy Atom: it fires its pulse, as a Cast would, and stays.',
+		rule: 'One die of its element, or a Wild, Pulses your Atom: it fires its pulse, as an Evolve would, and stays.',
 		pieces: [
 			['C3', 'light', 'atom'],
 			['B3', 'light', 'rune'],
@@ -406,7 +403,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'nuke-alone',
 		topic: 'nuke',
-		rule: 'A pair of its element (a Wild may stand in for either die) Nukes your healthy Atom: it is gone, for 1 Force.',
+		rule: 'A pair of its element (a Wild may stand in for either die) Nukes your Atom: it is gone, for 1 Force.',
 		pieces: [['C3', 'light', 'atom']],
 		dice: ['water', 'wild'],
 		move: { type: 'nuke', on: 'C3' },
@@ -415,7 +412,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'nuke-formation',
 		topic: 'nuke',
-		rule: 'Each healthy piece of yours beside the Atom adds 1 Force: a full reactor gives 5.',
+		rule: 'Each piece of yours beside the Atom adds 1 Force: a full reactor gives 5.',
 		pieces: [
 			['C3', 'light', 'atom'],
 			['B3', 'light', 'rune'],
@@ -436,28 +433,24 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		},
 	},
 	{
-		id: 'nuke-cracked',
+		id: 'nuke-enemy',
 		topic: 'nuke',
-		rule: 'A cracked piece gives no energy and stays as it is; an enemy piece beside it gives none either.',
+		rule: 'An enemy piece beside the Atom gives no energy, and stays as it is.',
 		pieces: [
 			['C3', 'light', 'atom'],
-			['B3', 'light', 'rune', 'cracked'],
 			['D3', 'dark', 'gem'],
 		],
 		dice: ['water', 'water'],
 		move: { type: 'nuke', on: 'C3' },
 		after: {
-			pieces: [
-				['B3', 'light', 'rune', 'cracked'],
-				['D3', 'dark', 'gem'],
-			],
+			pieces: [['D3', 'dark', 'gem']],
 			force: 1,
 		},
 	},
 	{
 		id: 'nuke-blast',
 		topic: 'nuke',
-		rule: "The Atom's × rays blast the enemy as it goes: healthy Gems and Runes break, an Atom cracks. What they break gives no Force.",
+		rule: "The Atom's × rays blast the enemy as it goes: each piece they reach drops a tier, a Rune is gone. What they break gives no Force.",
 		pieces: [
 			['C3', 'light', 'atom'],
 			['B4', 'dark', 'gem'],
@@ -469,7 +462,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		after: {
 			pieces: [
 				['B4', 'dark', 'rune'],
-				['D2', 'dark', 'atom', 'cracked'],
+				['D2', 'dark', 'core'],
 			],
 			force: 1,
 		},
@@ -528,7 +521,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		id: 'forcebreak',
 		topic: 'win',
 		rule: 'Forcebreak: the Force reaching {forceTarget} on your side wins at once.',
-		pieces: [['C3', 'dark', 'rune', 'cracked']],
+		pieces: [['C3', 'dark', 'rune']],
 		dice: ['water'],
 		force: 8,
 		move: { type: 'attack', on: 'C3' },
@@ -542,7 +535,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			['A4', 'light', 'atom'],
 			['B4', 'light', 'atom'],
 			['C4', 'light', 'atom'],
-			['D4', 'light', 'gem'],
+			['D4', 'light', 'core'],
 		],
 		dice: ['water'],
 		move: { type: 'evolve', on: 'D4' },

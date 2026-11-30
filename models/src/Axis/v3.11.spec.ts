@@ -285,7 +285,7 @@ describe('AXIS v3.11', () => {
 		});
 
 		/** Dark's last action of a cycle (a Wild Cast on D4, which pulses at nothing). */
-		const endOfCycle = (pieces: Piece[], options: Partial<Options>, supply: Record<PlayerSide, number>, cycle: number) => {
+		const endOfCycle = (pieces: Piece[], options: Partial<Options>, cycle: number) => {
 			const s = position({
 				step: 3,
 				dice: [{ ...SPENT, owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, { face: 'wild', owner: 'dark' }],
@@ -293,18 +293,16 @@ describe('AXIS v3.11', () => {
 				options: { atommate: false, wrapPulses: false, ...options },
 				cycle,
 			});
-			s.supply = { ...supply };
 			return applyAction(s, castOn('D4', 3));
 		};
 
-		it('ends only at the cycle limit: an empty supply or a full board plays on (earlyEndings brings them back)', () => {
-			expect(endOfCycle([], {}, { light: 0, dark: 4 }, 1).phase).to.equal('draft');
-			expect(only(endOfCycle([], { earlyEndings: true }, { light: 0, dark: 4 }, 1), 'Game Ended')[0]).to.include({ ending: 'supply' });
+		it('ends only at the cycle limit: a full board plays on (earlyEndings brings it back)', () => {
 			const names = ['A1', 'B1', 'C1', 'D1', 'A2', 'B2', 'C2', 'D2', 'A3', 'B3', 'C3', 'D3', 'A4', 'B4', 'C4'];
 			const full = names.map((name, i): Piece => [name, i % 2 ? 'dark' : 'light', 'atom']);
-			expect(endOfCycle(full, {}, { light: 4, dark: 4 }, 1).phase).to.equal('draft');
-			expect(endOfCycle([], {}, { light: 4, dark: 4 }, 15).phase).to.equal('draft');
-			const last = endOfCycle([['A1', 'light', 'atom', 'cracked']], {}, { light: 4, dark: 4 }, 16);
+			expect(endOfCycle(full, {}, 1).phase).to.equal('draft');
+			expect(only(endOfCycle(full, { earlyEndings: true }, 1), 'Game Ended')[0]).to.include({ ending: 'full-board' });
+			expect(endOfCycle([], {}, 15).phase).to.equal('draft');
+			const last = endOfCycle([['A1', 'light', 'atom', 'cracked']], {}, 16);
 			expect(only(last, 'Game Ended')[0]).to.include({ ending: 'cycle-cap', winner: 'light', reason: 'atoms' });
 		});
 

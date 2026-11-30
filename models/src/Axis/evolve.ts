@@ -19,7 +19,6 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.options = { ...options };
 			s.board = buildBoard(elements);
 			for (const a of atoms) s.board[a.position.row][a.position.col].piece = { owner: a.owner, tier: 'atom' };
-			s.supply = { light: options.supply, dark: options.supply };
 			s.rngSeed = seed;
 			s.rngCursor = rngCursor;
 			return;
@@ -45,7 +44,6 @@ export function applyEvent(s: State, e: GameEvent): void {
 			die(s, dieId).used = true;
 			if (pairDieId !== undefined) die(s, pairDieId).used = true;
 			s.board[position.row][position.col].piece = { owner: player, tier };
-			if (s.options.supply > 0) s.supply[player]--;
 			return;
 		}
 		case 'Die Used':
@@ -139,7 +137,6 @@ export function emptyState(): State {
 		dice: [],
 		turn: 'light',
 		step: 0,
-		supply: { light: 0, dark: 0 },
 		lost: { light: 0, dark: 0 },
 		force: 0,
 		rngSeed: 0,
@@ -158,7 +155,6 @@ export function cloneState(state: State): State {
 		...state,
 		board: state.board.map(row => row.map(cell => ({ ...cell, piece: cell.piece ? { ...cell.piece } : null }))),
 		dice: state.dice.map(d => ({ ...d })),
-		supply: { ...state.supply },
 		lost: { ...state.lost },
 		lastEvents: [],
 		lastEffects: [],

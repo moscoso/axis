@@ -102,7 +102,7 @@ interface Payloads {
 	 */
 	'Die Used': { player: PlayerSide; dieId: number; face: Face; position: Position; use: DieUse; tier: Tier };
 	/** `player`'s piece rose one tier, to `to`, healthy. After a die (`direct`), a Pulse Fired follows. */
-	'Piece Evolved': { player: PlayerSide; position: Position; to: 'gem' | 'atom'; cause: EffectCause };
+	'Piece Evolved': { player: PlayerSide; position: Position; to: Exclude<Tier, 'rune'>; cause: EffectCause };
 	/** A + ray healed `player`'s cracked piece of `tier`. Healing never pulses. */
 	'Piece Healed': { player: PlayerSide; position: Position; tier: Tier; cause: 'pulse' };
 	/**
@@ -116,7 +116,7 @@ interface Payloads {
 		owner: PlayerSide;
 		position: Position;
 		from: Tier;
-		to: 'gem' | 'rune' | null;
+		to: Exclude<Tier, 'atom'> | null;
 		cause: EffectCause;
 		cracked?: boolean;
 	};
