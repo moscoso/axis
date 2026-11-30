@@ -26,7 +26,7 @@ CommonJS in `models/dist` for Node (the server, the tests) and ES modules in
 
 ## AXIS
 
-AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.16, Seed receives, Grow radiates](./docs/AXIS_Rulebook_v3.16.md): four tiers and five actions, the square deciding whether a die Seeds (a new piece, its tier by your pieces on its element), Grows (+ rays) or Hacks (× rays), with the Pull and a Nuke on any piece ([v3.15](./docs/AXIS_Rulebook_v3.15.md), a Grow on an empty square, and [v3.14](./docs/AXIS_Rulebook_v3.14.md), Seed and Warp, stay to compare). Its rules engine and bot live
+AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.16, Seed receives, Grow radiates](./docs/AXIS_Rulebook_v3.16.md): four tiers and five actions, the square deciding whether a die Seeds (a new piece, its tier by your pieces around it), Grows (+ rays) or Hacks (× rays), with the Pull and a Nuke on any piece ([v3.15](./docs/AXIS_Rulebook_v3.15.md), a Grow on an empty square, and [v3.14](./docs/AXIS_Rulebook_v3.14.md), Seed and Warp, stay to compare). Its rules engine and bot live
 in `models/src/Axis/`. To play it locally against the bot or
 pass-and-play, with no server or login needed:
 

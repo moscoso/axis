@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 116 140" width="232" height="280" role="img" aria-labelledby="t d">
+  <title id="t">SEED: inward energy</title>
+  <desc id="d">A 3×3 of squares. An arrow in each of the eight squares around points in to the new piece in the middle: each of your pieces there adds to it.</desc>
+  <rect x="-12" y="-12" width="116" height="140" rx="10" fill="#0d1120"/>
+  <g>
+    <rect x="0" y="0" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="32" y="0" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="64" y="0" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="0" y="32" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="32" y="32" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="64" y="32" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="0" y="64" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="32" y="64" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <rect x="64" y="64" width="28" height="28" rx="5" fill="#252a3a" stroke="#8f94a3" stroke-width="1.2"/>
+    <line x1="46.0" y1="6.0" x2="46.0" y2="21.5" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 41.0 16.5 L 46.0 23.0 L 51.0 16.5" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <line x1="6.0" y1="46.0" x2="21.5" y2="46.0" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 16.5 51.0 L 23.0 46.0 L 16.5 41.0" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <line x1="86.0" y1="46.0" x2="70.5" y2="46.0" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 75.5 41.0 L 69.0 46.0 L 75.5 51.0" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <line x1="46.0" y1="86.0" x2="46.0" y2="70.5" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 51.0 75.5 L 46.0 69.0 L 41.0 75.5" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <line x1="8.34" y1="8.34" x2="19.3" y2="19.3" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 12.23 19.3 L 20.36 20.36 L 19.3 12.23" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <line x1="83.66" y1="8.34" x2="72.7" y2="19.3" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 72.7 12.23 L 71.64 20.36 L 79.77 19.3" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <line x1="8.34" y1="83.66" x2="19.3" y2="72.7" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 19.3 79.77 L 20.36 71.64 L 12.23 72.7" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <line x1="83.66" y1="83.66" x2="72.7" y2="72.7" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 79.77 72.7 L 71.64 71.64 L 72.7 79.77" fill="none" stroke="#eef0fb" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+    <circle cx="46" cy="46" r="14" fill="#eef0fb"/>
+    <path d="M 46 39.5 L 52.5 46 L 46 52.5 L 39.5 46 Z" fill="none" stroke="#0b1020" stroke-width="4.5" stroke-linejoin="round"/>
+  </g>
+  <text x="46" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="700" letter-spacing="1.5" fill="#eef0fb">SEED</text>
+  <text x="46" y="121" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6" fill="#9aa3b8">Inward energy</text>
+</svg>

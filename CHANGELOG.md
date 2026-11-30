@@ -17,17 +17,16 @@ Rules draft v3.16 ([rulebook](./docs/AXIS_Rulebook_v3.16.md)), the default for
 new games, adds a fifth action. v3.15 and v3.14 stay as rule sets to compare.
 
 - **Seed:** a die on an empty square of its element (a Wild on any) makes a
-  new piece there, its tier set by your pieces on its element's other
-  squares, wherever they are: none or one, a Rune; two, a Spar; three, a
-  Core. An element has four squares, so a Seed is at most a Core, and Atoms
-  come by Growing. It draws energy in: no rays go out, the Force doesn't
-  move, and the pieces it draws on stay as they are (`seed`).
+  new piece there, its tier set by your pieces on the eight squares around
+  it, any element, round the edges: none or one, a Rune; two, a Spar;
+  three, a Core; four or more, an Atom. It draws energy in: no rays go out,
+  the Force doesn't move, and the pieces around it stay as they are
+  (`seed`).
 - **Grow** takes only your own pieces now (a tier up, then + rays); an empty
   square is Seeded, never Grown.
-- **Around** (`seedAllies: around`, variant **F · Around**) draws instead on
-  your pieces on the eight squares around a Seed, any element, round the
-  edges, so four or more make an Atom. Variant C holds Seed, Grow, Hack and
-  Pull to once a cycle each.
+- **Contested** (`seedCount: difference`, variant **F · Contested**): each
+  of their pieces around a Seed takes one away from yours. Variant C holds
+  Seed, Grow, Hack and Pull to once a cycle each.
 - **Seed is the only word** for a new piece, in the code and the docs: the
   one-die move of v3.14 (and earlier) is its Seed, a Rune that waves, and a
   pair Seeds a Spar. The action is `seed` (and `seed-spar`), the event
@@ -37,23 +36,22 @@ new games, adds a fifth action. v3.15 and v3.14 stay as rule sets to compare.
   setup saved before v3.16 keeps v3.15's Grow on an empty square.
 - **The preview:** pointing at a Seed's square shows each contributing
   piece's light running in to it with an arrow, the new piece ghosted there
-  (an Atom too), and a chip naming it and its allies ("✦ Core · 3 allies");
+  (an Atom too), and a chip naming it and its count ("✦ Core · 3 allies";
+  contested, a crimson ray out to each of theirs and "3 allies − 1");
   the action button says "Seed Core". When it lands, the allies' light flows
   in and the piece forms of it. A spent die's ghost shows a pearl ◇.
 - **Guide card:** Seed's card in the side panel draws the move as its
-  energy drawn in, arrows from the other three squares of its element to
-  the new piece (with Around, from all eight squares around); the rulebook
-  has both ([by element](./docs/images/seed-element.svg),
-  [around](./docs/images/seed-around.svg)).
+  energy drawn in: an arrow in each of the eight squares around, pointing to
+  the new piece in the middle (also in
+  [docs/images/seed.svg](./docs/images/seed.svg)).
   The Rules screen has a Seed topic, the log says "Light seeds a Core on B3
   with Fire (3 allies).", and the help, prompts and move summary speak
   v3.16.
-- In 300 bot games the bots' Seeds are all Runes (they almost never hold two
-  squares of an element beside an empty one), fewer pieces climb, and games
-  run about 14 cycles with 26% draws on equal Atoms (3% under v3.15);
-  Light–Dark 112–109. With Around, half the Seeds make more than a Rune and
-  draws are 6%. The simulation has `--rows v316` and a table of what the
-  Seeds made.
+- In 300 bot games v3.16 ends by Forcebreak two times in three, in about 13
+  cycles (11 under v3.15), with 6% draws and Light–Dark 155–127. Half the
+  Seeds make more than a Rune (Spar 27%, Core 19%, Atom 4%). Contested,
+  three Seeds in four are Runes and 15% of games are draws. The simulation
+  has `--rows v316` and a table of what the Seeds made.
 
 ### v3.15: Grow + and Hack ×
 

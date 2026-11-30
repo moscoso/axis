@@ -5,31 +5,30 @@
 > [v3.15, Grow + and Hack ×](./AXIS_Rulebook_v3.15.md) with a fifth action:
 >
 > - **Seed** an empty square: a new piece whose tier comes from your pieces
->   on its element's other squares, wherever they are. It draws energy in:
->   no rays go out, the Force doesn't move, and the pieces it draws on stay
->   as they are. An element has four squares, so a Seed is at most a Core.
+>   on the eight squares around it. It draws energy in: no rays go out, the
+>   Force doesn't move, and the pieces around it stay as they are.
 > - **Grow** takes only your own pieces now: a tier up, and its + rays go
 >   out as before. An empty square is Seeded, never Grown.
 > - Everything else is v3.15's: Hack ×, Pull, Nuke, rays to the eight
 >   squares around, Forcebreak at 8, quadrant regions.
 > - **Seed is the only word** for putting a new piece on the board, in every
 >   rule set: v3.14's one-die move is its Seed (a Rune, which waves).
-> - A new variant, **F · Around**, draws instead on your pieces on the
->   eight squares around a Seed, any element, so four or more make an Atom.
+> - A new variant, **F · Contested**, counts their pieces around a Seed
+>   against yours.
 >
 > v3.15 and v3.14 stay in the engine as rule sets to compare.
 
 > Seed receives: energy is drawn in. Grow radiates: energy goes out in a +.
 > Hack strikes: energy goes out in a ×.
 
-![SEED: your pieces on the other three squares of its element send their energy in to the new piece](./images/seed-element.svg)
+![SEED: an arrow in each of the eight squares around points in to the new piece](./images/seed.svg)
 
 ## The words
 
 | Word | Meaning |
 | --- | --- |
 | **PICK** | take a die from the pool |
-| **SEED** | a new piece on an empty square, drawn from your pieces on its element |
+| **SEED** | a new piece on an empty square, drawn from your pieces around it |
 | **GROW** | + energy: your piece a tier up |
 | **HACK** | − energy: their piece a tier down |
 | **VOID** | a Rune hacked is gone, out of the game |
@@ -50,7 +49,7 @@ decides the move.
 
 | Move | Dice | On | What it does |
 | --- | --- | --- | --- |
-| **Seed** | one die | an empty square | a new piece, its tier by your pieces on its element's other squares: none or one, a Rune; two, a Spar; three, a Core. No rays, no Force |
+| **Seed** | one die | an empty square | a new piece, its tier by your pieces on the eight squares around it: none or one, a Rune; two, a Spar; three, a Core; four or more, an Atom. No rays, no Force |
 | **Grow +** | one die | your piece | it rises a tier (an Atom stays one); then + rays lift your pieces beside it |
 | **Hack ×** | one die | their piece | it drops a tier (a Rune is Void); then × rays drop theirs on the diagonals |
 | **Pull** | one die | the Force | the Force moves by your pieces on the die's element, 4 at most (a Wild: 1) |
@@ -62,33 +61,34 @@ until the cycle's end.
 ## Seed
 
 A die on an empty square of its element (a Wild on any) Seeds a new piece
-there. Count **your pieces on its element's other squares**, wherever they
-stand on the board, any tier:
+there. Count **your pieces on the eight squares around it**, any tier, any
+element:
 
-| Your pieces on its element | The new piece |
+| Your pieces around | The new piece |
 | ---: | --- |
 | 0 or 1 | a Rune |
 | 2 | a Spar |
 | 3 | a Core |
+| 4 or more | an Atom |
 
-An element has four squares, so a Seed draws on three at most and is at
-most a Core: Atoms come by Growing. On the quadrant board an element's
-squares are its quadrant, so a Seed draws on the rest of its quadrant. Their
-pieces give nothing, and nor do yours on other elements, even beside it.
-The pieces that feed a Seed stay exactly as they were: the Seed draws their
-energy in and sends nothing out, so no rays fire and the Force doesn't move.
+The eight squares are the ones a ray from that square would reach: round
+the board's edges, so a corner square has eight neighbours too (with
+variant **B · Readable**, off the edges, a corner has three, an edge five).
+Their pieces give nothing. The pieces that feed a Seed stay exactly as they
+were: the Seed draws their energy in and sends nothing out, so no rays fire
+and the Force doesn't move. A Seeded Atom counts at once: it can complete an
+Atommate, and it counts for the drift at the cycle's end.
 
-With variant **F · Around**, a Seed draws instead on your pieces on the
-eight squares around it, any element, round the board's edges as rays go
-(with variant B, off the edges); four or more make an Atom, and a Seeded
-Atom can complete an Atommate.
-
-![SEED, around (variant F): your pieces on the eight squares around send their energy in](./images/seed-around.svg)
+With variant **F · Contested**, each of their pieces on the eight squares
+takes one away: three of yours and one of theirs make a Spar, and more of
+theirs than yours still make a Rune.
 
 **Before you confirm**, the board shows what the Seed would make: each
-contributing piece's light runs in to the square with an arrow, the new
-piece stands ghosted there, and its chip names it and its allies
-("✦ Core · 3 allies"). The action button says the same ("Seed Core").
+contributing piece's light runs in to the square with an arrow (contested,
+a crimson ray runs out to each of theirs), the new piece stands ghosted
+there (an Atom too), and its chip names it and its count ("✦ Core · 3
+allies", contested "✦ Spar · 3 allies − 1"). The action button says the
+same ("Seed Core").
 
 ## Rays
 
@@ -139,10 +139,10 @@ The draft's playtest variants, each with one change: **A · Race** (as it
 is), **B · Readable** (rays stay on the board),
 **C · Controlled** (Seed, Grow, Hack and Pull once a cycle each),
 **D · Advantage** (a Pull counts your pieces less theirs), **E · Long**
-(Forcebreak at 9) and **F · Around** (a Seed draws on the eight squares
-around it, any element). The setup's **An empty square is Seeded** option
-switches between v3.16's Seed and v3.15's Grow on an empty square (`seed`),
-and **A Seed's allies** between its element and around it (`seedAllies`).
+(Forcebreak at 9) and **F · Contested** (a Seed counts your pieces around
+it less theirs). The setup's **An empty square is Seeded** option switches
+between v3.16's Seed and v3.15's Grow on an empty square (`seed`), and
+**A Seed counts** between your pieces and yours less theirs (`seedCount`).
 
 ## The study
 
@@ -156,35 +156,32 @@ winner was 3 or more behind on the Force at some point.
 | Rules | Light–Dark | Draws | Forcebreak / Atommate / Most Atoms | Cycles | Over by cycle 8 / 12 | Comebacks |
 | --- | --- | ---: | --- | ---: | --- | ---: |
 | v3.15 | 155–137 | 8 | 81% / 7% / 12% | 11.0 | 24% / 69% | 71% |
-| **v3.16 (this default)** | 112–109 | 79 | 55% / 0% / 45% | 13.9 | 3% / 30% | 49% |
-| random regions | 150–104 | 46 | 68% / 0% / 32% | 13.2 | 5% / 38% | 64% |
-| F · Around | 155–127 | 18 | 68% / 4% / 28% | 13.2 | 5% / 39% | 66% |
-| B · Readable (rays stay on the board) | 86–97 | 117 | 39% / 0% / 61% | 14.6 | 3% / 18% | 33% |
-| C · Controlled | 127–116 | 57 | 58% / 0% / 42% | 13.9 | 4% / 29% | 54% |
+| **v3.16 (this default)** | 155–127 | 18 | 68% / 4% / 28% | 13.2 | 5% / 39% | 66% |
+| F · Contested | 140–115 | 45 | 62% / 2% / 36% | 13.6 | 3% / 33% | 59% |
+| B · Readable (rays and Seeds off the edges) | 107–121 | 72 | 43% / 0% / 57% | 14.4 | 3% / 20% | 43% |
+| C · Controlled | 158–135 | 7 | 66% / 20% / 13% | 11.8 | 13% / 60% | 71% |
 
-What the Seeds made, and the pieces they left:
+What the Seeds made:
 
-| Rules | Seeds a game | Rune / Spar / Core / Atom | Allies a Seed | Cores / Atoms made | Atoms at the end |
-| --- | ---: | --- | ---: | --- | ---: |
-| v3.15 | 7.9 (Grows on empty) | 100% / – / – / – | – | 5.5 / 15.2 | 1.5 |
-| **v3.16** | 9.2 | 100% / 0% / 0% / 0% | 0.01 | 2.5 / 7.9 | 0.5 |
-| random regions | 8.3 | 100% / 0% / 0% / 0% | 0.01 | 3.2 / 9.7 | 0.7 |
-| F · Around | 7.9 | 49% / 27% / 19% / 4% | 1.47 | 7.4 / 16.8 | 1.3 |
+| Rules | Seeds a game | Rune / Spar / Core / Atom | Allies a Seed | Cores made a game |
+| --- | ---: | --- | ---: | ---: |
+| v3.15 | 7.9 (Grows on empty) | 100% / – / – / – | – | 5.5 |
+| **v3.16** | 7.9 | 49% / 27% / 19% / 4% | 1.47 | 7.4 |
+| F · Contested | 8.5 | 74% / 15% / 9% / 1% | 1.08 | 5.3 |
+| B · Readable | 8.0 | 71% / 15% / 12% / 2% | 0.89 | 4.3 |
+| C · Controlled | 10.1 | 45% / 28% / 21% / 6% | 1.62 | 6.8 |
 
 What the numbers say:
 
-- **The bots' Seeds are all Runes.** A Spar needs two of your pieces on an
-  element with its fourth square empty, and the bots almost never hold that
-  (0.01 allies a Seed), even with the elements scattered. They look one
-  move ahead, so they never fill an element on purpose; players at the
-  table may, and that is the thing to watch.
-- **Fewer pieces climb.** A new piece sends no + rays, so fewer Cores (2.5
-  a game, 5.5 under v3.15) and half the Atoms are made, and half an Atom
-  stands at the end. The Force comes mostly from Pulls (17 steps a game).
-- **Slower, with many draws.** Few games are over by cycle 8 (3%), and with
-  so few Atoms a quarter of games end level on Atoms (often none each) at
-  cycle 16: 26% draws, against 3% under v3.15. Variants B and C make it
-  worse; random regions help a little (15%).
-- **Around (F)** is the Seed that climbs: half its Seeds make more than a
-  Rune (a Spar one time in four, a Core one in five, an Atom one in
-  twenty-five), and it keeps v3.15's pace and its few draws (6%).
+- **Seeds draw on their neighbours.** Half of them make more than a Rune: a
+  Spar one time in four, a Core one in five, an Atom one in twenty-five.
+  More Cores are made (7.4 a game, against 5.5).
+- **Games run longer.** The Seed's piece sends no + rays, so the early lift
+  v3.15's Grow on an empty square gave is gone: few games are over by cycle
+  8 (5%, against 24%), Forcebreak falls to two in three, and more games end
+  on the most Atoms (28%), with twice the draws (6%).
+- **Contested (F)** makes Seeds smaller (three in four are Runes) and the
+  game drawier (15%): a Seed next to their pieces is worth little.
+- **Off the edges (B)** a Seed has fewer squares around it to draw on, and
+  a quarter of games are draws.
+- **Once a cycle (C)** keeps the pace of v3.15 and raises Atommate to 20%.
