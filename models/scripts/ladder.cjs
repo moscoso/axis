@@ -43,16 +43,24 @@ function play({ light, dark, seed, options }) {
 	const bot = { light: BOTS[light], dark: BOTS[dark] };
 	const time = { light: 0, dark: 0 };
 	const moves = { light: 0, dark: 0 };
+	// The moves each side made with dice, by kind (a v3.16 Grow and Hack are both 'use' actions: told apart by their die's use).
+	const mix = { light: {}, dark: {} };
 	for (let i = 0; i < 3000 && s.phase !== 'game-over'; i++) {
 		const side = s.turn;
 		const t = performance.now();
 		const action = bot[side](s, rng[side]);
 		time[side] += performance.now() - t;
 		moves[side]++;
+		const before = s;
 		s = Axis.applyAction(s, action);
+		if (before.phase === 'act') {
+			const used = s.lastEvents.find(e => e.type === 'Die Used');
+			const kind = used ? used.payload.use : action.type;
+			mix[side][kind] = (mix[side][kind] ?? 0) + 1;
+		}
 	}
 	const ended = s.lastEvents.find(e => e.type === 'Game Ended');
-	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves };
+	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves, mix };
 }
 
 if (!isMainThread) {
@@ -128,8 +136,8 @@ const pct = (x, n) => `${Math.round((100 * x) / n)}%`;
 
 function report() {
 	console.log(`\nThe bot ladder: ${rules}, ${games} seeds a pairing, each played twice with the sides swapped (${((Date.now() - started) / 1000).toFixed(0)} s)\n`);
-	console.log('| Stronger – weaker | Games | Stronger wins / draws / weaker wins | Stronger scores | Rating gap | Matches won by the stronger / split / weaker | Light wins | Time a move (stronger, weaker) |');
-	console.log('| --- | ---: | --- | ---: | ---: | --- | ---: | --- |');
+	console.log('| Stronger – weaker | Games | Stronger wins / draws / weaker wins | Stronger scores | Rating gap | Matches won by the stronger / split / weaker | Light wins | Forcebreak / Atommate / Most Atoms | Cycles | Time a move (stronger, weaker) |');
+	console.log('| --- | ---: | --- | ---: | ---: | --- | ---: | --- | ---: | --- |');
 	const chain = [];
 	for (const [a, b] of pairs) {
 		const pair = `${a}:${b}`;
@@ -167,9 +175,28 @@ function report() {
 		const matchLost = matches.filter(x => x < 1).length;
 		const gap = eloGap(score, n);
 		chain.push({ pair, gap });
+		const ends = ['forcebreak', 'atommate', 'atoms'].map(k => pct(rows.filter(r => r.reason === k).length, n)).join(' / ');
+		const cycles = (rows.reduce((t, r) => t + r.cycles, 0) / n).toFixed(1);
 		console.log(
-			`| ${strong} – ${weak} | ${n} | ${wins} / ${draws} / ${losses} | ${pct(wins + draws / 2, n)} | ${gap > 0 ? '+' : ''}${gap} | ${matchWon} / ${matchSplit} / ${matchLost} | ${pct(light, n - rows.filter(r => r.winner === 'draw').length)} of decided | ${(time.strong / moves.strong).toFixed(1)} ms, ${(time.weak / moves.weak).toFixed(1)} ms |`,
+			`| ${strong} – ${weak} | ${n} | ${wins} / ${draws} / ${losses} | ${pct(wins + draws / 2, n)} | ${gap > 0 ? '+' : ''}${gap} | ${matchWon} / ${matchSplit} / ${matchLost} | ${pct(light, n - rows.filter(r => r.winner === 'draw').length)} of decided | ${ends} | ${cycles} | ${(time.strong / moves.strong).toFixed(1)} ms, ${(time.weak / moves.weak).toFixed(1)} ms |`,
 		);
+	}
+	// What each bot does with its dice, a game.
+	console.log('\nMoves a game with dice, by bot and pairing:');
+	for (const [a, b] of pairs) {
+		const rows = results.filter(r => r.pair === `${a}:${b}`);
+		for (const name of a === b ? [a] : [b, a]) {
+			// A bot against itself: both sides together, a side's share.
+			const sides = r => (a === b ? ['light', 'dark'] : [r.light === name ? 'light' : 'dark']);
+			const total = {};
+			for (const r of rows) for (const side of sides(r)) for (const [k, v] of Object.entries(r.mix[side])) total[k] = (total[k] ?? 0) + v;
+			const n = rows.length * (a === b ? 2 : 1);
+			const per = Object.entries(total)
+				.sort((x, y) => y[1] - x[1])
+				.map(([k, v]) => `${k} ${(v / n).toFixed(1)}`)
+				.join(', ');
+			console.log(`  ${a}:${b} ${name}${a === b ? ', each side' : ''}: ${per}`);
+		}
 	}
 	console.log('\nGame ends (all pairings):');
 	const reasons = {};
