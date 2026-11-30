@@ -42,6 +42,8 @@ The tiers are **Rune, Spar, Core, Atom** (the Spar was the Gem).
 ## The game in brief
 
 Four tiers, **Rune → Spar → Core → Atom**, on a 4×4 board of four elements.
+Each side starts with an **Atom and a Rune**, Dark's opposite Light's through
+the board's centre.
 Each cycle the lead and the other side PICK the four dice (lead, other,
 other, lead), then act one die at a time (lead, other, lead, other).
 

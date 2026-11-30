@@ -60,6 +60,7 @@ export function createGame(seed: number, options: Partial<Options> = {}, players
 		options: { ...opts },
 		elements: elements.map(row => [...row]),
 		atoms: setup.atoms.map(c => ({ position: { ...c.position }, owner: c.owner })),
+		...(setup.runes.length ? { runes: setup.runes.map(c => ({ position: { ...c.position }, owner: c.owner })) } : {}),
 		rngCursor,
 		players: players ? { ...players } : null,
 	});

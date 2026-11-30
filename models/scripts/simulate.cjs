@@ -1,6 +1,6 @@
 // Bot-versus-bot games under each rule set, with the numbers the rulebooks report.
 // Usage (after `npm run build` in models):
-//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|pull|population|fours|drift] [--json out.json]
+//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|pull|population|fours|drift|start] [--json out.json]
 const { Axis } = require('../dist');
 
 const args = process.argv.slice(2);
@@ -61,8 +61,18 @@ const DRIFT_ROWS = [
 	['Pull by pieces, drift 1 to more Atoms, Forcebreak 8', { ...pieces, drift: 'atom-lead', forceTarget: 8 }],
 	['Pull by tiers, no cap, drift 1 to more Atoms', { ...current, pullCap: 16, drift: 'atom-lead' }],
 ];
+/** The start: an Atom each (the draft), or an Atom and a Rune each; random or mirrored; and a random first lead. */
+const START_ROWS = [
+	[draft + ' (an Atom each)', current],
+	['An Atom and a Rune each', { ...current, startRune: true }],
+	['An Atom and a Rune each, mirrored', { ...current, startRune: true, startAtoms: 'mirrored' }],
+	['An Atom each, random first lead', { ...current, firstLead: 'random' }],
+	['An Atom and a Rune each, random first lead', { ...current, startRune: true, firstLead: 'random' }],
+];
 const ROWS =
-	only === 'drift'
+	only === 'start'
+		? START_ROWS
+		: only === 'drift'
 		? DRIFT_ROWS
 		: only === 'fours'
 		? FOURS_ROWS

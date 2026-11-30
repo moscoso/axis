@@ -62,6 +62,8 @@ interface Payloads {
 		options: Options;
 		elements: Element[][];
 		atoms: { position: Position; owner: PlayerSide }[];
+		/** Each side's starting Rune (`startRune`); absent without one. */
+		runes?: { position: Position; owner: PlayerSide }[];
 		rngCursor: number;
 		players: Record<PlayerSide, string> | null;
 	};

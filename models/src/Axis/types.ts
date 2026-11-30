@@ -155,6 +155,8 @@ export interface Options {
 	chippedConduct: boolean;
 	/** Each side's starting Atom: two random squares, a random square and its mirror, or none. */
 	startAtoms: 'random' | 'mirrored' | 'none';
+	/** Each side also starts with a Rune, on a random empty square (with mirrored Atoms, its mirror). */
+	startRune: boolean;
 	/** Waves pass through their own side's Atoms (otherwise every Atom stops a ray). */
 	conduction: boolean;
 	/**
@@ -180,7 +182,8 @@ export const CYCLE_CAP = { min: 12, max: 99 } as const;
  * The rules. `v3.14` is the current draft, and the only one the engine
  * plays: four tiers (Rune, Spar, Core, Atom) with no chips; the Force moves
  * by Pulls (your pieces on the die's element, less theirs), the board's drift
- * (1 toward more Atoms at each cycle's end) and Nukes, never by a Hack; two Atom
+ * (1 toward more Atoms at each cycle's end) and Nukes, never by a Hack; each
+ * side starts with an Atom and a Rune, mirrored through the centre; two Atom
  * moves. Warp: one die of the Atom's element (or a Wild) moves your Atom to
  * an empty square beside it (round the edges), where it waves. Nuke: a pair
  * of its element (a Wild stands in for either die) sacrifices it for 1 Force
@@ -218,7 +221,8 @@ export const PRESETS: Record<'v3.14', Options> = {
 		chipsPersist: true,
 		healFirst: true,
 		chippedConduct: false,
-		startAtoms: 'random',
+		startAtoms: 'mirrored',
+		startRune: true,
 		conduction: true,
 		wrapWaves: true,
 		cycleCap: 16,

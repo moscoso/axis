@@ -26,6 +26,10 @@ There are no releases yet, so entries are grouped by date. The format follows
 - In 300 bot games: Forcebreak 51%, Atommate 30%, the most Atoms 19%, about
   12 cycles, with Forcebreak at 9. Light, leading cycle 1, wins 166–127: a
   random first lead shares that out.
+- **The start:** an Atom and a Rune each, mirrored through the centre
+  (`startRune`, `startAtoms: mirrored`). In 300 bot games it evens the
+  first lead's edge (55% to 47%) and Light–Dark (142–148), with the same mix
+  of wins and games about a cycle shorter.
 - Variants: **B · Aggressive** is a Force for each Hack again; **E · Tiers**
   Pulls by tiers, at most 3, with no drift. The simulation has `--rows pull`,
   `population`, `fours` and `drift` sets.

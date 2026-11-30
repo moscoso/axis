@@ -70,7 +70,13 @@ describe('AXIS v3.14', () => {
 			expect(s.options).to.include({ tiers: 4, chips: false, waveReach: 'equal', plusReach: 'any', forceTarget: 9, cycleCap: 16 });
 			expect(s.options).to.include({ hackForce: 0, pull: 'advantage', pullTiers: false, pullCap: 16, drift: 'atom-lead' });
 			for (const element of ELEMENTS) expect(s.board.flat().filter(c => c.element === element)).to.have.length(4);
-			expect(s.board.flat().filter(c => c.piece).map(c => c.piece!.owner).sort()).to.deep.equal(['dark', 'light']);
+			// An Atom and a Rune each, Dark's opposite Light's through the centre.
+			const at = (owner: PlayerSide, tier: Tier) => s.board.flat().find(c => c.piece?.owner === owner && c.piece.tier === tier)!.position;
+			expect(s.board.flat().filter(c => c.piece).map(c => `${c.piece!.owner} ${c.piece!.tier}`).sort()).to.deep.equal(['dark atom', 'dark rune', 'light atom', 'light rune']);
+			for (const tier of ['atom', 'rune'] as const) {
+				const l = at('light', tier);
+				expect(at('dark', tier), tier).to.deep.equal({ row: 3 - l.row, col: 3 - l.col });
+			}
 		});
 
 		it('climbs Rune, Spar, Core, Atom and falls back the same way (three tiers skip the Core)', () => {

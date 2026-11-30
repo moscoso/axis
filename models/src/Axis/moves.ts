@@ -608,16 +608,27 @@ export function dealSetup(
 	seed: number,
 	cursor: number,
 	options: Options
-): { atoms: { position: Position; owner: PlayerSide }[]; lead: PlayerSide; used: number } {
+): { atoms: { position: Position; owner: PlayerSide }[]; runes: { position: Position; owner: PlayerSide }[]; lead: PlayerSide; used: number } {
 	const [a, b, c] = draws(seed, cursor, 3);
 	const square = (index: number): Position => ({ row: Math.floor(index / 4), col: index % 4 });
 	const atoms: { position: Position; owner: PlayerSide }[] = [];
+	const taken = new Set<number>();
 	if (options.startAtoms !== 'none') {
 		const first = Math.floor(a * 16);
 		// Mirrored: the point opposite through the centre (no square is its own mirror on a 4×4 board).
 		const second = options.startAtoms === 'mirrored' ? 15 - first : (first + 1 + Math.floor(b * 15)) % 16;
 		atoms.push({ position: square(first), owner: 'light' }, { position: square(second), owner: 'dark' });
+		taken.add(first).add(second);
 	}
 	const lead: PlayerSide = options.firstLead === 'random' && c < 0.5 ? 'dark' : 'light';
-	return { atoms, lead, used: 3 };
+	// A Rune each (`startRune`), drawn after everything else, so games without it deal as they always have.
+	const runes: { position: Position; owner: PlayerSide }[] = [];
+	if (!options.startRune) return { atoms, runes, lead, used: 3 };
+	const [d, e] = draws(seed, cursor + 3, 2);
+	const free = () => Array.from({ length: 16 }, (_, i) => i).filter(i => !taken.has(i));
+	const light = free()[Math.floor(d * free().length)];
+	taken.add(light);
+	const dark = options.startAtoms === 'mirrored' && !taken.has(15 - light) ? 15 - light : free()[Math.floor(e * free().length)];
+	runes.push({ position: square(light), owner: 'light' }, { position: square(dark), owner: 'dark' });
+	return { atoms, runes, lead, used: 5 };
 }

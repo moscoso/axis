@@ -171,6 +171,7 @@ export const OPTION_GROUPS = [
                     { value: 'none', label: 'None' },
                 ],
             },
+            { key: 'startRune', label: 'A Rune each at the start too', choices: ON_OFF },
         ],
     },
     {
