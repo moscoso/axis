@@ -47,6 +47,8 @@ function play({ light, dark, seed, options }) {
 	const moves = { light: 0, dark: 0 };
 	// The moves each side made with dice, by kind (a v3.16 Grow and Hack are both 'use' actions: told apart by their die's use).
 	const mix = { light: {}, dark: {} };
+	// How far each side has been behind on the Force, for comebacks.
+	const behind = { light: 0, dark: 0 };
 	// Eight decisions a cycle at most (four picks, four moves), with room to spare.
 	const cap = Math.max(3000, s.options.cycleCap * 12);
 	for (let i = 0; i < cap && s.phase !== 'game-over'; i++) {
@@ -57,6 +59,7 @@ function play({ light, dark, seed, options }) {
 		moves[side]++;
 		const before = s;
 		s = Axis.applyAction(s, action);
+		for (const side of ['light', 'dark']) behind[side] = Math.max(behind[side], -s.force * Axis.forceSign(side));
 		if (before.phase === 'act') {
 			const used = s.lastEvents.find(e => e.type === 'Die Used');
 			const kind = used ? used.payload.use : action.type;
@@ -67,7 +70,7 @@ function play({ light, dark, seed, options }) {
 	const count = Axis.pieceCount(s);
 	const pieces = side => Object.values(count[side]).reduce((a, b) => a + b, 0);
 	const end = { force: s.force, atoms: { light: count.light.atom, dark: count.dark.atom }, pieces: { light: pieces('light'), dark: pieces('dark') }, empty: s.board.flat().filter(c => !c.piece).length };
-	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves, mix, end };
+	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves, mix, end, behind };
 }
 
 if (!isMainThread) {
@@ -166,8 +169,8 @@ const pct = (x, n) => `${Math.round((100 * x) / n)}%`;
 
 function report() {
 	console.log(`\nThe bot ladder: ${rules}, ${games} seeds a pairing, each played twice with the sides swapped (a bot against itself: once) (${((Date.now() - started) / 1000).toFixed(0)} s)\n`);
-	console.log('| Stronger – weaker | Games | Stronger wins / draws / weaker wins | Stronger scores | Rating gap | Matches won by the stronger / split / weaker | Light wins | Forcebreak / Atommate / Most Atoms | Cycles: mean (median, 90% by, longest; reached the limit) | Time a move (stronger, weaker) |');
-	console.log('| --- | ---: | --- | ---: | ---: | --- | ---: | --- | ---: | --- |');
+	console.log('| Stronger – weaker | Games | Stronger wins / draws / weaker wins | Stronger scores | Rating gap | Matches won by the stronger / split / weaker | Light wins | Forcebreak / Atommate / Most Atoms | Comebacks | Cycles: mean (median, 90% by, longest; reached the limit) | Time a move (stronger, weaker) |');
+	console.log('| --- | ---: | --- | ---: | ---: | --- | ---: | --- | ---: | ---: | --- |');
 	const chain = [];
 	for (const [a, b] of pairs) {
 		const pair = `${a}:${b}`;
@@ -206,6 +209,9 @@ function report() {
 		const gap = eloGap(score, n);
 		chain.push({ pair, gap });
 		const ends = ['forcebreak', 'atommate', 'atoms'].map(k => pct(rows.filter(r => r.reason === k).length, n)).join(' / ');
+		// Comebacks: of the decided games, how many the winner won from 3 or more behind on the Force.
+		const decided = rows.filter(r => r.winner !== 'draw');
+		const comebacks = decided.length ? pct(decided.filter(r => r.behind[r.winner] >= 3).length, decided.length) : '–';
 		const sorted = rows.map(r => r.cycles).sort((x, y) => x - y);
 		const at = q => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 		const capped = rows.filter(r => r.cycles >= cycleCap).length;
@@ -213,7 +219,7 @@ function report() {
 		// A bot against itself: Light / draws / Dark, and no gap or matches to speak of.
 		const self = a === b;
 		console.log(
-			`| ${strong} – ${weak} | ${n} | ${wins} / ${draws} / ${losses} | ${self ? '–' : pct(wins + draws / 2, n)} | ${self ? '–' : `${gap > 0 ? '+' : ''}${gap}`} | ${self ? '–' : `${matchWon} / ${matchSplit} / ${matchLost}`} | ${pct(light, n - rows.filter(r => r.winner === 'draw').length)} of decided | ${ends} | ${cycles} | ${(time.strong / moves.strong).toFixed(1)} ms, ${(time.weak / moves.weak).toFixed(1)} ms |`,
+			`| ${strong} – ${weak} | ${n} | ${wins} / ${draws} / ${losses} | ${self ? '–' : pct(wins + draws / 2, n)} | ${self ? '–' : `${gap > 0 ? '+' : ''}${gap}`} | ${self ? '–' : `${matchWon} / ${matchSplit} / ${matchLost}`} | ${pct(light, n - rows.filter(r => r.winner === 'draw').length)} of decided | ${ends} | ${comebacks} | ${cycles} | ${(time.strong / moves.strong).toFixed(1)} ms, ${(time.weak / moves.weak).toFixed(1)} ms |`,
 		);
 	}
 	// What each bot does with its dice, a game.
