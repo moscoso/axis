@@ -8,9 +8,9 @@ export interface WorldCallbacks {
     /** True from the moment a change is queued until its animation has played. */
     busy(busy: boolean): void;
     hoverCell(position: Position | null): void;
-    /** A tap or click on a square, or off the board (null). */
-    tapCell(position: Position | null): void;
-    tapDie(dieId: number): void;
+    /** A tap or click on a square, or off the board (null), and whether a mouse made it. */
+    tapCell(position: Position | null, by: 'mouse' | 'touch'): void;
+    tapDie(dieId: number, by: 'mouse' | 'touch'): void;
     /** The pointer is over a die (null: over none). */
     hoverDie(dieId: number | null): void;
     /** A die is picked up to drag; false when it can't be dragged now. */
@@ -20,7 +20,7 @@ export interface WorldCallbacks {
     /** While a die is dragged: whether it is held over the Force track. */
     dragOverForce(over: boolean): void;
     /** A tap or click on the Force track (a Pull). */
-    tapForce(): void;
+    tapForce(by: 'mouse' | 'touch'): void;
     /** A short line describing what is being animated ('' when idle). */
     narrate(text: string): void;
     /** A large, brief title such as "Cycle 2". */

@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Axis, PlayerSide } from 'axis-models';
-import { GameController } from '../../game.controller';
+import { GameController, TapBy, tapBy } from '../../game.controller';
 import { MOVE_KINDS, MOVE_UI, MoveKind, pullForce } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
@@ -151,12 +151,14 @@ export class HudContextPanel {
         return { side, kind, face, square, force: force ? `${force > 0 ? '+' : '−'}${Math.abs(force)}` : '', aria };
     });
 
-    /** A tile: on the staged square, switch to its move there; otherwise choose the move (again, let it go). */
-    onTile(kind: MoveKind): void {
+    /** A tile: on the staged square, switch to its move there; otherwise choose the move (again, let it go). A click on the Pull makes it. */
+    onTile(kind: MoveKind, by: TapBy): void {
         const there = this.game.alternatives().find(m => m.kind === kind);
-        if (there) this.game.stage(there.action);
-        else this.game.chooseKind(kind);
+        if (there) this.game.play(there.action, by);
+        else this.game.chooseKind(kind, by);
     }
+
+    readonly by = tapBy;
 
     /** Pointing at a move's tile shows its targets on the board and previews the first; at the Pull, its Force move. */
     peek(kind: MoveKind | null): void {
@@ -165,7 +167,7 @@ export class HudContextPanel {
         else if (this.game.hoveredMove()?.type === 'pull') this.game.hoveredMove.set(null);
     }
 
-    pick(die: Axis.Die): void {
-        this.game.onPoolDie(die);
+    pick(die: Axis.Die, by: TapBy): void {
+        this.game.onPoolDie(die, by);
     }
 }

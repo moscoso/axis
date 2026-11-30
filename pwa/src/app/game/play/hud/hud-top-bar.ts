@@ -51,6 +51,15 @@ import { THEMES, ThemeId } from '../world/theme';
                 <button type="button" class="btn" title="Fast animations" aria-label="Fast animations" [attr.aria-pressed]="fast()" (click)="fast.set(!fast())">
                     <span class="material-symbols-outlined" aria-hidden="true">fast_forward</span><span class="lbl">Fast</span>
                 </button>
+                <button
+                    type="button"
+                    class="btn"
+                    [title]="game.confirmClicks() ? 'Clicks confirm: a first click picks a move, a second makes it' : 'A click makes the move (turn on to confirm clicks; taps always ask twice)'"
+                    aria-label="Confirm clicks"
+                    [attr.aria-pressed]="game.confirmClicks()"
+                    (click)="game.setConfirmClicks(!game.confirmClicks())">
+                    <span class="material-symbols-outlined" aria-hidden="true">{{ game.confirmClicks() ? 'done_all' : 'ads_click' }}</span>
+                </button>
                 <button type="button" class="btn" title="Sound" aria-label="Sound" [attr.aria-pressed]="soundOn()" (click)="soundToggle.emit()">
                     <span class="material-symbols-outlined" aria-hidden="true">{{ soundOn() ? 'volume_up' : 'volume_off' }}</span>
                 </button>

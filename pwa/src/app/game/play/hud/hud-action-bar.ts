@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { Axis, PlayerSide } from 'axis-models';
-import { GameController } from '../../game.controller';
+import { GameController, tapBy } from '../../game.controller';
 import { MOVE_UI } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
@@ -46,7 +46,7 @@ import { faceColor, ICON } from './hud-text';
                                     [style.--el]="faceColor(d.face)"
                                     [attr.aria-pressed]="game.stagedPick()?.dieId === d.id"
                                     [attr.aria-label]="'Pick the ' + faceName(d.face) + ' die'"
-                                    (click)="game.onPoolDie(d)"
+                                    (click)="game.onPoolDie(d, by($event))"
                                     (mouseenter)="game.peekDie.set(d.id)"
                                     (focus)="game.peekDie.set(d.id)"
                                     (mouseleave)="game.peekDie.set(null)"
@@ -68,7 +68,7 @@ import { faceColor, ICON } from './hud-text';
                                     [attr.aria-pressed]="game.moveKind() === k.kind"
                                     [attr.aria-label]="k.aria"
                                     [title]="k.aria"
-                                    (click)="game.chooseKind(k.kind)"
+                                    (click)="game.chooseKind(k.kind, by($event))"
                                     (mouseenter)="game.peekKind.set(k.kind)"
                                     (focus)="game.peekKind.set(k.kind)"
                                     (mouseleave)="game.peekKind.set(null)"
@@ -116,6 +116,8 @@ import { faceColor, ICON } from './hud-text';
 })
 export class HudActionBar {
     readonly game = inject(GameController);
+    /** Whether a click or a tap chose a die or a move (a click on the Pull makes it at once). */
+    readonly by = tapBy;
     /** What the scene is animating, said while it's busy. */
     readonly narration = input('');
     /** Fast mode, for the action button's animations. */

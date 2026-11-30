@@ -15,7 +15,7 @@ import {
     viewChild,
 } from '@angular/core';
 import { Axis, Position } from 'axis-models';
-import { cellKey, GameChange, GameController } from '../game.controller';
+import { cellKey, GameChange, GameController, TapBy } from '../game.controller';
 import { moveSquare } from '../moves';
 import type { CellMark } from './world/board-view';
 import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
@@ -189,13 +189,13 @@ export class GameStage {
                     this.world = new GameWorld(this.canvas().nativeElement, {
                         busy: b => this.game.busy.set(b),
                         hoverCell: p => this.game.hovered.set(p),
-                        tapCell: p => this.game.onCell(p),
-                        tapDie: id => this.onDie(id),
+                        tapCell: (p, by) => this.game.onCell(p, by),
+                        tapDie: (id, by) => this.onDie(id, by),
                         hoverDie: id => this.onHoverDie(id),
                         dragStart: id => this.game.startDrag(id),
                         dragEnd: (p, onTray, onForce) => this.game.dropDie(p, onTray, onForce),
                         dragOverForce: over => this.game.dragOverForce.set(over),
-                        tapForce: () => this.game.onForceTrack(),
+                        tapForce: by => this.game.onForceTrack(by),
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
                         forceShown: value => this.forceShown.set(value),
@@ -333,10 +333,10 @@ export class GameStage {
         this.game.peekDie.set(die && die.owner === null ? die.id : null);
     }
 
-    private onDie(id: number): void {
+    private onDie(id: number, by: TapBy): void {
         const die = this.game.state()?.dice.find(d => d.id === id);
         if (!die) return;
-        if (die.owner === null) this.game.onPoolDie(die);
+        if (die.owner === null) this.game.onPoolDie(die, by);
         else this.game.onHandDie(die);
     }
 }

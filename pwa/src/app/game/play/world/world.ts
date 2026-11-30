@@ -721,17 +721,17 @@ export class GameWorld {
         this.pointerDown = null;
         if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || performance.now() - down.t > 800) return;
         const { cell, die, force } = this.pick(e);
+        // The controller makes a click's move at once (unless clicks confirm), and stages a tap's for a second tap.
+        const by = e.pointerType === 'mouse' ? 'mouse' : 'touch';
         if (die !== null) {
-            this.callbacks.tapDie(die);
+            this.callbacks.tapDie(die, by);
             return;
         }
         if (force) {
-            this.callbacks.tapForce();
+            this.callbacks.tapForce(by);
             return;
         }
-        // Mouse and touch alike: the controller stages the move a first tap
-        // names and makes it on a second tap (or the context button).
-        this.callbacks.tapCell(cell);
+        this.callbacks.tapCell(cell, by);
     };
 
     private readonly onPointerLeave = (e: PointerEvent) => {

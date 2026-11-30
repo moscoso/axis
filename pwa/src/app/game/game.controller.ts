@@ -20,6 +20,15 @@ export interface Setup {
 /** What clicking a highlighted square does. */
 export type Target = Axis.Action;
 
+/** How a square, a die or the Force track was tapped: a mouse click, or a finger (a pen, a key). */
+export type TapBy = 'mouse' | 'touch';
+
+/** Whether a mouse made the click `e` (its move is made at once), or a finger, a pen or a key. */
+export const tapBy = (e: Event): TapBy => ((e as PointerEvent).pointerType === 'mouse' ? 'mouse' : 'touch');
+
+/** Where the click setting is remembered. */
+const CONFIRM_CLICKS_KEY = 'axis.confirm-clicks';
+
 /**
  * How the position changed, for views that animate. `action` carries the
  * engine's events in resolution order; `start` is a new game (its events are
@@ -694,10 +703,10 @@ export class GameController {
     // ─── Interaction ────────────────────────────────────────────────────────
 
     /** A tap on a pool die stages it as the pick, lighting its squares; a second tap on it picks it. */
-    onPoolDie(die: Axis.Die): void {
+    onPoolDie(die: Axis.Die, by: TapBy = 'touch'): void {
         if (!this.isPoolDieClickable(die)) return;
         if (this.stagedPick()?.dieId === die.id) this.commit({ type: 'pick', dieId: die.id });
-        else this.stage({ type: 'pick', dieId: die.id });
+        else this.play({ type: 'pick', dieId: die.id }, by);
     }
 
     /** Starts dragging a die: a pool die in the pick, a die in hand when acting. False when it can't be dragged now. */
@@ -772,11 +781,11 @@ export class GameController {
      * it are let go; with a single target it is staged at once. A Pull is
      * staged straight away.
      */
-    chooseKind(kind: MoveKind | null): void {
+    chooseKind(kind: MoveKind | null, by: TapBy = 'touch'): void {
         this.peekKind.set(null);
         if (kind === 'pull') {
             const pull = this.pullMove();
-            if (pull) this.stage(pull.action);
+            if (pull) this.play(pull.action, by);
             return;
         }
         this.warpFrom.set(null);
@@ -790,6 +799,25 @@ export class GameController {
         if (staged && staged.kind !== kind) this.staged.set(null);
         const open = this.candidates();
         if (open.length === 1) this.stage(open[0].action);
+    }
+
+    /**
+     * Whether a mouse click asks for a second click (or the action button)
+     * before it makes its move. Off, the default, a click makes it at once:
+     * pointing at a square already previewed it. A tap always stages first,
+     * and a second tap makes the move.
+     */
+    readonly confirmClicks = signal(readJson<boolean>(CONFIRM_CLICKS_KEY, false) === true);
+
+    setConfirmClicks(on: boolean): void {
+        this.confirmClicks.set(on);
+        writeJson(CONFIRM_CLICKS_KEY, on);
+    }
+
+    /** A move or pick named by a tap or click: a mouse click makes it at once (unless clicks confirm); a tap stages it for a second tap. */
+    play(action: Axis.Action, by: TapBy): void {
+        this.stage(action);
+        if (by === 'mouse' && !this.confirmClicks() && this.staged() === action) this.confirm();
     }
 
     /** Stages `action`: its preview stays up until it is confirmed or put down. A Warp also chooses its Atom. */
@@ -813,13 +841,14 @@ export class GameController {
 
     /**
      * A tap on the Force track: stages the Pull (the chosen die's, or the one
-     * the context button offers), and a second tap makes it.
+     * the context button offers), and a second tap makes it; a click makes it
+     * at once.
      */
-    onForceTrack(): void {
+    onForceTrack(by: TapBy = 'touch'): void {
         const pull = this.pullMove();
         if (!pull) return;
         if (this.stagedMove()?.id === pull.id) this.confirm();
-        else this.stage(pull.action);
+        else this.play(pull.action, by);
     }
 
     /** The context button: confirms the staged move or pick, or stages the Pull. */
@@ -848,10 +877,10 @@ export class GameController {
 
     /**
      * A tap or click on a square: the staged move's own square confirms it;
-     * another target square stages its first move; any other square puts the
-     * staged move down.
+     * another target square stages its first move (a click makes it at once,
+     * unless clicks confirm); any other square puts the staged move down.
      */
-    onCell(pos: Position | null): void {
+    onCell(pos: Position | null, by: TapBy = 'touch'): void {
         const k = pos ? cellKey(pos) : null;
         const staged = this.stagedMove();
         const stagedAt = staged ? moveSquare(staged) : null;
@@ -866,7 +895,7 @@ export class GameController {
             this.staged.set(null);
             return;
         }
-        if (list) this.stage(list[0].action);
+        if (list) this.play(list[0].action, by);
         else {
             this.staged.set(null);
             this.warpFrom.set(null);
