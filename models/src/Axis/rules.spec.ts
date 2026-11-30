@@ -68,6 +68,7 @@ describe('AXIS v3.14', () => {
 			const s = createGame(1);
 			expect(s.options).to.deep.equal(PRESETS['v3.14']);
 			expect(s.options).to.include({ tiers: 4, chips: false, waveReach: 'equal', plusReach: 'any', forceTarget: 9, cycleCap: 16 });
+			expect(s.options).to.include({ hackForce: 0, pull: 'advantage', pullTiers: false, pullCap: 16, drift: 'atom-lead' });
 			for (const element of ELEMENTS) expect(s.board.flat().filter(c => c.element === element)).to.have.length(4);
 			expect(s.board.flat().filter(c => c.piece).map(c => c.piece!.owner).sort()).to.deep.equal(['dark', 'light']);
 		});
@@ -132,8 +133,8 @@ describe('AXIS v3.14', () => {
 			expect(validateAction(lightWith('fire', [['B2', 'dark', 'atom']]), warp('B2', 'C2'))).to.match(/your own Atoms/);
 		});
 
-		it('waves where it lands: + rays lift yours, × rays knock theirs down, for Force', () => {
-			const s = applyAction(lightWith('fire', [['B2', 'light', 'atom'], ['C1', 'light', 'rune'], ['D1', 'dark', 'core']]), warp('B2', 'C2'));
+		it('waves where it lands: + rays lift yours, × rays knock theirs down (for Force with Force per Hack)', () => {
+			const s = applyAction(lightWith('fire', [['B2', 'light', 'atom'], ['C1', 'light', 'rune'], ['D1', 'dark', 'core']], { hackForce: 1, drift: 'none' }), warp('B2', 'C2'));
 			expect(types(s).slice(0, 2)).to.deep.equal(['Atom Warped', 'Wave Fired']);
 			expect(only(s, 'Atom Warped')[0]).to.deep.include({ from: at('B2'), to: at('C2') });
 			expect(only(s, 'Wave Fired')[0]).to.deep.include({ position: at('C2'), tier: 'atom' });
@@ -165,7 +166,7 @@ describe('AXIS v3.14', () => {
 
 		it('gives 1 Force and 1 more for each of your pieces beside it, and leaves them as they are', () => {
 			const s = applyAction(lightPair('fire', 'fire', reactor), nuke('B2'));
-			expect(s.force).to.equal(5);
+			expect(only(s, 'Atom Nuked')[0].force).to.equal(5);
 			expect(piece(s, 'B2')).to.equal(null);
 			expect(piece(s, 'C2')).to.deep.equal({ owner: 'light', tier: 'spar' });
 			expect(only(s, 'Energy Drained')).to.have.length(4);
@@ -185,14 +186,42 @@ describe('AXIS v3.14', () => {
 	});
 
 	describe('Pull', () => {
-		it('pulls by your pieces on the die\'s element less theirs, a Wild a flat 1, once a cycle', () => {
+		it('pulls by your pieces on the die\'s element less theirs, whatever their tiers (by tiers with pullTiers); a Wild a flat 1; once a cycle', () => {
+			// Pulled mid-cycle (Dark still holds a die), so no drift follows.
+			const midCycle = (pieces: Piece[], options: Partial<Options> = {}) =>
+				position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, { face: 'water', owner: 'dark' }, { ...SPENT, owner: 'light' }, SPENT], pieces, options });
 			const board: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'spar'], ['A2', 'dark', 'rune']];
-			expect(applyAction(lightWith('fire', board), { type: 'pull', dieIds: [0] }).force).to.equal(1);
+			expect(applyAction(midCycle(board), { type: 'pull', dieIds: [0] }).force).to.equal(1);
+			expect(applyAction(midCycle([...board, ['B2', 'light', 'atom']]), { type: 'pull', dieIds: [0] }).force).to.equal(2);
+			expect(applyAction(midCycle(board, { pullTiers: true }), { type: 'pull', dieIds: [0] }).force).to.equal(2);
 			expect(applyAction(lightWith('wild', board), { type: 'pull', dieIds: [0] }).force).to.equal(1);
 			const twice = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, { face: 'fire', owner: 'dark' }, { face: 'wild', owner: 'light' }, SPENT], pieces: board });
 			const after = applyAction(twice, { type: 'pull', dieIds: [0] });
 			const back = applyAction(after, castOn('B2', 1));
 			expect(validateAction(back, { type: 'pull', dieIds: [2] })).to.not.equal(null);
+		});
+	});
+
+	describe('the board\'s drift', () => {
+		/** Light's last die of the cycle: a Cast, so the cycle ends and the drift follows. */
+		const lastCast = (pieces: Piece[], options: Partial<Options> = {}, force = 0) => applyAction(lightWith('air', pieces, options, force), castOn('A3'));
+
+		it('draws the Force 1 toward the side with more Atoms at the end of each cycle', () => {
+			const s = lastCast([['C1', 'light', 'atom'], ['D1', 'light', 'atom'], ['C3', 'dark', 'atom']]);
+			const drift = only(s, 'Force Moved').find(m => m.cause === 'drift');
+			expect(drift).to.deep.include({ player: 'light', from: 0, to: 1 });
+			expect(types(s).indexOf('Force Moved')).to.be.greaterThan(types(s).indexOf('Cycle Ended'));
+		});
+
+		it('draws nothing when the Atoms are level, or with no drift; by the difference with drift by Atoms', () => {
+			expect(only(lastCast([['C1', 'light', 'atom'], ['C3', 'dark', 'atom']]), 'Force Moved')).to.have.length(0);
+			expect(only(lastCast([['C1', 'light', 'atom']], { drift: 'none' }), 'Force Moved')).to.have.length(0);
+			expect(lastCast([['C1', 'light', 'atom'], ['D1', 'light', 'atom']], { drift: 'atoms' }).force).to.equal(2);
+		});
+
+		it('can win by Forcebreak', () => {
+			const s = lastCast([['C1', 'light', 'atom']], {}, 8);
+			expect(s).to.include({ winner: 'light', winReason: 'forcebreak' });
 		});
 	});
 

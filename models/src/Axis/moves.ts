@@ -2,7 +2,7 @@ import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
 import { cellAt, dieById, draws, emit, faceName, forceSign, opponent } from './core';
 import { DieUse, EffectCause, WaveRay } from './events';
-import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options, Piece, Position, State, Tier } from './types';
+import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options, Piece, Position, State, Tier, TIERS } from './types';
 
 /**
  * Rules draft v3.11 (Formation & Dominion), with v3.10 as options.
@@ -498,7 +498,7 @@ export function territory(state: State): Record<Element, Record<PlayerSide, numb
 	const out = Object.fromEntries(ELEMENTS.map(e => [e, { light: 0, dark: 0 }])) as Record<Element, Record<PlayerSide, number>>;
 	for (const cell of state.board.flat()) {
 		const p = cell.piece;
-		if (p && !(state.options.pullHealthyOnly && p.chipped)) out[cell.element][p.owner]++;
+		if (p && !(state.options.pullHealthyOnly && p.chipped)) out[cell.element][p.owner] += state.options.pullTiers ? RANK[p.tier] : 1;
 	}
 	return out;
 }
@@ -549,13 +549,24 @@ export function pullDice(s: State, player: PlayerSide, dice: Die[]): void {
 }
 
 /** Moves the Force `steps` toward `player`, held at its ends. */
-function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'hack' | 'pull' | 'nuke'): void {
+export function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'hack' | 'pull' | 'nuke' | 'drift'): void {
 	if (steps <= 0) return;
 	const limit = s.options.forceTarget;
 	const from = s.force;
 	const to = Math.max(-limit, Math.min(limit, from + steps * forceSign(player)));
 	if (to === from) return;
 	emit(s, 'Force Moved', { player, from, to, ...(position ? { position: { ...position } } : {}), cause });
+}
+
+/** The Force's drift at the end of a cycle (`drift`): toward the side ahead on the board, and how far. Null with no drift, or level. */
+export function driftOf(state: State): { player: PlayerSide; steps: number } | null {
+	const d = state.options.drift;
+	if (d === 'none') return null;
+	const counts = pieceCount(state);
+	const total = (side: PlayerSide) => (d === 'pieces' ? TIERS.reduce((sum, t) => sum + counts[side][t], 0) : counts[side].atom);
+	const diff = total('light') - total('dark');
+	if (diff === 0) return null;
+	return { player: diff > 0 ? 'light' : 'dark', steps: d === 'atom-lead' ? 1 : Math.abs(diff) };
 }
 
 /** Whether `side` could ever use a die on the board again with some roll (a Pull doesn't count). */

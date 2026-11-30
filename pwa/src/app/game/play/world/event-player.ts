@@ -124,6 +124,8 @@ export class EventPlayer {
                 // Force moves in a row play as one.
                 const moves: ForceMoved[] = [event];
                 while (i + 1 < events.length && events[i + 1].type === 'Force Moved') moves.push(events[++i] as ForceMoved);
+                const drift = moves.find(m => m.payload.cause === 'drift');
+                if (drift) await this.playDrift(drift.payload.player);
                 await this.playForce(moves);
                 if (generation !== this.w.animator.generation) return;
                 continue;
@@ -282,6 +284,23 @@ export class EventPlayer {
      * what changed: a side taking the lead sends a wave to its rack; reaching
      * an end blazes.
      */
+    /** The board's drift at a cycle's end: the side ahead on Atoms draws the Force, a spark from each of its Atoms. */
+    private async playDrift(player: PlayerSide): Promise<void> {
+        const a = this.w.animator;
+        this.w.callbacks.narrate(`The board draws the Force toward ${Axis.sideName(player)}: more Atoms.`);
+        const atoms = (this.w.shown?.board ?? []).flat().filter(c => c.piece?.owner === player && c.piece.tier === 'atom');
+        if (!atoms.length || this.w.reducedMotion) return;
+        const orb = this.w.force.orbPosition();
+        this.w.forceFed = true;
+        await Promise.all(
+            atoms.map((c, i) => {
+                const at = cellCenter(c.position, ATOM_CORE_Y);
+                this.w.atoms.energize(key(c.position), 0.8);
+                return this.w.fx.mote(at, orb, sideColor(player), a, 0.5 + i * 0.05);
+            })
+        );
+    }
+
     private async playForce(moves: ForceMoved[]): Promise<void> {
         const a = this.w.animator;
         const generation = a.generation;

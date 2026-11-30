@@ -1,5 +1,5 @@
 import { Axis, PlayerSide } from 'axis-models';
-import { knockText, pullText, tierLadder } from '../../moves';
+import { knockText, pullText, tierLadder, driftText } from '../../moves';
 import { HACK_COLOR, CAST_COLOR, GROW_COLOR, FORCE_COLOR, HEAL_COLOR, NUKE_COLOR, WARP_COLOR, CHIP_COLOR } from '../world/mark-colors';
 
 /**
@@ -112,6 +112,7 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         ),
         plain(`Force: ${forceMovers(o)} move it (${knockText(o)}). ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
+        ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
     ];
     if (o.atommate) lines.push(plain(`Atommate: four of your ${o.atommateHealthy ? 'healthy ' : ''}Atoms in a row, column or long diagonal win.`));
     return lines;
@@ -119,7 +120,7 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
 
 /** What moves the Force under these options: "Hacks, Nukes and Pulls", "Nukes and Pulls"… */
 function forceMovers(o: Axis.Options): string {
-    const movers = [o.hackForce > 0 ? 'Hacks' : '', 'Nukes', o.pull !== 'flat' || o.pullForce > 0 ? 'Pulls' : ''].filter(Boolean);
+    const movers = [o.hackForce > 0 ? 'Hacks' : '', 'Nukes', o.pull !== 'flat' || o.pullForce > 0 ? 'Pulls' : '', o.drift !== 'none' ? 'the drift' : ''].filter(Boolean);
     if (!movers.length) return 'nothing';
     return movers.length === 1 ? `only ${movers[0]}` : `${movers.slice(0, -1).join(', ')} and ${movers.at(-1)}`;
 }
@@ -247,7 +248,7 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 break;
             }
             case 'Force Moved':
-                chips.push({ text: `Force → ${forceText(e.payload.to)}`, color: FORCE_COLOR });
+                chips.push({ text: `${e.payload.cause === 'drift' ? 'Drift' : 'Force'} → ${forceText(e.payload.to)}`, color: FORCE_COLOR });
                 break;
             case 'Game Ended': {
                 const { winner, reason, atoms: count } = e.payload;

@@ -14,6 +14,8 @@ import {
 	pullOf,
 	resolveDiceAction,
 	validateDiceAction,
+	driftOf,
+	moveForce,
 } from './moves';
 import { effectsOf } from './events';
 import { cloneState, emptyState } from './evolve';
@@ -212,6 +214,12 @@ function advanceAct(s: State, step: number): void {
 
 function endCycle(s: State): void {
 	emit(s, 'Cycle Ended', { cycle: s.cycle });
+	// The board's drift: the Force moves toward the side ahead on the board, and can win by Forcebreak.
+	const drift = driftOf(s);
+	if (drift) {
+		moveForce(s, drift.player, drift.steps, undefined, 'drift');
+		if (checkForcebreak(s, drift.player)) return;
+	}
 	const ending = endingOf(s);
 	if (ending) endByAtoms(s, ending);
 	else startCycle(s, s.cycle + 1, nextLead(s));

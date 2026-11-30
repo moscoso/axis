@@ -1,6 +1,6 @@
 // Bot-versus-bot games under each rule set, with the numbers the rulebooks report.
 // Usage (after `npm run build` in models):
-//   node models/scripts/simulate.cjs [games per row] [--rows all|rules] [--json out.json]
+//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|pull|population|fours|drift] [--json out.json]
 const { Axis } = require('../dist');
 
 const args = process.argv.slice(2);
@@ -9,24 +9,73 @@ const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : null)
 const jsonOut = flag('--json');
 const only = flag('--rows') ?? 'all';
 
-const pick = Axis.CURRENT_DRAFT;
-const current = Axis.PRESETS[pick];
+const draft = Axis.CURRENT_DRAFT;
+const current = Axis.PRESETS[draft];
 /** The current draft, and each of its rules changed on its own. */
 const RULE_ROWS = [
-	[pick, current],
-	[`${pick} + rays lift lower tiers only`, { ...current, plusReach: 'lower' }],
-	[`${pick} × rays reach any tier`, { ...current, waveReach: 'any' }],
-	[`${pick} three tiers`, { ...current, tiers: 3 }],
-	[`${pick} cycle limit 20`, { ...current, cycleCap: 20 }],
-	[`${pick} no wrapping`, { ...current, wrapWaves: false }],
+	[draft, current],
+	[`${draft} + rays lift lower tiers only`, { ...current, plusReach: 'lower' }],
+	[`${draft} × rays reach any tier`, { ...current, waveReach: 'any' }],
+	[`${draft} three tiers`, { ...current, tiers: 3 }],
+	[`${draft} cycle limit 20`, { ...current, cycleCap: 20 }],
+	[`${draft} no wrapping`, { ...current, wrapWaves: false }],
+];
+/** The Pull: the draft's (counting tiers, at most 3), its cap, and what it replaced. */
+const PULL_ROWS = [
+	[`${draft} (Pull counts tiers, up to 3)`, current],
+	[`${draft} Pull up to 2`, { ...current, pullCap: 2 }],
+	[`${draft} Pull up to 4`, { ...current, pullCap: 4 }],
+	[`${draft} Pull up to 5`, { ...current, pullCap: 5 }],
+	[`${draft} Pull up to 4, Force to win 10`, { ...current, pullCap: 4, forceTarget: 10 }],
+	[`${draft} Pull counts pieces, up to 4 (before)`, { ...current, pullTiers: false, pullCap: 4 }],
+	[`${draft} Force per Hack`, { ...current, hackForce: 1 }],
+];
+/** A Pull by population: your pieces on the die's element, each 1 whatever its tier, less nothing of theirs. */
+const POPULATION_ROWS = [
+	[draft + ' (Pull counts tiers, less theirs, up to 3)', current],
+	['Population, up to 4', { ...current, pull: 'population', pullTiers: false, pullCap: 4 }],
+	['Population, up to 3', { ...current, pull: 'population', pullTiers: false, pullCap: 3 }],
+	['Population, up to 2', { ...current, pull: 'population', pullTiers: false, pullCap: 2 }],
+	['Population, up to 4, Wild on your best element', { ...current, pull: 'population', pullTiers: false, pullCap: 4, wildPull: 'best' }],
+	['Population counting tiers, up to 3', { ...current, pull: 'population', pullCap: 3 }],
+];
+/** No arbitrary cap: a Pull free (16) or at most 4, against Forcebreak at 9, 12 and 16. */
+const FOURS_ROWS = [
+	[`${draft} (cap 3, Forcebreak 9)`, current],
+	['No cap, Forcebreak 9', { ...current, pullCap: 16 }],
+	['No cap, Forcebreak 12', { ...current, pullCap: 16, forceTarget: 12 }],
+	['No cap, Forcebreak 16', { ...current, pullCap: 16, forceTarget: 16 }],
+	['Cap 4, Forcebreak 9', { ...current, pullCap: 4 }],
+	['Cap 4, Forcebreak 12', { ...current, pullCap: 4, forceTarget: 12 }],
+	['Cap 4, Forcebreak 16', { ...current, pullCap: 4, forceTarget: 16 }],
+];
+/** A passive Pull, the board's drift at each cycle's end, with a Pull by pieces (no cap: an element has four squares) or tiers; Forcebreak at 9 or less. */
+const pieces = { ...current, pullTiers: false, pullCap: 16 };
+const DRIFT_ROWS = [
+	[`${draft} (Pull by tiers, cap 3; no drift)`, current],
+	['Pull by pieces, no drift', pieces],
+	['Pull by pieces, drift 1 to more Atoms', { ...pieces, drift: 'atom-lead' }],
+	['Pull by pieces, drift by Atoms ahead', { ...pieces, drift: 'atoms' }],
+	['Pull by pieces, drift by pieces ahead', { ...pieces, drift: 'pieces' }],
+	['Pull by pieces, drift by Atoms ahead, Forcebreak 8', { ...pieces, drift: 'atoms', forceTarget: 8 }],
+	['Pull by pieces, drift 1 to more Atoms, Forcebreak 8', { ...pieces, drift: 'atom-lead', forceTarget: 8 }],
+	['Pull by tiers, no cap, drift 1 to more Atoms', { ...current, pullCap: 16, drift: 'atom-lead' }],
 ];
 const ROWS =
-	only === 'rules'
+	only === 'drift'
+		? DRIFT_ROWS
+		: only === 'fours'
+		? FOURS_ROWS
+		: only === 'population'
+		? POPULATION_ROWS
+		: only === 'pull'
+		? PULL_ROWS
+		: only === 'rules'
 		? RULE_ROWS
 		: [
-				...Object.entries(Axis.VARIANTS).map(([name, change]) => [`${pick} ${name}`, { ...current, ...change }]),
-				[`${pick} Force to win 8`, { ...current, forceTarget: 8 }],
-				[`${pick} Force to win 10`, { ...current, forceTarget: 10 }],
+				...Object.entries(Axis.VARIANTS).map(([name, change]) => [`${draft} ${name}`, { ...current, ...change }]),
+				[`${draft} Force to win 8`, { ...current, forceTarget: 8 }],
+				[`${draft} Force to win 10`, { ...current, forceTarget: 10 }],
 				...RULE_ROWS.slice(1),
 			];
 

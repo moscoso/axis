@@ -51,6 +51,8 @@ export interface RuleExample {
 	/** The Force before the move (0 when left out). */
 	force?: number;
 	move: ExampleMove;
+	/** The move ends the cycle (Dark holds no die), so what a cycle's end does follows it. */
+	endsCycle?: boolean;
 	/** After the move: every piece on the board, the Force, and the win if it ends the game. */
 	after: { pieces: PieceSpec[]; force?: number; winner?: PlayerSide; reason?: WinReason };
 }
@@ -81,7 +83,8 @@ export function ruleText(example: RuleExample): string {
 /**
  * The position an example starts from: cycle 1, Light to act with the
  * example's dice. Dark holds one Wild, so the cycle goes on to Dark after the
- * move. It is set up by hand, so it is not a position a game's events replay to.
+ * move (unless `endsCycle`). It is set up by hand, so it is not a position a
+ * game's events replay to.
  */
 export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIONS): State {
 	const s = createGame(1, { ...exampleOptions(example, base), startAtoms: 'none', firstLead: 'light', pickOrder: 'snake' });
@@ -95,7 +98,7 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 	}
 	const faces: { face: Face; owner: PlayerSide; used: boolean }[] = [
 		...example.dice.map(face => ({ face, owner: 'light' as const, used: false })),
-		{ face: 'wild', owner: 'dark', used: false },
+		{ face: 'wild', owner: 'dark', used: !!example.endsCycle },
 	];
 	while (faces.length < 4) faces.push({ face: 'wild', owner: 'dark', used: true });
 	s.dice = faces.map((d, id) => ({ id, ...d }));
@@ -206,11 +209,11 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'hack-tier',
 		topic: 'hack',
-		rule: 'A die on an enemy piece on its element Hacks it down a tier, for {hackForce} Force toward you.',
+		rule: 'A die on an enemy piece on its element Hacks it down a tier.',
 		pieces: [['C3', 'dark', 'spar']],
 		dice: ['water'],
 		move: { type: 'hack', on: 'C3' },
-		after: { pieces: [['C3', 'dark', 'rune']], force: 1 },
+		after: { pieces: [['C3', 'dark', 'rune']] },
 	},
 	{
 		id: 'hack-atom',
@@ -219,7 +222,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		pieces: [['C3', 'dark', 'atom']],
 		dice: ['water'],
 		move: { type: 'hack', on: 'C3' },
-		after: { pieces: [['C3', 'dark', 'core']], force: 1 },
+		after: { pieces: [['C3', 'dark', 'core']] },
 	},
 	{
 		id: 'hack-rune',
@@ -228,7 +231,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		pieces: [['C3', 'dark', 'rune']],
 		dice: ['wild'],
 		move: { type: 'hack', on: 'C3' },
-		after: { pieces: [], force: 1 },
+		after: { pieces: [] },
 	},
 
 	// ─── Waves ─────────────────────────────────────────────────────────────
@@ -284,13 +287,12 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['B3', 'light', 'rune'],
 				['A4', 'dark', 'atom'],
 			],
-			force: 1,
 		},
 	},
 	{
 		id: 'wave-cross',
 		topic: 'wave',
-		rule: 'Its × rays Hack each enemy piece of its tier or lower down a tier, for {hackForce} Force each. A higher tier stands.',
+		rule: 'Its × rays Hack each enemy piece of its tier or lower down a tier. A higher tier stands.',
 		pieces: [
 			['B3', 'light', 'rune'],
 			['C2', 'dark', 'rune'],
@@ -305,7 +307,6 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['A4', 'dark', 'rune'],
 				['C4', 'dark', 'core'],
 			],
-			force: 2,
 		},
 	},
 	{
@@ -326,7 +327,6 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['A4', 'dark', 'rune'],
 				['C4', 'dark', 'core'],
 			],
-			force: 3,
 		},
 	},
 	{
@@ -398,7 +398,6 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['D4', 'light', 'spar'],
 				['C2', 'dark', 'rune'],
 			],
-			force: 1,
 		},
 	},
 	{
@@ -482,11 +481,10 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'pull',
 		topic: 'pull',
-		rule: "Instead of using a die on the board, Pull: the Force moves toward you by your pieces on the die's element, less theirs (here 3 against 1). Once a cycle.",
+		rule: "Instead of using a die on the board, Pull: the Force moves toward you by your pieces on the die's element, less theirs (here 2 against 1), whatever their tiers. Once a cycle.",
 		pieces: [
 			['B3', 'light', 'rune'],
 			['A4', 'light', 'spar'],
-			['B4', 'light', 'atom'],
 			['A3', 'dark', 'rune'],
 		],
 		dice: ['fire'],
@@ -495,10 +493,29 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			pieces: [
 				['B3', 'light', 'rune'],
 				['A4', 'light', 'spar'],
-				['B4', 'light', 'atom'],
 				['A3', 'dark', 'rune'],
 			],
-			force: 2,
+			force: 1,
+		},
+	},
+	{
+		id: 'drift',
+		topic: 'pull',
+		rule: "At each cycle's end the board draws the Force 1 toward the side with more Atoms: no one's move, nothing to spend.",
+		pieces: [
+			['C3', 'light', 'atom'],
+			['C2', 'dark', 'rune'],
+		],
+		dice: ['air'],
+		endsCycle: true,
+		move: { type: 'cast-rune', on: 'A1' },
+		after: {
+			pieces: [
+				['C3', 'light', 'atom'],
+				['C2', 'dark', 'rune'],
+				['A1', 'light', 'rune'],
+			],
+			force: 1,
 		},
 	},
 	{
@@ -531,11 +548,22 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		id: 'forcebreak',
 		topic: 'win',
 		rule: 'Forcebreak: the Force reaching {forceTarget} on your side wins at once.',
-		pieces: [['C3', 'dark', 'rune']],
-		dice: ['water'],
-		force: 8,
-		move: { type: 'hack', on: 'C3' },
-		after: { pieces: [], force: 9, winner: 'light', reason: 'forcebreak' },
+		pieces: [
+			['B3', 'light', 'rune'],
+			['A4', 'light', 'spar'],
+		],
+		dice: ['fire'],
+		force: 7,
+		move: { type: 'pull' },
+		after: {
+			pieces: [
+				['B3', 'light', 'rune'],
+				['A4', 'light', 'spar'],
+			],
+			force: 9,
+			winner: 'light',
+			reason: 'forcebreak',
+		},
 	},
 	{
 		id: 'atommate',

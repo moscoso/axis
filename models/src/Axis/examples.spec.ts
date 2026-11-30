@@ -32,8 +32,8 @@ describe('AXIS rule examples', () => {
 			expect(after.force, 'the Force after').to.equal(e.after.force ?? 0);
 			expect(after.winner, 'the winner').to.equal(e.after.winner ?? null);
 			expect(after.winReason, 'the way it was won').to.equal(e.after.reason ?? null);
-			// A move that does not end the game hands the turn to Dark in the same cycle.
-			if (!e.after.winner) expect([after.phase, after.cycle, after.turn]).to.deep.equal(['act', 1, 'dark']);
+			// A move that does not end the game hands the turn to Dark in the same cycle (or, ending the cycle, starts the next).
+			if (!e.after.winner) expect([after.phase === 'act', after.cycle]).to.deep.equal(e.endsCycle ? [false, 2] : [true, 1]);
 			expect(playExample(e).holds).to.equal(true);
 		});
 	}
@@ -60,7 +60,9 @@ describe('AXIS rule examples', () => {
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		// A move the setup takes away is not legal at all.
 		expect(under('warp-wrap', { wrapWaves: false }).after).to.equal(null);
-		expect(under('warp', { hackForce: 0 }).holds).to.equal(false);
+		expect(under('warp', { hackForce: 1 }).holds).to.equal(false);
+		expect(under('pull', { pullTiers: true }).holds).to.equal(false);
+		expect(under('drift', { drift: 'none' }).holds).to.equal(false);
 		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
 		expect(under('wave-wrap', { wrapWaves: false }).holds).to.equal(false);
 		// Rules the setup leaves alone still hold.

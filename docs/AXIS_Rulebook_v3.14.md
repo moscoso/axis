@@ -49,7 +49,7 @@ other, lead), then act one die at a time (lead, other, lead, other).
 | --- | --- | --- |
 | Cast | one die, on an empty square of its element | a Rune there; it waves |
 | Grow | one die, on your piece below an Atom, on its element | up a tier; it waves |
-| Hack | one die, on their piece on its element | down a tier (a Rune is Void), 1 Force |
+| Hack | one die, on their piece on its element | down a tier (a Rune is Void) |
 | **Warp** | one die, on your Atom on its element | to an empty square beside it; it waves |
 | **Nuke** | a pair of the Atom's element | your Atom is gone, for Force; its diagonals blast |
 | Pull | one die, once a cycle | the Force moves by your pieces on its element, less theirs (a Wild: 1) |
@@ -57,7 +57,9 @@ other, lead), then act one die at a time (lead, other, lead, other).
 A **wave** goes out from the piece in eight rays, one square each (passing
 through your own Atoms, round the edges): its + rays Grow each of your
 pieces a tier, its × rays Hack each enemy piece of its tier or lower down a
-tier, for 1 Force each.
+tier. A Hack moves no Force: the Force moves only by Pulls, Nukes and the
+board's **drift**: at the end of each cycle, 1 toward the side with more
+Atoms.
 
 Win by **Forcebreak** (the Force at 9 on your side), **Atommate** (four of
 your Atoms in a row, a column or a long diagonal), or the **most Atoms** when
@@ -73,7 +75,7 @@ do; without wrapping, it stays on the board).
 
 **Wave:** where it lands, it waves as an Atom: + rays Grow your pieces beside
 it, × rays Hack theirs down a tier (every tier: an Atom's reach is all of
-them), for 1 Force each.
+them).
 
 A Warp can complete an Atommate, carry an Atom away from a threat, or bring
 its wave to the enemy. An Atom boxed in on all four sides can't Warp.
@@ -90,15 +92,33 @@ one of it and a Wild, or two Wilds (two Wilds Nuke any of your Atoms).
 for **no** Force. Everything reads the board as it stood before. A
 Nuke can win by Forcebreak.
 
+## Pull
+
+**Cost:** one die, once a cycle (the die rests in your Pull dock).
+
+**Force:** count your pieces on the squares of the die's element, whatever
+their tiers, take away your opponent's there, and move the Force that far
+toward you. Nothing when it is 0 or less. An element has four squares, so a
+Pull is at most 4: there is no other cap. A Wild Pulls a flat 1, wherever
+the board stands.
+
+## The drift
+
+At the end of every cycle, the board draws the Force **1 toward the side
+with more Atoms** (nothing when they are level). No one moves it and it
+costs nothing: it rewards holding Atoms cycle after cycle, and it can win by
+Forcebreak. On the board, each of that side's Atoms sends a spark into the
+Force.
+
 ## Options
 
 Every rule the Atom's moves had is fixed now. The options that remain change
 the rest of the game, for experiments: the tiers (3 or 4), chips, the rays'
 reach, the Pull, wrapping, conduction, the lead, the Force target and the
 cycle limit. The setup's variants are the draft with one change:
-**A · Dominion** (as it is), **B · Aggressive** (one Force a wave that
-Hacks), **C · Controlled** (Pulls capped at 2), **D · Readable** (no
-wrapping), **E · Peaceful** (no Force for Hacks).
+**A · Dominion** (as it is), **B · Aggressive** (a Force for each Hack),
+**C · Controlled** (Pulls capped at 2), **D · Readable** (no wrapping),
+**E · Tiers** (a Pull counts tiers, at most 3, and no drift).
 
 ## On the board
 
@@ -112,9 +132,42 @@ wrapping), **E · Peaceful** (no Force for Hacks).
 - **The Core is bigger**, second only to the Atom: a larger heart in a wider
   cage.
 
+## The Force study
+
+With no Force per Hack, the Force needs another engine. A Pull of pieces
+alone almost never reaches Forcebreak; counting tiers works but needs an
+arbitrary cap (3) or a far target (16). The board's drift does it with
+neither: a Pull of pieces (at most 4, the board's own limit) and 1 toward
+more Atoms at each cycle's end, Forcebreak at 9. 300 bot games a row
+(`node models/scripts/simulate.cjs 300 --rows drift`, `--rows fours`):
+
+| Force | Light–Dark | Draws | Forcebreak / Atommate / Most Atoms | Cycles |
+| --- | --- | ---: | --- | ---: |
+| **pieces + drift 1 to more Atoms (v3.14)** | 166–127 | 7 | 51% / 30% / 19% | 12.1 |
+| pieces, no drift | 165–121 | 14 | 7% / 52% / 41% | 13.6 |
+| pieces + drift by the Atom difference | 164–133 | 3 | 75% / 18% / 8% | 10.6 |
+| pieces + drift by the piece difference | 124–174 | 2 | 85% / 10% / 6% | 8.7 |
+| pieces + drift 1, Forcebreak 8 | 165–127 | 8 | 61% / 23% / 16% | 11.7 |
+| tiers, at most 3, no drift | 150–139 | 11 | 63% / 19% / 18% | 11.7 |
+| tiers, no cap, Forcebreak 9 / 12 / 16 | 150–149 / 147–148 / 155–132 | 1 / 5 / 13 | 89% / 74% / 58% Forcebreak | 9.2 / 11.1 / 12.5 |
+| tiers, no cap + drift 1 | 142–155 | 3 | 91% / 6% / 3% | 8.5 |
+
+What the numbers say:
+
+- **The drift keeps all three wins in play** at Forcebreak 9, with no cap
+  but the board's own, and it is about 8 of the Force's steps a game: holding
+  Atoms matters every cycle, not only at the end.
+- **The first lead has an edge** with a Pull of pieces (about 55%; Light
+  leads cycle 1 in these games): playing with a random first lead
+  (`firstLead: random`) shares it out.
+- **Stronger drifts end the game on the Force** (by the Atom difference,
+  75%; by pieces, 85% and Dark's way), and so does a tier Pull with the
+  drift (91%).
+
 ## The study
 
-300 seeded bot games a row (`node models/scripts/simulate.cjs 300 --rows rules`):
+Before the Pull counted tiers (a Force per Hack, a Pull of pieces), 300
+seeded bot games a row (`node models/scripts/simulate.cjs 300 --rows rules`):
 
 | Rules | Light–Dark | Draws | Forcebreak / Atommate / Most Atoms | Cycles | Warps a game | Nukes a game |
 | --- | --- | ---: | --- | ---: | ---: | ---: |

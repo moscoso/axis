@@ -108,13 +108,24 @@ export const OPTION_GROUPS = [
                 key: 'pull',
                 label: 'A Pull counts',
                 choices: [
-                    { value: 'advantage', label: 'Advantage', title: "Your pieces on the die's element, less theirs" },
+                    { value: 'advantage', label: 'Advantage', title: "Your pieces (or their tiers) on the die's element, less theirs" },
                     { value: 'population', label: 'Population', title: "Your pieces on the die's element" },
                     { value: 'flat', label: 'Flat', title: 'v3.10: the same for every die' },
                 ],
             },
             { key: 'pullForce', label: 'Force per flat Pull', range: { min: 0, max: 3 }, when: o => o.pull === 'flat' },
-            { key: 'pullCap', label: 'Strongest Pull', range: { min: 1, max: 4 }, when: o => o.pull !== 'flat' },
+            {
+                key: 'drift',
+                label: "The board's drift (each cycle's end)",
+                choices: [
+                    { value: 'none', label: 'None' },
+                    { value: 'atom-lead', label: '1 to more Atoms', title: '1 toward the side with more Atoms' },
+                    { value: 'atoms', label: 'Atoms ahead', title: 'By the difference in Atoms' },
+                    { value: 'pieces', label: 'Pieces ahead', title: 'By the difference in pieces' },
+                ],
+            },
+            { key: 'pullTiers', label: 'A Pull counts tiers (a Rune 1 … an Atom 4)', choices: ON_OFF, when: o => o.pull !== 'flat' },
+            { key: 'pullCap', label: 'Strongest Pull', range: { min: 1, max: 9 }, when: o => o.pull !== 'flat' },
             { key: 'pullHealthyOnly', label: 'Only healthy pieces count', choices: ON_OFF, when: o => o.pull !== 'flat' },
             {
                 key: 'pullDice',

@@ -131,7 +131,7 @@ interface Payloads {
 		from: number;
 		to: number;
 		position?: Position;
-		cause: 'hack' | 'pull' | 'nuke';
+		cause: 'hack' | 'pull' | 'nuke' | 'drift';
 	};
 	/** Warp: one die (`face`) moved `player`'s Atom from `from` to `to`, an empty square beside it. Its wave (a Wave Fired from `to`) follows. */
 	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position };

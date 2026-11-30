@@ -224,13 +224,21 @@ export function nukeText(o: Axis.Options): string {
     return `A pair of its element (a Wild stands in for either die): sacrifice your Atom for 1 Force, and 1 more for each ${yours} beside it. Its × rays blast theirs, for no Force.`;
 }
 
+/** How far the board's drift moves the Force at a cycle's end, under `o`: "1 toward the side with more Atoms". */
+export function driftText(o: Axis.Options): string {
+    if (o.drift === 'atom-lead') return '1 toward the side with more Atoms';
+    return `toward the side ahead, by the difference in ${o.drift === 'atoms' ? 'Atoms' : 'pieces'}`;
+}
+
 /** What a Pull does under `o`, in a line. */
 export function pullText(o: Axis.Options): string {
     const once = o.pullLimit === 'cycle' ? ' Once a cycle.' : '';
     if (o.pull === 'flat') return `Each die pulls the Force ${o.pullForce} toward you${o.pullBoth ? ': one die, or both at once' : ''}.${once}`;
-    const count = o.pull === 'population' ? 'your pieces on its element' : 'your pieces on its element, less theirs';
+    const what = o.pullTiers ? 'the tiers of your pieces on its element (a Rune 1 … an Atom 4)' : 'your pieces on its element';
+    const count = o.pull === 'population' ? what : `${what}, less theirs`;
     const healthy = o.pullHealthyOnly ? ' (healthy ones)' : '';
-    const cap = o.pullCap < 4 ? `, ${o.pullCap} at most` : '';
+    // An element has four squares: a cap of 16 never binds, so it goes unsaid.
+    const cap = o.pullCap < 16 ? `, ${o.pullCap} at most` : '';
     const dice =
         o.pullDice === 'wild'
             ? `Only a Wild Pulls, ${o.wildPull === 'one' ? 'a flat 1' : 'on your best element'}`

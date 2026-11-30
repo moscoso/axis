@@ -11,6 +11,25 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### v3.14: the Force by Pulls and the board's drift
+
+- **A Hack moves no Force** (`hackForce: 0`). A voided Rune's energy no
+  longer flies to the Force unless a Hack really moved it (the animation
+  did, even with Force per Hack off).
+- **The board's drift** (`drift`): at the end of each cycle the Force moves
+  1 toward the side with more Atoms (or, as options, by the difference in
+  Atoms or in pieces). It can win by Forcebreak. On the board each of that
+  side's Atoms sparks into the Force; the log and the move summary name it.
+- **A Pull counts your pieces** on the die's element less theirs, with no
+  cap but the board's (an element has four squares: `pullCap` 16). A Pull
+  that counts tiers is an option (`pullTiers`).
+- In 300 bot games: Forcebreak 51%, Atommate 30%, the most Atoms 19%, about
+  12 cycles, with Forcebreak at 9. Light, leading cycle 1, wins 166–127: a
+  random first lead shares that out.
+- Variants: **B · Aggressive** is a Force for each Hack again; **E · Tiers**
+  Pulls by tiers, at most 3, with no drift. The simulation has `--rows pull`,
+  `population`, `fours` and `drift` sets.
+
 ### The words: one syllable, four letters
 
 Every core action renamed, in the rules and in the code, in the

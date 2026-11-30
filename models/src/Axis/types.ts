@@ -107,8 +107,17 @@ export interface Options {
 	pull: 'flat' | 'population' | 'advantage';
 	/** Flat Pulls: the Force for each die. */
 	pullForce: number;
-	/** The most a population or advantage Pull moves the Force (1 to 4). */
+	/** The most a population or advantage Pull moves the Force (1 to 16: 16 is no cap, four Atoms on an element being the most there is). */
 	pullCap: number;
+	/** A population or advantage Pull counts tiers (a Rune 1, a Spar 2, a Core 3, an Atom 4) instead of pieces. */
+	pullTiers: boolean;
+	/**
+	 * The board's drift, a passive Pull: at the end of each cycle the Force
+	 * moves toward the side ahead on the board. `atom-lead`: 1 toward the side
+	 * with more Atoms. `atoms`: by the difference in Atoms. `pieces`: by the
+	 * difference in pieces. `none`: no drift.
+	 */
+	drift: 'none' | 'atom-lead' | 'atoms' | 'pieces';
 	/** Population and advantage count healthy pieces only. */
 	pullHealthyOnly: boolean;
 	/** Which dice can Pull: any, elemental dice only, or Wilds only. */
@@ -169,7 +178,9 @@ export const CYCLE_CAP = { min: 12, max: 99 } as const;
 
 /**
  * The rules. `v3.14` is the current draft, and the only one the engine
- * plays: four tiers (Rune, Spar, Core, Atom) with no chips, and two Atom
+ * plays: four tiers (Rune, Spar, Core, Atom) with no chips; the Force moves
+ * by Pulls (your pieces on the die's element, less theirs), the board's drift
+ * (1 toward more Atoms at each cycle's end) and Nukes, never by a Hack; two Atom
  * moves. Warp: one die of the Atom's element (or a Wild) moves your Atom to
  * an empty square beside it (round the edges), where it waves. Nuke: a pair
  * of its element (a Wild stands in for either die) sacrifices it for 1 Force
@@ -183,7 +194,7 @@ export const PRESETS: Record<'v3.14', Options> = {
 		forceTarget: 9,
 		layout: 'random',
 		pickOrder: 'snake',
-		hackForce: 1,
+		hackForce: 0,
 		knockForce: 'all',
 		atommate: true,
 		atommateHealthy: false,
@@ -191,7 +202,9 @@ export const PRESETS: Record<'v3.14', Options> = {
 		sparCast: false,
 		pull: 'advantage',
 		pullForce: 1,
-		pullCap: 4,
+		pullCap: 16,
+		pullTiers: false,
+		drift: 'atom-lead',
 		pullHealthyOnly: false,
 		pullDice: 'any',
 		wildPull: 'one',
@@ -222,15 +235,15 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
  * The current draft's playtest variants, each with one change, to compare in
- * playtests and simulations (A is the draft itself). E is the first plan's
- * default: no Force for knock-downs.
+ * playtests and simulations (A is the draft itself). B gives a Force for each
+ * Hack (v3.13 and before); E Pulls by tiers (at most 3) with no drift.
  */
 export const VARIANTS = {
 	'A · Dominion': {},
-	'B · Aggressive': { knockForce: 'per-wave' },
+	'B · Aggressive': { hackForce: 1 },
 	'C · Controlled': { pullCap: 2 },
 	'D · Readable': { wrapWaves: false },
-	'E · Peaceful': { hackForce: 0 },
+	'E · Tiers': { pullTiers: true, pullCap: 3, drift: 'none' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -244,6 +257,7 @@ export const OPTION_CHOICES = {
 	pullDice: ['any', 'elemental', 'wild'],
 	wildPull: ['one', 'best'],
 	pullLimit: ['cycle', 'die'],
+	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
 	waveReach: ['any', 'equal', 'lower'],
 	plusReach: ['any', 'lower'],
@@ -272,7 +286,7 @@ export function normalizeOptions(options: Partial<Options> = {}): Options {
 	return {
 		...o,
 		cycleCap: o.cycleCap <= 0 ? CYCLE_CAP.max : clamp(o.cycleCap, CYCLE_CAP.min, CYCLE_CAP.max),
-		pullCap: clamp(o.pullCap, 1, 4),
+		pullCap: clamp(o.pullCap, 1, 16),
 		forceTarget: clamp(o.forceTarget, 1, 99),
 	};
 }

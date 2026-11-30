@@ -92,7 +92,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				if (e.payload.cause !== 'direct') effect(`Grew ${coordName(e.payload.position)}`);
 				break;
 			case 'Force Moved':
-				effect(`Force ${forceText(e.payload.to)}`);
+				// The board's drift, at a cycle's end, is no one's move: its own line.
+				if (e.payload.cause === 'drift') line(null, `The board draws the Force toward ${sideName(e.payload.player)}: more Atoms. Force ${forceText(e.payload.to)}.`);
+				else effect(`Force ${forceText(e.payload.to)}`);
 				break;
 			case 'Game Ended':
 				line(e.payload.winner === 'draw' ? null : e.payload.winner, endText(e.payload));
