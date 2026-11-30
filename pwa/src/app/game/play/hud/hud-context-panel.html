@@ -1,153 +1,85 @@
 @switch (mode()) {
     @case ('pick') {
         <section class="panel" aria-label="Dice pool">
-            <h3>Dice pool</h3>
-            <div class="list">
+            <div class="grid">
                 @for (c of choices(); track c.die.id) {
                     <button
                         type="button"
-                        class="choice"
+                        class="tile die"
                         [class.on]="c.staged"
                         [style.--el]="faceColor(c.die.face)"
                         [attr.aria-pressed]="c.staged"
-                        [attr.aria-label]="'Pick the ' + c.name + ' die. For you: ' + c.mine + '. For ' + c.them + ': ' + c.theirs + '.'"
+                        [attr.aria-label]="c.aria"
+                        [attr.title]="c.aria"
                         (click)="pick(c.die)"
                         (mouseenter)="game.peekDie.set(c.die.id)"
                         (focus)="game.peekDie.set(c.die.id)"
                         (mouseleave)="game.peekDie.set(null)"
                         (blur)="game.peekDie.set(null)">
-                        <app-hud-face class="glyph" [face]="c.die.face"></app-hud-face>
-                        <span class="text">
-                            <b>{{ c.name }}</b>
-                            <small><i>You:</i> {{ c.mine }}</small>
-                            <small class="theirs"><i>{{ c.them }}:</i> {{ c.theirs }}</small>
-                        </span>
+                        <app-hud-face class="face" [face]="c.die.face"></app-hud-face>
                     </button>
                 }
             </div>
-            <p class="note">{{ pickHint() }}</p>
-            <p class="note">Then act in this order: {{ actOrder() }}</p>
         </section>
     }
     @case ('act') {
         <section class="panel" aria-label="Your moves">
-            @if (game.moveKind(); as kind) {
-                <h3>{{ moveUi[kind].name }} · {{ targetSquares() }}</h3>
-                <div class="targets" role="group" [attr.aria-label]="moveUi[kind].name + ' targets'">
-                    @for (t of targets(); track t.move.id) {
-                        <button
-                            type="button"
-                            class="target"
-                            [class.on]="t.staged"
-                            [style.--el]="t.color"
-                            [attr.aria-pressed]="t.staged"
-                            [attr.aria-label]="t.aria"
-                            (mouseenter)="game.hoveredMove.set(t.move.action)"
-                            (focus)="game.hoveredMove.set(t.move.action)"
-                            (mouseleave)="game.hoveredMove.set(null)"
-                            (blur)="game.hoveredMove.set(null)"
-                            (click)="game.stage(t.move.action)">
-                            <span class="faces">
-                                @for (f of t.faces; track $index) {
-                                    <app-hud-face [face]="f" [style.color]="faceColor(f)"></app-hud-face>
-                                }
-                            </span>
-                            <b>{{ t.square }}</b>
-                            @if (t.result) {
-                                <small>{{ t.result }}</small>
-                            }
-                        </button>
-                    }
-                </div>
-                <button type="button" class="swap" (click)="game.chooseKind(null)">
-                    <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-                    All moves
-                </button>
-            } @else {
-                @if (die(); as d) {
-                    <h3>Chosen die</h3>
-                    <div class="die" [style.--el]="faceColor(d.face)">
-                        <app-hud-face class="tile" [face]="d.face"></app-hud-face>
-                        <div>
-                            <p class="title">{{ d.title }}</p>
-                            @for (line of d.lines; track $index) {
-                                <p class="line">
-                                    @if (line.label) {
-                                        <b [style.color]="line.color">{{ line.label }}</b>
-                                    }
-                                    {{ line.text }}
-                                </p>
-                            }
-                        </div>
-                    </div>
+            <div class="grid" role="group" aria-label="Your moves">
+                @for (t of tiles(); track t.kind) {
+                    <button
+                        type="button"
+                        class="tile move"
+                        [class.on]="t.on"
+                        [class.dim]="t.dim"
+                        [class.here]="t.here"
+                        [style.--el]="t.color"
+                        [disabled]="!t.open"
+                        [attr.aria-pressed]="t.on"
+                        [attr.aria-label]="t.aria"
+                        [attr.title]="t.title"
+                        (click)="onTile(t.kind)"
+                        (mouseenter)="peek(t.kind)"
+                        (focus)="peek(t.kind)"
+                        (mouseleave)="peek(null)"
+                        (blur)="peek(null)">
+                        <app-move-guide [kind]="t.kind" [size]="44"></app-move-guide>
+                        <span class="n" aria-hidden="true">{{ t.badge }}</span>
+                    </button>
                 }
-                <h3>{{ die() ? 'Its moves' : 'Your moves' }}</h3>
-                <div class="list">
-                    @for (r of rows(); track r.kind) {
-                        <button
-                            type="button"
-                            class="choice"
-                            [class.dim]="!r.count"
-                            [style.--el]="r.color"
-                            [attr.aria-label]="r.name + (r.kind === 'pull' ? '' : ': ' + (r.count || r.total) + ' targets') + '. ' + r.brief"
-                            (click)="game.chooseKind(r.kind)"
-                            (mouseenter)="peek(r.kind)"
-                            (focus)="peek(r.kind)"
-                            (mouseleave)="peek(null)"
-                            (blur)="peek(null)">
-                            <app-move-guide class="glyph" [kind]="r.kind" [size]="52" [class.dim]="!r.count"></app-move-guide>
-                            <span class="text">
-                                <b>
-                                    {{ r.name }}
-                                    @if (r.kind !== 'pull') {
-                                        <i class="n">{{ r.count || r.total }}</i>
-                                    }
-                                </b>
-                                <small>{{ r.brief }}</small>
-                            </span>
-                        </button>
-                    }
-                </div>
-            }
-
-            <h3>Preview</h3>
-            @if (preview(); as p) {
-                <!-- A staged move is named on the action button; a hovered one here. -->
-                @if (previewTitle(); as t) {
-                    @if (!t.staged) {
-                        <p class="move-title" [style.color]="t.color">{{ t.text }}</p>
-                    }
-                }
-                <app-hud-move-summary [summary]="p"></app-hud-move-summary>
-                <ng-container *ngTemplateOutlet="track"></ng-container>
-                @if (alternatives().length) {
-                    <p class="note">Or on this square:</p>
-                    <div class="alts">
-                        @for (a of alternatives(); track a.move.id) {
-                            <button type="button" class="swap" [style.--el]="a.color" (click)="game.stage(a.move.action)">{{ a.label }}</button>
-                        }
-                    </div>
-                }
-            }
-            @if (hint()) {
-                <p class="note">{{ hint() }}</p>
-            }
+            </div>
+            <ng-container *ngTemplateOutlet="track"></ng-container>
         </section>
     }
     @case ('last') {
-        <section class="panel quiet" aria-label="Last move">
-            <h3>Last move</h3>
-            <app-hud-move-summary [summary]="last()" [showSide]="true"></app-hud-move-summary>
-        </section>
+        @if (lastMove(); as l) {
+            <section class="panel quiet" [attr.aria-label]="'Last move. ' + l.aria" [attr.title]="l.aria">
+                <div class="last" aria-hidden="true">
+                    @if (l.side) {
+                        <i class="material-symbols-outlined side" [style.color]="'var(--color-' + l.side + ')'">{{ icon[l.side] }}</i>
+                    }
+                    @if (l.kind) {
+                        <app-move-guide [kind]="l.kind" [mini]="true" [size]="30"></app-move-guide>
+                    } @else if (l.face) {
+                        <app-hud-face class="face small" [face]="l.face" [style.color]="faceColor(l.face)"></app-hud-face>
+                    }
+                    @if (l.square) {
+                        <b class="square">{{ l.square }}</b>
+                    }
+                    @if (l.force) {
+                        <b class="delta">{{ l.force }}</b>
+                    }
+                </div>
+                <ng-container *ngTemplateOutlet="track"></ng-container>
+            </section>
+        }
     }
 }
 
 <ng-template #track>
-    @if (forceTrack(); as t) {
-        <div class="track-row" style="--el: var(--color-light)">
-            <span class="name">Force</span>
-            <app-hud-force-track [slots]="t.slots" [value]="t.value" [current]="t.current"></app-hud-force-track>
-            <span class="at">{{ forceText(t.current) }} → {{ forceText(t.value) }}</span>
+    @if (force(); as f) {
+        <div class="track" aria-hidden="true">
+            <app-hud-force-track [slots]="f.slots" [value]="f.value" [current]="f.current"></app-hud-force-track>
+            <b class="delta">{{ f.delta }}</b>
         </div>
     }
 </ng-template>

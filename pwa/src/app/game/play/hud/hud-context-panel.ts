@@ -1,37 +1,39 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Axis } from 'axis-models';
+import { Axis, PlayerSide } from 'axis-models';
 import { GameController } from '../../game.controller';
-import { cellKey, diceText, distinctMoves, Move, MOVE_KINDS, MOVE_UI, MoveKind, moveResult, moveTitle } from '../../moves';
+import { MOVE_KINDS, MOVE_UI, MoveKind, pullForce } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudForceTrack } from './hud-force-track';
-import { HudMoveSummary } from './hud-move-summary';
 import { MoveGuide } from './move-guide';
-import { dieBrief, dieDetail, faceColor, summarize } from './hud-text';
+import { faceColor, ICON, summarize } from './hud-text';
 
 type Mode = 'pick' | 'act' | 'last';
 
-
-/** A pool die's moves in a few words, by kind, counting squares: "Grow 1 · Hack 2 · Rune 3". */
-function opens(moves: Move[]): string {
-    const parts = MOVE_KINDS.filter(k => k !== 'pull')
-        .map(kind => ({ kind, n: new Set(moves.filter(m => m.kind === kind).map(m => (m.target ? cellKey(m.target) : -1))).size }))
-        .filter(p => p.n > 0)
-        .map(p => `${MOVE_UI[p.kind].short} ${p.n}`);
-    return parts.length ? parts.join(' · ') : 'nothing now';
+/** The moves these rules have, so the panel keeps one tile for each whatever the dice allow (a Warp and a pair's Spar only in older drafts). */
+function kindsOf(o: Axis.Options): MoveKind[] {
+    return MOVE_KINDS.filter(kind => {
+        if (kind === 'seed') return Axis.seeds({ options: o }) || !o.energy;
+        if (kind === 'warp') return !o.energy;
+        if (kind === 'spar') return o.sparSeed;
+        return true;
+    });
 }
 
 /**
- * The right-hand panel of the 3D HUD: the dice on offer in the pick; in the
- * act phase your moves by name, then the chosen move's targets, and the
- * preview of the move pointed at or staged, with the other moves on its
- * square to switch to. While the human can't act it shrinks to the last move.
+ * The right-hand panel of the 3D HUD, as a billboard: pictures and numbers,
+ * no words (the rules' words live in the Rules screen). In the pick, the
+ * dice on offer (pointing at one lights its squares on the board); in
+ * the act phase a tile for each of your moves (its guide, and the squares it
+ * reaches, or the Force a Pull gains), and the Force track with the hovered
+ * move's change; while you can't act, the last move. Its size never depends
+ * on what is pointed at, so it never scrolls or jumps.
  */
 @Component({
     selector: 'app-hud-context-panel',
     standalone: true,
-    imports: [NgTemplateOutlet, HudFace, HudForceTrack, HudMoveSummary, MoveGuide],
+    imports: [NgTemplateOutlet, HudFace, HudForceTrack, MoveGuide],
     templateUrl: './hud-context-panel.html',
     styleUrl: './hud-context-panel.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,10 +42,7 @@ export class HudContextPanel {
     readonly game = inject(GameController);
 
     readonly faceColor = faceColor;
-    readonly faceName = Axis.faceName;
-    readonly forceText = Axis.forceText;
-    readonly moveUi = MOVE_UI;
-    private readonly canHover = window.matchMedia?.('(hover: hover)').matches ?? true;
+    readonly icon = ICON;
 
     readonly last = computed(() => summarize(this.game.state()?.lastEvents));
 
@@ -55,133 +54,111 @@ export class HudContextPanel {
         return this.last() ? 'last' : null;
     });
 
-    /**
-     * The pool in the pick, each die with what it would open on the board now:
-     * for you (with the die you may already hold, so its pairs count), and for
-     * the other side, since taking a die also keeps it from them.
-     */
+    /** The pool in the pick: pointing at a die lights its squares on the board, which says the rest. */
     readonly choices = computed(() => {
         const s = this.game.state();
         if (!s || this.mode() !== 'pick') return [];
-        const me = s.turn;
-        const them = me === 'light' ? 'dark' : 'light';
         const staged = this.game.stagedPick()?.dieId;
-        return this.game.pool().map(die => ({
-            die,
-            name: Axis.faceName(die.face),
-            mine: opens(this.game.pickMovesFor(die, me)),
-            theirs: opens(this.game.pickMovesFor(die, them)),
-            them: Axis.sideName(them),
-            staged: die.id === staged,
-            brief: dieBrief(s, die.face),
-        }));
+        return this.game.pool().map(die => ({ die, staged: die.id === staged, aria: `Pick the ${Axis.faceName(die.face)} die` }));
     });
 
-    /** Pick: how to pick, with a mouse or a finger. */
-    readonly pickHint = computed(() => {
-        if (this.game.stagedPick()) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
-        return this.canHover
-            ? 'Point at a die to light its squares; click it to choose it, or drag it out of the tray.'
-            : 'Tap a die to light its squares, tap it again to pick it, or drag it out of the tray.';
-    });
-
-    /** Pick: the order the dice will then be used in. */
-    readonly actOrder = computed(() => {
-        const s = this.game.state();
-        return s ? Axis.actOrder(s).map(Axis.sideName).join(' · ') : '';
-    });
-
-    /** The one die chosen, with what it does, while no move is named. */
-    readonly die = computed(() => {
-        const s = this.game.state();
-        const die = this.mode() === 'act' && !this.game.moveKind() ? this.game.selectedDie() : null;
-        if (!s || !die) return null;
-        return { face: die.face, title: `${Axis.faceName(die.face)} die`, lines: dieDetail(s, die.face) };
-    });
-
-    /** Every move open now by name, Pull included, with its count for the chosen dice. */
-    readonly rows = computed(() => {
+    /** A tile for each move these rules have: its count for the chosen dice (a Pull, the Force it gains), lit when chosen. */
+    readonly tiles = computed(() => {
         const s = this.game.state();
         if (!s || this.mode() !== 'act') return [];
-        return this.game.moveMenu().map(k => ({
-            ...k,
-            name: MOVE_UI[k.kind].name,
-            icon: MOVE_UI[k.kind].icon,
-            color: markColor(MOVE_UI[k.kind].mark) ?? '#ffffff',
-            brief: MOVE_UI[k.kind].brief(s.options),
-        }));
+        const menu = new Map(this.game.moveMenu().map(m => [m.kind, m]));
+        const chosen = this.game.moveKind();
+        const staged = this.game.stagedMove();
+        // The other moves on the staged square: their tiles switch to them there.
+        const here = new Set(this.game.alternatives().map(m => m.kind));
+        const pull = this.game.pullMove();
+        return kindsOf(s.options).map(kind => {
+            const entry = menu.get(kind);
+            const count = kind === 'pull' ? (pull ? pullForce(s, pull) : 0) : (entry?.count ?? 0);
+            const open = kind === 'pull' ? !!pull : !!entry?.total;
+            return {
+                kind,
+                badge: kind === 'pull' ? (pull ? `+${count}` : '') : String(entry ? entry.count || entry.total : 0),
+                open,
+                dim: !open || (kind !== 'pull' && !entry?.count),
+                on: chosen === kind || staged?.kind === kind,
+                here: here.has(kind),
+                color: kind === 'pull' ? FORCE_COLOR : (markColor(MOVE_UI[kind].mark) ?? '#ffffff'),
+                aria: `${MOVE_UI[kind].name}${kind === 'pull' ? (pull ? `: +${count} Force` : '') : `: ${entry?.count || entry?.total || 0} squares`}`,
+                title: MOVE_UI[kind].name,
+            };
+        });
     });
 
-    /** The named move's targets for the chosen dice, each with the dice it spends. */
-    readonly targets = computed(() => {
+    /** The Force track: where it stands, and where the previewed move would take it, with the change for the side acting. */
+    readonly force = computed(() => {
         const s = this.game.state();
-        const kind = this.game.moveKind();
-        if (!s || !kind || this.mode() !== 'act') return [];
-        const staged = this.game.stagedMove()?.id;
-        const list: { move: Move; square: string; result: string; faces: Axis.Face[]; color: string; staged: boolean; aria: string }[] = [];
-        for (const moves of this.game.squareMoves().values()) {
-            // Two same-faced dice make the same move: list it once.
-            for (const move of distinctMoves(s, moves)) {
-                if (move.kind !== kind) continue;
-                const faces = move.dice.map(id => s.dice.find(d => d.id === id)!.face);
-                list.push({
-                    move,
-                    // A Warp says where it goes: "B4 → C4".
-                    square: move.kind === 'warp' && move.to ? `${Axis.coordName(move.target!)} → ${Axis.coordName(move.to)}` : Axis.coordName(move.target!),
-                    result: moveResult(s, move),
-                    faces,
-                    color: markColor(move.mark) ?? '#ffffff',
-                    staged: move.id === staged,
-                    aria: `${moveTitle(s, move)} with ${diceText(s, move)}`,
-                });
+        if (!s) return null;
+        const to = this.game.previewForce();
+        const sign = s.turn === 'light' ? 1 : -1;
+        const delta = to === null ? 0 : (to - s.force) * sign;
+        return { slots: this.game.forceSlots(), value: to ?? s.force, current: s.force, delta: delta ? `${delta > 0 ? '+' : '−'}${Math.abs(delta)}` : '' };
+    });
+
+    /** The last move as a picture: who, which move (or the die they picked), where, and what it did to the Force. */
+    readonly lastMove = computed(() => {
+        const s = this.game.state();
+        const summary = this.last();
+        if (!s || !summary) return null;
+        let side: PlayerSide | null = summary.player;
+        let kind: MoveKind | null = null;
+        let face: Axis.Face | null = null;
+        let square = '';
+        let force = 0;
+        for (const e of s.lastEvents) {
+            if (kind || face) {
+                if (e.type === 'Force Moved') force += (e.payload.to - e.payload.from) * (side === 'dark' ? -1 : 1);
+                if (e.type === 'Turn Started' || e.type === 'Cycle Started') break;
+                continue;
+            }
+            switch (e.type) {
+                case 'Die Picked':
+                    side = e.payload.player;
+                    face = e.payload.face;
+                    break;
+                case 'Piece Seeded':
+                    side = e.payload.player;
+                    kind = e.payload.grow ? 'grow' : e.payload.pairDieId !== undefined ? 'spar' : 'seed';
+                    square = Axis.coordName(e.payload.position);
+                    break;
+                case 'Die Used':
+                    side = e.payload.player;
+                    kind = e.payload.use;
+                    square = Axis.coordName(e.payload.position);
+                    break;
+                case 'Atom Nuked':
+                    side = e.payload.player;
+                    kind = 'nuke';
+                    square = Axis.coordName(e.payload.position);
+                    break;
+                case 'Atom Warped':
+                    side = e.payload.player;
+                    kind = 'warp';
+                    square = `${Axis.coordName(e.payload.from)}→${Axis.coordName(e.payload.to)}`;
+                    break;
+                case 'Dice Pulled':
+                    side = e.payload.player;
+                    kind = 'pull';
+                    break;
             }
         }
-        return list.sort((a, b) => a.square.localeCompare(b.square) || a.faces.length - b.faces.length);
+        const aria = `${summary.player ? `${Axis.sideName(summary.player)}: ` : ''}${summary.action}. ${summary.chips.map(c => c.text).join('. ')}`;
+        return { side, kind, face, square, force: force ? `${force > 0 ? '+' : '−'}${Math.abs(force)}` : '', aria };
     });
 
-    /** How many squares the named move reaches, as its chip counts them (a square two dice reach is one). */
-    readonly targetSquares = computed(() => new Set(this.targets().map(t => t.square)).size);
+    /** A tile: on the staged square, switch to its move there; otherwise choose the move (again, let it go). */
+    onTile(kind: MoveKind): void {
+        const there = this.game.alternatives().find(m => m.kind === kind);
+        if (there) this.game.stage(there.action);
+        else this.game.chooseKind(kind);
+    }
 
-    readonly preview = computed(() => summarize(this.game.preview()?.lastEvents));
-
-    /** The previewed move in words, in its action's color. */
-    readonly previewTitle = computed(() => {
-        const s = this.game.state();
-        const m = this.game.previewMove();
-        if (!s || !m) return null;
-        const text = `${moveTitle(s, m)} with ${diceText(s, m)}`;
-        return { text, color: m.kind === 'pull' ? FORCE_COLOR : (markColor(m.mark) ?? '#ffffff'), staged: !!this.game.stagedMove() };
-    });
-
-    /** The other moves on the staged move's square, to switch to. */
-    readonly alternatives = computed(() => {
-        const s = this.game.state();
-        if (!s) return [];
-        return this.game.alternatives().map(move => ({
-            move,
-            label: `${MOVE_UI[move.kind].name} with ${diceText(s, move)}`,
-            color: markColor(move.mark) ?? '#ffffff',
-        }));
-    });
-
-    /** The Force track, when the previewed move moves it. */
-    readonly forceTrack = computed(() => {
-        const s = this.game.state();
-        const force = this.game.previewForce();
-        if (!s || !this.preview() || force === null) return null;
-        return { slots: this.game.forceSlots(), value: force, current: s.force };
-    });
-
-    readonly hint = computed(() => {
-        const staged = this.game.stagedMove();
-        if (staged) return this.canHover ? 'Ready: confirm with the action button or Enter. Esc puts it down.' : 'Ready: confirm with the action button.';
-        if (!this.game.targets().size) return this.game.moveKind() ? 'No target for this move with these dice.' : '';
-        // With nothing chosen no square is lit, but every one with a move still previews and plays.
-        if (!this.game.marksAll()) return this.canHover ? 'Pick a move or a die to light its squares, or hover any square to preview it.' : 'Pick a move or a die to light its squares, or tap any square to preview it.';
-        return this.canHover ? 'Hover a lit square to preview it, click to choose it.' : 'Tap a lit square to preview it.';
-    });
-
-    /** Pointing at a move's row shows its targets on the board and previews the first; at the Pull, its Force move. */
+    /** Pointing at a move's tile shows its targets on the board and previews the first; at the Pull, its Force move. */
     peek(kind: MoveKind | null): void {
         this.game.peekKind.set(kind === 'pull' ? null : kind);
         if (kind === 'pull') this.game.hoveredMove.set(this.game.pullMove()?.action ?? null);
