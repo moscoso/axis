@@ -7,7 +7,8 @@
 // to the cycle's end). `--rules` takes a preset (v3.15, v3.16, …) or a
 // variant of the current draft by its letter (B for B · Readable). Each pairing plays `games` seeds twice, sides swapped
 // (a Duplicate match: same dice, each bot once as Light), so neither the dice
-// nor the first lead favours either bot. Build the engine first
+// nor the first lead favours either bot; a bot against itself (s4:s4) plays
+// each seed once, and its row reads Light / draws / Dark. Build the engine first
 // (`npm run build:models`).
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const os = require('node:os');
@@ -95,7 +96,8 @@ const jobs = [];
 for (const [a, b] of pairs) {
 	for (let seed = 1; seed <= games; seed++) {
 		jobs.push({ pair: `${a}:${b}`, a, b, seed, light: a, dark: b, options });
-		jobs.push({ pair: `${a}:${b}`, a, b, seed, light: b, dark: a, options });
+		// A bot against itself plays the same game with the sides swapped: once is enough.
+		if (a !== b) jobs.push({ pair: `${a}:${b}`, a, b, seed, light: b, dark: a, options });
 	}
 }
 
@@ -177,8 +179,10 @@ function report() {
 		chain.push({ pair, gap });
 		const ends = ['forcebreak', 'atommate', 'atoms'].map(k => pct(rows.filter(r => r.reason === k).length, n)).join(' / ');
 		const cycles = (rows.reduce((t, r) => t + r.cycles, 0) / n).toFixed(1);
+		// A bot against itself: Light / draws / Dark, and no gap or matches to speak of.
+		const self = a === b;
 		console.log(
-			`| ${strong} – ${weak} | ${n} | ${wins} / ${draws} / ${losses} | ${pct(wins + draws / 2, n)} | ${gap > 0 ? '+' : ''}${gap} | ${matchWon} / ${matchSplit} / ${matchLost} | ${pct(light, n - rows.filter(r => r.winner === 'draw').length)} of decided | ${ends} | ${cycles} | ${(time.strong / moves.strong).toFixed(1)} ms, ${(time.weak / moves.weak).toFixed(1)} ms |`,
+			`| ${strong} – ${weak} | ${n} | ${wins} / ${draws} / ${losses} | ${self ? '–' : pct(wins + draws / 2, n)} | ${self ? '–' : `${gap > 0 ? '+' : ''}${gap}`} | ${self ? '–' : `${matchWon} / ${matchSplit} / ${matchLost}`} | ${pct(light, n - rows.filter(r => r.winner === 'draw').length)} of decided | ${ends} | ${cycles} | ${(time.strong / moves.strong).toFixed(1)} ms, ${(time.weak / moves.weak).toFixed(1)} ms |`,
 		);
 	}
 	// What each bot does with its dice, a game.
