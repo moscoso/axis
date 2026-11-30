@@ -158,20 +158,15 @@ export interface Options {
 	/**
 	 * v3.16's Seed (with `energy`), where v3.15 Grew on an empty square: a die
 	 * on an empty square of its element (a Wild on any) Seeds a piece there,
-	 * its tier set by your pieces it draws on (`seedAllies`): none or one, a
-	 * Rune; two, a Spar; three, a Core; four or more, an Atom. It draws energy
-	 * in: no rays go out, the Force doesn't move, and the pieces it draws on
-	 * stay as they are. Grow then takes only your own pieces, and sends its +
-	 * rays out.
+	 * its tier set by your pieces on the eight squares around it, any element,
+	 * round the edges with `wrapWaves`: none or one, a Rune; two, a Spar;
+	 * three, a Core; four or more, an Atom. It draws energy in: no rays go
+	 * out, the Force doesn't move, and the pieces around stay as they are.
+	 * Grow then takes only your own pieces, and sends its + rays out.
 	 */
 	seed: boolean;
-	/**
-	 * Which of your pieces a Seed draws on: those on its `element`'s other
-	 * squares, wherever they stand (at most three, so a Seed is at most a
-	 * Core); or those on the eight squares `around` it, any element, round the
-	 * edges with `wrapWaves`.
-	 */
-	seedAllies: 'element' | 'around';
+	/** What a Seed counts on the squares around it: your pieces (`allies`), or your pieces less theirs (`difference`). */
+	seedCount: 'allies' | 'difference';
 	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
@@ -231,8 +226,8 @@ export const CYCLE_CAP = { min: 12, max: 99 } as const;
 /**
  * The rules. `v3.16` is the current draft: Seed receives, Grow radiates.
  * Seed (a die on an empty square of its element: a new piece, its tier by
- * your pieces on that element, 0–1 a Rune, 2 a Spar, 3 a Core; no rays, no
- * Force), Grow (a die on your piece: a tier up, then + rays), Hack (a die
+ * your pieces on the eight squares around it, 0–1 a Rune, 2 a Spar, 3 a
+ * Core, 4+ an Atom; no rays, no Force), Grow (a die on your piece: a tier up, then + rays), Hack (a die
  * on their piece: a tier down, then × rays) and Pull (your pieces on the
  * die's element, at most 4), with any die, as often as your dice allow; a
  * Nuke spends a pair on any piece of yours for Force by its tier. Rays reach
@@ -274,7 +269,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		waves: 'whole',
 		energy: true,
 		seed: true,
-		seedAllies: 'element',
+		seedCount: 'allies',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -317,7 +312,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		waves: 'whole',
 		energy: true,
 		seed: false,
-		seedAllies: 'element',
+		seedCount: 'allies',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -360,7 +355,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		waves: 'whole',
 		energy: false,
 		seed: false,
-		seedAllies: 'element',
+		seedCount: 'allies',
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -391,8 +386,7 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * playtests and simulations (A is the draft itself). B keeps rays (and a
  * Seed's reach) off the edges; C holds Seed, Grow, Hack and Pull to once a
  * cycle each; D Pulls less theirs (advantage); E wins by Forcebreak at 9;
- * F Seeds from the eight squares around instead of the element (any
- * element, so four or more make an Atom).
+ * F counts theirs around a Seed against yours (contested).
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -400,7 +394,7 @@ export const VARIANTS = {
 	'C · Controlled': { moveLimit: 'each', pullLimit: 'cycle' },
 	'D · Advantage': { pull: 'advantage' },
 	'E · Long': { forceTarget: 9 },
-	'F · Around': { seedAllies: 'around' },
+	'F · Contested': { seedCount: 'difference' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -416,7 +410,7 @@ export const OPTION_CHOICES = {
 	pullLimit: ['cycle', 'die'],
 	moveLimit: ['none', 'each', 'one'],
 	waves: ['whole', 'split'],
-	seedAllies: ['element', 'around'],
+	seedCount: ['allies', 'difference'],
 	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
@@ -518,7 +512,7 @@ export interface State {
 /** Actions are always taken by `state.turn`. */
 export type Action =
 	| { type: 'pick'; dieId: number }
-	/** Seed a piece with one die on the empty square `target`: v3.16, its tier by your pieces on its element; v3.14, a Rune, which waves. */
+	/** Seed a piece with one die on the empty square `target`: v3.16, its tier by your pieces around it; v3.14, a Rune, which waves. */
 	| { type: 'seed'; dieId: number; target: Position }
 	/** Both dice, as a pair, Seed a Spar on the empty square `target` (with `sparSeed`). */
 	| { type: 'seed-spar'; dieIds: [number, number]; target: Position }

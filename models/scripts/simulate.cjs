@@ -111,12 +111,11 @@ const PLAYTEST_ROWS = [
 	['Playtest, Forcebreak 9', { ...yours, forceTarget: 9 }],
 	['Playtest, random first lead', { ...yours, firstLead: 'random' }],
 ];
-/** v3.16's Seed (a new piece, its tier by your pieces on its element, no rays) against v3.15 (a Grow on an empty square: a Rune and its + rays), with its variants. */
+/** v3.16's Seed (a new piece, its tier by your pieces around it, no rays) against v3.15 (a Grow on an empty square: a Rune and its + rays), with its variants. */
 const V316_ROWS = [
 	['v3.15', v315],
 	[draft, current],
-	[`${draft} random regions`, { ...current, layout: 'random' }],
-	[`${draft} F · Around`, { ...current, seedAllies: 'around' }],
+	[`${draft} F · Contested`, { ...current, seedCount: 'difference' }],
 	[`${draft} B · Readable (no wrapping)`, { ...current, wrapWaves: false }],
 	[`${draft} C · Controlled`, { ...current, moveLimit: 'each', pullLimit: 'cycle' }],
 ];

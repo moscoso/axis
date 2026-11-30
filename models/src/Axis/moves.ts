@@ -8,7 +8,7 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options,
  * Rules draft v3.11 (Formation & Dominion), with v3.10 as options, and the
  * later drafts' options: v3.15's Grow + and Hack × (`energy`, see `Options`)
  * and v3.16's Seed (`seed`: a die on an empty square makes a piece whose tier
- * is set by your pieces on its element; see `seedOf`).
+ * is set by your pieces around it; see `seedOf`).
  *
  * - Pieces stand on three tiers, a Rune, a Spar and an Atom, and each is
  *   healthy or chipped. A chipped piece breaks at the next hit, whatever hits
@@ -210,19 +210,14 @@ export function aroundOf(state: Pick<State, 'options'>, position: Position): Pos
 }
 
 /**
- * The pieces a Seed on `position` draws from (v3.16), any tier: `player`'s
- * pieces on the other squares of `position`'s element, wherever they stand
- * (`seedAllies: 'element'`: at most three, an element having four squares);
- * or, with `around`, those on the eight squares around it, any element,
- * round the edges with `wrapWaves`.
+ * The pieces on the eight squares around a Seed on `position` (v3.16), any
+ * tier and element, round the edges with `wrapWaves`: `player`'s (its
+ * allies) and the other side's.
  */
-export function seedAllies(state: State, player: PlayerSide, position: Position): Position[] {
-	if (state.options.seedAllies === 'around') return aroundOf(state, position).filter(p => state.board[p.row][p.col].piece?.owner === player);
-	const element = state.board[position.row][position.col].element;
-	return state.board
-		.flat()
-		.filter(cell => cell.element === element && cell.piece?.owner === player)
-		.map(cell => ({ ...cell.position }));
+export function seedNeighbours(state: State, player: PlayerSide, position: Position): { allies: Position[]; enemies: Position[] } {
+	const around = aroundOf(state, position);
+	const owner = (p: Position) => state.board[p.row][p.col].piece?.owner;
+	return { allies: around.filter(p => owner(p) === player), enemies: around.filter(p => owner(p) && owner(p) !== player) };
 }
 
 /** The tier a Seed drawing on `allies` pieces makes: none or one, a Rune; two, a Spar; three, a Core (with three tiers, a Spar); four or more, an Atom. */
@@ -232,10 +227,16 @@ export function seedTier(options: Pick<Options, 'tiers'>, allies: number): Tier 
 	return allies === 2 ? 'spar' : 'rune';
 }
 
-/** What a Seed by `player` on `position` would make: its tier, and the allies it draws on. */
-export function seedOf(state: State, player: PlayerSide, position: Position): { tier: Tier; allies: Position[] } {
-	const allies = seedAllies(state, player, position);
-	return { tier: seedTier(state.options, allies.length), allies };
+/**
+ * What a Seed by `player` on `position` would make: its tier, the allies it
+ * draws on, and (`seedCount: 'difference'`) the enemies around that count
+ * against them, with the count the tier comes from.
+ */
+export function seedOf(state: State, player: PlayerSide, position: Position): { tier: Tier; allies: Position[]; enemies: Position[]; count: number } {
+	const { allies, enemies } = seedNeighbours(state, player, position);
+	const contested = state.options.seedCount === 'difference';
+	const count = allies.length - (contested ? enemies.length : 0);
+	return { tier: seedTier(state.options, count), allies, enemies: contested ? enemies : [], count };
 }
 
 /** Whether these rules have v3.16's Seed (it comes with `energy`'s actions). */
@@ -438,10 +439,19 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			const die = dieById(s, action.dieId);
 			const element = isElement(die.face) ? die.face : cell.element;
 			const wild = die.face === 'wild' ? { wild: true } : {};
-			// v3.16: the new piece takes its tier from the allies around it. It draws energy in: no rays, no Force, and the allies stay as they are.
+			// v3.16: the new piece takes its tier from the allies around it (less the enemies there, contested). It draws energy in: no rays, no Force, and the pieces around stay as they are.
 			if (seeds(s)) {
-				const { tier, allies } = seedOf(s, player, position);
-				emit(s, 'Piece Seeded', { player, dieId: die.id, element, position, tier, allies: allies.map(p => ({ ...p })), ...wild });
+				const { tier, allies, enemies } = seedOf(s, player, position);
+				emit(s, 'Piece Seeded', {
+					player,
+					dieId: die.id,
+					element,
+					position,
+					tier,
+					allies: allies.map(p => ({ ...p })),
+					...(s.options.seedCount === 'difference' ? { enemies: enemies.map(p => ({ ...p })) } : {}),
+					...wild,
+				});
 				return;
 			}
 			// Before v3.15, one die Seeds a Rune, and it waves as a Rune.

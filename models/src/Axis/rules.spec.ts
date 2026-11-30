@@ -532,46 +532,52 @@ describe('AXIS v3.16', () => {
 	/** Light's last die of the cycle, under v3.16 (no drift unless asked, so the Force is the move's). */
 	const lightWith16 = (face: Face, pieces: Piece[] = [], options: Partial<Options> = {}) => lightWith(face, pieces, { ...V16, drift: 'none', ...options });
 	const on = (type: 'seed' | 'grow' | 'hack', name: string, dieId = 0): Action => ({ type, dieId, target: at(name) });
-	/** B2 is Fire on the test map, with A1, B1 and A2: the tier a Seed on B2 makes with the first `n` of them Light's. */
-	const FIRE = ['A1', 'B1', 'A2'];
-	const seedB2 = (n: number) => piece(applyAction(lightWith16('fire', FIRE.slice(0, n).map((name): Piece => [name, 'light', 'rune'])), on('seed', 'B2')), 'B2')?.tier;
-	/** The eight squares around B2: the tier a Seed there makes with the first `n` of them Light's, counting around (variant F). */
+	/** The eight squares around B2 on the test map, and the tier a Seed there makes with the first `n` of them Light's. */
 	const AROUND_B2 = ['A1', 'B1', 'C1', 'A2', 'C2', 'A3', 'B3', 'C3'];
-	const aroundB2 = (n: number) =>
-		piece(applyAction(lightWith16('fire', AROUND_B2.slice(0, n).map((name): Piece => [name, 'light', 'rune']), { seedAllies: 'around' }), on('seed', 'B2')), 'B2')?.tier;
+	const seedB2 = (n: number) => piece(applyAction(lightWith16('fire', AROUND_B2.slice(0, n).map((name): Piece => [name, 'light', 'rune'])), on('seed', 'B2')), 'B2')?.tier;
 
-	it("is the default for every new game: v3.15 with Seed, drawing on your pieces on the Seed's element", () => {
+	it('is the default for every new game: v3.15 with Seed, counting your pieces around it', () => {
 		expect(createGame(1).options).to.deep.equal(V16);
-		expect(V16).to.deep.equal({ ...PRESETS['v3.15'], seed: true, seedAllies: 'element' });
-		expect(Object.keys(VARIANTS)).to.include('F · Around');
+		expect(V16).to.deep.equal({ ...PRESETS['v3.15'], seed: true, seedCount: 'allies' });
+		expect(Object.keys(VARIANTS)).to.include('F · Contested');
 	});
 
 	describe('Seed', () => {
-		it("takes its tier from your pieces on its element's other squares: 0–1 a Rune, 2 a Spar, 3 a Core, so never an Atom", () => {
-			expect([0, 1, 2, 3].map(seedB2)).to.deep.equal(['rune', 'rune', 'spar', 'core']);
+		it('takes its tier from your pieces on the eight squares around it: 0–1 a Rune, 2 a Spar, 3 a Core, 4 or more an Atom', () => {
+			expect([0, 1, 2, 3, 4, 5, 8].map(seedB2)).to.deep.equal(['rune', 'rune', 'spar', 'core', 'atom', 'atom', 'atom']);
 			expect(seedTier({ tiers: 3 }, 3)).to.equal('spar');
 		});
 
-		it('counts its element wherever it lies, any tier, never theirs nor your pieces on other elements, and changes none of them', () => {
-			// D4 made Fire too, far across the board: it counts. C2 (Water) and C1 (Water) beside B2 don't; B1 is theirs.
-			const board: Piece[] = [['A1', 'light', 'atom'], ['D4', 'light', 'spar'], ['B1', 'dark', 'core'], ['C2', 'light', 'rune'], ['C1', 'light', 'rune']];
-			const s = lightWith16('fire', board);
-			s.board[3][3].element = 'fire';
-			const after = applyAction(s, on('seed', 'B2'));
+		it('counts your pieces of any tier and element around it, never theirs, and changes none of them', () => {
+			const board: Piece[] = [['A1', 'light', 'atom'], ['C3', 'light', 'spar'], ['B1', 'dark', 'core'], ['A2', 'dark', 'rune'], ['D2', 'light', 'rune']];
+			const after = applyAction(lightWith16('fire', board), on('seed', 'B2'));
 			expect(piece(after, 'B2')).to.deep.equal({ owner: 'light', tier: 'spar' });
 			for (const [name, owner, tier] of board) expect(piece(after, name), name).to.deep.equal({ owner, tier });
 			const [seeded] = only(after, 'Piece Seeded');
-			expect(names(seeded.allies!)).to.deep.equal(['A1', 'D4']);
+			expect(names(seeded.allies!)).to.deep.equal(['A1', 'C3']);
+			expect(seeded.enemies).to.equal(undefined);
 			// It draws energy in: no rays, no Force.
 			expect(types(after)).to.not.include('Wave Fired');
 			expect(after.force).to.equal(0);
 		});
 
-		it("around (variant F): the eight squares around, any element: four or more make an Atom; round the edges, unless rays stay on the board", () => {
-			expect([0, 1, 2, 3, 4, 8].map(aroundB2)).to.deep.equal(['rune', 'rune', 'spar', 'core', 'atom', 'atom']);
+		it("reaches round the board's edges as rays do; off the edges (variant B) a corner has three squares around it", () => {
 			const corner: Piece[] = [['D4', 'light', 'rune'], ['A4', 'light', 'rune'], ['D1', 'light', 'rune'], ['B2', 'light', 'rune']];
-			expect(piece(applyAction(lightWith16('fire', corner, { seedAllies: 'around' }), on('seed', 'A1')), 'A1')?.tier).to.equal('atom');
-			expect(piece(applyAction(lightWith16('fire', corner, { seedAllies: 'around', wrapWaves: false }), on('seed', 'A1')), 'A1')?.tier).to.equal('rune');
+			expect(piece(applyAction(lightWith16('fire', corner), on('seed', 'A1')), 'A1')?.tier).to.equal('atom');
+			expect(piece(applyAction(lightWith16('fire', corner, { wrapWaves: false }), on('seed', 'A1')), 'A1')?.tier).to.equal('rune');
+		});
+
+		it('contested (variant F): each of their pieces around takes one away, down to a Rune', () => {
+			const contested = { seedCount: 'difference' as const };
+			const threeAndOne: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'rune'], ['C1', 'light', 'rune'], ['A2', 'dark', 'atom']];
+			const after = applyAction(lightWith16('fire', threeAndOne, contested), on('seed', 'B2'));
+			expect(piece(after, 'B2')?.tier).to.equal('spar');
+			expect(names(only(after, 'Piece Seeded')[0].enemies!)).to.deep.equal(['A2']);
+			expect(logOf(after.lastEvents)[0].text).to.equal(`Light seeds a Spar on ${sq('B2')} with Fire (3 allies, 1 enemy).`);
+			const outnumbered: Piece[] = [['A1', 'light', 'rune'], ['B1', 'dark', 'rune'], ['C1', 'dark', 'rune'], ['A2', 'dark', 'rune']];
+			expect(piece(applyAction(lightWith16('fire', outnumbered, contested), on('seed', 'B2')), 'B2')?.tier).to.equal('rune');
+			// Counting allies only (the draft), theirs change nothing.
+			expect(piece(applyAction(lightWith16('fire', threeAndOne), on('seed', 'B2')), 'B2')?.tier).to.equal('core');
 		});
 
 		it('plays on an empty square of its element, a Wild on any', () => {
@@ -588,14 +594,12 @@ describe('AXIS v3.16', () => {
 			expect(validateAction(s, on('grow', 'B2'))).to.equal('Seed an empty square; Grow one of your own pieces.');
 		});
 
-		it('can make the Atom that completes an Atommate, around (variant F)', () => {
+		it('can make the Atom that completes an Atommate', () => {
 			// Row 1 (A1 B1 C1 D1): Atoms on A1, B1, C1; Seed D1 with four of Light's pieces around it (C1, C2, D2, and A1 round the edge).
 			const board: Piece[] = [['A1', 'light', 'atom'], ['B1', 'light', 'atom'], ['C1', 'light', 'atom'], ['C2', 'light', 'rune'], ['D2', 'light', 'rune']];
-			const after = applyAction(lightWith16('water', board, { seedAllies: 'around' }), on('seed', 'D1'));
+			const after = applyAction(lightWith16('water', board), on('seed', 'D1'));
 			expect(piece(after, 'D1')?.tier).to.equal('atom');
 			expect([after.winner, after.winReason]).to.deep.equal(['light', 'atommate']);
-			// Drawing on its element instead, D1 (Water: C1, D1, C2, D2) has three of Light's: a Core, and no Atommate.
-			expect(piece(applyAction(lightWith16('water', board), on('seed', 'D1')), 'D1')?.tier).to.equal('core');
 		});
 
 		it('is held to once a cycle with the limits: by variant C like Grow, Hack and Pull, and with one move a cycle it is that move', () => {
@@ -614,7 +618,7 @@ describe('AXIS v3.16', () => {
 
 		it('logs the piece and the allies it drew on', () => {
 			const text = (s: State) => logOf(s.lastEvents)[0].text;
-			const three: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'rune'], ['A2', 'light', 'atom']];
+			const three: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'rune'], ['C3', 'light', 'atom']];
 			expect(text(applyAction(lightWith16('fire', three), on('seed', 'B2')))).to.equal(`Light seeds a Core on ${sq('B2')} with Fire (3 allies).`);
 			expect(text(applyAction(lightWith16('wild'), on('seed', 'D4')))).to.equal(`Light seeds a Rune on ${sq('D4')} with Wild (0 allies).`);
 		});
@@ -622,7 +626,7 @@ describe('AXIS v3.16', () => {
 
 	it('plays whole games the bot can finish, and every game replays from its events', () => {
 		for (const seed of [1, 2, 3]) {
-			for (const options of [V16, { ...V16, seedAllies: 'around' as const }]) {
+			for (const options of [V16, { ...V16, seedCount: 'difference' as const }]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);
 				const events = [...s.lastEvents];

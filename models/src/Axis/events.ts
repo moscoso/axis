@@ -76,8 +76,8 @@ interface Payloads {
 	'Die Picked': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
 	/**
 	 * A new piece on an empty square. v3.16's Seed: of any `tier`, set by
-	 * `allies`, the player's pieces around it that it drew on; nothing
-	 * follows it. Before: a Rune with one die, or a Spar with a pair
+	 * `allies`, the player's pieces around it that it drew on (contested,
+	 * less `enemies`, the other side's around it); nothing follows it. Before: a Rune with one die, or a Spar with a pair
 	 * (`pairDieId` is its second die), and a Wave Fired follows. `grow`: a
 	 * v3.15 Grow on an empty square, the cycle's Grow. `element` is the die's
 	 * (or the pair's) element; with `wild` (a Wild, or two Wilds) the square's.
@@ -92,6 +92,7 @@ interface Payloads {
 		wild?: boolean;
 		grow?: true;
 		allies?: Position[];
+		enemies?: Position[];
 	};
 	/**
 	 * A wave: `+` rays Grow or heal the source's pieces, `×` rays hit enemy

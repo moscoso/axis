@@ -60,9 +60,10 @@ describe('AXIS rule examples', () => {
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		expect(under('drift', { drift: 'none' }).holds).to.equal(false);
 		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
-		// A Seed's allies: its element's (the draft), or the eight squares around (variant F); three tiers have no Core.
-		expect(under('seed-tier', { seedAllies: 'around' }).holds).to.equal(false);
-		expect(under('seed-core', { tiers: 3 }).holds).to.equal(false);
+		// A Seed's reach: off the edges (variant B) a corner has three squares around it; contested (variant F) theirs count against; three tiers have no Core.
+		expect(under('seed-edges', { wrapWaves: false }).holds).to.equal(false);
+		expect(under('seed-tier', { seedCount: 'difference' }).holds).to.equal(false);
+		expect(under('seed-tier', { tiers: 3 }).holds).to.equal(false);
 		// v3.14's Seed is always a Rune (which waves), whatever stands around it.
 		expect(under('seed-tier', { energy: false }).holds).to.equal(false);
 		// A move the setup takes away is not legal at all: v3.15 Grows on empty squares instead, and v3.14 Nukes only Atoms.
@@ -72,6 +73,6 @@ describe('AXIS rule examples', () => {
 		expect(under('twice', { moveLimit: 'each' }).after).to.equal(null);
 		// Rules the setup leaves alone still hold.
 		expect(under('seed-rune', { conduction: false, hackForce: 2 }).holds).to.equal(true);
-		expect(under('seed-core', { moveLimit: 'each' }).holds).to.equal(true);
+		expect(under('seed-atom', { moveLimit: 'each' }).holds).to.equal(true);
 	});
 });
