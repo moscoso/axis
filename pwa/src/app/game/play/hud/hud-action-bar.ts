@@ -5,6 +5,7 @@ import { MOVE_UI } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudPrimaryAction } from './hud-primary-action';
+import { MoveGuide } from './move-guide';
 import { faceColor, ICON } from './hud-text';
 
 /**
@@ -22,7 +23,7 @@ import { faceColor, ICON } from './hud-text';
 @Component({
     selector: 'app-hud-action-bar',
     standalone: true,
-    imports: [HudFace, HudPrimaryAction],
+    imports: [HudFace, HudPrimaryAction, MoveGuide],
     template: `
         <div class="bar" [attr.data-side]="barSide()" [class.live]="!!barSide()">
             <div class="head">
@@ -72,7 +73,7 @@ import { faceColor, ICON } from './hud-text';
                                     (focus)="game.peekKind.set(k.kind)"
                                     (mouseleave)="game.peekKind.set(null)"
                                     (blur)="game.peekKind.set(null)">
-                                    <span class="material-symbols-outlined" aria-hidden="true">{{ k.icon }}</span>
+                                    <app-move-guide [kind]="k.kind" [mini]="true" [size]="18"></app-move-guide>
                                     <span class="label">{{ k.label }}</span>
                                     <b class="n">{{ k.count || k.total }}</b>
                                 </button>

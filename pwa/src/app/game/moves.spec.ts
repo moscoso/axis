@@ -1,9 +1,9 @@
 import { Axis } from 'axis-models';
 import { MOVE_UI, moveResult, toMove } from './moves';
 
-/** Light to act with one Fire die, on a board of Fire squares, with `pieces` placed by name ("B2"). */
+/** Light to act with one Fire die, on a board of Fire squares, with `pieces` placed by name ("B2"), under v3.14 changed by `options`. */
 function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options: Partial<Axis.Options>): Axis.State {
-    const s = Axis.createGame(1, { startAtoms: 'none', startRune: false, firstLead: 'light', ...options });
+    const s = Axis.createGame(1, { ...Axis.PRESETS['v3.14'], startAtoms: 'none', startRune: false, firstLead: 'light', ...options });
     for (const cell of s.board.flat()) Object.assign(cell, { element: 'fire', piece: null });
     for (const [name, owner, tier] of pieces) s.board[Number(name[1]) - 1]['ABCD'.indexOf(name[0])].piece = { owner, tier };
     s.phase = 'act';
@@ -17,7 +17,7 @@ function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options:
     return s;
 }
 
-describe('split waves in the moves the HUD offers', () => {
+describe('split waves in the moves the HUD offers (v3.14)', () => {
     const board: [string, 'light' | 'dark', Axis.Tier][] = [
         ['B2', 'light', 'rune'],
         ['C3', 'dark', 'rune'],
@@ -33,7 +33,7 @@ describe('split waves in the moves the HUD offers', () => {
     });
 
     it('says a Grow and a Cast send + rays, and a Hack comes from your own piece', () => {
-        const o = Axis.normalizeOptions({ waves: 'split' });
+        const o = Axis.normalizeOptions({ ...Axis.PRESETS['v3.14'], waves: 'split' });
         expect(MOVE_UI.grow.brief(o)).toContain('+ rays');
         expect(MOVE_UI.rune.brief(o)).toContain('+ rays');
         expect(MOVE_UI.hack.brief(o)).toContain('your own piece');
@@ -44,5 +44,30 @@ describe('split waves in the moves the HUD offers', () => {
         const hack = Axis.legalActions(s).find(a => a.type === 'hack')!;
         expect(hack.type === 'hack' && hack.target).toEqual({ row: 2, col: 2 });
         expect(toMove(s, hack)!.mark).toBe('hack-rune');
+    });
+});
+
+describe('v3.15 in the moves the HUD offers', () => {
+    const board: [string, 'light' | 'dark', Axis.Tier][] = [
+        ['B2', 'light', 'atom'],
+        ['C3', 'dark', 'rune'],
+    ];
+
+    it('offers a Grow on an empty square as a new Rune, on an Atom as + rays, and a Hack on their piece', () => {
+        const s = lightWithFire(board, Axis.PRESETS['v3.15']);
+        const moves = Axis.legalActions(s).map(a => toMove(s, a)!).filter(Boolean);
+        const at = (row: number, col: number) => moves.filter(m => m.target?.row === row && m.target.col === col).map(m => m.mark);
+        expect(at(0, 0)).toEqual(['grow-new']);
+        expect(at(1, 1)).toEqual(['grow-atom']);
+        expect(at(2, 2)).toEqual(['hack-rune']);
+        expect(moves.some(m => m.kind === 'rune' || m.kind === 'warp')).toBe(false);
+    });
+
+    it('says once a cycle only when the setup holds moves to it, and a Nuke on any piece by its tier', () => {
+        const o = Axis.PRESETS['v3.15'];
+        expect(MOVE_UI.grow.brief(o)).not.toContain('once a cycle');
+        expect(MOVE_UI.grow.brief({ ...o, moveLimit: 'each' })).toContain('once a cycle');
+        expect(MOVE_UI.hack.brief(o)).toContain('× rays');
+        expect(MOVE_UI.nuke.brief(o)).toContain('any piece of yours');
     });
 });

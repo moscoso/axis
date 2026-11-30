@@ -131,6 +131,8 @@ export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.O
     if (old['knockForce'] === 'per-pulse') old['knockForce'] = 'per-wave';
     // A setup from before v3.9 (it has Pass options) with v3.8's two-dice Warp of 2 takes v3.9's one-die Warp of 3.
     if (('passForce' in old || 'passAnytime' in old) && old['warpForce'] === 2) delete old['warpForce'];
+    // A setup from before v3.15 keeps its Cast, Warp and rays along their lines.
+    if (Object.keys(old).length && !('energy' in old)) Object.assign(old, { energy: false, rayReach: 'line' });
     const keys = (Object.keys(defaults) as (keyof Axis.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);
     const saved = Object.fromEntries(keys.map(k => [k, old[k]])) as Partial<Axis.Options>;
     // Options saved as a preset (whatever its layout and pick order) stay that preset, with any rule it has gained since.

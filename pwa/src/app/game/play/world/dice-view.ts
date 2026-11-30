@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
 import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
 import { DIE, Layout, pullDock, RACK_TOP, rackSlot } from './layout';
+import { GROW_COLOR, HACK_COLOR, NUKE_COLOR } from './mark-colors';
 import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geometry';
 import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
@@ -45,6 +46,23 @@ const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
 /** Where a die is: in the tray, in its owner's rack, or (Pulled) in its owner's Pull dock. */
 type Place = 'tray' | 'rack' | 'dock';
 
+/** What a spent die did, as its ghost shows it: a Grow (+), a Hack (×) or a Nuke. */
+export type SpentAs = 'grow' | 'hack' | 'nuke';
+
+/** Each spent kind's color: its action's, from `mark-colors.ts`. */
+const SPENT_COLOR: Record<SpentAs, string> = { grow: GROW_COLOR, hack: HACK_COLOR, nuke: NUKE_COLOR };
+
+
+/**
+ * What a die in `state` did, as its ghost shows it: its Grow or Hack; with
+ * v3.15's actions, a die spent on neither (and not Pulled) went into a Nuke.
+ * Before v3.15 a die spent otherwise Cast or Warped, which the ghost doesn't mark.
+ */
+function spentAs(state: Axis.State, d: Axis.Die): SpentAs | null {
+    if (!d.used || d.pulled) return null;
+    if (d.use) return d.use;
+    return state.options.energy ? 'nuke' : null;
+}
 
 /** Everything the dice share: geometry, base materials (one per face, built on first use) and decals. */
 class DiceKit {
@@ -63,6 +81,45 @@ class DiceKit {
         polygonOffsetUnits: -2,
     });
     private readonly faces = new Map<Axis.Face, { material: THREE.MeshPhysicalMaterial; maps: SurfaceMaps; gain: number }>();
+    private readonly marks = new Map<SpentAs, THREE.Texture>();
+
+    /** The mark a spent die's ghost wears on its top face: + for a Grow, × for a Hack, a burst for a Nuke, drawn in light. */
+    markTexture(as: SpentAs): THREE.Texture {
+        let texture = this.marks.get(as);
+        if (texture) return texture;
+        const S = 128;
+        const c = document.createElement('canvas');
+        c.width = c.height = S;
+        const g = c.getContext('2d')!;
+        g.strokeStyle = '#ffffff';
+        g.fillStyle = '#ffffff';
+        g.lineCap = 'round';
+        g.lineWidth = 15;
+        g.shadowColor = '#ffffff';
+        g.shadowBlur = 12;
+        g.translate(S / 2, S / 2);
+        const strokes: number[][] =
+            as === 'grow'
+                ? [[-36, 0, 36, 0], [0, -36, 0, 36]]
+                : as === 'hack'
+                  ? [[-28, -28, 28, 28], [28, -28, -28, 28]]
+                  : [[-34, -34, -16, -16], [34, -34, 16, -16], [-34, 34, -16, 16], [34, 34, 16, 16]];
+        g.beginPath();
+        for (const [x0, y0, x1, y1] of strokes) {
+            g.moveTo(x0, y0);
+            g.lineTo(x1, y1);
+        }
+        g.stroke();
+        if (as === 'nuke') {
+            g.beginPath();
+            g.arc(0, 0, 11, 0, Math.PI * 2);
+            g.fill();
+        }
+        texture = new THREE.CanvasTexture(c);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        this.marks.set(as, texture);
+        return texture;
+    }
 
     /**
      * A die's ghost: a hollow of light in its shape, brightest along its
@@ -146,6 +203,8 @@ class DiceKit {
         this.poolTexture.dispose();
         this.contact.map?.dispose();
         this.contact.dispose();
+        for (const texture of this.marks.values()) texture.dispose();
+        this.marks.clear();
     }
 }
 
@@ -202,6 +261,9 @@ class DieMesh {
     /** The ghost it leaves in its socket once spent, and how visible it is (0…1). */
     readonly ghost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
     ghostLevel = 0;
+    /** What it did once spent (null: nothing to show, a Cast or a Warp before v3.15), and the mark on its ghost's top face. */
+    spentAs: SpentAs | null = null;
+    readonly mark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
     constructor(
         readonly id: number,
@@ -242,6 +304,31 @@ class DieMesh {
         this.ghost = new THREE.Mesh(kit.geometry, kit.ghostMaterial(new THREE.Color(FACE_GLOW[face]).lerp(new THREE.Color('#7f8a9c'), 0.5)));
         this.ghost.renderOrder = 4;
         this.ghost.visible = false;
+        this.mark = new THREE.Mesh(kit.decal, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+        this.mark.renderOrder = 5;
+        this.mark.visible = false;
+    }
+
+    /** Shows what the spent die did on its ghost: tinted in the action's color, its mark on top. */
+    markSpent(kit: DiceKit, as: SpentAs | null): void {
+        if (as === this.spentAs) return;
+        this.spentAs = as;
+        const grey = new THREE.Color(FACE_GLOW[this.face]).lerp(new THREE.Color('#7f8a9c'), 0.5);
+        this.ghost.material.uniforms['uTint'].value.copy(as ? new THREE.Color(SPENT_COLOR[as]).lerp(grey, 0.35) : grey);
+        if (as) {
+            this.mark.material.map = kit.markTexture(as);
+            this.mark.material.color.set(SPENT_COLOR[as]);
+            this.mark.material.needsUpdate = true;
+        }
+    }
+
+    /** Lays the mark on the ghost's top face, as bright as the ghost. */
+    placeMark(): void {
+        const g = this.ghost;
+        this.mark.position.copy(g.position).setY(g.position.y + (DIE / 2) * g.scale.y + 0.006);
+        this.mark.scale.setScalar(DIE * 0.66 * g.scale.x);
+        this.mark.material.opacity = this.spentAs ? Math.min(1, this.ghostLevel * 0.95) : 0;
+        this.mark.visible = this.ghost.visible && !!this.spentAs;
     }
 
     setDim(d: number): void {
@@ -269,6 +356,7 @@ class DieMesh {
         this.trim.dispose();
         this.pool.material.dispose();
         this.ghost.material.dispose();
+        this.mark.material.dispose();
     }
 }
 
@@ -583,8 +671,9 @@ export class DiceView {
                 die.homeQ.copy(this.faceQ[die.topSlot]);
                 die.floorY = RACK_TOP;
             }
-            // A spent die is gone from its socket: only its ghost is left there. A docked one stays, seen.
+            // A spent die is gone from its socket: only its ghost is left there, showing what it did. A docked one stays, seen.
             const docked = die.place === 'dock';
+            die.markSpent(this.kit, spentAs(state, d));
             die.used = d.used;
             die.gone = d.used && !docked;
             die.flying = false;
@@ -619,12 +708,12 @@ export class DiceView {
         const die = new DieMesh(id, face, this.kit, SLOT_FACES);
         this.dice.set(id, die);
         this.list.push(die);
-        this.group.add(die.mesh, die.pool, die.shade, die.ghost);
+        this.group.add(die.mesh, die.pool, die.shade, die.ghost, die.mark);
         return die;
     }
 
     private remove(die: DieMesh): void {
-        this.group.remove(die.mesh, die.pool, die.shade, die.ghost);
+        this.group.remove(die.mesh, die.pool, die.shade, die.ghost, die.mark);
         for (const sigil of this.sigils) if (sigil.for === die) sigil.for = null;
         die.dispose();
         this.dice.delete(die.id);
@@ -882,12 +971,18 @@ export class DiceView {
                     d.ghost.scale.setScalar(shrink);
                     d.ghost.quaternion.copy(d.homeQ).premultiply(turn);
                     d.ghostLevel = start[i].ghost * (1 + 1.2 * swell) * (1 - pull * pull);
+                    d.placeMark();
                 });
             },
             ease.linear
         );
         this.gathering = false;
         if (done) this.clear();
+    }
+
+    /** Shows on a spent die's ghost what it did (a Grow, a Hack, a Nuke), as it is spent. */
+    markSpent(dieId: number, as: SpentAs): void {
+        this.dice.get(dieId)?.markSpent(this.kit, as);
     }
 
     /** The dice a pointer can find (a spent die is gone; its ghost can't be picked). */
@@ -1038,6 +1133,7 @@ export class DiceView {
             }
             die.ghost.material.uniforms['uOpacity'].value = die.ghostLevel;
             die.ghost.visible = die.ghostLevel > 0.01;
+            die.placeMark();
 
             const selected = this.lit.has(die.id);
             const clickable = this.clickable.has(die.id);

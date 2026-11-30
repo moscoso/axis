@@ -75,9 +75,10 @@ interface Payloads {
 	/** `forced`: a pick with no choice (the last die, or every die left alike), handed to the player whose pick it was. */
 	'Die Picked': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
 	/**
-	 * A Cast: a Rune with one die, or a Spar with a pair (`pairDieId` is its
-	 * second die). `element` is the die's (or the pair's) element; with `wild`
-	 * (a Wild, or two Wilds) the square's. A Wave Fired follows.
+	 * A new piece: a Rune with one die, or a Spar with a pair (`pairDieId` is
+	 * its second die). `element` is the die's (or the pair's) element; with
+	 * `wild` (a Wild, or two Wilds) the square's. `grow`: a v3.15 Grow on an
+	 * empty square, the cycle's Grow (before v3.15, a Cast). A Wave Fired follows.
 	 */
 	'Piece Cast': {
 		player: PlayerSide;
@@ -87,6 +88,7 @@ interface Payloads {
 		position: Position;
 		tier: 'rune' | 'spar';
 		wild?: boolean;
+		grow?: true;
 	};
 	/**
 	 * A wave: `+` rays Grow or heal the source's pieces, `×` rays hit enemy
@@ -97,9 +99,10 @@ interface Payloads {
 	 */
 	'Wave Fired': { player: PlayerSide; position: Position; rays: WaveRay[]; tier: Tier; blast?: true };
 	/**
-	 * A die used on a piece of `tier`: `evolve` on the player's own healthy
-	 * Rune or Spar (a Piece Grown and a Wave Fired follow), `hack` on an
-	 * enemy's (a Piece Chipped, or a Piece Hacked and maybe a Force Moved).
+	 * A die used on a piece of `tier`: `grow` on the player's own healthy
+	 * piece (a Piece Grown, unless it is an Atom, then a Wave Fired), `hack`
+	 * on an enemy's (a Piece Chipped, or a Piece Hacked and maybe a Force
+	 * Moved; in v3.15 its × rays, a Wave Fired, follow).
 	 */
 	'Die Used': {
 		player: PlayerSide;
@@ -148,12 +151,13 @@ interface Payloads {
 	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position };
 	/**
 	 * Nuke: a pair (`faces`) sacrificed `player`'s Atom on an `element`
-	 * square, for `force`. What follows comes from the board as it stood
-	 * before: an Energy Drained for each piece it drew on, the blast (a Wave
-	 * Fired with `blast`, × rays only, its Breaks moving no Force), then a
-	 * Force Moved (cause `nuke`).
+	 * square, for `force`; since v3.15 any piece of theirs, of `tier` (absent:
+	 * an Atom). What follows comes from the board as it stood before: an
+	 * Energy Drained for each piece it drew on (none since v3.15), the blast
+	 * (a Wave Fired with `blast`, × rays only, its Hacks moving no Force),
+	 * then a Force Moved (cause `nuke`).
 	 */
-	'Atom Nuked': { player: PlayerSide; dieIds: number[]; faces: Face[]; element: Element; position: Position; force: number };
+	'Atom Nuked': { player: PlayerSide; dieIds: number[]; faces: Face[]; element: Element; position: Position; force: number; tier?: Exclude<Tier, 'atom'> };
 	/** A Nuke at `into` drew 1 Force from `player`'s healthy piece of `tier` beside it, which stays as it is. `chipped` is always false (older drafts could chip it). */
 	'Energy Drained': { player: PlayerSide; position: Position; into: Position; tier: Tier; chipped: boolean };
 	/**
@@ -197,7 +201,8 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 	for (const e of events) {
 		switch (e.type) {
 			case 'Piece Cast':
-				out.push({ position: { ...e.payload.position }, kind: 'cast', tier: e.payload.tier });
+				// v3.15: a Grow on an empty square shows as a Grow, of a new Rune.
+				out.push({ position: { ...e.payload.position }, kind: e.payload.grow ? 'grown' : 'cast', tier: e.payload.tier });
 				break;
 			case 'Piece Grown':
 				out.push({ position: { ...e.payload.position }, kind: 'grown', tier: e.payload.to });

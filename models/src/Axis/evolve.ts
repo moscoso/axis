@@ -41,8 +41,8 @@ export function applyEvent(s: State, e: GameEvent): void {
 			die(s, e.payload.dieId).owner = e.payload.player;
 			return;
 		case 'Piece Cast': {
-			const { player, dieId, pairDieId, position, tier } = e.payload;
-			die(s, dieId).used = true;
+			const { player, dieId, pairDieId, position, tier, grow } = e.payload;
+			Object.assign(die(s, dieId), { used: true, ...(grow ? { use: 'grow' } : {}) });
 			if (pairDieId !== undefined) die(s, pairDieId).used = true;
 			s.board[position.row][position.col].piece = { owner: player, tier };
 			return;

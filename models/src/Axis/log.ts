@@ -44,14 +44,16 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Piece Cast': {
-				const { player, position, element, wild, tier, pairDieId } = e.payload;
+				const { player, position, element, wild, tier, pairDieId, grow } = e.payload;
 				const dice = pairDieId === undefined ? (wild ? 'Wild' : faceName(element)) : wild ? 'two Wilds' : `${/^[aeiou]/i.test(element) ? 'an' : 'a'} ${faceName(element)} pair`;
-				line(player, `${sideName(player)} casts a ${tier === 'spar' ? 'Spar' : 'Rune'} on ${coordName(position)} with ${dice}.`, true);
+				line(player, `${sideName(player)} ${grow ? 'grows' : 'casts'} a ${tier === 'spar' ? 'Spar' : 'Rune'} on ${coordName(position)} with ${dice}.`, true);
 				break;
 			}
 			case 'Die Used': {
-				const { player, face, position, use, from } = e.payload;
-				line(player, `${sideName(player)} ${DIE_USE_VERB[use]}${from ? ' from' : ''} ${coordName(position)} with ${faceName(face)}.`, true);
+				const { player, face, position, use, from, tier } = e.payload;
+				// v3.15: an Atom can't rise, so a Grow on one only sends its + rays.
+				if (use === 'grow' && tier === 'atom') line(player, `${sideName(player)} sends + rays from the Atom on ${coordName(position)} with ${faceName(face)}.`, true);
+				else line(player, `${sideName(player)} ${DIE_USE_VERB[use]}${from ? ' from' : ''} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Atom Warped': {
@@ -60,9 +62,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Atom Nuked': {
-				const { player, faces, position, force } = e.payload;
+				const { player, faces, position, force, tier } = e.payload;
 				const dice = faces.length === 1 ? faceName(faces[0]) : faces[0] === faces[1] ? `two ${faceName(faces[0])} dice` : faces.map(faceName).join(' and ');
-				line(player, `${sideName(player)} nukes the Atom at ${coordName(position)} with ${dice} for +${force}.`, true);
+				line(player, `${sideName(player)} nukes the ${TIER_NAME[tier ?? 'atom']} at ${coordName(position)} with ${dice} for +${force}.`, true);
 				break;
 			}
 			case 'Energy Drained':

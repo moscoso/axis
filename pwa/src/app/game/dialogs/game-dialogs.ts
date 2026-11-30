@@ -24,6 +24,9 @@ const REASON: Record<Axis.WinReason, string> = {
 })
 export class GameDialogs {
     readonly game = inject(GameController);
+    /** The current rules draft, whose playtest variants the setup offers; the first variant is the draft itself. */
+    readonly draft = Axis.CURRENT_DRAFT;
+    readonly firstVariant = Object.keys(Axis.VARIANTS)[0];
 
     /**
      * The setup's option cards: every group (v3.10's own rules only with that

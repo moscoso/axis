@@ -7,8 +7,8 @@ import type { Axis } from 'axis-models';
  *
  * | Action | Color                                             |
  * | ------ | ------------------------------------------------- |
- * | Cast   | pearl `#eef0fb` (a Rune; a Spar with both dice)   |
- * | Grow | mint `#7dffb0` (the + rays that evolve)           |
+ * | Cast   | pearl `#eef0fb` (v3.14: a Rune; a Spar, both dice) |
+ * | Grow   | mint `#7dffb0` (a new Rune, a climb, the + rays)  |
  * | Heal   | pale mint `#c6ffe8` (a + ray seals a chip)       |
  * | Hack | crimson `#ff3d5a` (the × hack rays)             |
  * | Chip  | white-hot `#fff1cf`                               |
@@ -57,13 +57,17 @@ export interface MarkLook {
 const MARK_TABLE = {
     'cast-rune': { color: CAST_COLOR, chip: '', badge: 'Cast' },
     'cast-spar': { color: CAST_COLOR, chip: '', badge: 'Cast' },
+    /** v3.15: a Grow on an empty square, a new Rune. */
+    'grow-new': { color: GROW_COLOR, chip: '+ Rune', badge: 'Grow', result: 'a new Rune' },
     'grow-rune': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Rune → Spar' },
-    'grow-gem': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Spar → Core' },
+    'grow-spar': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Spar → Core' },
     /** A climb that makes an Atom (from a Core; with three tiers, from a Spar). */
     'grow-core': { color: GROW_COLOR, chip: '◆ Grow', badge: 'Grow', result: 'Core → Atom' },
+    /** v3.15: a Grow on your Atom, the top tier, which only sends its + rays. */
+    'grow-atom': { color: GROW_COLOR, chip: '+ Rays', badge: 'Grow' },
     'hack-atom': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Atom → Core' },
     'hack-core': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Core → Spar' },
-    'hack-gem': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Spar → Rune' },
+    'hack-spar': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Spar → Rune' },
     'hack-rune': { color: HACK_COLOR, chip: '∅ Void', badge: 'Void', result: 'Rune voided' },
     /** A Hack sent from your own piece's × rays (split waves): the piece itself stays as it is. */
     'hack-from': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack' },
@@ -94,11 +98,11 @@ export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark
         case 'cast':
             return effect.tier === 'spar' ? 'cast-spar' : 'cast-rune';
         case 'grown':
-            return effect.tier === 'atom' ? 'grow-core' : effect.tier === 'core' ? 'grow-gem' : 'grow-rune';
+            return effect.tier === 'atom' ? 'grow-core' : effect.tier === 'core' ? 'grow-spar' : effect.tier === 'rune' ? 'grow-new' : 'grow-rune';
         case 'healed':
             return 'heal';
         case 'hacked':
-            return effect.tier === 'core' ? 'hack-atom' : effect.tier === 'spar' ? 'hack-core' : 'hack-gem';
+            return effect.tier === 'core' ? 'hack-atom' : effect.tier === 'spar' ? 'hack-core' : 'hack-spar';
         case 'voided':
             return 'hack-rune';
         case 'warped':

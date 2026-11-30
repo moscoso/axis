@@ -145,6 +145,22 @@ export interface Options {
 	 * its × rays and stays as it is, offered when they reach an enemy piece.
 	 */
 	waves: 'whole' | 'split';
+	/**
+	 * v3.15's actions, Grow and Hack as + and − energy. A die on an empty
+	 * square or your own piece Grows: an empty square takes a Rune, a piece
+	 * rises a tier (an Atom stays an Atom), and it sends only its + rays. A die
+	 * on their piece Hacks it down a tier and sends × rays from its square.
+	 * There is no Cast and no Warp, and a Nuke takes any piece of yours, for
+	 * Force by its tier (a Rune 1 … an Atom 4), draining nothing. It sets
+	 * `waves` aside.
+	 */
+	energy: boolean;
+	/**
+	 * How far a ray reaches: along its `line` (up to three squares, through
+	 * your Atoms with `conduction`), or only the square `beside` its source,
+	 * so a wave touches its eight neighbours at most.
+	 */
+	rayReach: 'line' | 'beside';
 	/** How many tiers a piece climbs: 4 (Rune, Spar, Core, Atom) or 3 (no Core). */
 	tiers: 3 | 4;
 	/**
@@ -196,20 +212,65 @@ export interface Options {
 export const CYCLE_CAP = { min: 12, max: 99 } as const;
 
 /**
- * The rules. `v3.14` is the current draft, and the only one the engine
- * plays: four tiers (Rune, Spar, Core, Atom) with no chips; the Force moves
- * by Pulls (your pieces on the die's element, less theirs), the board's drift
- * (1 toward more Atoms at each cycle's end) and Nukes, never by a Hack; each
- * side starts with an Atom and a Rune, mirrored through the centre; two Atom
- * moves. Warp: one die of the Atom's element (or a Wild) moves your Atom to
- * an empty square beside it (round the edges), where it waves. Nuke: a pair
- * of its element (a Wild stands in for either die) sacrifices it for 1 Force
- * and 1 more for each of your pieces beside it, and blasts its diagonals.
- * The drafts before it (v3.10 to v3.13: the old Warp, Shift, the Atom Wave,
- * the Nuke's variants) are in git history, tag `axis-presets-v3.10-v3.13`,
- * and their rulebooks in docs/.
+ * The rules. `v3.15` is the current draft: four actions. Grow (a die on an
+ * empty square or your piece: a Rune, or a tier up, then + rays), Hack (a
+ * die on their piece: a tier down, then × rays) and Pull (your pieces on the
+ * die's element, at most 4), with any die, as often as your dice allow; a
+ * Nuke spends a pair on any piece of yours for Force by its tier. Rays reach
+ * only the eight squares around their source, round the edges, and drop or
+ * lift any tier. The elements hold the board's quadrants. Four tiers with
+ * no chips; the Force moves by Pulls, Nukes and the board's drift (1 toward
+ * more Atoms at each cycle's end), and 8 on your side wins; an Atom and a
+ * Rune each to start, mirrored through the centre. (Its first form held
+ * Grow, Hack and Pull to once a cycle each; see the rulebook's study.)
+ *
+ * `v3.14`, the draft before, stays for comparison: Cast, Grow, Hack, Warp
+ * and the Atom-only Nuke, with whole waves running along their lines round
+ * the edges. The drafts before it (v3.10 to v3.13) are in git history, tag
+ * `axis-presets-v3.10-v3.13`, and their rulebooks in docs/.
  */
-export const PRESETS: Record<'v3.14', Options> = {
+export const PRESETS: Record<'v3.14' | 'v3.15', Options> = {
+	'v3.15': {
+		forceTarget: 8,
+		layout: 'quadrants',
+		pickOrder: 'snake',
+		hackForce: 0,
+		knockForce: 'all',
+		atommate: true,
+		atommateHealthy: false,
+		castOnElement: true,
+		sparCast: false,
+		pull: 'population',
+		pullForce: 1,
+		pullCap: 4,
+		pullTiers: false,
+		drift: 'atom-lead',
+		pullHealthyOnly: false,
+		pullDice: 'any',
+		wildPull: 'one',
+		pullLimit: 'die',
+		pullBoth: false,
+		moveLimit: 'none',
+		waves: 'whole',
+		energy: true,
+		rayReach: 'beside',
+		tiers: 4,
+		chips: false,
+		waveReach: 'any',
+		plusReach: 'any',
+		dieHack: 'hack',
+		chipsPersist: true,
+		healFirst: true,
+		chippedConduct: false,
+		startAtoms: 'mirrored',
+		startRune: true,
+		conduction: true,
+		wrapWaves: true,
+		cycleCap: 16,
+		earlyEndings: false,
+		leadRule: 'alternate',
+		firstLead: 'light',
+	},
 	'v3.14': {
 		forceTarget: 9,
 		layout: 'random',
@@ -232,6 +293,8 @@ export const PRESETS: Record<'v3.14', Options> = {
 		pullBoth: false,
 		moveLimit: 'none',
 		waves: 'whole',
+		energy: false,
+		rayReach: 'line',
 		tiers: 4,
 		chips: false,
 		waveReach: 'equal',
@@ -252,21 +315,22 @@ export const PRESETS: Record<'v3.14', Options> = {
 };
 
 /** The current rules draft: the default for new games, and what the variants change. */
-export const CURRENT_DRAFT = 'v3.14' as const;
+export const CURRENT_DRAFT = 'v3.15' as const;
 
 export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
  * The current draft's playtest variants, each with one change, to compare in
- * playtests and simulations (A is the draft itself). B gives a Force for each
- * Hack (v3.13 and before); E Pulls by tiers (at most 3) with no drift.
+ * playtests and simulations (A is the draft itself). B keeps rays off the
+ * edges; C holds Grow, Hack and Pull to once a cycle each (v3.15's first
+ * form); D Pulls less theirs (advantage); E wins by Forcebreak at 9.
  */
 export const VARIANTS = {
-	'A · Dominion': {},
-	'B · Aggressive': { hackForce: 1 },
-	'C · Controlled': { pullCap: 2 },
-	'D · Readable': { wrapWaves: false },
-	'E · Tiers': { pullTiers: true, pullCap: 3, drift: 'none' },
+	'A · Race': {},
+	'B · Readable': { wrapWaves: false },
+	'C · Controlled': { moveLimit: 'each', pullLimit: 'cycle' },
+	'D · Advantage': { pull: 'advantage' },
+	'E · Long': { forceTarget: 9 },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -282,6 +346,7 @@ export const OPTION_CHOICES = {
 	pullLimit: ['cycle', 'die'],
 	moveLimit: ['none', 'each', 'one'],
 	waves: ['whole', 'split'],
+	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
 	waveReach: ['any', 'equal', 'lower'],
@@ -386,13 +451,13 @@ export type Action =
 	| { type: 'cast-rune'; dieId: number; target: Position }
 	/** Both dice, as a pair, Cast a Spar on the empty square `target`. */
 	| { type: 'cast-spar'; dieIds: [number, number]; target: Position }
-	/** Grow your Rune or Spar on `target` one tier with one die. */
+	/** Grow your piece on `target` one tier with one die (with `energy`, or an empty square: a Rune). */
 	| { type: 'grow'; dieId: number; target: Position }
 	/** Hack the enemy piece on `target` one tier down with one die. */
 	| { type: 'hack'; dieId: number; target: Position }
 	/** Warp: one die of its element moves your Atom on `target` to `to`, an empty square beside it (round the edges), where it waves. */
 	| { type: 'warp'; dieId: number; target: Position; to: Position }
-	/** Nuke: a pair of its element sacrifices your Atom on `target` for Force, blasting its diagonals. */
+	/** Nuke: a pair of its element sacrifices your Atom (with `energy`, any piece of yours) on `target` for Force, blasting its diagonals. */
 	| { type: 'nuke'; dieIds: [number, number]; target: Position }
 	/** Pull: one die (v3.10: or both at once) pulls the Force toward you. */
 	| { type: 'pull'; dieIds: [number] | [number, number] };

@@ -1,6 +1,6 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { diceActions, dieUse, hackReach, hasAtomOf, LINES, nukeForceOf, ownAtom, pieceCount, territory } from './moves';
+import { diceActions, dieUse, hackReach, hasAtomOf, LINES, nukeable, nukeForceOf, pieceCount, territory, whyMoveClosed } from './moves';
 import { applyAction, forceSign, heldDice, legalActions, opponent, playsFor, simulatePlay } from './rules';
 import { Action, Cell, Die, ELEMENTS, isElement, State, Tier } from './types';
 
@@ -43,10 +43,10 @@ export function evaluate(state: State, me: PlayerSide): number {
 /** How often the dice for a Nuke come: a pair of the Atom's element (a Wild standing in) is about one hand in six. */
 const NUKE_REACH = 0.5;
 
-/** The Force a Nuke would give `side` now on each of their healthy Atoms, strongest first. */
+/** The Force a Nuke would give `side` now on each piece they could Nuke (their Atoms; in v3.15 any piece), strongest first. */
 function nukeForces(state: State, side: PlayerSide): number[] {
 	const out: number[] = [];
-	for (const cell of state.board.flat()) if (ownAtom(side, cell)) out.push(nukeForceOf(state, side, cell.position));
+	for (const cell of state.board.flat()) if (nukeable(state, side, cell)) out.push(nukeForceOf(state, side, cell.position));
 	return out.sort((a, b) => b - a);
 }
 
@@ -118,9 +118,10 @@ function lineThreat(state: State, side: PlayerSide): number {
  */
 function exposure(state: State, side: PlayerSide): number {
 	const them = opponent(side);
-	const dice = state.phase === 'act' ? heldDice(state, them) : [];
-	// With split waves a Hack comes from their own piece's × rays.
-	const threatened = state.options.waves === 'split' ? hackReach(state, them, dice) : null;
+	// No more Hacks this cycle for them (`moveLimit`), no threat from their dice.
+	const dice = state.phase === 'act' && !whyMoveClosed(state, them, 'hack') ? heldDice(state, them) : [];
+	// With split waves a Hack comes from their own piece's × rays; in v3.15 it also reaches the struck piece's diagonals.
+	const threatened = state.options.energy || state.options.waves === 'split' ? hackReach(state, them, dice) : null;
 	let total = 0;
 	for (const cell of state.board.flat()) {
 		if (!holds(cell, side, 'rune')) continue;

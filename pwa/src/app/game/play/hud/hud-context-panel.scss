@@ -50,6 +50,8 @@ h3 {
     }
 }
 .glyph { flex: none; font-size: 26px; color: var(--el); }
+// A move's guide card: its pattern on the 3×3 around the square it is made on.
+app-move-guide.glyph { align-self: center; }
 .text {
     display: flex;
     flex-direction: column;

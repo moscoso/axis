@@ -10,10 +10,11 @@ import { actOrder, applyAction, coordName, createGame, legalActions, validateAct
 import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
 /**
- * v3.14, the rules the engine plays: four tiers and no chips, Warp and the
- * Nuke as the Atom's moves. The codex's examples (examples.spec.ts) show each
- * rule on a board; this suite checks the moves' edges, the cycle, and whole
- * games. Squares go by internal test names: "B2" is { row: 1, col: 1 }, rows
+ * v3.14 (Cast, Warp and the Atom's Nuke, whole waves along their lines) and
+ * v3.15, the current draft (Grow and Hack as + and − energy, each once a
+ * cycle, and a Nuke on any piece). Positions are v3.14's unless a test says
+ * otherwise. The codex's examples (examples.spec.ts) show each rule on a
+ * board; these suites check the moves' edges, the cycle, and whole games. Squares go by internal test names: "B2" is { row: 1, col: 1 }, rows
  * from the top (players see A1 at Light's bottom left; \`sq\` converts).
  */
 const at = (name: string): Position => ({ row: Number(name[1]) - 1, col: 'ABCD'.indexOf(name[0]) });
@@ -36,7 +37,7 @@ const types = (s: State) => s.lastEvents.map(e => e.type);
 
 /** A cycle-1 position on the fixed map, Light leading, at an action step with the given dice and pieces. */
 const position = (spec: { step: number; dice: DieSpec[]; pieces?: Piece[]; force?: number; cycle?: number; options?: Partial<Options> }): State => {
-	const s = createGame(1, { startAtoms: 'none', firstLead: 'light', ...spec.options });
+	const s = createGame(1, { ...PRESETS['v3.14'], startAtoms: 'none', firstLead: 'light', ...spec.options });
 	for (const cell of s.board.flat()) Object.assign(cell, { element: MAP[cell.position.row][cell.position.col], piece: null });
 	s.phase = 'act';
 	s.lead = 'light';
@@ -52,8 +53,8 @@ const position = (spec: { step: number; dice: DieSpec[]; pieces?: Piece[]; force
 const lightWith = (face: Face, pieces: Piece[] = [], options: Partial<Options> = {}, force = 0) =>
 	position({ step: 0, dice: [{ face, owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, SPENT], pieces, options, force });
 /** Light to act holding dice 0 and 2. */
-const lightPair = (a: Face, b: Face, pieces: Piece[] = [], force = 0) =>
-	position({ step: 0, dice: [{ face: a, owner: 'light' }, SPENT, { face: b, owner: 'light' }, SPENT], pieces, force });
+const lightPair = (a: Face, b: Face, pieces: Piece[] = [], force = 0, options: Partial<Options> = {}) =>
+	position({ step: 0, dice: [{ face: a, owner: 'light' }, SPENT, { face: b, owner: 'light' }, SPENT], pieces, force, options });
 const piece = (s: State, name: string) => s.board[at(name).row][at(name).col].piece;
 const castOn = (name: string, dieId = 0): Action => ({ type: 'cast-rune', dieId, target: at(name) });
 const warp = (from: string, to: string, dieId = 0): Action => ({ type: 'warp', dieId, target: at(from), to: at(to) });
@@ -63,9 +64,9 @@ const names = (list: Position[]) => list.map(p => 'ABCD'[p.col] + (p.row + 1)).s
 
 describe('AXIS v3.14', () => {
 	describe('setup', () => {
-		it('is the only rule set: four tiers, no chips, and the default for every new game', () => {
-			expect(Object.keys(PRESETS)).to.deep.equal(['v3.14']);
-			const s = createGame(1);
+		it('stays beside v3.15 for comparison: four tiers, no chips, an Atom and a Rune each to start', () => {
+			expect(Object.keys(PRESETS)).to.have.members(['v3.14', 'v3.15']);
+			const s = createGame(1, PRESETS['v3.14']);
 			expect(s.options).to.deep.equal(PRESETS['v3.14']);
 			expect(s.options).to.include({ tiers: 4, chips: false, waveReach: 'equal', plusReach: 'any', forceTarget: 9, cycleCap: 16 });
 			expect(s.options).to.include({ hackForce: 0, pull: 'advantage', pullTiers: false, pullCap: 16, drift: 'atom-lead' });
@@ -396,5 +397,132 @@ describe('AXIS v3.14', () => {
 				if (!options.chips) expect(seen.has('Piece Chipped') || seen.has('Piece Healed'), `seed ${seed}`).to.equal(false);
 			}
 		});
+	});
+});
+
+describe('AXIS v3.15', () => {
+	const V15 = PRESETS['v3.15'];
+	/** Light's last die of the cycle, under v3.15 (no drift unless asked, so the Force is the move's). */
+	const lightWith15 = (face: Face, pieces: Piece[] = [], options: Partial<Options> = {}) => lightWith(face, pieces, { ...V15, drift: 'none', ...options });
+	const on = (type: 'grow' | 'hack', name: string, dieId = 0): Action => ({ type, dieId, target: at(name) });
+	const tiers = (s: State, list: string[]) => list.map(n => piece(s, n)?.tier ?? null);
+
+	it('is the default for every new game: energy, rays beside their source round the edges, any die any move, Forcebreak at 8', () => {
+		expect(createGame(1).options).to.deep.equal(V15);
+		expect(V15).to.include({ energy: true, rayReach: 'beside', wrapWaves: true, waveReach: 'any', moveLimit: 'none', pullLimit: 'die', layout: 'quadrants' });
+		expect(V15).to.include({ forceTarget: 8, pull: 'population', pullCap: 4, drift: 'atom-lead', startAtoms: 'mirrored', startRune: true, cycleCap: 16 });
+	});
+
+	describe('Grow', () => {
+		it('on an empty square of its element: a Rune, whose + rays lift your pieces beside it and nothing else', () => {
+			const board: Piece[] = [['A2', 'light', 'rune'], ['B3', 'light', 'spar'], ['C3', 'dark', 'rune'], ['C2', 'light', 'atom'], ['D2', 'light', 'rune']];
+			const s = lightWith15('fire', board);
+			expect([has(s, on('grow', 'B2')), has(s, on('grow', 'C1'))]).to.deep.equal([true, false]);
+			expect(has(lightWith15('wild', board), on('grow', 'C1'))).to.equal(true);
+			const after = applyAction(s, on('grow', 'B2'));
+			expect(piece(after, 'B2')).to.deep.equal({ owner: 'light', tier: 'rune' });
+			// + rays: A2 and B3 rise; the Atom on C2 can't, and the ray stops there (nothing passes through to D2); × does nothing.
+			expect(tiers(after, ['A2', 'B3', 'C2', 'D2', 'C3'])).to.deep.equal(['spar', 'core', 'atom', 'rune', 'rune']);
+			expect(only(after, 'Piece Cast')[0]).to.include({ grow: true, tier: 'rune' });
+		});
+
+		it('on your piece: it rises a tier; an Atom stays one and just sends its + rays', () => {
+			expect(piece(applyAction(lightWith15('fire', [['B2', 'light', 'core']]), on('grow', 'B2')), 'B2')?.tier).to.equal('atom');
+			const after = applyAction(lightWith15('fire', [['B2', 'light', 'atom'], ['B1', 'light', 'rune']]), on('grow', 'B2'));
+			expect(tiers(after, ['B2', 'B1'])).to.deep.equal(['atom', 'spar']);
+			expect(only(after, 'Piece Grown').map(g => g.cause)).to.deep.equal(['wave']);
+		});
+	});
+
+	describe('Hack', () => {
+		it('drops their piece a tier, then its × rays drop their pieces on the diagonals, any tier; yours stand', () => {
+			const s = lightWith15('fire', [['B2', 'dark', 'spar'], ['A1', 'dark', 'atom'], ['A3', 'dark', 'core'], ['C3', 'dark', 'rune'], ['C1', 'light', 'rune'], ['D4', 'dark', 'rune']]);
+			const after = applyAction(s, on('hack', 'B2'));
+			// D4 lies beyond C3: a ray goes one square.
+			expect(tiers(after, ['B2', 'A1', 'A3', 'C3', 'C1', 'D4'])).to.deep.equal(['rune', 'core', 'spar', null, 'rune', 'rune']);
+			expect(after.force).to.equal(0);
+		});
+
+		it('voids a Rune and still sends its × rays; round the edges, unless rays stay on the board', () => {
+			const after = applyAction(lightWith15('fire', [['B2', 'dark', 'rune'], ['A1', 'dark', 'rune']]), on('hack', 'B2'));
+			expect(tiers(after, ['B2', 'A1'])).to.deep.equal([null, null]);
+			const corner: Piece[] = [['A1', 'dark', 'rune'], ['D4', 'dark', 'rune'], ['B2', 'dark', 'rune']];
+			expect(tiers(applyAction(lightWith15('fire', corner), on('hack', 'A1')), ['A1', 'B2', 'D4'])).to.deep.equal([null, null, null]);
+			expect(tiers(applyAction(lightWith15('fire', corner, { wrapWaves: false }), on('hack', 'A1')), ['A1', 'B2', 'D4'])).to.deep.equal([null, null, 'rune']);
+		});
+
+		it('takes their piece, never an empty square or yours', () => {
+			const s = lightWith15('fire', [['B2', 'light', 'rune']]);
+			expect([has(s, on('hack', 'B2')), has(s, on('hack', 'A1'))]).to.deep.equal([false, false]);
+			expect(validateAction(s, on('hack', 'A1'))).to.equal('Hack one of their pieces.');
+		});
+	});
+
+	describe('once a cycle (variant C: moveLimit each, pullLimit cycle)', () => {
+		const once: Partial<Options> = { ...V15, moveLimit: 'each', pullLimit: 'cycle' };
+		/** Light Grows A1 with its Fire die, Dark Grows C1, and Light is back with a Fire die: B1 empty, A2 its Rune, B2 theirs. */
+		const secondTurn = (options: Partial<Options> = once) => {
+			const s = position({
+				step: 0,
+				dice: [{ face: 'fire', owner: 'light' }, { face: 'water', owner: 'dark' }, { face: 'fire', owner: 'light' }, SPENT],
+				pieces: [['A2', 'light', 'rune'], ['B2', 'dark', 'rune']],
+				options,
+			});
+			return applyAction(applyAction(s, on('grow', 'A1')), on('grow', 'C1', 1));
+		};
+
+		it('by default your second die may Grow again', () => {
+			const s = secondTurn(V15);
+			expect([has(s, on('grow', 'B1', 2)), has(s, on('grow', 'A2', 2)), has(s, on('hack', 'B2', 2))]).to.deep.equal([true, true, true]);
+		});
+
+		it('one Grow and one Hack a cycle: your second die does the other, or Pulls', () => {
+			const s = secondTurn();
+			expect([has(s, on('grow', 'B1', 2)), has(s, on('grow', 'A2', 2)), has(s, on('hack', 'B2', 2))]).to.deep.equal([false, false, true]);
+			expect(validateAction(s, on('grow', 'A2', 2))).to.equal('You have already Grown this cycle.');
+			expect(has(s, { type: 'pull', dieIds: [2] })).to.equal(true);
+		});
+
+		it('passes a die with nothing left to do', () => {
+			const s = position({
+				step: 0,
+				dice: [{ face: 'fire', owner: 'light' }, SPENT, { face: 'water', owner: 'light' }, SPENT],
+				options: once,
+			});
+			const after = applyAction(s, on('grow', 'A1'));
+			expect(only(after, 'Turn Passed')).to.deep.equal([{ player: 'light', step: 2 }]);
+		});
+	});
+
+	describe('Nuke', () => {
+		it('takes any piece of yours with a pair of its element, for Force by its tier, and blasts its diagonals', () => {
+			const board: Piece[] = [['B2', 'light', 'spar'], ['A2', 'light', 'rune'], ['A1', 'dark', 'core'], ['C3', 'dark', 'rune']];
+			const s = lightPair('fire', 'fire', board, 0, { ...V15, drift: 'none' });
+			expect(has(s, nuke('A2'))).to.equal(true);
+			expect(validateAction(s, nuke('A1'))).to.equal('Nuke one of your own pieces.');
+			const after = applyAction(s, nuke('B2'));
+			expect(only(after, 'Atom Nuked')[0]).to.include({ force: 2, tier: 'spar' });
+			expect(only(after, 'Energy Drained')).to.have.length(0);
+			expect(tiers(after, ['B2', 'A2', 'A1', 'C3'])).to.deep.equal([null, 'rune', 'spar', null]);
+			expect(after.force).to.equal(2);
+			const forceOf = (tier: Tier) => only(applyAction(lightPair('fire', 'wild', [['B2', 'light', tier]], 0, V15), nuke('B2')), 'Atom Nuked')[0].force;
+			expect(TIERS.map(forceOf)).to.deep.equal([1, 2, 3, 4]);
+		});
+	});
+
+	it('has no Cast and no Warp', () => {
+		const s = lightWith15('fire', [['B2', 'light', 'atom']]);
+		expect(legalActions(s).some(a => a.type === 'cast-rune' || a.type === 'warp')).to.equal(false);
+		expect(validateAction(s, castOn('A1'))).to.match(/no Cast/);
+		expect(validateAction(s, warp('B2', 'C2'))).to.match(/no Warp/);
+	});
+
+	it('logs a Grow on an empty square, a Grow on an Atom and a Nuke by their pieces', () => {
+		const text = (s: State) => logOf(s.lastEvents)[0].text;
+		expect(text(applyAction(lightWith15('fire'), on('grow', 'A1')))).to.equal(`Light grows a Rune on ${sq('A1')} with Fire.`);
+		expect(text(applyAction(lightWith15('fire', [['B2', 'light', 'atom'], ['B1', 'light', 'rune']]), on('grow', 'B2')))).to.equal(
+			`Light sends + rays from the Atom on ${sq('B2')} with Fire. Grew ${sq('B1')}.`
+		);
+		expect(text(applyAction(lightPair('fire', 'fire', [['B2', 'light', 'core']], 0, V15), nuke('B2')))).to.match(/^Light nukes the Core at .* with two Fire dice for \+3\./);
 	});
 });

@@ -151,11 +151,14 @@ export class EventPlayer {
         const generation = a.generation;
         const reduced = this.w.reducedMotion;
         const k = key(n.position);
-        const core = cellCenter(n.position, ATOM_CORE_Y);
-        const power = Math.min(1, n.force / 5);
-        this.w.callbacks.narrate(`${Axis.sideName(n.player)} nukes the Atom at ${Axis.coordName(n.position)}: +${n.force} Force.`);
-        // The two dice fly into the Atom, and its element's squares flare.
+        // Since v3.15 any piece of theirs: an Atom unless `tier` says otherwise.
+        const tier = n.tier ?? 'atom';
+        const core = cellCenter(n.position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
+        const power = Math.min(1, n.force / 4);
+        this.w.callbacks.narrate(`${Axis.sideName(n.player)} nukes the ${TIER_NAME[tier]} at ${Axis.coordName(n.position)}: +${n.force} Force.`);
+        // The two dice fly into the piece, and its element's squares flare.
         this.w.sound.play('warp', { rate: 0.72 });
+        for (const dieId of n.dieIds) this.w.dice.markSpent(dieId, 'nuke');
         void this.w.board.flare(n.element, a);
         await Promise.all(
             n.dieIds.map((dieId, i) =>
@@ -184,13 +187,14 @@ export class EventPlayer {
         if (generation !== a.generation) return;
         // Unstable and luminous, it implodes...
         this.w.environment.surge(NUKE_COLOR, 0.35 + 0.5 * power);
-        const imploded = await this.w.atoms.dissolve(k, a, reduced, () => {
+        const blowUp = () => {
             this.w.sound.play('void', { rate: 0.5 + 0.1 * (1 - power), volume: 1 });
             this.w.fx.flash(core, '#ffffff', 2.4 + 2.6 * power, 0.45);
             this.w.fx.flash(core, NUKE_COLOR, 3 + 3 * power, 0.85);
             this.w.fx.sparks(core, NUKE_COLOR, 18 + Math.round(30 * power), 2.2 + 1.8 * power, 0.9);
             this.w.shake(0.03 + 0.09 * power);
-        });
+        };
+        const imploded = tier === 'atom' ? await this.w.atoms.dissolve(k, a, reduced, blowUp) : await this.implodeToken(k, reduced, blowUp);
         if (!imploded) return;
         // ...a beat of stillness, then the shockwave.
         if (!reduced && !(await a.wait(0.07 + 0.11 * power))) return;
@@ -205,6 +209,24 @@ export class EventPlayer {
         this.w.forceFed = true;
         await this.w.fx.mote(core, this.w.force.orbPosition(), NUKE_COLOR, a, 0.55);
         if (force.length) await this.playForce(force);
+    }
+
+    /** A Rune, Spar or Core sacrificed in a Nuke (v3.15): it swells with light and implodes, then `onBreak`. */
+    private async implodeToken(k: number, reduced: boolean, onBreak: () => void): Promise<boolean> {
+        const a = this.w.animator;
+        const token = this.w.tokens.get(k);
+        if (token) {
+            void token.burst(a, 2.4);
+            const swelled = await a.tween(reduced ? 0.1 : 0.32, (_k, t) => token.group.scale.setScalar(1 + 0.35 * ease.outQuad(t)), ease.linear);
+            if (!swelled) return false;
+            const gone = await a.tween(reduced ? 0.05 : 0.14, (_k, t) => token.group.scale.setScalar(Math.max(0.001, 1.35 * (1 - t))), ease.linear);
+            token.group.removeFromParent();
+            token.dispose();
+            this.w.tokens.delete(k);
+            if (!gone) return false;
+        }
+        onBreak();
+        return true;
     }
 
     /**
@@ -450,13 +472,14 @@ export class EventPlayer {
                 return;
             }
             case 'Piece Cast': {
-                const { player, position, tier, dieId, pairDieId, element, wild } = e.payload;
-                // One die Casts a Rune, a pair a Spar; either waves as its tier.
+                const { player, position, tier, dieId, pairDieId, element, wild, grow } = e.payload;
+                // One die Casts a Rune (v3.15: Grows one on an empty square), a pair a Spar; either waves as its tier.
                 const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Axis.faceName(element)) ? 'an' : 'a'} ${Axis.faceName(element)} pair`;
                 const anyTier = this.w.shown?.options.waveReach !== 'lower';
-                const tone = anyTier ? ' It waves: + grows and heals, × hits.' : tier === 'spar' ? ' It waves: + grows, × hacks Runes.' : ' It waves: + grows.';
+                const split = this.w.shown?.options.energy || this.w.shown?.options.waves === 'split';
+                const tone = split ? ' Its + rays lift yours beside it.' : anyTier ? ' It waves: + grows and heals, × hits.' : tier === 'spar' ? ' It waves: + grows, × hacks Runes.' : ' It waves: + grows.';
                 this.w.callbacks.narrate(
-                    `${side(player)} casts a ${tier === 'spar' ? 'Spar' : 'Rune'} on ${Axis.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element)}.${tone}`
+                    `${side(player)} ${grow ? 'grows' : 'casts'} a ${tier === 'spar' ? 'Spar' : 'Rune'} on ${Axis.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element)}.${tone}`
                 );
                 // The die (or the pair) flies to the square and turns into the piece.
                 const to = cellCenter(position, RUNE_Y);
@@ -469,6 +492,7 @@ export class EventPlayer {
                 this.w.tokens.get(key(position))?.group.removeFromParent();
                 this.w.tokens.set(key(position), token);
                 const spent = pairDieId !== undefined ? [dieId, pairDieId] : [dieId];
+                if (grow) this.w.dice.markSpent(dieId, 'grow');
                 const arrived = await Promise.all(spent.map((id, i) => this.w.dice.spend(id, at, a, this.w.reducedMotion, 0.5 + i * 0.07)));
                 if (arrived.includes(false)) return;
                 sfx('cast');
@@ -494,9 +518,12 @@ export class EventPlayer {
                 const mark = from ? 'hack-from' : useMark(use, tier);
                 const o = this.w.shown?.options;
                 const result = from ? '' : o ? tierChange(o, use, tier) : MARKS[mark].result;
-                this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]}${from ? ' from' : ''} ${Axis.coordName(position)} with ${Axis.faceName(face)}${result ? `: ${result}` : ''}.`);
+                // v3.15: an Atom can't rise, so a Grow on it only sends its + rays.
+                if (use === 'grow' && tier === 'atom') this.w.callbacks.narrate(`${side(player)} sends + rays from the Atom on ${Axis.coordName(position)} with ${Axis.faceName(face)}.`);
+                else this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]}${from ? ' from' : ''} ${Axis.coordName(position)} with ${Axis.faceName(face)}${result ? `: ${result}` : ''}.`);
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('wave', { rate: 1.35, volume: 0.7 });
+                this.w.dice.markSpent(dieId, use);
                 if (!(await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.48))) return;
                 this.w.fx.flash(at, FACE_GLOW[face], 1.3, 0.3);
                 void this.w.fx.ringWave(cellCenter(position), markColor(mark) ?? '#ffffff', 0.75, a, 0.4);
@@ -591,10 +618,14 @@ export class EventPlayer {
                 if (chipped) this.w.chips.hit(key(position), player, tier);
                 return;
             }
-            case 'Atom Nuked':
+            case 'Atom Nuked': {
                 // Played by `playNuke`; reached here only out of order, so the board just catches up.
-                this.w.atoms.remove(key(e.payload.position));
+                const k = key(e.payload.position);
+                this.w.atoms.remove(k);
+                this.w.tokens.get(k)?.group.removeFromParent();
+                this.w.tokens.delete(k);
                 return;
+            }
             case 'Piece Healed': {
                 // A + ray seals the chip with light. Healing never waves.
                 const { player, position, tier } = e.payload;

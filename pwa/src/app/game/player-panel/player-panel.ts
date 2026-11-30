@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Axis, PlayerSide } from 'axis-models';
 import { HudFace } from '../play/hud/hud-face';
+import { MoveGuide } from '../play/hud/move-guide';
 import { faceColor, ICON } from '../play/hud/hud-text';
 import { GameController } from '../game.controller';
 
@@ -8,7 +9,7 @@ import { GameController } from '../game.controller';
 @Component({
     selector: 'app-player-panel',
     standalone: true,
-    imports: [HudFace],
+    imports: [HudFace, MoveGuide],
     template: `
         @if (game.state(); as s) {
                 <section
@@ -45,6 +46,13 @@ import { GameController } from '../game.controller';
                             <div title="Runes voided: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
                         </dl>
                     }
+                    @if (moves(); as m) {
+                        <div class="moves" [attr.aria-label]="'Moves this cycle: ' + m.said">
+                            @for (k of m.list; track k.kind) {
+                                <app-move-guide [kind]="k.kind" [mini]="true" [size]="20" [class.used]="k.used" [class.dim]="!k.used" [attr.title]="k.title"></app-move-guide>
+                            }
+                        </div>
+                    }
                     @if (showDice() && game.diceOf(side()).length) {
                         <div class="dice">
                             @for (d of game.diceOf(side()); track d.id) {
@@ -79,6 +87,23 @@ export class PlayerPanel {
 
     /** A face's color for the card's dice (the Wild has no side color). */
     readonly faceColor = faceColor;
+
+    /**
+     * The moves this side makes once a cycle (`moveLimit: 'each'`): Grow,
+     * Hack and Pull, each lit once made this cycle; a Nuke, which takes both
+     * dice, shows only once made.
+     */
+    readonly moves = computed(() => {
+        const s = this.game.state();
+        if (!s || s.options.moveLimit !== 'each' || s.phase === 'game-over') return null;
+        const spent = s.dice.filter(d => d.owner === this.side() && d.used);
+        const did = { grow: spent.some(d => d.use === 'grow'), hack: spent.some(d => d.use === 'hack'), pull: spent.some(d => d.pulled), nuke: spent.some(d => !d.use && !d.pulled) };
+        const name = { grow: 'Grow', hack: 'Hack', pull: 'Pull', nuke: 'Nuke' } as const;
+        const kinds = (['grow', 'hack', 'pull', 'nuke'] as const).filter(k => k !== 'nuke' || did.nuke);
+        const list = kinds.map(kind => ({ kind, used: did[kind], title: `${name[kind]}: ${did[kind] ? 'made this cycle' : 'open'}` }));
+        const made = list.filter(k => k.used).map(k => name[k.kind]);
+        return { list, said: made.length ? made.join(', ') : 'none yet' };
+    });
 
     /** The number that decides the game: Atoms, with the hovered move's change as `delta`. */
     readonly headline = computed(() => {

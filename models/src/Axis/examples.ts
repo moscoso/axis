@@ -18,15 +18,14 @@ export type Square = string;
 /** A piece in an example: where, whose, its tier, and `'chipped'` when it is chipped. */
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier, chipped?: 'chipped'];
 
-export type RuleTopic = 'cast' | 'grow' | 'hack' | 'wave' | 'nuke' | 'pull' | 'win';
+export type RuleTopic = 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
-	{ id: 'cast', title: 'Cast' },
-	{ id: 'grow', title: 'Grow' },
-	{ id: 'hack', title: 'Hack and chips' },
-	{ id: 'wave', title: 'Waves' },
-	{ id: 'nuke', title: 'Warp and Nuke' },
+	{ id: 'grow', title: 'Grow +' },
+	{ id: 'hack', title: 'Hack ×' },
+	{ id: 'cycle', title: 'Your two dice' },
+	{ id: 'nuke', title: 'Nuke' },
 	{ id: 'pull', title: 'Pull' },
 	{ id: 'win', title: 'Winning' },
 ];
@@ -53,6 +52,8 @@ export interface RuleExample {
 	move: ExampleMove;
 	/** The move ends the cycle (Dark holds no die), so what a cycle's end does follows it. */
 	endsCycle?: boolean;
+	/** What Light's other dice already did this cycle (for the once-a-cycle rule). */
+	spent?: ('grow' | 'hack' | 'pull')[];
 	/** After the move: every piece on the board, the Force, and the win if it ends the game. */
 	after: { pieces: PieceSpec[]; force?: number; winner?: PlayerSide; reason?: WinReason };
 }
@@ -96,9 +97,10 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 		const { row, col } = squareOf(square);
 		s.board[row][col].piece = { owner, tier, ...(chipped ? { chipped: true } : {}) };
 	}
-	const faces: { face: Face; owner: PlayerSide; used: boolean }[] = [
+	const faces: { face: Face; owner: PlayerSide; used: boolean; use?: 'grow' | 'hack'; pulled?: boolean }[] = [
 		...example.dice.map(face => ({ face, owner: 'light' as const, used: false })),
 		{ face: 'wild', owner: 'dark', used: !!example.endsCycle },
+		...(example.spent ?? []).map(use => ({ face: 'wild' as const, owner: 'light' as const, used: true, ...(use === 'pull' ? { pulled: true } : { use }) })),
 	];
 	while (faces.length < 4) faces.push({ face: 'wild', owner: 'dark', used: true });
 	s.dice = faces.map((d, id) => ({ id, ...d }));
@@ -156,60 +158,99 @@ export function playExample(example: RuleExample, base: Options = DEFAULT_OPTION
 }
 
 export const RULE_EXAMPLES: RuleExample[] = [
-	// ─── Cast ───────────────────────────────────────────────────────────────
+	// ─── Grow + ─────────────────────────────────────────────────────────────
 	{
-		id: 'cast-rune',
-		topic: 'cast',
-		rule: 'One die Casts a Rune on an empty square of its own element. Every piece starts as a Rune.',
+		id: 'grow-empty',
+		topic: 'grow',
+		rule: 'A die on an empty square of its element Grows a Rune there. Every piece starts as a Rune.',
 		pieces: [],
 		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'B3' },
+		move: { type: 'grow', on: 'B3' },
 		after: { pieces: [['B3', 'light', 'rune']] },
 	},
 	{
-		id: 'cast-wild',
-		topic: 'cast',
-		rule: 'A Wild counts as any element, so it Casts on any empty square.',
+		id: 'grow-wild',
+		topic: 'grow',
+		rule: 'A Wild counts as any element, so it Grows on any square.',
 		pieces: [],
 		dice: ['wild'],
-		move: { type: 'cast-rune', on: 'C2' },
+		move: { type: 'grow', on: 'C2' },
 		after: { pieces: [['C2', 'light', 'rune']] },
 	},
-
-	// ─── Grow ─────────────────────────────────────────────────────────────
 	{
-		id: 'grow-rune',
+		id: 'grow-piece',
 		topic: 'grow',
-		rule: 'A die on your own Rune Grows it into a Spar. Every piece climbs Rune, Spar, Core, Atom.',
-		pieces: [['B3', 'light', 'rune']],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'B3' },
-		after: { pieces: [['B3', 'light', 'spar']] },
-	},
-	{
-		id: 'grow-spar',
-		topic: 'grow',
-		rule: 'A die on your own Spar Grows it into a Core.',
+		rule: 'A die on your own piece Grows it a tier: Rune, Spar, Core, Atom.',
 		pieces: [['B3', 'light', 'spar']],
 		dice: ['fire'],
 		move: { type: 'grow', on: 'B3' },
 		after: { pieces: [['B3', 'light', 'core']] },
 	},
 	{
-		id: 'grow-core',
+		id: 'grow-plus',
 		topic: 'grow',
-		rule: 'A die on your own Core Grows it into an Atom. Atoms only come this way, or from a + ray.',
-		pieces: [['B3', 'light', 'core']],
+		rule: 'Then its + rays lift each of your pieces beside it a tier, up to an Atom. Theirs stand, and so does anything on a diagonal.',
+		pieces: [
+			['B3', 'light', 'spar'],
+			['A3', 'light', 'rune'],
+			['B4', 'light', 'core'],
+			['C3', 'dark', 'rune'],
+			['A4', 'light', 'rune'],
+		],
 		dice: ['fire'],
 		move: { type: 'grow', on: 'B3' },
-		after: { pieces: [['B3', 'light', 'atom']] },
+		after: {
+			pieces: [
+				['B3', 'light', 'core'],
+				['A3', 'light', 'spar'],
+				['B4', 'light', 'atom'],
+				['C3', 'dark', 'rune'],
+				['A4', 'light', 'rune'],
+			],
+		},
+	},
+	{
+		id: 'grow-atom',
+		topic: 'grow',
+		rule: 'An Atom is the top tier: a die on it just sends its + rays.',
+		pieces: [
+			['B3', 'light', 'atom'],
+			['A3', 'light', 'rune'],
+		],
+		dice: ['fire'],
+		move: { type: 'grow', on: 'B3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'atom'],
+				['A3', 'light', 'spar'],
+			],
+		},
+	},
+	{
+		id: 'rays-beside',
+		topic: 'grow',
+		rule: "A ray reaches only the square beside it, never further; round the board's edges, so off one side it comes in at the other.",
+		pieces: [
+			['A3', 'light', 'rune'],
+			['C3', 'light', 'rune'],
+			['D3', 'light', 'rune'],
+		],
+		dice: ['fire'],
+		move: { type: 'grow', on: 'A3' },
+		after: {
+			pieces: [
+				['A3', 'light', 'spar'],
+				['C3', 'light', 'rune'],
+				['D3', 'light', 'spar'],
+			],
+		},
 	},
 
-	// ─── Hack ─────────────────────────────────────────────────────────────
+	// ─── Hack × ─────────────────────────────────────────────────────────────
 	{
 		id: 'hack-tier',
 		topic: 'hack',
-		rule: 'A die on an enemy piece on its element Hacks it down a tier.',
+		rule: 'A die on their piece on its element Hacks it down a tier.',
 		pieces: [['C3', 'dark', 'spar']],
 		dice: ['water'],
 		move: { type: 'hack', on: 'C3' },
@@ -233,247 +274,76 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		move: { type: 'hack', on: 'C3' },
 		after: { pieces: [] },
 	},
+	{
+		id: 'hack-cross',
+		topic: 'hack',
+		rule: 'Then × rays go out from its square: each of their pieces on the diagonals drops a tier, whatever its tier. Yours stand.',
+		pieces: [
+			['C3', 'dark', 'spar'],
+			['B4', 'dark', 'atom'],
+			['D2', 'dark', 'rune'],
+			['B2', 'light', 'rune'],
+		],
+		dice: ['water'],
+		move: { type: 'hack', on: 'C3' },
+		after: {
+			pieces: [
+				['C3', 'dark', 'rune'],
+				['B4', 'dark', 'core'],
+				['B2', 'light', 'rune'],
+			],
+		},
+	},
 
-	// ─── Waves ─────────────────────────────────────────────────────────────
+	// ─── Once a cycle ───────────────────────────────────────────────────────
 	{
-		id: 'wave-plus',
-		topic: 'wave',
-		rule: 'A piece you Grow waves as its new tier. Its + rays lift each of your pieces beside it a tier, up to an Atom.',
-		pieces: [
-			['B3', 'light', 'spar'],
-			['A3', 'light', 'rune'],
-			['B4', 'light', 'spar'],
-		],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'core'],
-				['A3', 'light', 'spar'],
-				['B4', 'light', 'core'],
-			],
-		},
-	},
-	{
-		id: 'wave-plus-cast',
-		topic: 'wave',
-		rule: 'What you Cast waves too: even a Rune\'s + rays lift your pieces beside it.',
-		pieces: [
-			['A3', 'light', 'rune'],
-			['B4', 'light', 'core'],
-		],
-		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'B3' },
-		after: {
-			pieces: [
-				['A3', 'light', 'spar'],
-				['B3', 'light', 'rune'],
-				['B4', 'light', 'atom'],
-			],
-		},
-	},
-	{
-		id: 'wave-rune-cross',
-		topic: 'wave',
-		rule: "A Rune's × rays reach only enemy Runes, and Void them. A higher tier stands.",
-		pieces: [
-			['A4', 'dark', 'atom'],
-			['C2', 'dark', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'rune'],
-				['A4', 'dark', 'atom'],
-			],
-		},
-	},
-	{
-		id: 'wave-cross',
-		topic: 'wave',
-		rule: 'Its × rays Hack each enemy piece of its tier or lower down a tier. A higher tier stands.',
-		pieces: [
-			['B3', 'light', 'rune'],
-			['C2', 'dark', 'rune'],
-			['A4', 'dark', 'spar'],
-			['C4', 'dark', 'core'],
-		],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'spar'],
-				['A4', 'dark', 'rune'],
-				['C4', 'dark', 'core'],
-			],
-		},
-	},
-	{
-		id: 'wave-atom',
-		topic: 'wave',
-		rule: "An Atom's × rays reach every enemy piece, Hacking each down a tier.",
-		pieces: [
-			['B3', 'light', 'core'],
-			['A4', 'dark', 'spar'],
-			['C4', 'dark', 'atom'],
-			['C2', 'dark', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'atom'],
-				['A4', 'dark', 'rune'],
-				['C4', 'dark', 'core'],
-			],
-		},
-	},
-	{
-		id: 'wave-reach',
-		topic: 'wave',
-		rule: 'A ray reaches only the next square: an empty square stops it.',
-		pieces: [['D3', 'light', 'rune']],
-		dice: ['fire'],
-		move: { type: 'cast-rune', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'rune'],
-				['D3', 'light', 'rune'],
-			],
-		},
-	},
-	{
-		id: 'wave-conduction',
-		topic: 'wave',
-		rule: 'Rays pass through your own Atoms and act on the square beyond them.',
-		pieces: [
-			['B3', 'light', 'spar'],
-			['C3', 'light', 'atom'],
-			['D3', 'light', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'core'],
-				['C3', 'light', 'atom'],
-				['D3', 'light', 'spar'],
-			],
-		},
-	},
-	{
-		id: 'wave-wrap',
-		topic: 'wave',
-		rule: "Rays wrap around the board's edges: a ray leaving one side comes back in at the other.",
-		pieces: [
-			['A3', 'light', 'rune'],
-			['D3', 'light', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'A3' },
-		after: {
-			pieces: [
-				['A3', 'light', 'spar'],
-				['D3', 'light', 'spar'],
-			],
-		},
+		id: 'twice',
+		topic: 'cycle',
+		rule: 'Each die does what you like with it: Grown already, your other die can Grow again (or Hack, or Pull).',
+		spent: ['grow'],
+		pieces: [['C3', 'light', 'rune']],
+		dice: ['water'],
+		move: { type: 'grow', on: 'C3' },
+		after: { pieces: [['C3', 'light', 'spar']] },
 	},
 
 	// ─── Nuke ───────────────────────────────────────────────────────────────
 	{
-		id: 'warp',
+		id: 'nuke-tier',
 		topic: 'nuke',
-		rule: 'One die of its element, or a Wild, Warps your Atom to an empty square beside it, and it waves where it lands.',
-		pieces: [
-			['C3', 'light', 'atom'],
-			['D4', 'light', 'rune'],
-			['C2', 'dark', 'spar'],
-		],
-		dice: ['water'],
-		move: { type: 'warp', on: 'C3', to: 'D3' },
-		after: {
-			pieces: [
-				['D3', 'light', 'atom'],
-				['D4', 'light', 'spar'],
-				['C2', 'dark', 'rune'],
-			],
-		},
-	},
-	{
-		id: 'warp-wrap',
-		topic: 'nuke',
-		rule: "An Atom Warps round the board's edges: off one side, it comes in on the other.",
-		pieces: [['D3', 'light', 'atom']],
-		dice: ['water'],
-		move: { type: 'warp', on: 'D3', to: 'A3' },
-		after: { pieces: [['A3', 'light', 'atom']] },
-	},
-	{
-		id: 'nuke-alone',
-		topic: 'nuke',
-		rule: 'A pair of its element (a Wild may stand in for either die) Nukes your Atom: it is gone, for 1 Force.',
-		pieces: [['C3', 'light', 'atom']],
+		rule: 'Both dice, a pair of its element (a Wild may stand in for either), Nuke any piece of yours: it is gone, for Force by its tier. A Rune 1, a Spar 2, a Core 3.',
+		pieces: [['C3', 'light', 'core']],
 		dice: ['water', 'wild'],
 		move: { type: 'nuke', on: 'C3' },
-		after: { pieces: [], force: 1 },
+		after: { pieces: [], force: 3 },
 	},
 	{
-		id: 'nuke-formation',
+		id: 'nuke-atom',
 		topic: 'nuke',
-		rule: 'Each piece of yours beside the Atom adds 1 Force: a full reactor gives 5.',
-		pieces: [
-			['C3', 'light', 'atom'],
-			['B3', 'light', 'rune'],
-			['D3', 'light', 'spar'],
-			['C4', 'light', 'rune'],
-			['C2', 'light', 'atom'],
-		],
+		rule: 'An Atom gives the most: 4.',
+		pieces: [['C3', 'light', 'atom']],
 		dice: ['water', 'water'],
 		move: { type: 'nuke', on: 'C3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'rune'],
-				['D3', 'light', 'spar'],
-				['C4', 'light', 'rune'],
-				['C2', 'light', 'atom'],
-			],
-			force: 5,
-		},
-	},
-	{
-		id: 'nuke-enemy',
-		topic: 'nuke',
-		rule: 'An enemy piece beside the Atom gives no energy, and stays as it is.',
-		pieces: [
-			['C3', 'light', 'atom'],
-			['D3', 'dark', 'spar'],
-		],
-		dice: ['water', 'water'],
-		move: { type: 'nuke', on: 'C3' },
-		after: {
-			pieces: [['D3', 'dark', 'spar']],
-			force: 1,
-		},
+		after: { pieces: [], force: 4 },
 	},
 	{
 		id: 'nuke-blast',
 		topic: 'nuke',
-		rule: "The Atom's × rays blast the enemy as it goes: each piece they reach is Hacked down a tier, a Rune Voided. What they Hack gives no Force.",
+		rule: 'Its × rays blast their pieces on the diagonals as it goes, each a tier down. What they Hack gives no Force.',
 		pieces: [
-			['C3', 'light', 'atom'],
-			['B4', 'dark', 'spar'],
-			['D2', 'dark', 'atom'],
-			['B2', 'dark', 'rune'],
+			['C3', 'light', 'spar'],
+			['B4', 'dark', 'atom'],
+			['D2', 'dark', 'rune'],
+			['B2', 'light', 'rune'],
 		],
 		dice: ['water', 'wild'],
 		move: { type: 'nuke', on: 'C3' },
 		after: {
 			pieces: [
-				['B4', 'dark', 'rune'],
-				['D2', 'dark', 'core'],
+				['B4', 'dark', 'core'],
+				['B2', 'light', 'rune'],
 			],
-			force: 1,
+			force: 2,
 		},
 	},
 
@@ -481,7 +351,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'pull',
 		topic: 'pull',
-		rule: "Instead of using a die on the board, Pull: the Force moves toward you by your pieces on the die's element, less theirs (here 2 against 1), whatever their tiers. Once a cycle.",
+		rule: "Instead of using a die on the board, Pull: the Force moves toward you by your pieces on the die's element (here 2), whatever their tiers, {pullCap} at most.",
 		pieces: [
 			['B3', 'light', 'rune'],
 			['A4', 'light', 'spar'],
@@ -495,7 +365,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['A4', 'light', 'spar'],
 				['A3', 'dark', 'rune'],
 			],
-			force: 1,
+			force: 2,
 		},
 	},
 	{
@@ -508,7 +378,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		],
 		dice: ['air'],
 		endsCycle: true,
-		move: { type: 'cast-rune', on: 'A1' },
+		move: { type: 'grow', on: 'A1' },
 		after: {
 			pieces: [
 				['C3', 'light', 'atom'],
@@ -553,14 +423,14 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			['A4', 'light', 'spar'],
 		],
 		dice: ['fire'],
-		force: 7,
+		force: 6,
 		move: { type: 'pull' },
 		after: {
 			pieces: [
 				['B3', 'light', 'rune'],
 				['A4', 'light', 'spar'],
 			],
-			force: 9,
+			force: 8,
 			winner: 'light',
 			reason: 'forcebreak',
 		},

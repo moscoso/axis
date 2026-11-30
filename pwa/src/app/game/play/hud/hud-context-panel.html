@@ -95,7 +95,7 @@
                             (focus)="peek(r.kind)"
                             (mouseleave)="peek(null)"
                             (blur)="peek(null)">
-                            <span class="material-symbols-outlined glyph" aria-hidden="true">{{ r.icon }}</span>
+                            <app-move-guide class="glyph" [kind]="r.kind" [size]="52" [class.dim]="!r.count"></app-move-guide>
                             <span class="text">
                                 <b>
                                     {{ r.name }}

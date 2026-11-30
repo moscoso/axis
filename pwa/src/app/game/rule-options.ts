@@ -175,6 +175,22 @@ export const OPTION_GROUPS = [
     {
         title: 'Pieces and waves',
         fields: [
+            {
+                key: 'energy',
+                label: 'Actions',
+                choices: [
+                    { value: true, label: 'Grow + / Hack ×', title: 'v3.15: an empty square or yours Grows (+ rays), theirs Hacks (× rays); a Nuke takes any piece' },
+                    { value: false, label: 'Cast and Warp', title: 'v3.14: Cast a Rune, Grow, Hack, Warp, and the Atom-only Nuke' },
+                ],
+            },
+            {
+                key: 'rayReach',
+                label: 'Rays reach',
+                choices: [
+                    { value: 'beside', label: 'Beside', title: 'v3.15: only the eight squares around' },
+                    { value: 'line', label: 'Along lines', title: 'v3.14: up to three squares, through your Atoms' },
+                ],
+            },
             { key: 'castOnElement', label: "Dice play only on their element's squares", choices: ON_OFF },
             { key: 'sparCast', label: 'A pair Casts a Spar', choices: ON_OFF },
             { key: 'conduction', label: 'Waves pass your Atoms', choices: ON_OFF },

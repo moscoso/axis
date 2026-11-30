@@ -1,6 +1,6 @@
 // Bot-versus-bot games under each rule set, with the numbers the rulebooks report.
 // Usage (after `npm run build` in models):
-//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|pull|population|fours|drift|start|limit|split] [--json out.json]
+//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|v315|playtest|pull|population|fours|drift|start|limit|split] [--json out.json]
 const { Axis } = require('../dist');
 
 const args = process.argv.slice(2);
@@ -20,70 +20,102 @@ const RULE_ROWS = [
 	[`${draft} cycle limit 20`, { ...current, cycleCap: 20 }],
 	[`${draft} no wrapping`, { ...current, wrapWaves: false }],
 ];
+/** The studies below were run on v3.14, the draft before (Cast, Warp, whole waves). */
+const v314 = Axis.PRESETS['v3.14'];
 /** The Pull: the draft's (counting tiers, at most 3), its cap, and what it replaced. */
 const PULL_ROWS = [
-	[`${draft} (Pull counts tiers, up to 3)`, current],
-	[`${draft} Pull up to 2`, { ...current, pullCap: 2 }],
-	[`${draft} Pull up to 4`, { ...current, pullCap: 4 }],
-	[`${draft} Pull up to 5`, { ...current, pullCap: 5 }],
-	[`${draft} Pull up to 4, Force to win 10`, { ...current, pullCap: 4, forceTarget: 10 }],
-	[`${draft} Pull counts pieces, up to 4 (before)`, { ...current, pullTiers: false, pullCap: 4 }],
-	[`${draft} Force per Hack`, { ...current, hackForce: 1 }],
+	[`v3.14 (Pull counts tiers, up to 3)`, v314],
+	[`v3.14 Pull up to 2`, { ...v314, pullCap: 2 }],
+	[`v3.14 Pull up to 4`, { ...v314, pullCap: 4 }],
+	[`v3.14 Pull up to 5`, { ...v314, pullCap: 5 }],
+	[`v3.14 Pull up to 4, Force to win 10`, { ...v314, pullCap: 4, forceTarget: 10 }],
+	[`v3.14 Pull counts pieces, up to 4 (before)`, { ...v314, pullTiers: false, pullCap: 4 }],
+	[`v3.14 Force per Hack`, { ...v314, hackForce: 1 }],
 ];
 /** A Pull by population: your pieces on the die's element, each 1 whatever its tier, less nothing of theirs. */
 const POPULATION_ROWS = [
-	[draft + ' (Pull counts tiers, less theirs, up to 3)', current],
-	['Population, up to 4', { ...current, pull: 'population', pullTiers: false, pullCap: 4 }],
-	['Population, up to 3', { ...current, pull: 'population', pullTiers: false, pullCap: 3 }],
-	['Population, up to 2', { ...current, pull: 'population', pullTiers: false, pullCap: 2 }],
-	['Population, up to 4, Wild on your best element', { ...current, pull: 'population', pullTiers: false, pullCap: 4, wildPull: 'best' }],
-	['Population counting tiers, up to 3', { ...current, pull: 'population', pullCap: 3 }],
+	['v3.14 (Pull counts tiers, less theirs, up to 3)', v314],
+	['Population, up to 4', { ...v314, pull: 'population', pullTiers: false, pullCap: 4 }],
+	['Population, up to 3', { ...v314, pull: 'population', pullTiers: false, pullCap: 3 }],
+	['Population, up to 2', { ...v314, pull: 'population', pullTiers: false, pullCap: 2 }],
+	['Population, up to 4, Wild on your best element', { ...v314, pull: 'population', pullTiers: false, pullCap: 4, wildPull: 'best' }],
+	['Population counting tiers, up to 3', { ...v314, pull: 'population', pullCap: 3 }],
 ];
 /** No arbitrary cap: a Pull free (16) or at most 4, against Forcebreak at 9, 12 and 16. */
 const FOURS_ROWS = [
-	[`${draft} (cap 3, Forcebreak 9)`, current],
-	['No cap, Forcebreak 9', { ...current, pullCap: 16 }],
-	['No cap, Forcebreak 12', { ...current, pullCap: 16, forceTarget: 12 }],
-	['No cap, Forcebreak 16', { ...current, pullCap: 16, forceTarget: 16 }],
-	['Cap 4, Forcebreak 9', { ...current, pullCap: 4 }],
-	['Cap 4, Forcebreak 12', { ...current, pullCap: 4, forceTarget: 12 }],
-	['Cap 4, Forcebreak 16', { ...current, pullCap: 4, forceTarget: 16 }],
+	[`v3.14 (cap 3, Forcebreak 9)`, v314],
+	['No cap, Forcebreak 9', { ...v314, pullCap: 16 }],
+	['No cap, Forcebreak 12', { ...v314, pullCap: 16, forceTarget: 12 }],
+	['No cap, Forcebreak 16', { ...v314, pullCap: 16, forceTarget: 16 }],
+	['Cap 4, Forcebreak 9', { ...v314, pullCap: 4 }],
+	['Cap 4, Forcebreak 12', { ...v314, pullCap: 4, forceTarget: 12 }],
+	['Cap 4, Forcebreak 16', { ...v314, pullCap: 4, forceTarget: 16 }],
 ];
 /** A passive Pull, the board's drift at each cycle's end, with a Pull by pieces (no cap: an element has four squares) or tiers; Forcebreak at 9 or less. */
-const pieces = { ...current, pullTiers: false, pullCap: 16 };
+const pieces = { ...v314, pullTiers: false, pullCap: 16 };
 const DRIFT_ROWS = [
-	[`${draft} (Pull by tiers, cap 3; no drift)`, current],
+	[`v3.14 (Pull by tiers, cap 3; no drift)`, v314],
 	['Pull by pieces, no drift', pieces],
 	['Pull by pieces, drift 1 to more Atoms', { ...pieces, drift: 'atom-lead' }],
 	['Pull by pieces, drift by Atoms ahead', { ...pieces, drift: 'atoms' }],
 	['Pull by pieces, drift by pieces ahead', { ...pieces, drift: 'pieces' }],
 	['Pull by pieces, drift by Atoms ahead, Forcebreak 8', { ...pieces, drift: 'atoms', forceTarget: 8 }],
 	['Pull by pieces, drift 1 to more Atoms, Forcebreak 8', { ...pieces, drift: 'atom-lead', forceTarget: 8 }],
-	['Pull by tiers, no cap, drift 1 to more Atoms', { ...current, pullCap: 16, drift: 'atom-lead' }],
+	['Pull by tiers, no cap, drift 1 to more Atoms', { ...v314, pullCap: 16, drift: 'atom-lead' }],
 ];
 /** The start: an Atom each (the draft), or an Atom and a Rune each; random or mirrored; and a random first lead. */
 const START_ROWS = [
-	[draft + ' (an Atom each)', current],
-	['An Atom and a Rune each', { ...current, startRune: true }],
-	['An Atom and a Rune each, mirrored', { ...current, startRune: true, startAtoms: 'mirrored' }],
-	['An Atom each, random first lead', { ...current, firstLead: 'random' }],
-	['An Atom and a Rune each, random first lead', { ...current, startRune: true, firstLead: 'random' }],
+	['v3.14 (an Atom each)', v314],
+	['An Atom and a Rune each', { ...v314, startRune: true }],
+	['An Atom and a Rune each, mirrored', { ...v314, startRune: true, startAtoms: 'mirrored' }],
+	['An Atom each, random first lead', { ...v314, firstLead: 'random' }],
+	['An Atom and a Rune each, random first lead', { ...v314, startRune: true, firstLead: 'random' }],
 ];
 /** Grow, Hack and Pull once a cycle (`moveLimit`): each of them once, or one of the three. */
 const LIMIT_ROWS = [
-	[draft + ' (only the Pull once a cycle)', current],
-	['Grow, Hack and Pull each once a cycle', { ...current, moveLimit: 'each' }],
-	['One Grow, Hack or Pull a cycle', { ...current, moveLimit: 'one' }],
+	['v3.14 (only the Pull once a cycle)', v314],
+	['Grow, Hack and Pull each once a cycle', { ...v314, moveLimit: 'each' }],
+	['One Grow, Hack or Pull a cycle', { ...v314, moveLimit: 'one' }],
 ];
 /** Split waves: a Cast, Grow or Warp sends + rays, a Hack × rays from your own piece; with and without the once-a-cycle limits. */
 const SPLIT_ROWS = [
-	[draft + ' (whole waves)', current],
-	['Split waves', { ...current, waves: 'split' }],
-	['Split waves, Grow, Hack and Pull each once a cycle', { ...current, waves: 'split', moveLimit: 'each' }],
-	['Split waves, one Grow, Hack or Pull a cycle', { ...current, waves: 'split', moveLimit: 'one' }],
+	['v3.14 (whole waves)', v314],
+	['Split waves', { ...v314, waves: 'split' }],
+	['Split waves, Grow, Hack and Pull each once a cycle', { ...v314, waves: 'split', moveLimit: 'each' }],
+	['Split waves, one Grow, Hack or Pull a cycle', { ...v314, waves: 'split', moveLimit: 'one' }],
+];
+/** v3.15 (Grow and Hack as + and − energy, each once a cycle, a Nuke on any piece, rays beside their source) against v3.14, and its rules changed one at a time. */
+/** v3.15 as first drafted: Grow, Hack and Pull once a cycle each, a Pull less theirs, rays kept off the edges, Forcebreak 9, random regions. */
+const first = { ...current, forceTarget: 9, layout: 'random', pull: 'advantage', pullCap: 16, pullLimit: 'cycle', moveLimit: 'each', wrapWaves: false };
+const V315_ROWS = [
+	['v3.14', v314],
+	['v3.15 first form', first],
+	['v3.15 first form, rays wrap round the edges', { ...first, wrapWaves: true }],
+	['v3.15 first form, rays along their lines', { ...first, rayReach: 'line', wrapWaves: true }],
+	['v3.15 first form, no once-a-cycle limit', { ...first, moveLimit: 'none' }],
+	['v3.15 first form, × reaches the struck tier or lower', { ...first, waveReach: 'equal' }],
+	['v3.15 first form, Forcebreak 8', { ...first, forceTarget: 8 }],
+	['v3.15 first form, random first lead', { ...first, firstLead: 'random' }],
+];
+/** The playtest setup that became v3.15's default (Forcebreak 8, a Pull by population, at most 4, with every die, no once-a-cycle limit, rays round the edges, quadrant regions), against v3.15's first form, and its rules changed back one at a time. */
+const yours = current;
+const PLAYTEST_ROWS = [
+	['v3.15 first form', first],
+	[draft, yours],
+	['Playtest, random regions', { ...yours, layout: 'random' }],
+	['Playtest, Grow, Hack, Pull once a cycle each', { ...yours, moveLimit: 'each', pullLimit: 'cycle' }],
+	['Playtest, Pull once a cycle', { ...yours, pullLimit: 'cycle' }],
+	['Playtest, Pull less theirs (advantage)', { ...yours, pull: 'advantage' }],
+	['Playtest, no wrapping', { ...yours, wrapWaves: false }],
+	['Playtest, Forcebreak 9', { ...yours, forceTarget: 9 }],
+	['Playtest, random first lead', { ...yours, firstLead: 'random' }],
 ];
 const ROWS =
-	only === 'split'
+	only === 'playtest'
+		? PLAYTEST_ROWS
+		: only === 'v315'
+		? V315_ROWS
+		: only === 'split'
 		? SPLIT_ROWS
 		: only === 'limit'
 		? LIMIT_ROWS
@@ -176,12 +208,24 @@ function tally(name, options) {
 		comebacks: 0, firstLeadWins: 0, atomsAtEnd: 0,
 		nukes: 0, nukeForce: 0, maxNuke: 0, nukeChances: 0, nukeDenials: 0, finishers: 0, midgame: 0,
 		rejected: 0, rejectGap: 0, rejections: {}, coresMade: 0, warpMates: 0, warpsAcross: 0, strongChances: 0, strongNukes: 0, warpChances: 0,
+		undone: 0, hitBack: 0, growEmpty: 0, growPiece: 0, leadChanges: 0, by8: 0, by12: 0, forceAtEnd: 0,
 	};
 	for (let seed = 0; seed < GAMES; seed++) {
 		const { s, events, m } = playOne(seed, options, t);
 		t[s.winner === 'draw' ? 'draw' : s.winner]++;
 		if (s.winReason) t[s.winReason]++;
 		t.cycles += s.cycle;
+		if (s.cycle <= 8) t.by8++;
+		if (s.cycle <= 12) t.by12++;
+		t.forceAtEnd += Math.abs(s.force);
+		// How often the Force changes hands: its side flips (passing through even counts once).
+		let side = 0;
+		for (const e of events) {
+			if (e.type !== 'Force Moved' || e.payload.to === 0) continue;
+			const now = Math.sign(e.payload.to);
+			if (side && now !== side) t.leadChanges++;
+			side = now;
+		}
 		const atoms = Axis.atomCount(s);
 		t.atomsAtEnd += atoms.light + atoms.dark;
 		const firstLead = events.find(e => e.type === 'Cycle Started').payload.lead;
@@ -196,8 +240,32 @@ function tally(name, options) {
 			t.largestWave = Math.max(t.largestWave, wave.enemy);
 			wave = null;
 		};
+		// A die's Hack its owner Grows straight back on their next turn, and whether that reply also Hacks the hacker.
+		let pending = [];
+		let reply = null;
 		for (const e of events) {
 			const p = e.payload;
+			if (e.type === 'Turn Started' && p.phase === 'act') {
+				reply = null;
+				pending = pending.filter(h => !h.seen);
+				for (const h of pending) if (h.owner === p.player) h.seen = true;
+			} else if (e.type === 'Piece Hacked') {
+				const key = p.position.row * 4 + p.position.col;
+				if (reply && p.owner === reply.hacker && !reply.hit) {
+					t.hitBack++;
+					reply.hit = true;
+				}
+				pending = pending.filter(h => h.key !== key || p.to);
+				if (p.cause === 'direct' && p.to) pending.push({ key, owner: p.owner, hacker: p.player, seen: false });
+			} else if (e.type === 'Piece Grown') {
+				const key = p.position.row * 4 + p.position.col;
+				const h = pending.find(x => x.key === key && x.owner === p.player && x.seen);
+				if (h) {
+					t.undone++;
+					pending = pending.filter(x => x !== h);
+					reply = { hacker: h.hacker, hit: false };
+				}
+			}
 			switch (e.type) {
 				case 'Wave Fired':
 					closeWave();
@@ -225,6 +293,7 @@ function tally(name, options) {
 				case 'Piece Cast':
 				case 'Die Picked':
 					closeWave();
+					if (e.type === 'Piece Cast' && p.grow) t.growEmpty++;
 					if (e.type === 'Die Used' && p.use === 'hack') t.dieHacks++;
 					break;
 				case 'Piece Chipped':
@@ -239,6 +308,7 @@ function tally(name, options) {
 					t.heals++;
 					break;
 				case 'Piece Grown':
+					if (p.cause === 'direct') t.growPiece++;
 					t[p.cause === 'direct' ? 'growsByDie' : 'growsByRay']++;
 					if (p.to === 'atom') t.atomsMade++;
 					if (p.to === 'core') t.coresMade++;
@@ -309,7 +379,14 @@ table(
 	results.map(t => [t.rules, per(t.pulls, t.games), t.pulls ? (t.pullForce / t.pulls).toFixed(2) : '–', per(t.blockedPulls, t.games), `${per(t.forceByPull, t.games)} / ${per(t.forceByNuke, t.games)} / ${per(t.forceByCombat, t.games)}`, per(t.passes, t.games)])
 );
 table(
-	['Rules', 'Die hacks', 'Chips (die / wave)', 'Breaks (die / wave)', 'Heals', 'Grows (die / ray)', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target waves', 'Largest wave', 'Rays conducted', 'Atoms at end'],
-	results.map(t => [t.rules, per(t.dieHacks, t.games), `${per(t.dieChips, t.games)} / ${per(t.waveChips, t.games)}`, `${per(t.dieBreaks, t.games)} / ${per(t.waveBreaks, t.games)}`, per(t.heals, t.games), `${per(t.growsByDie, t.games)} / ${per(t.growsByRay, t.games)}`, per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiWaves, t.games), t.largestWave, per(t.conducted, t.games), per(t.atomsAtEnd, t.games)])
+	['Rules', 'Die hacks', 'Grown straight back (hitting the hacker)', 'Chips (die / wave)', 'Breaks (die / wave)', 'Heals', 'Grows (die / ray)', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target waves', 'Largest wave', 'Rays conducted', 'Atoms at end'],
+	results.map(t => [t.rules, per(t.dieHacks, t.games), `${pct(t.undone, t.dieBreaks)} (${pct(t.hitBack, t.undone)})`, `${per(t.dieChips, t.games)} / ${per(t.waveChips, t.games)}`, `${per(t.dieBreaks, t.games)} / ${per(t.waveBreaks, t.games)}`, per(t.heals, t.games), `${per(t.growsByDie, t.games)} / ${per(t.growsByRay, t.games)}`, per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiWaves, t.games), t.largestWave, per(t.conducted, t.games), per(t.atomsAtEnd, t.games)])
+);
+table(
+	['Rules', 'A game: Grows on empty / on pieces', 'Hacks', 'Pulls', 'Nukes', 'Passes', 'Force changes hands', 'Force at the end', 'Over by cycle 8 / 12', 'Light of decided', 'First lead of decided'],
+	results.map(t => {
+		const decided = t.light + t.dark;
+		return [t.rules, `${per(t.growEmpty, t.games)} / ${per(t.growPiece, t.games)}`, per(t.dieHacks, t.games), per(t.pulls, t.games), per2(t.nukes, t.games), per(t.passes, t.games), per(t.leadChanges, t.games), per(t.forceAtEnd, t.games), `${pct(t.by8, t.games)} / ${pct(t.by12, t.games)}`, pct(t.light, decided), pct(t.firstLeadWins, decided)];
+	})
 );
 if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify(results, null, 2));

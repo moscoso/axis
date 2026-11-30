@@ -43,6 +43,7 @@ const TIER_NAME = Axis.TIER_NAME;
 /** One line on what a die does, for lists of dice. */
 export function dieBrief(s: Axis.State, face: Axis.Face): string {
     const on = Axis.isElement(face) ? `on ${faceName(face)}` : 'anywhere';
+    if (s.options.energy) return `Grow on an empty square or yours · Hack theirs ${on} · pair: Nuke`;
     if (!s.options.castOnElement) return `Cast a Rune anywhere · Grow yours or Hack theirs ${on} · pair: Cast a Spar`;
     return `Cast a Rune, Grow yours or Hack theirs ${on} · pair: Cast a Spar`;
 }
@@ -63,6 +64,7 @@ const plain = (text: string): DetailLine => ({ text });
  */
 export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const o = s.options;
+    if (o.energy) return energyDetail(s, face);
     const split = o.waves === 'split';
     // What a Cast, Grow or Warp sends: the whole wave, or (split waves) only + rays.
     const waves = split ? 'Its + rays lift yours beside it.' : 'It waves.';
@@ -122,6 +124,34 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     return lines;
 }
 
+/**
+ * v3.15's lines for the selected die: the square decides, an empty one or
+ * yours Grows (+ rays) and theirs Hacks (× rays), each once a cycle; a pair
+ * Nukes any piece of yours by its tier.
+ */
+function energyDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
+    const o = s.options;
+    const line = (color: string, label: string, text: string): DetailLine => ({ label, color, text });
+    const where = Axis.isElement(face) ? ` on ${faceName(face)}` : ' anywhere';
+    const done = (move: 'grow' | 'hack') => (Axis.whyMoveClosed(s, s.turn, move) ? ' (done this cycle)' : '');
+    const why = Axis.whyNoPull(s, s.turn, face);
+    const now = Axis.pullOf(s, s.turn, face);
+    const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
+    const second = face === 'wild' ? "with any second die of the piece's element, or another Wild" : `with a second ${faceName(face)} die or a Wild`;
+    const reach = o.rayReach === 'beside' ? `the squares beside it${o.wrapWaves ? ', round the edges' : ''}` : 'along their lines';
+    const lines: DetailLine[] = [
+        line(GROW_COLOR, `Grow +${done('grow')}`, `an empty square${where} takes a Rune; your piece${where} rises a tier (${tierLadder(o)}; an Atom stays). Then + rays lift yours, ${reach}.`),
+        line(HACK_COLOR, `Hack ×${done('hack')}`, `their piece${where} drops a tier (a Rune is voided). Then × rays drop theirs on the diagonals, any tier.`),
+        line(NUKE_COLOR, 'Nuke', `${second}: any piece of yours${where} is sacrificed for Force by its tier, a Rune 1 … an Atom 4. Its × rays blast theirs.`),
+        plain(o.moveLimit === 'each' ? 'Once a cycle: one Grow, one Hack and one Pull, so your two dice do two different things.' : `Each die does what you like: Grow, Hack${o.pullLimit === 'die' ? ' or Pull' : ''}, the same twice if you want${o.pullLimit === 'die' ? '' : ' (one Pull a cycle)'}.`),
+        plain(`Force: ${forceMovers(o)} move it. ${o.forceTarget} on your side wins (Forcebreak).`),
+        plain(`Pull: ${pullText(o)}${nowText}`),
+        ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
+    ];
+    if (o.atommate) lines.push(plain(`Atommate: four of your Atoms in a row, column or long diagonal win.`));
+    return lines;
+}
+
 /** What moves the Force under these options: "Hacks, Nukes and Pulls", "Nukes and Pulls"… */
 function forceMovers(o: Axis.Options): string {
     const movers = [o.hackForce > 0 ? 'Hacks' : '', 'Nukes', o.pull !== 'flat' || o.pullForce > 0 ? 'Pulls' : '', o.drift !== 'none' ? 'the drift' : ''].filter(Boolean);
@@ -171,7 +201,13 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 break;
             }
             case 'Piece Cast': {
-                const { player: who, position, element, wild, tier } = e.payload;
+                const { player: who, position, element, wild, tier, grow } = e.payload;
+                // v3.15: a Grow on an empty square.
+                if (grow) {
+                    decide(who, `Grows a Rune on ${coordName(position)} with ${wild ? 'a Wild' : faceName(element)}`);
+                    chips.push({ text: 'Rune · + rays', color: GROW_COLOR });
+                    break;
+                }
                 if (tier === 'spar') {
                     // A pair Casts a Spar.
                     decide(who, `Casts a Spar on ${coordName(position)}`);
@@ -187,6 +223,8 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 const { player: who, face, position, use } = e.payload;
                 usedTier = e.payload.tier;
                 decide(who, `${capitalize(Axis.DIE_USE_VERB[use])} ${coordName(position)} with ${faceName(face)}`);
+                // v3.15: an Atom can't rise, so a Grow on it only sends + rays.
+                if (use === 'grow' && usedTier === 'atom') chips.push({ text: 'Atom · + rays', color: GROW_COLOR });
                 break;
             }
             case 'Piece Grown': {
@@ -224,8 +262,8 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 break;
             }
             case 'Atom Nuked': {
-                const { player: who, faces, position, force } = e.payload;
-                decide(who, `Nukes the Atom on ${coordName(position)}`);
+                const { player: who, faces, position, force, tier } = e.payload;
+                decide(who, `Nukes the ${TIER_NAME[tier ?? 'atom']} on ${coordName(position)}`);
                 const dice = faces.length === 1 ? faceName(faces[0]) : faces[0] === faces[1] ? `two ${faceName(faces[0])} dice` : faces.map(faceName).join(' + ');
                 chips.push({ text: `+${force} Force · ${dice}`, color: NUKE_COLOR, strong: true });
                 break;

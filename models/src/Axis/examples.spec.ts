@@ -48,24 +48,24 @@ describe('AXIS rule examples', () => {
 	});
 
 	it('tells when another setup changes a rule: the example no longer holds there', () => {
-		expect(under('wave-conduction', { conduction: false }).holds).to.equal(false);
 		expect(under('hack-tier', { hackForce: 2 }).holds).to.equal(false);
 		expect(under('hack-tier', { chips: true, dieHack: 'chip' }).holds).to.equal(false);
-		expect(under('grow-spar', { tiers: 3 }).holds).to.equal(false);
+		expect(under('grow-piece', { tiers: 3 }).holds).to.equal(false);
 		expect(under('hack-atom', { tiers: 3 }).holds).to.equal(false);
-		expect(under('wave-rune-cross', { waveReach: 'lower' }).holds).to.equal(false);
-		expect(under('wave-cross', { waveReach: 'any' }).holds).to.equal(false);
-		expect(under('wave-plus-cast', { plusReach: 'lower' }).holds).to.equal(false);
-		expect(under('pull', { pull: 'population' }).holds).to.equal(false);
-		expect(under('atommate', { atommate: false }).holds).to.equal(false);
-		// A move the setup takes away is not legal at all.
-		expect(under('warp-wrap', { wrapWaves: false }).after).to.equal(null);
-		expect(under('warp', { hackForce: 1 }).holds).to.equal(false);
+		expect(under('hack-cross', { waveReach: 'equal' }).holds).to.equal(false);
+		expect(under('grow-plus', { plusReach: 'lower' }).holds).to.equal(false);
+		expect(under('rays-beside', { wrapWaves: false }).holds).to.equal(false);
+		expect(under('pull', { pull: 'advantage' }).holds).to.equal(false);
 		expect(under('pull', { pullTiers: true }).holds).to.equal(false);
+		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		expect(under('drift', { drift: 'none' }).holds).to.equal(false);
 		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
-		expect(under('wave-wrap', { wrapWaves: false }).holds).to.equal(false);
+		// A move the setup takes away is not legal at all: v3.14 Casts on empty squares and Nukes only Atoms.
+		expect(under('grow-empty', { energy: false }).after).to.equal(null);
+		expect(under('nuke-tier', { energy: false }).after).to.equal(null);
+		// Variant C holds Grow, Hack and Pull to once a cycle each: a second Grow is not legal.
+		expect(under('twice', { moveLimit: 'each' }).after).to.equal(null);
 		// Rules the setup leaves alone still hold.
-		expect(under('cast-rune', { conduction: false, hackForce: 2, warpForce: 0 }).holds).to.equal(true);
+		expect(under('grow-empty', { conduction: false, hackForce: 2 }).holds).to.equal(true);
 	});
 });

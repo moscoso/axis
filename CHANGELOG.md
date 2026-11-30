@@ -11,6 +11,44 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### v3.15: Grow + and Hack ×
+
+Rules draft v3.15 ([rulebook](./docs/AXIS_Rulebook_v3.15.md)), the default for
+new games, cuts the game to four actions. v3.14 stays as a second rule set.
+
+- **The square decides:** a die on an empty square or your piece **Grows**
+  (a Rune, or a tier up; an Atom just sends its rays) and sends + rays; a die
+  on their piece **Hacks** it a tier and sends × rays from its square.
+  There is no Cast and no Warp.
+- **Any die, any move:** Grow, Hack or Pull with each die, the same twice
+  if you like. A Pull counts your pieces on the die's element, 4 at most.
+- **Nuke** takes any piece of yours, for Force by its tier (a Rune 1 … an
+  Atom 4), with no drain.
+- **Rays reach only the eight squares around**, round the edges, and lift
+  or drop any tier (`energy`, `rayReach: beside`, `waveReach: any`).
+- **The playtest setup is the default:** Forcebreak at 8, a Pull by
+  population (at most 4) with every die, no once-a-cycle limit, rays round
+  the edges, quadrant regions. v3.15 was first drafted with Grow, Hack and
+  Pull once a cycle each; that is now variant C · Controlled. The variants
+  are A · Race, B · Readable (rays stay on the board), C · Controlled,
+  D · Advantage (a Pull less theirs) and E · Long (Forcebreak at 9).
+- **On the board:** a spent die's ghost in its rack shows what it did, a
+  green + for a Grow, a red × for a Hack, a Nuke's burst; a Pulled die rests
+  in the Pull dock as before. The player cards show the same marks, lit once
+  made this cycle.
+- **Guide cards:** each move in the side panel is drawn as what it does, its
+  + or × on the 3×3 around its square (a Nuke's burst, a Pull's arrow), and
+  the action bar's chips carry the same marks. The Rules screen's examples
+  are v3.15's.
+- In 300 bot games the default ends by Forcebreak four times in five, in
+  about 11 cycles, with 3% draws and Light–Dark 155–137; a reply to a Hack
+  never hits the hacker (59% under v3.14), and Nukes come about 3.5 a game
+  (0.4). The first form drew 14% of its games. The simulation has
+  `--rows playtest` and `--rows v315` sets, and a table of each game's moves,
+  how often the Force changes hands and how early games end.
+- The Spar's marks were still named for the Gem, so a die on a Spar found
+  no mark color; they are the Spar's now.
+
 ### v3.14: the Force by Pulls and the board's drift
 
 - **A Hack moves no Force** (`hackForce: 0`). A voided Rune's energy no

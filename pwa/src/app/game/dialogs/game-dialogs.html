@@ -17,7 +17,7 @@
         <div class="dialog sheet setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <header class="head">
                 <h2 id="setup-title">New game</h2>
-                <p class="muted">AXIS playtest build of the v3.14 rules draft, Warp and Nuke. Pick your dice, then act one at a time: CAST a Rune, GROW your piece a tier (Rune → Spar → Core → Atom), HACK theirs down a tier (a Rune hacked is VOID), WARP your Atom a square, NUKE it with a pair for Force, or PULL the Force. Every piece you Cast, Grow or Warp sends out a WAVE: + lifts yours, × hacks theirs. Win by Forcebreak or Atommate, or with the most Atoms when the last cycle ends. The options below change the rest of the rules, for experiments.</p>
+                <p class="muted">AXIS playtest build of the v3.15 rules draft, Grow + and Hack ×. Pick your dice, then act one at a time; the square decides. GROW on an empty square (a Rune) or your piece (a tier up: Rune → Spar → Core → Atom), and + rays lift yours beside it. HACK their piece a tier down (a Rune hacked is VOID), and × rays drop theirs on the diagonals. Or PULL the Force by your pieces on the die's element. Rays reach the squares around, round the edges. A pair NUKEs any piece of yours for Force by its tier. 8 on your side wins. Win by Forcebreak or Atommate, or with the most Atoms when the last cycle ends. v3.14 (Cast and Warp) stays as a rule set to compare. The options below change the rest of the rules, for experiments.</p>
             </header>
             <div class="body">
                 <div class="groups">
@@ -35,10 +35,10 @@
                             </div>
                         </div>
                         <div class="field">
-                            <span class="label">v3.11 playtest variants</span>
+                            <span class="label">{{ draft }} playtest variants</span>
                             <div class="seg wrap">
                                 @for (name of game.variantNames; track name) {
-                                    <button type="button" [class.on]="game.preset() === (name === 'A · Dominion' ? 'v3.11' : 'v3.11 ' + name)" (click)="game.applyVariant(name)">{{ name }}</button>
+                                    <button type="button" [class.on]="game.preset() === (name === firstVariant ? draft : draft + ' ' + name)" (click)="game.applyVariant(name)">{{ name }}</button>
                                 }
                             </div>
                         </div>

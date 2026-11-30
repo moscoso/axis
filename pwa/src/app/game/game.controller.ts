@@ -630,7 +630,7 @@ export class GameController {
             const nukes = this.moves().filter(m => m.kind === 'nuke' && fitsDice(m, pair.map(d => d.id)) && m.target);
             const strongest = Math.max(0, ...nukes.map(m => Axis.nukeForceOf(s, s.turn, m.target!)));
             const moves = [
-                nukes.length ? `Nuke a lit Atom (up to +${strongest})` : '',
+                nukes.length ? `Nuke a lit ${s.options.energy ? 'piece' : 'Atom'} (up to +${strongest})` : '',
                 fits && s.options.sparCast ? 'Cast a Spar on a lit square' : '',
                 both ? `Pull +${pullForce(s, both)} with both` : '',
             ].filter(Boolean);
@@ -639,8 +639,10 @@ export class GameController {
         }
         if (die) {
             const pull = this.pullHint(s, die);
-            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Grow yours or Hack theirs, anywhere.${pull} Tap it again to let it go.`;
             const name = Axis.faceName(die.face);
+            // v3.15: the square decides, an empty one or yours Grows and theirs Hacks.
+            if (s.options.energy) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Grow on an empty square or yours, or Hack theirs, ${die.face === 'wild' ? 'anywhere' : `on ${name} squares`}.${pull}`;
+            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Grow yours or Hack theirs, anywhere.${pull} Tap it again to let it go.`;
             if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Grow yours or Hack theirs on ${name}.${pull}`;
             return `${who}: ${name}: Cast a Rune, Grow yours or Hack theirs, on ${name} squares.${pull}`;
         }

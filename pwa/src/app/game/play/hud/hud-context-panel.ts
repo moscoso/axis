@@ -7,6 +7,7 @@ import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { HudForceTrack } from './hud-force-track';
 import { HudMoveSummary } from './hud-move-summary';
+import { MoveGuide } from './move-guide';
 import { dieBrief, dieDetail, faceColor, summarize } from './hud-text';
 
 type Mode = 'pick' | 'act' | 'last';
@@ -30,7 +31,7 @@ function opens(moves: Move[]): string {
 @Component({
     selector: 'app-hud-context-panel',
     standalone: true,
-    imports: [NgTemplateOutlet, HudFace, HudForceTrack, HudMoveSummary],
+    imports: [NgTemplateOutlet, HudFace, HudForceTrack, HudMoveSummary, MoveGuide],
     templateUrl: './hud-context-panel.html',
     styleUrl: './hud-context-panel.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
