@@ -1,6 +1,6 @@
 // Bot-versus-bot games under each rule set, with the numbers the rulebooks report.
 // Usage (after `npm run build` in models):
-//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|pull|population|fours|drift|start] [--json out.json]
+//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|pull|population|fours|drift|start|limit|split] [--json out.json]
 const { Axis } = require('../dist');
 
 const args = process.argv.slice(2);
@@ -69,8 +69,25 @@ const START_ROWS = [
 	['An Atom each, random first lead', { ...current, firstLead: 'random' }],
 	['An Atom and a Rune each, random first lead', { ...current, startRune: true, firstLead: 'random' }],
 ];
+/** Grow, Hack and Pull once a cycle (`moveLimit`): each of them once, or one of the three. */
+const LIMIT_ROWS = [
+	[draft + ' (only the Pull once a cycle)', current],
+	['Grow, Hack and Pull each once a cycle', { ...current, moveLimit: 'each' }],
+	['One Grow, Hack or Pull a cycle', { ...current, moveLimit: 'one' }],
+];
+/** Split waves: a Cast, Grow or Warp sends + rays, a Hack × rays from your own piece; with and without the once-a-cycle limits. */
+const SPLIT_ROWS = [
+	[draft + ' (whole waves)', current],
+	['Split waves', { ...current, waves: 'split' }],
+	['Split waves, Grow, Hack and Pull each once a cycle', { ...current, waves: 'split', moveLimit: 'each' }],
+	['Split waves, one Grow, Hack or Pull a cycle', { ...current, waves: 'split', moveLimit: 'one' }],
+];
 const ROWS =
-	only === 'start'
+	only === 'split'
+		? SPLIT_ROWS
+		: only === 'limit'
+		? LIMIT_ROWS
+		: only === 'start'
 		? START_ROWS
 		: only === 'drift'
 		? DRIFT_ROWS

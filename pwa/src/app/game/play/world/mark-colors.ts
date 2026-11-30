@@ -65,6 +65,8 @@ const MARK_TABLE = {
     'hack-core': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Core → Spar' },
     'hack-gem': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Spar → Rune' },
     'hack-rune': { color: HACK_COLOR, chip: '∅ Void', badge: 'Void', result: 'Rune voided' },
+    /** A Hack sent from your own piece's × rays (split waves): the piece itself stays as it is. */
+    'hack-from': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack' },
     heal: { color: HEAL_COLOR, chip: '+ Heal', badge: 'Heal', result: 'healed' },
     chip: { color: CHIP_COLOR, chip: '× Chip', badge: 'Chip', result: 'chips' },
     warp: { color: WARP_COLOR, chip: '⇢ Warp', badge: 'Warp' },

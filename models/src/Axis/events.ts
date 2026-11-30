@@ -101,7 +101,16 @@ interface Payloads {
 	 * Rune or Spar (a Piece Grown and a Wave Fired follow), `hack` on an
 	 * enemy's (a Piece Chipped, or a Piece Hacked and maybe a Force Moved).
 	 */
-	'Die Used': { player: PlayerSide; dieId: number; face: Face; position: Position; use: DieUse; tier: Tier };
+	'Die Used': {
+		player: PlayerSide;
+		dieId: number;
+		face: Face;
+		position: Position;
+		use: DieUse;
+		tier: Tier;
+		/** A Hack from the player's own piece (`waves: 'split'`): its × rays follow, and the piece stays as it is. */
+		from?: true;
+	};
 	/** `player`'s piece rose one tier, to `to`, healthy. After a die (`direct`), a Wave Fired follows. */
 	'Piece Grown': { player: PlayerSide; position: Position; to: Exclude<Tier, 'rune'>; cause: EffectCause };
 	/** A + ray healed `player`'s chipped piece of `tier`. Healing never waves. */

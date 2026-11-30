@@ -1,6 +1,6 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { diceActions, dieUse, hasAtomOf, LINES, nukeForceOf, ownAtom, pieceCount, territory } from './moves';
+import { diceActions, dieUse, hackReach, hasAtomOf, LINES, nukeForceOf, ownAtom, pieceCount, territory } from './moves';
 import { applyAction, forceSign, heldDice, legalActions, opponent, playsFor, simulatePlay } from './rules';
 import { Action, Cell, Die, ELEMENTS, isElement, State, Tier } from './types';
 
@@ -119,10 +119,13 @@ function lineThreat(state: State, side: PlayerSide): number {
 function exposure(state: State, side: PlayerSide): number {
 	const them = opponent(side);
 	const dice = state.phase === 'act' ? heldDice(state, them) : [];
+	// With split waves a Hack comes from their own piece's × rays.
+	const threatened = state.options.waves === 'split' ? hackReach(state, them, dice) : null;
 	let total = 0;
 	for (const cell of state.board.flat()) {
 		if (!holds(cell, side, 'rune')) continue;
-		const reachable = dice.some(d => dieUse(them, d.face, cell) === 'hack');
+		const { row, col } = cell.position;
+		const reachable = threatened ? threatened.has(row * 4 + col) : dice.some(d => dieUse(them, d.face, cell) === 'hack');
 		total += reachable ? 3 : 0.6;
 	}
 	return total;

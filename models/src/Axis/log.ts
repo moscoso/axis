@@ -50,8 +50,8 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Die Used': {
-				const { player, face, position, use } = e.payload;
-				line(player, `${sideName(player)} ${DIE_USE_VERB[use]} ${coordName(position)} with ${faceName(face)}.`, true);
+				const { player, face, position, use, from } = e.payload;
+				line(player, `${sideName(player)} ${DIE_USE_VERB[use]}${from ? ' from' : ''} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Atom Warped': {

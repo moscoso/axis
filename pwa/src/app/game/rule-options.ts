@@ -153,6 +153,23 @@ export const OPTION_GROUPS = [
                     { value: 'die', label: 'Every die' },
                 ],
             },
+            {
+                key: 'waves',
+                label: 'Waves',
+                choices: [
+                    { value: 'whole', label: 'Whole', title: 'A Cast, Grow or Warp sends + and × rays; a die Hacks an enemy piece' },
+                    { value: 'split', label: 'Split', title: 'A Cast, Grow or Warp sends + rays; a Hack sends × rays from your own piece' },
+                ],
+            },
+            {
+                key: 'moveLimit',
+                label: 'Grow, Hack, Pull once a cycle',
+                choices: [
+                    { value: 'none', label: 'No limit', title: 'Grow and Hack with every die; Pull as above' },
+                    { value: 'each', label: 'Each once', title: 'One Grow, one Hack and one Pull a cycle' },
+                    { value: 'one', label: 'One of them', title: 'One Grow, Hack or Pull a cycle: the other die Casts, Warps or Nukes' },
+                ],
+            },
         ],
     },
     {

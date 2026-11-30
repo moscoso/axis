@@ -63,6 +63,9 @@ const plain = (text: string): DetailLine => ({ text });
  */
 export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const o = s.options;
+    const split = o.waves === 'split';
+    // What a Cast, Grow or Warp sends: the whole wave, or (split waves) only + rays.
+    const waves = split ? 'Its + rays lift yours beside it.' : 'It waves.';
     const line = (color: string, label: string, text: string): DetailLine => ({ label, color, text });
     // " on Fire", or "" for a Wild, which goes anywhere.
     const on = Axis.isElement(face) ? ` on ${faceName(face)}` : '';
@@ -76,11 +79,11 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         held.length !== 2 || !o.sparCast
             ? []
             : pair
-              ? [line(CAST_COLOR, 'Cast', `a Spar with both dice as a pair, on ${sparWhere}. It waves.`)]
+              ? [line(CAST_COLOR, 'Cast', `a Spar with both dice as a pair, on ${sparWhere}. ${waves}`)]
               : [plain("Your two dice don't pair, so they can't Cast a Spar (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
     // A Warp: this die moves your Atom on its element beside it, where it waves.
-    const warp = [line(WARP_COLOR, 'Warp', `your Atom${where} to an empty square beside it${o.wrapWaves ? ' (round the edges)' : ''}: it waves where it lands.`)];
+    const warp = [line(WARP_COLOR, 'Warp', `your Atom${where} to an empty square beside it${o.wrapWaves ? ' (round the edges)' : ''}: ${split ? 'its + rays lift yours where it lands' : 'it waves where it lands'}.`)];
     // A Nuke: this die and a second of the Atom's element (a Wild stands in).
     const second = face === 'wild' ? 'with any second die of the Atom\'s element, or another Wild' : `with a second ${faceName(face)} die or a Wild`;
     const nuke = [line(NUKE_COLOR, 'Nuke', `${second}, your Atom${where}: it is sacrificed for 1 Force and 1 more for each ${o.chips ? 'healthy ' : ''}piece of yours beside it. Its × rays blast theirs.`)];
@@ -88,8 +91,9 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const why = Axis.whyNoPull(s, s.turn, face);
     const now = Axis.pullOf(s, s.turn, face);
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
-    const hack =
-        o.chips && o.dieHack === 'chip'
+    const hack = split
+        ? `from your own piece${where} (an Atom too): its × rays Hack theirs they reach, of its tier or lower, down a tier (a Rune is voided); your piece stays as it is.`
+        : o.chips && o.dieHack === 'chip'
             ? `any piece of theirs${where}: a healthy one chips; a chipped one is hacked down a tier (a Rune is voided).`
             : `any piece of theirs${where} one tier down: ${tierLadder(o).split(' → ').reverse().join(' → ')}, and a Rune is voided.`;
     const cross =
@@ -101,14 +105,14 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
                   : '× hacks theirs of any tier down a tier'
               : "× hacks theirs of a lower tier only (a Rune's × does nothing)";
     const lines: DetailLine[] = [
-        line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It waves.`),
+        line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. ${waves}`),
         ...spar,
-        line(GROW_COLOR, 'Grow', `your ${o.chips ? 'healthy ' : ''}piece${where} one tier up (${tierLadder(o)}), then it waves as its new tier.`),
+        line(GROW_COLOR, 'Grow', `your ${o.chips ? 'healthy ' : ''}piece${where} one tier up (${tierLadder(o)}), then ${split ? 'its + rays lift yours beside it' : 'it waves as its new tier'}.`),
         line(HACK_COLOR, 'Hack', hack),
         ...warp,
         ...nuke,
         plain(
-            `Wave: + grows your ${o.chips ? 'healthy pieces and heals your chipped ones' : 'pieces'}; ${cross}.${o.conduction ? ` Rays pass through your ${o.chippedConduct || !o.chips ? '' : 'healthy '}Atoms.` : ''}${o.wrapWaves ? ' Rays wrap round the edges.' : ''}`
+            `${split ? 'Rays (+ from a Cast, Grow or Warp; × from a Hack)' : 'Wave'}: + grows your ${o.chips ? 'healthy pieces and heals your chipped ones' : 'pieces'}; ${cross}.${o.conduction ? ` Rays pass through your ${o.chippedConduct || !o.chips ? '' : 'healthy '}Atoms.` : ''}${o.wrapWaves ? ' Rays wrap round the edges.' : ''}`
         ),
         plain(`Force: ${forceMovers(o)} move it (${knockText(o)}). ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),

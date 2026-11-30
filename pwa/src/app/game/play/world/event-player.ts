@@ -489,11 +489,12 @@ export class EventPlayer {
             }
             case 'Die Used': {
                 // A die used on a piece flies into it and is absorbed; the effect follows.
-                const { player, dieId, face, position, use, tier } = e.payload;
-                const mark = useMark(use, tier);
+                const { player, dieId, face, position, use, tier, from } = e.payload;
+                // A Hack from your own piece (split waves): its × rays follow, and the piece stays as it is.
+                const mark = from ? 'hack-from' : useMark(use, tier);
                 const o = this.w.shown?.options;
-                const result = o ? tierChange(o, use, tier) : MARKS[mark].result;
-                this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]} ${Axis.coordName(position)} with ${Axis.faceName(face)}${result ? `: ${result}` : ''}.`);
+                const result = from ? '' : o ? tierChange(o, use, tier) : MARKS[mark].result;
+                this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]}${from ? ' from' : ''} ${Axis.coordName(position)} with ${Axis.faceName(face)}${result ? `: ${result}` : ''}.`);
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('wave', { rate: 1.35, volume: 0.7 });
                 if (!(await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.48))) return;

@@ -38,7 +38,7 @@ const MOVE_TABLE = {
         mark: 'grow-rune',
         pick: 'pick your lit piece.',
         brief: o =>
-            `One die on its element: your ${o.chips ? 'healthy ' : ''}piece up a tier (${tierLadder(o)}). Then it waves.${o.chips ? ' (Only a + ray heals a chip.)' : ''}`,
+            `One die on its element: your ${o.chips ? 'healthy ' : ''}piece up a tier (${tierLadder(o)}). ${waveText(o)}${o.chips ? ' (Only a + ray heals a chip.)' : ''}`,
     },
     warp: {
         action: 'warp',
@@ -57,9 +57,11 @@ const MOVE_TABLE = {
         verb: 'Hack',
         icon: 'swords',
         mark: 'hack-gem',
-        pick: 'pick their lit piece.',
+        pick: 'pick a lit piece.',
         brief: o =>
-            o.chips && o.dieHack === 'chip'
+            o.waves === 'split'
+                ? `One die on your own piece of its element (an Atom too): its × rays Hack the enemy pieces they reach, of its tier or lower, down a tier (a Rune is voided). Your piece stays as it is.`
+                : o.chips && o.dieHack === 'chip'
                 ? `One die on its element: chips their healthy piece, or hacks a chipped one down a tier (${knockText(o)}).`
                 : `One die on its element: their piece down a tier (a Rune is voided; ${knockText(o)}).`,
     },
@@ -71,7 +73,7 @@ const MOVE_TABLE = {
         icon: 'radio_button_unchecked',
         mark: 'cast-rune',
         pick: 'pick a lit empty square.',
-        brief: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It waves.`,
+        brief: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. ${waveText(o)}`,
     },
     spar: {
         action: 'cast-spar',
@@ -81,7 +83,7 @@ const MOVE_TABLE = {
         icon: 'hexagon',
         mark: 'cast-spar',
         pick: 'pick a lit empty square (both dice).',
-        brief: o => `Both dice as a pair: a Spar on an empty square${o.castOnElement ? ' of their element' : ''}. It waves.`,
+        brief: o => `Both dice as a pair: a Spar on an empty square${o.castOnElement ? ' of their element' : ''}. ${waveText(o)}`,
     },
     nuke: {
         action: 'nuke',
@@ -149,7 +151,9 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
         if (!piece) return null;
         // A climb that makes an Atom wears the ◆ (from a Core, or a Spar with three tiers).
         const makesAtom = action.type === 'grow' && Axis.tierUp(s.options, piece.tier) === 'atom';
-        mark = action.type === 'hack' && Axis.hitOutcome(s.options, null, piece) === 'chip' ? 'chip' : makesAtom ? 'grow-core' : useMark(action.type, piece.tier);
+        // With split waves a Hack is sent from your own piece, which stays as it is.
+        if (action.type === 'hack' && s.options.waves === 'split') mark = 'hack-from';
+        else mark = action.type === 'hack' && Axis.hitOutcome(s.options, null, piece) === 'chip' ? 'chip' : makesAtom ? 'grow-core' : useMark(action.type, piece.tier);
     }
     return { action, kind, mark, dice, target, to, id: moveId(action) };
 }
@@ -218,7 +222,13 @@ export const moveSquare = (move: Move): Position | null => (move.kind === 'warp'
 
 /** What a Warp does under `o`, in a line. */
 export function warpText(o: Axis.Options): string {
-    return `One die of its element (or a Wild): your Atom moves to an empty square beside it${o.wrapWaves ? ', round the edges' : ''}, and waves there.`;
+    const wave = o.waves === 'split' ? 'and its + rays lift yours beside it there' : 'and waves there';
+    return `One die of its element (or a Wild): your Atom moves to an empty square beside it${o.wrapWaves ? ', round the edges' : ''}, ${wave}.`;
+}
+
+/** The wave a Cast or a Grow sends under `o`: the whole wave, or (split waves) + rays only. */
+export function waveText(o: Axis.Options): string {
+    return o.waves === 'split' ? 'Its + rays lift your pieces beside it.' : 'Then it waves.';
 }
 
 /** What a Nuke does under `o`, in a line. */
@@ -283,6 +293,7 @@ export function moveTitle(s: Axis.State, move: Move): string {
 export function moveResult(s: Axis.State, move: Move): string {
     const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
     if (!piece || (move.kind !== 'hack' && move.kind !== 'grow')) return '';
+    if (move.mark === 'hack-from') return `Hacks ${Axis.hackTargets(s, s.turn, move.target!).map(Axis.coordName).join(', ')}`;
     if (move.mark === 'chip') return `${TIER_NAME[piece.tier]} chips`;
     const change = tierChange(s.options, move.kind, piece.tier);
     const stays = move.kind === 'hack' && piece.chipped && piece.tier !== 'rune' && s.options.chipsPersist;

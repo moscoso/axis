@@ -208,6 +208,75 @@ describe('AXIS v3.14', () => {
 		});
 	});
 
+	describe('once a cycle (moveLimit)', () => {
+		/** Light Grows A1 with its Fire die, Dark Casts on C3, and Light is back with its Water die: C2 to Grow, D1 to Hack, C1 empty. */
+		const secondTurn = (moveLimit: Options['moveLimit']) => {
+			const s = position({
+				step: 0,
+				dice: [{ face: 'fire', owner: 'light' }, { face: 'earth', owner: 'dark' }, { face: 'water', owner: 'light' }, SPENT],
+				pieces: [['A1', 'light', 'rune'], ['C2', 'light', 'rune'], ['D1', 'dark', 'rune']],
+				options: { moveLimit },
+			});
+			return applyAction(applyAction(s, { type: 'grow', dieId: 0, target: at('A1') }), castOn('C3', 1));
+		};
+		const growC2: Action = { type: 'grow', dieId: 2, target: at('C2') };
+		const hackD1: Action = { type: 'hack', dieId: 2, target: at('D1') };
+
+		it('with no limit, Grows and Hacks with every die', () => {
+			const s = secondTurn('none');
+			expect([has(s, growC2), has(s, hackD1)]).to.deep.equal([true, true]);
+		});
+
+		it('each: one Grow, one Hack and one Pull a cycle', () => {
+			const s = secondTurn('each');
+			expect([has(s, growC2), has(s, hackD1), has(s, castOn('C1', 2))]).to.deep.equal([false, true, true]);
+			expect(validateAction(s, growC2)).to.equal('You have already Grown this cycle.');
+		});
+
+		it('one: one Grow, Hack or Pull a cycle, so the other die Casts, Warps or Nukes', () => {
+			const s = secondTurn('one');
+			expect([has(s, growC2), has(s, hackD1), has(s, castOn('C1', 2))]).to.deep.equal([false, false, true]);
+			expect(validateAction(s, hackD1)).to.equal('You have made your Grow, Hack or Pull this cycle.');
+		});
+
+		it('opens again in the next cycle', () => {
+			const s = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, SPENT], pieces: [['A1', 'light', 'rune']], options: { moveLimit: 'one' } });
+			const next = applyAction(s, { type: 'grow', dieId: 0, target: at('A1') });
+			expect(next.cycle).to.equal(2);
+			expect(next.dice.some(d => d.use)).to.equal(false);
+		});
+	});
+
+	describe('split waves (waves: split)', () => {
+		const split: Partial<Options> = { waves: 'split' };
+		const onB2 = (type: 'grow' | 'hack'): Action => ({ type, dieId: 0, target: at('B2') });
+
+		it('Hacks from your own piece: its × rays only, and it stays as it is; a die on an enemy piece does nothing', () => {
+			const s = lightWith('fire', [['B2', 'light', 'rune'], ['C3', 'dark', 'rune'], ['A1', 'dark', 'rune']], split);
+			expect([has(s, onB2('grow')), has(s, onB2('hack')), has(s, { type: 'hack', dieId: 0, target: at('A1') })]).to.deep.equal([true, true, false]);
+			const after = applyAction(s, onB2('hack'));
+			expect([piece(after, 'B2'), piece(after, 'C3'), piece(after, 'A1')]).to.deep.equal([{ owner: 'light', tier: 'rune' }, null, null]);
+		});
+
+		it('Grows with + rays only: the enemy beside it on a diagonal is untouched', () => {
+			const after = applyAction(lightWith('fire', [['B2', 'light', 'rune'], ['C3', 'dark', 'rune']], split), onB2('grow'));
+			expect([piece(after, 'B2')?.tier, piece(after, 'C3')?.tier]).to.deep.equal(['spar', 'rune']);
+		});
+
+		it('Casts with + rays only', () => {
+			const board: Piece[] = [['A2', 'dark', 'rune']];
+			expect(piece(applyAction(lightWith('fire', board), castOn('B1')), 'A2')).to.equal(null);
+			expect(piece(applyAction(lightWith('fire', board, split), castOn('B1')), 'A2')).to.deep.equal({ owner: 'dark', tier: 'rune' });
+		});
+
+		it('offers a Hack only when the × rays reach an enemy piece; an Atom Hacks but never Grows', () => {
+			expect(has(lightWith('fire', [['B2', 'light', 'rune'], ['C3', 'dark', 'spar']], split), onB2('hack'))).to.equal(false);
+			const atom = lightWith('fire', [['B2', 'light', 'atom'], ['C3', 'dark', 'spar']], split);
+			expect([has(atom, onB2('hack')), has(atom, onB2('grow'))]).to.deep.equal([true, false]);
+			expect(piece(applyAction(atom, onB2('hack')), 'C3')?.tier).to.equal('rune');
+		});
+	});
+
 	describe('the board\'s drift', () => {
 		/** Light's last die of the cycle: a Cast, so the cycle ends and the drift follows. */
 		const lastCast = (pieces: Piece[], options: Partial<Options> = {}, force = 0) => applyAction(lightWith('air', pieces, options, force), castOn('A3'));

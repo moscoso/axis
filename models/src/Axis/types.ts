@@ -53,6 +53,8 @@ export interface Die {
 	used: boolean;
 	/** It was used for a Pull (with `pullLimit: 'cycle'`, one Pull a cycle). */
 	pulled?: boolean;
+	/** It Grew or Hacked a piece (for `moveLimit`). */
+	use?: 'grow' | 'hack';
 }
 
 /** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they picked. */
@@ -128,6 +130,21 @@ export interface Options {
 	pullLimit: 'cycle' | 'die';
 	/** v3.10: both your dice can Pull together, as one action. */
 	pullBoth: boolean;
+	/**
+	 * The moves a player makes at most once a cycle, with a die: `none`, only
+	 * the Pull (by `pullLimit`); `each`, one Grow, one Hack and one Pull a
+	 * cycle; `one`, one of the three a cycle, so the other die Casts, Warps or
+	 * Nukes. Waves still Grow and Hack freely.
+	 */
+	moveLimit: 'none' | 'each' | 'one';
+	/**
+	 * How waves and Hacks work. `whole`: a Cast, Grow or Warp sends the whole
+	 * wave (+ rays lift your pieces, × rays Hack theirs), and a die on an
+	 * enemy piece Hacks it. `split`: a Cast, Grow or Warp sends only its +
+	 * rays; a Hack is a die on your own piece (an Atom too), which sends only
+	 * its × rays and stays as it is, offered when they reach an enemy piece.
+	 */
+	waves: 'whole' | 'split';
 	/** How many tiers a piece climbs: 4 (Rune, Spar, Core, Atom) or 3 (no Core). */
 	tiers: 3 | 4;
 	/**
@@ -213,6 +230,8 @@ export const PRESETS: Record<'v3.14', Options> = {
 		wildPull: 'one',
 		pullLimit: 'cycle',
 		pullBoth: false,
+		moveLimit: 'none',
+		waves: 'whole',
 		tiers: 4,
 		chips: false,
 		waveReach: 'equal',
@@ -261,6 +280,8 @@ export const OPTION_CHOICES = {
 	pullDice: ['any', 'elemental', 'wild'],
 	wildPull: ['one', 'best'],
 	pullLimit: ['cycle', 'die'],
+	moveLimit: ['none', 'each', 'one'],
+	waves: ['whole', 'split'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
 	waveReach: ['any', 'equal', 'lower'],

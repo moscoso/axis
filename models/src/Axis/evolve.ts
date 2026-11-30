@@ -48,7 +48,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			return;
 		}
 		case 'Die Used':
-			die(s, e.payload.dieId).used = true;
+			Object.assign(die(s, e.payload.dieId), { used: true, use: e.payload.use });
 			return;
 		case 'Dice Pulled':
 			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, pulled: true });
