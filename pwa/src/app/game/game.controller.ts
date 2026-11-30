@@ -146,8 +146,8 @@ export class GameController {
     readonly dragDie = signal<number | null>(null);
     /** While a die is dragged: the pointer is over the Force track, where letting go Pulls. */
     readonly dragOverForce = signal(false);
-    /** A Shift's piece, once chosen: the board then lights where it can go. */
-    readonly shiftFrom = signal<Position | null>(null);
+    /** A Warp's Atom, once chosen: the board then lights where it can go. */
+    readonly warpFrom = signal<Position | null>(null);
 
     /**
      * Counts the player's commits of a staged move or draft pick, whichever
@@ -387,9 +387,9 @@ export class GameController {
         }
         const kind = this.moveKind() ?? this.peekKind();
         const chosen = this.chosenDice();
-        // A Shift's piece chosen: only its Shifts, each on its destination.
-        const from = this.shiftFrom();
-        if (from) return this.moves().filter(m => m.kind === 'shift' && m.target && cellKey(m.target) === cellKey(from) && fitsDice(m, chosen));
+        // A Warp's Atom chosen: only its Warps, each on where it lands.
+        const from = this.warpFrom();
+        if (from) return this.moves().filter(m => m.kind === 'warp' && m.target && cellKey(m.target) === cellKey(from) && fitsDice(m, chosen));
         return this.moves().filter(m => m.target && (!kind || m.kind === kind) && fitsDice(m, chosen));
     });
 
@@ -402,8 +402,8 @@ export class GameController {
         const map = new Map<number, Move[]>();
         if (!s) return map;
         for (const m of s.phase === 'draft' ? this.draftMoves() : this.candidates()) {
-            // A Pull has no square (a pool die's moves include its Pulls). A Shift sits on its piece until that is chosen, then on its destination.
-            const square = m.kind === 'shift' && this.shiftFrom() ? m.to : m.target;
+            // A Pull has no square (a pool die's moves include its Pulls). A Warp sits on its Atom until that is chosen, then on where it lands.
+            const square = m.kind === 'warp' && this.warpFrom() ? m.to : m.target;
             if (!square) continue;
             const k = cellKey(square);
             const list = map.get(k);
@@ -431,7 +431,7 @@ export class GameController {
         const s = this.state();
         if (!s) return false;
         if (s.phase === 'draft') return true;
-        return !!(this.moveKind() || this.peekKind() || this.chosenDice().length || this.dragDie() !== null || this.shiftFrom());
+        return !!(this.moveKind() || this.peekKind() || this.chosenDice().length || this.dragDie() !== null || this.warpFrom());
     });
 
     /** The staged move, while it is still open. */
@@ -613,21 +613,19 @@ export class GameController {
         const die = this.selectedDie();
         const fits = pair ? Axis.pairOf(pair[0].face, pair[1].face) : null;
         const dice = pair ? (fits ? ' with the pair' : ' with both dice') : die ? ` with the ${Axis.faceName(die.face)} die` : '';
-        const from = this.shiftFrom();
+        const from = this.warpFrom();
         if (from) {
             const tier = s.board[from.row][from.col].piece?.tier;
-            return `${who}: Shift the ${tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : 'piece'} on ${Axis.coordName(from)}: pick a lit square beside it.`;
+            return `${who}: Warp the ${tier ? Axis.TIER_NAME[tier] : 'Atom'} on ${Axis.coordName(from)}: pick a lit square beside it.`;
         }
         if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${MOVE_UI[kind].pick}`;
         if (pair) {
-            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke, a Shift, a Gem Cast, or v3.10's Pull with both.
+            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke, a Spar Cast, or a Pull with both.
             const both = this.pullMoves().find(m => m.dice.length === 2);
             const nukes = this.moves().filter(m => m.kind === 'nuke' && fitsDice(m, pair.map(d => d.id)) && m.target);
             const strongest = Math.max(0, ...nukes.map(m => Axis.nukeForceOf(s, s.turn, m.target!)));
-            const shifts = this.moves().some(m => m.kind === 'shift' && fitsDice(m, pair.map(d => d.id)));
             const moves = [
                 nukes.length ? `Nuke a lit Atom (up to +${strongest})` : '',
-                shifts ? 'Shift a piece one square' : '',
                 fits && s.options.gemCast ? 'Cast a Spar on a lit square' : '',
                 both ? `Pull +${pullForce(s, both)} with both` : '',
             ].filter(Boolean);
@@ -765,7 +763,7 @@ export class GameController {
             if (pull) this.stage(pull.action);
             return;
         }
-        this.shiftFrom.set(null);
+        this.warpFrom.set(null);
         if (!kind || this.moveKind() === kind) {
             this.moveKind.set(null);
             return;
@@ -778,10 +776,10 @@ export class GameController {
         if (open.length === 1) this.stage(open[0].action);
     }
 
-    /** Stages `action`: its preview stays up until it is confirmed or put down. A Shift also chooses its piece. */
+    /** Stages `action`: its preview stays up until it is confirmed or put down. A Warp also chooses its Atom. */
     stage(action: Axis.Action): void {
         if (!this.legal().some(a => moveId(a) === moveId(action))) return;
-        if (action.type === 'shift') this.shiftFrom.set(action.target);
+        if (action.type === 'warp') this.warpFrom.set(action.target);
         this.staged.set(action);
         this.hoveredMove.set(null);
     }
@@ -816,10 +814,10 @@ export class GameController {
         else this.stage(c.action);
     }
 
-    /** One step back (Esc): puts down the staged move, else a Shift's piece, else the move named, else the dice. */
+    /** One step back (Esc): puts down the staged move, else a Warp's Atom, else the move named, else the dice. */
     back(): void {
         if (this.staged()) this.staged.set(null);
-        else if (this.shiftFrom()) this.shiftFrom.set(null);
+        else if (this.warpFrom()) this.warpFrom.set(null);
         else if (this.moveKind()) this.moveKind.set(null);
         else this.chosenDice.set([]);
     }
@@ -846,16 +844,16 @@ export class GameController {
             return;
         }
         const list = k === null ? undefined : this.squareMoves().get(k);
-        // A Shift's piece: choose it, and the board lights where it can go.
-        if (pos && list && list[0].kind === 'shift' && !this.shiftFrom()) {
-            this.shiftFrom.set(pos);
+        // A Warp's Atom: choose it, and the board lights where it can go.
+        if (pos && list && list[0].kind === 'warp' && !this.warpFrom()) {
+            this.warpFrom.set(pos);
             this.staged.set(null);
             return;
         }
         if (list) this.stage(list[0].action);
         else {
             this.staged.set(null);
-            this.shiftFrom.set(null);
+            this.warpFrom.set(null);
         }
     }
 
@@ -906,22 +904,22 @@ export class GameController {
         this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS[name], layout, draftOrder } }));
     }
 
-    /** Loads one of v3.11's playtest variants (v3.11 with one change), keeping the layout and draft order. */
+    /** Loads one of the current draft's playtest variants (the draft with one change), keeping the layout and draft order. */
     applyVariant(name: VariantName): void {
         const { layout, draftOrder } = this.setup().options;
-        this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS['v3.11'], ...Axis.VARIANTS[name], layout, draftOrder } }));
+        this.setup.update(s => ({ ...s, options: { ...Axis.DEFAULT_OPTIONS, ...Axis.VARIANTS[name], layout, draftOrder } }));
     }
 
     /**
      * The rule set the current options match, ignoring layout and draft order:
-     * a preset ("v3.11"), a variant ("v3.11 B · Aggressive"), or "custom".
+     * the draft ("v3.14"), a variant ("v3.14 B · Aggressive"), or "custom".
      */
     readonly preset = computed<string>(() => {
         const key = rulesKey(this.setup().options);
         const preset = this.presetNames.find(name => rulesKey(Axis.PRESETS[name]) === key);
         if (preset) return preset;
-        const variant = this.variantNames.find(name => rulesKey({ ...Axis.PRESETS['v3.11'], ...Axis.VARIANTS[name] }) === key);
-        return variant ? `v3.11 ${variant}` : 'custom';
+        const variant = this.variantNames.find(name => rulesKey({ ...Axis.DEFAULT_OPTIONS, ...Axis.VARIANTS[name] }) === key);
+        return variant ? `${Axis.CURRENT_DRAFT} ${variant}` : 'custom';
     });
 
     start(): void {
@@ -1129,6 +1127,6 @@ export class GameController {
         this.peekDie.set(null);
         this.dragDie.set(null);
         this.dragOverForce.set(false);
-        this.shiftFrom.set(null);
+        this.warpFrom.set(null);
     }
 }

@@ -12,10 +12,8 @@ import type { Axis } from 'axis-models';
  * | Heal   | pale mint `#c6ffe8` (a + ray seals a crack)       |
  * | Attack | crimson `#ff3d5a` (the × attack rays)             |
  * | Crack  | white-hot `#fff1cf`                               |
- * | Warp   | ice blue `#8fe3ff`                                |
+ * | Warp   | ice blue `#8fe3ff` (an Atom moves, then waves)     |
  * | Nuke   | reactor magenta `#ff4fd8` (and what it drains)    |
- * | Shift  | glide cyan `#5ce1e6`                              |
- * | Pulse  | Atom violet `#9a7bff` (an Atom fires its pulse)   |
  * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
  *
  * Evolve is one mint for every climb (Rune → Spar → Core → Atom). Attack is one
@@ -31,10 +29,6 @@ export const ATTACK_COLOR = '#ff3d5a';
 export const WARP_COLOR = '#8fe3ff';
 /** A Nuke, and the energy it drains: reactor magenta, apart from every element's color and the Attack's crimson. */
 export const NUKE_COLOR = '#ff4fd8';
-/** A Shift: a cyan glide, apart from the elements and the other moves. */
-export const SHIFT_COLOR = '#5ce1e6';
-/** A Pulse: your Atom fires, in a violet apart from the elements and the other moves. */
-export const PULSE_COLOR = '#9a7bff';
 export const FORCE_COLOR = '#ffd25a';
 /** A crack: white-hot, apart from every element's color. */
 export const CRACK_COLOR = '#fff1cf';
@@ -73,11 +67,9 @@ const MARK_TABLE = {
     'attack-rune': { color: ATTACK_COLOR, chip: '× Breaks', badge: 'Breaks', result: 'Rune breaks' },
     heal: { color: HEAL_COLOR, chip: '+ Heal', badge: 'Heal', result: 'healed' },
     crack: { color: CRACK_COLOR, chip: '× Crack', badge: 'Crack', result: 'cracks' },
-    warp: { color: WARP_COLOR, chip: 'Warp', badge: 'Warp' },
+    warp: { color: WARP_COLOR, chip: '⇢ Warp', badge: 'Warp' },
     nuke: { color: NUKE_COLOR, chip: '☢ Nuke', badge: 'Nuke' },
     drain: { color: NUKE_COLOR, chip: '− Drained', badge: 'Drained', result: 'drained' },
-    shift: { color: SHIFT_COLOR, chip: '⇢ Shift', badge: 'Shift' },
-    pulse: { color: PULSE_COLOR, chip: '✺ Pulse', badge: 'Pulse' },
     pull: { color: FORCE_COLOR, chip: '', badge: '' },
 } satisfies Record<string, MarkLook>;
 
@@ -92,7 +84,7 @@ export const markLook = (mark: string): MarkLook | undefined => (MARKS as Record
 export const markColor = (mark: string): string | undefined => markLook(mark)?.color;
 
 /** The mark of a die used on a piece of `tier` (an Attack that only cracks is a `crack`; see `toMove`). */
-export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => (use === 'pulse' ? 'pulse' : (`${use}-${tier}` as Mark));
+export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => `${use}-${tier}` as Mark;
 
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */
 export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark {
@@ -113,8 +105,6 @@ export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark
             return 'nuke';
         case 'drained':
             return 'drain';
-        case 'shifted':
-            return 'shift';
         case 'cracked':
             return 'crack';
     }

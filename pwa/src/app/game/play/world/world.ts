@@ -794,12 +794,12 @@ export class GameWorld {
             const k = key(effect.position);
             const stack = perCell.get(k) ?? 0;
             perCell.set(k, stack + 1);
-            // A Nuke's chip says its Force; a Shift's, the territory it changes.
+            // A Nuke's chip says its Force; a Warp's, the territory it changes.
             let text = effect.kind === 'nuked' && effect.force !== undefined ? `☢ Nuke +${effect.force}` : undefined;
-            if (effect.kind === 'shifted' && effect.from && this.shown) {
+            if (effect.kind === 'warped' && effect.from && this.shown) {
                 const was = this.shown.board[effect.from.row][effect.from.col].element;
                 const now = this.shown.board[effect.position.row][effect.position.col].element;
-                text = was === now ? '⇢ Shift' : `⇢ ${Axis.faceName(was)} → ${Axis.faceName(now)}`;
+                text = was === now ? '⇢ Warp' : `⇢ ${Axis.faceName(was)} → ${Axis.faceName(now)}`;
             }
             this.placeMarker(this.markers[used++], effectMark(effect), text, cellCenter(effect.position, 1.15 + stack * 0.42));
         }

@@ -40,15 +40,15 @@ const MOVE_TABLE = {
         brief: o =>
             `One die on its element: your ${o.cracks ? 'healthy ' : ''}piece up a tier (${tierLadder(o)}). Then it pulses.${o.cracks ? ' (Only a + ray heals a crack.)' : ''}`,
     },
-    pulse: {
-        action: 'pulse',
-        name: 'Pulse',
-        short: 'Pulse',
-        verb: 'Pulse',
-        icon: 'radar',
-        mark: 'pulse',
-        pick: 'pick your lit Atom.',
-        brief: o => `One die on its element (or a Wild): your ${o.cracks ? 'healthy ' : ''}Atom fires its pulse, and stays.`,
+    warp: {
+        action: 'warp',
+        name: 'Warp',
+        short: 'Warp',
+        verb: 'Warp',
+        icon: 'cyclone',
+        mark: 'warp',
+        pick: 'pick your lit Atom, then where it goes.',
+        brief: o => warpText(o),
     },
     attack: {
         action: 'attack',
@@ -93,29 +93,6 @@ const MOVE_TABLE = {
         pick: 'pick your lit Atom (both dice).',
         brief: o => nukeText(o),
     },
-    shift: {
-        action: 'shift',
-        name: 'Shift',
-        short: 'Shift',
-        verb: 'Shift',
-        icon: 'open_with',
-        mark: 'shift',
-        pick: 'pick your lit piece, then where it goes.',
-        brief: o => shiftText(o),
-    },
-    warp: {
-        action: 'warp',
-        name: 'Warp',
-        short: 'Warp',
-        verb: 'Warp',
-        icon: 'cyclone',
-        mark: 'warp',
-        pick: 'pick your lit piece.',
-        brief: o =>
-            o.warpAnyTier
-                ? `One die on its element sacrifices your piece for Force: a Rune 1, a Spar 2${o.tiers === 4 ? ', a Core 3' : ''}, an Atom ${o.warpForce}.`
-                : `One die on its element sacrifices your Atom, cracked or not, for ${o.warpForce} Force.`,
-    },
     pull: {
         action: 'pull',
         name: 'Pull',
@@ -148,9 +125,9 @@ export interface Move {
     mark: Mark;
     /** The dice it spends, by id. */
     dice: number[];
-    /** Its square, or null for a Pull (a Shift's: the piece it moves). */
+    /** Its square, or null for a Pull (a Warp's: the Atom it moves). */
     target: Position | null;
-    /** A Shift's destination. */
+    /** Where a Warp lands. */
     to: Position | null;
     /** Equal for equal actions. */
     id: string;
@@ -164,7 +141,7 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     if (!kind) return null;
     const dice = 'dieIds' in action ? [...action.dieIds] : 'dieId' in action ? [action.dieId] : [];
     const target = 'target' in action ? action.target : null;
-    const to = action.type === 'shift' ? action.to : null;
+    const to = action.type === 'warp' ? action.to : null;
     let mark: Mark = MOVE_UI[kind].mark;
     // A die on a piece is marked by the piece's tier: an Evolve from a Rune, an Attack on an Atom (a Crack when it only cracks it).
     if (action.type === 'evolve' || action.type === 'attack') {
@@ -233,29 +210,18 @@ export function knockText(o: Axis.Options): string {
     return `${o.attackForce} Force a Break${o.knockForce === 'pulses' ? ' by a pulse' : ''}`;
 }
 
-/** The square a move is made on: its target, or a Shift's destination. */
-export const moveSquare = (move: Move): Position | null => (move.kind === 'shift' ? move.to : move.target);
+/** The square a move is made on: its target, or where a Warp lands. */
+export const moveSquare = (move: Move): Position | null => (move.kind === 'warp' ? move.to : move.target);
 
-/** What a Shift does under `o`, in a line. */
-export function shiftText(o: Axis.Options): string {
-    const dice = o.shiftDice === 'wilds' ? 'Two Wilds' : o.shiftDice === 'pair' ? 'A pair (two of an element, one with a Wild, or two Wilds)' : 'An element and a Wild (or two Wilds)';
-    return `${dice}: your ${o.cracks ? 'healthy ' : ''}piece on that element moves one square beside it, onto an empty square${o.shiftSwap ? ' or swapping with yours' : ''}. No pulse, no Force.`;
+/** What a Warp does under `o`, in a line. */
+export function warpText(o: Axis.Options): string {
+    return `One die of its element (or a Wild): your Atom moves to an empty square beside it${o.wrapPulses ? ', round the edges' : ''}, and waves there.`;
 }
 
 /** What a Nuke does under `o`, in a line. */
 export function nukeText(o: Axis.Options): string {
-    const DICE: Record<Axis.Options['nukeDice'], string> = {
-        single: 'One die of its element (or a Wild)',
-        doubles: o.nukeWild ? 'Two dice of its element (a Wild may stand in)' : 'Two identical dice of its element',
-        flexible: 'Any two dice, one of its element (or a Wild)',
-        enhanced: 'One die of its element (or a Wild); doubles add the blast',
-    };
-    const dice = DICE[o.nukeDice];
-    const force =
-        o.nukeStrength === 'flat'
-            ? `${o.nukeForce} Force`
-            : `1 Force, and 1 more for each ${o.cracks ? 'healthy ' : ''}piece of yours beside it${o.nukeCracks ? ', which cracks' : ''}`;
-    return `${dice}: sacrifice your ${o.cracks ? 'healthy ' : ''}Atom for ${force}.${o.nukeBlast ? " Its × rays blast theirs, for no Force." : ''}`;
+    const yours = `${o.cracks ? 'healthy ' : ''}piece of yours`;
+    return `A pair of its element (a Wild stands in for either die): sacrifice your Atom for 1 Force, and 1 more for each ${yours} beside it. Its × rays blast theirs, for no Force.`;
 }
 
 /** What a Pull does under `o`, in a line. */
@@ -291,12 +257,8 @@ export function moveTitle(s: Axis.State, move: Move): string {
             return `Cast a Spar on ${at}`;
         case 'nuke':
             return `Nuke ${at} · +${move.target ? Axis.nukeForceOf(s, s.turn, move.target) : 0} Force`;
-        case 'shift':
-            return `Shift ${at} → ${move.to ? Axis.coordName(move.to) : ''}`;
-        case 'warp': {
-            const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
-            return `Warp ${at} · +${Axis.warpForceOf(s.options, piece?.tier ?? 'atom')} Force`;
-        }
+        case 'warp':
+            return `Warp ${at} → ${move.to ? Axis.coordName(move.to) : ''}`;
         default:
             return `${MOVE_UI[move.kind].name} ${at} · ${moveResult(s, move)}`.replace(/ · $/, '');
     }

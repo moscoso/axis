@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
-import { NUKE_COLOR, PULSE_COLOR, SHIFT_COLOR } from '../world/mark-colors';
+import { NUKE_COLOR } from '../world/mark-colors';
 import { Axis } from 'axis-models';
 import { GameController } from '../../game.controller';
 import { PrimaryAction, primaryActionOf } from '../../primary-action';
@@ -138,10 +138,6 @@ export class HudPrimaryAction {
                 return t[v.tone];
             case 'nuke':
                 return NUKE_COLOR;
-            case 'shift':
-                return SHIFT_COLOR;
-            case 'pulse':
-                return PULSE_COLOR;
             case 'light':
             case 'dark':
                 return `var(--color-${v.tone})`;

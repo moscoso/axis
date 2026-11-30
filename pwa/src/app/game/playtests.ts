@@ -121,7 +121,7 @@ export const isBeforeV311 = (options: object): boolean => !('pull' in options);
  * v3.11 take v3.10's rules for what they don't say, so their games replay.
  */
 export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.Options {
-    const defaults = options && isBeforeV311(options) ? Axis.PRESETS['v3.10'] : Axis.DEFAULT_OPTIONS;
+    const defaults = Axis.DEFAULT_OPTIONS;
     const old = renamed((options ?? {}) as Record<string, unknown>, OLD_OPTIONS);
     if (old['leadRule'] === 'rift') old['leadRule'] = 'force';
     // A setup from before v3.9 (it has Pass options) with v3.8's two-dice Warp of 2 takes v3.9's one-die Warp of 3.
@@ -262,7 +262,7 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
                 else if (cause === 'direct') c.gemAttacksByDie++;
                 break;
             }
-            case 'Piece Warped':
+            case 'Atom Warped':
                 c.warps++;
                 break;
             case 'Dice Pulled':
@@ -277,12 +277,6 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
                 break;
             case 'Turn Passed':
                 c.passes!++;
-                break;
-            case 'Piece Shifted':
-                c.shifts!++;
-                break;
-            case 'Die Used':
-                if (e.payload.use === 'pulse') c.pulses!++;
                 break;
             case 'Atom Nuked':
                 c.nukes!++;

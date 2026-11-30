@@ -125,8 +125,8 @@ export class HudContextPanel {
                 const faces = move.dice.map(id => s.dice.find(d => d.id === id)!.face);
                 list.push({
                     move,
-                    // A Shift says where it goes: "B4 → C4".
-                    square: move.kind === 'shift' && move.to ? `${Axis.coordName(move.target!)} → ${Axis.coordName(move.to)}` : Axis.coordName(move.target!),
+                    // A Warp says where it goes: "B4 → C4".
+                    square: move.kind === 'warp' && move.to ? `${Axis.coordName(move.target!)} → ${Axis.coordName(move.to)}` : Axis.coordName(move.target!),
                     result: moveResult(s, move),
                     faces,
                     color: markColor(move.mark) ?? '#ffffff',

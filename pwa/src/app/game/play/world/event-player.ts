@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { CRACK_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, SHIFT_COLOR, useMark } from './mark-colors';
+import { CRACK_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, useMark, WARP_COLOR } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
@@ -459,7 +459,7 @@ export class EventPlayer {
                 const { player, dieId, face, position, use, tier } = e.payload;
                 const mark = useMark(use, tier);
                 const o = this.w.shown?.options;
-                const result = use === 'pulse' ? '' : o ? tierChange(o, use, tier) : MARKS[mark].result;
+                const result = o ? tierChange(o, use, tier) : MARKS[mark].result;
                 this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]} ${Axis.coordName(position)} with ${Axis.faceName(face)}${result ? `: ${result}` : ''}.`);
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('pulse', { rate: 1.35, volume: 0.7 });
@@ -536,43 +536,18 @@ export class EventPlayer {
                 await a.wait(0.18);
                 return;
             }
-            case 'Piece Shifted': {
-                // The dice fly into the piece; it glides one square, a faint trail behind it (and a swapped piece of yours glides the other way).
-                const { player, dieIds, faces, from, to, tier, swapped } = e.payload;
-                const kf = key(from);
-                const kt = key(to);
-                const lift = (t: Axis.Tier) => (t === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.2);
-                const at = cellCenter(from, lift(tier));
-                this.w.callbacks.narrate(`${side(player)} shifts the ${TIER_NAME[tier]} from ${Axis.coordName(from)} to ${Axis.coordName(to)}${swapped ? `, swapping with the ${TIER_NAME[swapped]}` : ''}.`);
-                await Promise.all(
-                    dieIds.map((dieId, i) =>
-                        this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.4 + i * 0.06).then(ok => {
-                            if (ok) this.w.fx.flash(at, FACE_GLOW[faces[i]], 1, 0.25);
-                        })
-                    )
-                );
-                this.w.sound.play('evolve', { rate: 1.35, volume: 0.5 });
-                this.w.fx.flash(at, SHIFT_COLOR, 1.1, 0.3);
-                void this.w.fx.mote(at, cellCenter(to, lift(tier)), SHIFT_COLOR, a, 0.5);
-                const atoms: [number, number][] = [];
-                const tokens: [number, number][] = [];
-                (tier === 'atom' ? atoms : tokens).push([kf, kt]);
-                if (swapped) (swapped === 'atom' ? atoms : tokens).push([kt, kf]);
-                const moving = tokens.map(([f, t]) => ({ token: this.w.tokens.get(f), f, t }));
-                for (const m of moving) this.w.tokens.delete(m.f);
-                for (const m of moving) if (m.token) this.w.tokens.set(m.t, m.token);
-                const slides: Promise<unknown>[] = [this.w.atoms.slide(atoms, a, this.w.reducedMotion)];
-                for (const m of moving) {
-                    if (!m.token) continue;
-                    const group = m.token.group;
-                    const start = group.position.clone();
-                    const end = cellCenter({ row: Math.floor(m.t / 4), col: m.t % 4 }, RUNE_Y);
-                    if (this.w.reducedMotion) group.position.copy(end);
-                    else slides.push(a.tween(0.5, k => group.position.lerpVectors(start, end, k), ease.inOutCubic).then(() => group.position.copy(end)));
-                }
-                await Promise.all(slides);
-                this.w.cracks.swap(kf, kt);
-                this.w.fx.sparks(cellCenter(to, lift(tier)), SHIFT_COLOR, 8, 1, 0.35);
+            case 'Atom Warped': {
+                // The die flies into the Atom; it glides to the empty square beside it (its wave follows, as a Pulse Fired).
+                const { player, dieId, face, from, to } = e.payload;
+                const at = cellCenter(from, ATOM_CORE_Y);
+                this.w.callbacks.narrate(`${side(player)} warps the Atom from ${Axis.coordName(from)} to ${Axis.coordName(to)}.`);
+                if (await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.42)) this.w.fx.flash(at, FACE_GLOW[face], 1.1, 0.25);
+                sfx('warp', { rate: 1.05, volume: 0.8 });
+                this.w.fx.flash(at, WARP_COLOR, 1.3, 0.3);
+                void this.w.fx.mote(at, cellCenter(to, ATOM_CORE_Y), WARP_COLOR, a, 0.45);
+                await this.w.atoms.slide([[key(from), key(to)]], a, this.w.reducedMotion);
+                this.w.cracks.swap(key(from), key(to));
+                this.w.fx.sparks(cellCenter(to, ATOM_CORE_Y), WARP_COLOR, 10, 1.1, 0.35);
                 return;
             }
             case 'Energy Drained': {
@@ -673,56 +648,6 @@ export class EventPlayer {
                     await this.w.fx.mote(at.clone().setY(RUNE_Y + 0.3), this.w.force.orbPosition(), FX_COLOR.attack, a, 0.55);
                     return;
                 }
-            }
-            case 'Piece Warped': {
-                const { player, dieId, face, element, position, tier } = e.payload;
-                const k = key(position);
-                const color = sideColor(player);
-                this.w.cracks.clear(k);
-                if (tier !== 'atom') {
-                    // A Rune or a Gem (warpAnyTier): the die flies in, the piece comes apart, and its energy runs to the Force.
-                    const near = cellCenter(position, RUNE_Y + 0.2);
-                    this.w.callbacks.narrate(`${side(player)} warps the ${TIER_NAME[tier]} at ${Axis.coordName(position)} with ${Axis.faceName(face)}: its energy goes to the Force.`);
-                    sfx('warp', { rate: 1.1 });
-                    if (!(await this.w.dice.spend(dieId, near, a, this.w.reducedMotion, 0.5))) return;
-                    const token = this.w.tokens.get(k);
-                    if (token) {
-                        this.w.fx.shatter(near, [token.kit.materials[token.owner][0], token.kit.materials[token.owner][2]], color);
-                        token.group.removeFromParent();
-                        token.dispose();
-                        this.w.tokens.delete(k);
-                    }
-                    void this.w.fx.ringWave(cellCenter(position), PALETTE[element], 0.9, a, 0.45);
-                    sfx('force-gain');
-                    this.w.forceFed = true;
-                    await this.w.fx.mote(near, this.w.force.orbPosition(), color, a, 0.6);
-                    return;
-                }
-                const at = cellCenter(position, ATOM_CORE_Y);
-                this.w.callbacks.narrate(`${side(player)} warps the Atom at ${Axis.coordName(position)} with ${Axis.faceName(face)}: its energy goes to the Force.`);
-                sfx('warp', { rate: 0.8 });
-                void this.w.board.flare(element, a);
-                // The die flies into the Atom and pours its light into it.
-                const generation = a.generation;
-                if (!(await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.5))) return;
-                this.w.fx.flash(at, FACE_GLOW[face], 1.4, 0.3);
-                this.w.atoms.energize(k, 1.5);
-                if (generation !== a.generation) return;
-                // It trembles, swells with light and comes apart.
-                sfx('evolve', { rate: 0.6 });
-                const broke = await this.w.atoms.dissolve(k, a, this.w.reducedMotion, () => {
-                    sfx('break', { rate: 0.68, volume: 0.75 });
-                    this.w.environment.surge(color, 0.5);
-                    this.w.fx.flash(at, color, 2.8, 0.55);
-                    this.w.fx.sparks(at, color, 26, 2.2, 0.9);
-                    void this.w.fx.ringWave(cellCenter(position), PALETTE[element], 1.2, a, 0.5);
-                });
-                if (!broke) return;
-                // Its energy runs to the Force.
-                sfx('force-gain');
-                this.w.forceFed = true;
-                await this.w.fx.mote(at, this.w.force.orbPosition(), color, a, 0.6);
-                return;
             }
             case 'Force Moved':
                 await this.playForce([e]);

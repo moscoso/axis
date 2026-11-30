@@ -259,7 +259,7 @@ export class CrackView {
         slot.spike = Math.max(slot.spike, 0.6);
     }
 
-    /** Two squares trade their pieces' corruption (a Shift moves a piece; a swap moves both). */
+    /** Two squares trade their pieces' corruption (a Warp moves an Atom). */
     swap(a: number, b: number): void {
         const sa = this.slots[a];
         const sb = this.slots[b];

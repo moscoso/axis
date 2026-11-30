@@ -112,7 +112,7 @@ export class GameStage {
         const all = g.marksAll();
         const focus = new Set<number>();
         const staged = g.stagedMove();
-        for (const p of [staged ? moveSquare(staged) : null, g.hovered(), g.peekMove()?.target, g.shiftFrom()]) if (p) focus.add(cellKey(p));
+        for (const p of [staged ? moveSquare(staged) : null, g.hovered(), g.peekMove()?.target, g.warpFrom()]) if (p) focus.add(cellKey(p));
         const marks = new Map<number, CellMark>();
         for (const [k, kind] of g.targetKinds()) if (all || focus.has(k)) marks.set(k, markOf(kind));
         // Your Atoms a Warp could take glow on the board.
@@ -151,7 +151,7 @@ export class GameStage {
             labels,
             markColor,
             // The staged move's square stays lit as if hovered, and so does the target a move's name previews.
-            hovered: (staged ? moveSquare(staged) : null) ?? g.hovered() ?? g.peekMove()?.target ?? g.shiftFrom() ?? null,
+            hovered: (staged ? moveSquare(staged) : null) ?? g.hovered() ?? g.peekMove()?.target ?? g.warpFrom() ?? null,
             armed: g.armedElement(),
             clickableDice,
             litDice: [...g.litDice()],
@@ -160,7 +160,7 @@ export class GameStage {
             preview:
                 s && action && preview
                     ? {
-                          // A Cast's piece, ghosted on its square: a Rune from one die, a Gem from a pair.
+                          // A Cast's piece, ghosted on its square: a Rune from one die, a Spar from a pair.
                           ghost:
                               action.type === 'cast-rune' || action.type === 'cast-gem'
                                   ? {
@@ -168,14 +168,7 @@ export class GameStage {
                                         owner: s.turn,
                                         tier: action.type === 'cast-gem' ? 'gem' : 'rune',
                                     }
-                                  : action.type === 'shift' && s.board[action.target.row][action.target.col].piece?.tier !== 'atom'
-                                    ? {
-                                          // A Shift's Rune, Spar or Core, ghosted where it would go.
-                                          position: action.to,
-                                          owner: s.turn,
-                                          tier: s.board[action.target.row][action.target.col].piece!.tier as 'rune' | 'gem' | 'core',
-                                      }
-                                    : null,
+                                  : null,
                           effects: preview.lastEffects,
                           force: g.previewForce(),
                           pulse,

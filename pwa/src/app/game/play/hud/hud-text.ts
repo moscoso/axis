@@ -1,6 +1,6 @@
 import { Axis, PlayerSide } from 'axis-models';
 import { knockText, pullText, tierLadder } from '../../moves';
-import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, HEAL_COLOR, NUKE_COLOR, SHIFT_COLOR, WARP_COLOR, CRACK_COLOR } from '../world/mark-colors';
+import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, HEAL_COLOR, NUKE_COLOR, WARP_COLOR, CRACK_COLOR } from '../world/mark-colors';
 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
@@ -79,29 +79,11 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
               ? [line(CAST_COLOR, 'Cast', `a Spar with both dice as a pair, on ${gemWhere}. It pulses.`)]
               : [plain("Your two dice don't pair, so they can't Cast a Spar (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
-    const warp =
-        o.warpForce <= 0
-            ? []
-            : o.warpAnyTier
-              ? [line(WARP_COLOR, 'Warp', `your piece${where}: it is sacrificed for Force (a Rune 1, a Spar 2${o.tiers === 4 ? ', a Core 3' : ''}, an Atom ${o.warpForce}).`)]
-              : [line(WARP_COLOR, 'Warp', `your Atom${where}, cracked or not: it is sacrificed for ${o.warpForce} Force.`)];
-    // A Nuke: this die alone, or with a second die, by nukeDice.
-    const nukeDice: Record<Axis.Options['nukeDice'], string> = {
-        single: 'this die',
-        doubles: face === 'wild' ? 'two dice of one element' : `this and a second ${faceName(face)} die`,
-        flexible: 'this and any second die',
-        enhanced: 'this die (with a second of its element, the blast too)',
-    };
-    const nukeForce = o.nukeStrength === 'flat' ? `${o.nukeForce} Force` : `1 Force and 1 more for each ${o.cracks ? 'healthy ' : ''}piece of yours beside it${o.nukeCracks ? ' (they crack)' : ''}`;
-    const nuke =
-        o.nuke && (face !== 'wild' || o.nukeWild || o.nukeDice !== 'doubles')
-            ? [line(NUKE_COLOR, 'Nuke', `${nukeDice[o.nukeDice]} on your ${o.cracks ? 'healthy ' : ''}Atom${where}: it is sacrificed for ${nukeForce}.${o.nukeBlast ? ' Its × rays blast theirs.' : ''}`)]
-            : [];
-    // A Shift takes this die and a Wild (or two Wilds), by shiftDice.
-    const shift =
-        o.shift && (o.shiftDice !== 'wilds' || face === 'wild')
-            ? [line(SHIFT_COLOR, 'Shift', `${face === 'wild' ? `with another Wild, any ${o.cracks ? 'healthy ' : ''}piece of yours` : `with a Wild${o.shiftDice === 'pair' ? ` (or a second ${faceName(face)} die)` : ''}, your ${o.cracks ? 'healthy ' : ''}piece${where}`} moves one square onto an empty square. No pulse, no Force.`)]
-            : [];
+    // A Warp: this die moves your Atom on its element beside it, where it waves.
+    const warp = [line(WARP_COLOR, 'Warp', `your Atom${where} to an empty square beside it${o.wrapPulses ? ' (round the edges)' : ''}: it waves where it lands.`)];
+    // A Nuke: this die and a second of the Atom's element (a Wild stands in).
+    const second = face === 'wild' ? 'with any second die of the Atom\'s element, or another Wild' : `with a second ${faceName(face)} die or a Wild`;
+    const nuke = [line(NUKE_COLOR, 'Nuke', `${second}, your Atom${where}: it is sacrificed for 1 Force and 1 more for each ${o.cracks ? 'healthy ' : ''}piece of yours beside it. Its × rays blast theirs.`)];
     // What this die would Pull right now, or why it can't.
     const why = Axis.whyNoPull(s, s.turn, face);
     const now = Axis.pullOf(s, s.turn, face);
@@ -125,7 +107,6 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         line(ATTACK_COLOR, 'Attack', attack),
         ...warp,
         ...nuke,
-        ...shift,
         plain(
             `Pulse: + evolves your ${o.cracks ? 'healthy pieces and heals your cracked ones' : 'pieces'}; ${cross}.${o.conduction ? ` Rays pass through your ${o.crackedConduct || !o.cracks ? '' : 'healthy '}Atoms.` : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`
         ),
@@ -136,9 +117,9 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     return lines;
 }
 
-/** What moves the Force under these options: "Breaks, Warps and Pulls", "only Pulls"… */
+/** What moves the Force under these options: "Breaks, Nukes and Pulls", "Nukes and Pulls"… */
 function forceMovers(o: Axis.Options): string {
-    const movers = [o.attackForce > 0 ? 'Breaks' : '', o.warpForce > 0 ? 'Warps' : '', o.nuke ? 'Nukes' : '', o.pull !== 'flat' || o.pullForce > 0 ? 'Pulls' : ''].filter(Boolean);
+    const movers = [o.attackForce > 0 ? 'Breaks' : '', 'Nukes', o.pull !== 'flat' || o.pullForce > 0 ? 'Pulls' : ''].filter(Boolean);
     if (!movers.length) return 'nothing';
     return movers.length === 1 ? `only ${movers[0]}` : `${movers.slice(0, -1).join(', ')} and ${movers.at(-1)}`;
 }
@@ -231,10 +212,10 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 chips.push({ text: `Heals ${coordName(position)} · ${TIER_NAME[tier]}`, color: HEAL_COLOR });
                 break;
             }
-            case 'Piece Warped': {
-                const { player: who, face, position, tier } = e.payload;
-                decide(who, `Warps the ${TIER_NAME[tier]} on ${coordName(position)}`);
-                chips.push({ text: `${faceName(face)} die`, color: WARP_COLOR });
+            case 'Atom Warped': {
+                const { player: who, face, from, to } = e.payload;
+                decide(who, `Warps ${coordName(from)} → ${coordName(to)}`);
+                chips.push({ text: `${faceName(face)} die · waves`, color: WARP_COLOR });
                 break;
             }
             case 'Atom Nuked': {
@@ -242,12 +223,6 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 decide(who, `Nukes the Atom on ${coordName(position)}`);
                 const dice = faces.length === 1 ? faceName(faces[0]) : faces[0] === faces[1] ? `two ${faceName(faces[0])} dice` : faces.map(faceName).join(' + ');
                 chips.push({ text: `+${force} Force · ${dice}`, color: NUKE_COLOR, strong: true });
-                break;
-            }
-            case 'Piece Shifted': {
-                const { player: who, from, to, tier, faces, swapped } = e.payload;
-                decide(who, `Shifts ${coordName(from)} → ${coordName(to)}`);
-                chips.push({ text: `${TIER_NAME[tier]} · ${faces.map(faceName).join(' + ')}${swapped ? ` · swaps the ${TIER_NAME[swapped]}` : ''}`, color: SHIFT_COLOR });
                 break;
             }
             case 'Energy Drained':

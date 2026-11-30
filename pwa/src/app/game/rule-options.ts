@@ -145,68 +145,12 @@ export const OPTION_GROUPS = [
         ],
     },
     {
-        title: 'Nuke and Pulse',
-        fields: [
-            { key: 'atomPulse', label: 'Pulse: one die fires your healthy Atom', choices: ON_OFF },
-            { key: 'nuke', label: 'Nuke (instead of Warp)', choices: ON_OFF },
-            {
-                key: 'nukeDice',
-                label: 'Nuke dice',
-                choices: [
-                    { value: 'single', label: 'One die', title: "One die of the Atom's element, or a Wild" },
-                    { value: 'doubles', label: 'A pair', title: "Two dice of the Atom's element (a Wild stands in with the option below)" },
-                    { value: 'flexible', label: 'Any two', title: "Any two dice, one of them the Atom's element or a Wild" },
-                    { value: 'enhanced', label: 'One, or doubles to blast', title: 'One die without the blast; doubles add it' },
-                ],
-                when: o => o.nuke,
-            },
-            {
-                key: 'nukeStrength',
-                label: 'Nuke strength',
-                choices: [
-                    { value: 'formation', label: 'Formation', title: '1, and 1 more for each healthy piece of yours beside the Atom' },
-                    { value: 'flat', label: 'Flat' },
-                ],
-                when: o => o.nuke,
-            },
-            { key: 'nukeForce', label: 'Force per flat Nuke', range: { min: 1, max: 6 }, when: o => o.nuke && o.nukeStrength === 'flat' },
-            { key: 'nukeCracks', label: 'Drained pieces crack', choices: ON_OFF, when: o => o.nuke && o.nukeStrength === 'formation' },
-            { key: 'nukeBlast', label: 'Blast along the diagonals', choices: ON_OFF, when: o => o.nuke },
-            { key: 'nukeBlastConduction', label: 'The blast passes your Atoms', choices: ON_OFF, when: o => o.nuke && o.nukeBlast && o.conduction },
-            { key: 'nukeWild', label: "A Wild can stand in for a pair's die", choices: ON_OFF, when: o => o.nuke && (o.nukeDice === 'doubles' || o.nukeDice === 'enhanced') },
-        ],
-    },
-    {
-        title: 'Shift',
-        fields: [
-            { key: 'shift', label: 'Shift: two dice move your piece one square', choices: ON_OFF },
-            {
-                key: 'shiftDice',
-                label: 'Dice that Shift',
-                choices: [
-                    { value: 'element-wild', label: 'Element + Wild', title: "An element and a Wild (a piece on that element's square), or two Wilds (any piece)" },
-                    { value: 'wilds', label: 'Two Wilds' },
-                    { value: 'pair', label: 'Any pair', title: 'Two of an element too' },
-                ],
-                when: o => o.shift,
-            },
-            { key: 'shiftSwap', label: 'Swap with your piece beside it', choices: ON_OFF, when: o => o.shift },
-        ],
-    },
-    {
-        title: 'Warp',
-        fields: [
-            { key: 'warpForce', label: 'Force per Atom Warp', range: { min: 0, max: 5, none: 'Off' } },
-            { key: 'warpAnyTier', label: 'Warp any piece (a Rune 1, a Gem 2)', choices: ON_OFF, when: o => o.warpForce > 0 },
-        ],
-    },
-    {
         title: 'Pieces and pulses',
         fields: [
             { key: 'castOnElement', label: "Dice play only on their element's squares", choices: ON_OFF },
-            { key: 'gemCast', label: 'A pair Casts a Gem', choices: ON_OFF },
+            { key: 'gemCast', label: 'A pair Casts a Spar', choices: ON_OFF },
             { key: 'conduction', label: 'Pulses pass your Atoms', choices: ON_OFF },
-            { key: 'wrapPulses', label: 'Pulses wrap round the edges', choices: ON_OFF },
+            { key: 'wrapPulses', label: 'Pulses and Warps wrap round the edges', choices: ON_OFF },
             {
                 key: 'startAtoms',
                 label: 'Starting Atoms',
