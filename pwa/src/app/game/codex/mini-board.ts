@@ -21,10 +21,7 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
                     <div class="cell" [style.--el]="'var(--color-' + cell.element + ')'" [class.target]="isTarget(cell)" aria-hidden="true">
                         <span class="at">{{ name(cell) }}</span>
                         @if (cell.piece; as p) {
-                            <i class="piece" [attr.data-tier]="p.tier" [attr.data-side]="p.owner"></i>
-                            @if (p.cracked) {
-                                <svg class="crack" viewBox="0 0 10 16"><path d="M6.5 0 1 9h3.4L3 16l6-10H5.6z" /></svg>
-                            }
+                            <span class="signal" [class.broken]="p.cracked"><i class="piece" [attr.data-tier]="p.tier" [attr.data-side]="p.owner"></i></span>
                         }
                         @if (badges().get(name(cell)); as b) {
                             <b class="badge" [style.--mark]="b.color">{{ b.text }}</b>
@@ -36,7 +33,7 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
         <p class="key" aria-hidden="true">
             <i class="piece" data-tier="rune"></i>Rune <i class="piece" data-tier="gem"></i>Gem <i class="piece" data-tier="atom"></i>Atom
             <i class="piece" data-tier="gem" data-side="dark"></i>Dark
-            <svg class="crack" viewBox="0 0 10 16"><path d="M6.5 0 1 9h3.4L3 16l6-10H5.6z" /></svg>Cracked
+            <span class="signal broken"><i class="piece" data-tier="rune"></i></span>Cracked
         </p>
     `,
     styles: `
@@ -58,9 +55,18 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
         .piece[data-tier='rune'] { border: 3px solid currentColor; border-radius: 50%; }
         .piece[data-tier='gem'] { background: currentColor; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
         .piece[data-tier='atom'] { width: 26%; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px #0b0d1c, 0 0 0 6px currentColor; }
-        /* A cracked piece: a white-hot bolt at its shoulder, the 3D board's crack sign. */
-        .crack { position: absolute; top: 14%; right: 16%; width: 16%; fill: #fff1cf; filter: drop-shadow(0 0 2px #fff1cf); }
-        .key .crack { position: static; display: inline-block; width: 7px; margin: 0 3px 0 9px; vertical-align: -1px; }
+        /* Holds a piece, so a cracked one can glitch as a whole (a Gem's hexagon would clip its own shadows). */
+        .signal { display: grid; place-items: center; width: 100%; height: 100%; }
+        /* A cracked piece, as on the 3D board: a broken signal, its red and cyan pulled apart, jumping now and then. */
+        .signal.broken { filter: drop-shadow(2px 0 0 #ff3355) drop-shadow(-2px 0 0 #33f0ff); animation: glitch 1.7s steps(1, end) infinite; }
+        @keyframes glitch {
+            0%, 82%, 100% { transform: none; }
+            84% { transform: translateX(2px) skewX(-8deg); }
+            88% { transform: translateX(-3px); }
+            92% { transform: translateX(1px) skewX(6deg); }
+        }
+        @media (prefers-reduced-motion: reduce) { .signal.broken { animation: none; } }
+        .key .signal { display: inline-grid; width: auto; height: auto; }
         .badge {
             position: absolute;
             z-index: 1;

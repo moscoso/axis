@@ -1,133 +1,271 @@
 import * as THREE from 'three';
 import { cellKey } from '../../moves';
 import { Axis, PlayerSide } from 'axis-models';
-import { CELL, cellX, cellZ, TILE_TOP } from './layout';
-import { CRACK_COLOR } from './mark-colors';
-import { PALETTE } from './textures';
+import { ATOM_CORE_Y } from './atom-view';
+import { cellX, cellZ, RUNE_Y } from './layout';
 
-/** How many fracture patterns there are; each square draws its own (by its key), so neighbours differ. */
-const VARIANTS = 4;
-/** How high a badge floats over its square: above the piece (an Atom stands taller). */
-const BADGE_Y: Record<Axis.Tier, number> = { rune: 0.8, gem: 0.9, atom: 1.45 };
-/**
- * A badge's height in sprite units with size attenuation off: about 3.2% of
- * the view's height at the camera's 38° field of view, whatever the zoom.
- */
-const BADGE_HEIGHT = 0.032 * 2 * Math.tan(THREE.MathUtils.degToRad(19));
-/** The owner's color on a badge's whole segments. */
-const SIDE_FILL: Record<PlayerSide, string> = { light: '#eef2fa', dark: PALETTE.dark };
+/** The broken signal's two channels, split apart like a bad video feed, and the white of its scanlines. */
+const SPLIT = { red: new THREE.Color('#ff3355'), cyan: new THREE.Color('#33f0ff'), white: new THREE.Color('#f4fbff') };
+/** How far apart the two channels sit (scene units), at rest and at the peak of a hit. */
+const SPLIT_REST = 0.035;
+const SPLIT_HIT = 0.09;
+/** The share of the lattice's edges a corrupted piece keeps: the rest are gone, a damaged mesh. */
+const KEEP_EDGES = 0.55;
+/** Pixel shards around each corrupted piece. */
+const SHARDS = 7;
+
+/** Where the corruption wraps each tier: the shell's centre height and its size (x and z, then y). */
+const WRAP: Record<Axis.Tier, { y: number; r: number; h: number }> = {
+    rune: { y: RUNE_Y + 0.02, r: 0.5, h: 0.17 },
+    gem: { y: RUNE_Y + 0.24, r: 0.47, h: 0.42 },
+    atom: { y: ATOM_CORE_Y, r: 0.47, h: 0.47 },
+};
 
 interface Slot {
-    fracture: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-    badge: THREE.Sprite;
-    cracks: number;
-    toughness: number;
+    group: THREE.Group;
+    red: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    cyan: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    /** Dead pixels and tear lines over the piece, always facing the camera. */
+    noise: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    shards: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
+    cracked: boolean;
     owner: PlayerSide | null;
     tier: Axis.Tier | null;
-    /** A new crack's flash, decaying. */
-    flash: number;
-    /** How far the fracture has spread (eases to 1 when it appears). */
-    grow: number;
+    /** 0…1: how much of the corruption shows (it fades in on a crack and out on a heal). */
+    shown: number;
+    /** Extra glitch from a fresh hit, decaying. */
+    spike: number;
+    seed: number;
 }
 
 /**
- * Cracks on the board: a cracked piece breaks at the next hit. Two layers, so
- * a crack never rests on color alone:
- * - A badge over the piece, in screen space (the same size at any zoom,
- *   drawn over everything): two segments, the first whole in the owner's
- *   color, the second dark with a white lightning bolt. It shows on every
- *   cracked piece.
- * - Glowing lightning fractures etched into the square under it, flickering
- *   as if energy leaks through: the board's own sign of damage.
- * A new crack flashes the fracture and pops the badge; a heal clears both.
+ * The glitch: a low-poly lattice that wraps the piece. Its horizontal slices
+ * jump sideways now and then, its vertices shiver, bright scanlines roll up
+ * it, and it flickers, all in stepped time, like a broken digital signal.
+ */
+function glitchMaterial(color: THREE.Color, seed: number): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uGlitch: { value: 1 },
+            uOpacity: { value: 0 },
+            uSeed: { value: seed },
+            uColor: { value: color.clone() },
+            uWhite: { value: SPLIT.white.clone() },
+        },
+        vertexShader: /* glsl */ `
+            uniform float uTime;
+            uniform float uGlitch;
+            uniform float uSeed;
+            varying float vRoll;
+            float hash(float n) { return fract(sin(n) * 43758.5453123); }
+            void main() {
+                vec3 p = position;
+                // Stepped time: the signal breaks in bursts, not smoothly.
+                float tick = floor(uTime * 11.0);
+                float slice = floor((p.y + 1.0) * 5.0);
+                float r = hash(tick * 7.13 + slice * 3.7 + uSeed);
+                // Now and then a slice jumps sideways.
+                p.x += (r > 0.78 ? (hash(r * 91.7) - 0.5) * 0.5 : 0.0) * uGlitch;
+                p.z += (r > 0.9 ? (hash(r * 37.1) - 0.5) * 0.3 : 0.0) * uGlitch;
+                // Every vertex shivers a little.
+                p += normalize(p + 1e-4) * (hash(tick + uSeed + dot(p, vec3(13.1, 7.7, 3.3))) - 0.5) * 0.1 * uGlitch;
+                vRoll = fract(p.y * 2.5 - uTime * 0.9);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform float uTime;
+            uniform float uOpacity;
+            uniform float uSeed;
+            uniform vec3 uColor;
+            uniform vec3 uWhite;
+            varying float vRoll;
+            float hash(float n) { return fract(sin(n) * 43758.5453123); }
+            void main() {
+                // A bright scanline rolls up the lattice; the rest stays dim.
+                float scan = smoothstep(0.0, 0.08, vRoll) * (1.0 - smoothstep(0.12, 0.3, vRoll));
+                // A hard flicker, a few frames in each second.
+                float flick = hash(floor(uTime * 24.0) + uSeed) > 0.86 ? 0.25 : 1.0;
+                vec3 color = mix(uColor, uWhite, scan * 0.8);
+                gl_FragColor = vec4(color, uOpacity * (0.45 + 0.55 * scan) * flick);
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+    });
+}
+
+/**
+ * Static over the piece: blocks of dead pixels in the two channels and white,
+ * horizontal tears, all re-rolled a dozen times a second, inside a soft
+ * rounded mask so it sits on the piece. A billboard: it faces the camera
+ * without knowing where it is.
+ */
+function staticMaterial(seed: number): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uOpacity: { value: 0 },
+            uGlitch: { value: 1 },
+            uSeed: { value: seed },
+            uSize: { value: new THREE.Vector2(1, 1) },
+            uRed: { value: SPLIT.red.clone() },
+            uCyan: { value: SPLIT.cyan.clone() },
+            uWhite: { value: SPLIT.white.clone() },
+        },
+        vertexShader: /* glsl */ `
+            uniform vec2 uSize;
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                vec4 centre = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+                centre.xy += position.xy * uSize;
+                // Just in front of its own piece, so nearer pieces still hide it.
+                centre.z += 0.45;
+                gl_Position = projectionMatrix * centre;
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform float uTime;
+            uniform float uOpacity;
+            uniform float uGlitch;
+            uniform float uSeed;
+            uniform vec3 uRed;
+            uniform vec3 uCyan;
+            uniform vec3 uWhite;
+            varying vec2 vUv;
+            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+            void main() {
+                float tick = floor(uTime * 12.0) + uSeed;
+                vec2 uv = vUv;
+                // A tear: a band of rows slides sideways for a moment.
+                float row = floor(uv.y * 18.0);
+                float tear = hash(vec2(row, tick)) > 0.9 ? (hash(vec2(row, tick + 3.0)) - 0.5) * 0.35 * uGlitch : 0.0;
+                uv.x += tear;
+                // Blocks of dead pixels, re-rolled every tick.
+                vec2 block = floor(uv * vec2(11.0, 14.0));
+                float n = hash(block + tick * 0.37);
+                float threshold = 0.84 - 0.12 * min(uGlitch, 2.0);
+                if (n < threshold) discard;
+                float pick = hash(block * 1.7 + tick);
+                vec3 color = pick < 0.4 ? uRed : pick < 0.8 ? uCyan : uWhite;
+                // A soft rounded mask keeps the static on the piece.
+                vec2 c = vUv - 0.5;
+                float mask = 1.0 - smoothstep(0.32, 0.5, length(c * vec2(1.0, 1.15)));
+                gl_FragColor = vec4(color, uOpacity * mask * (0.55 + 0.45 * hash(block + tick * 2.1)));
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+    });
+}
+
+/** A lattice with only some of its edges: the same damage for a given `seed`. */
+function brokenLattice(full: THREE.BufferGeometry, seed: number): THREE.BufferGeometry {
+    const from = full.getAttribute('position');
+    const kept: number[] = [];
+    for (let e = 0; e < from.count / 2; e++) {
+        if (hash(seed * 31.7 + e * 1.37) > KEEP_EDGES) continue;
+        for (const v of [e * 2, e * 2 + 1]) kept.push(from.getX(v), from.getY(v), from.getZ(v));
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(kept, 3));
+    return out;
+}
+
+/**
+ * Cracks on the board, as corruption: a cracked piece looks like a broken
+ * digital signal, its next hit fatal. A damaged wireframe lattice (half its
+ * edges gone) wraps the piece in two channels pulled apart (red and cyan),
+ * slices of it jump sideways in bursts, scanlines roll up it, static of dead
+ * pixels and tears covers the piece, and pixel shards snap around it. A fresh crack spikes the glitch; a heal fades it away. With
+ * reduced motion the lattice holds still, and still shows.
  */
 export class CrackView {
     readonly group = new THREE.Group();
     private readonly slots: Slot[] = [];
-    private readonly fractures: THREE.Texture[][] = [];
-    private readonly badges = new Map<string, THREE.CanvasTexture>();
-    private readonly geometry = new THREE.PlaneGeometry(CELL * 0.96, CELL * 0.96);
-    private hovered: number | null = null;
+    private readonly lattices: THREE.BufferGeometry[] = [];
+    private readonly noisePlane = new THREE.PlaneGeometry(1, 1);
+    private readonly shardGeometry = new THREE.BoxGeometry(0.035, 0.035, 0.035);
+    private readonly dummy = new THREE.Object3D();
     private time = 0;
 
     constructor() {
-        this.geometry.rotateX(-Math.PI / 2);
-        for (let v = 0; v < VARIANTS; v++) this.fractures.push([1, 2].map(level => fractureTexture(v, level)));
-        for (let row = 0; row < 4; row++) {
-            for (let col = 0; col < 4; col++) {
-                const fracture = new THREE.Mesh(
-                    this.geometry,
-                    new THREE.MeshBasicMaterial({
-                        // Past white, so the fractures bloom.
-                        color: new THREE.Color(CRACK_COLOR).multiplyScalar(1.9),
-                        transparent: true,
-                        depthWrite: false,
-                        blending: THREE.AdditiveBlending,
-                        polygonOffset: true,
-                        polygonOffsetFactor: -2,
-                        polygonOffsetUnits: -2,
-                    })
-                );
-                fracture.position.set(cellX(col), TILE_TOP + 0.004, cellZ(row));
-                fracture.renderOrder = 4;
-                fracture.visible = false;
-                const badge = new THREE.Sprite(
-                    new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false })
-                );
-                badge.renderOrder = 22;
-                badge.visible = false;
-                this.group.add(fracture, badge);
-                this.slots.push({ fracture, badge, cracks: 0, toughness: 0, owner: null, tier: null, flash: 0, grow: 1 });
-            }
+        // A low-poly sphere's edges, the "digital mesh", each square's with its own edges missing.
+        const sphere = new THREE.IcosahedronGeometry(1, 1);
+        const full = new THREE.EdgesGeometry(sphere);
+        sphere.dispose();
+        for (let k = 0; k < 16; k++) {
+            const seed = k * 17.31 + 3.7;
+            const group = new THREE.Group();
+            group.visible = false;
+            const lattice = brokenLattice(full, seed);
+            this.lattices.push(lattice);
+            const red = new THREE.LineSegments(lattice, glitchMaterial(SPLIT.red, seed));
+            const cyan = new THREE.LineSegments(lattice, glitchMaterial(SPLIT.cyan, seed + 5.1));
+            red.renderOrder = cyan.renderOrder = 6;
+            const noise = new THREE.Mesh(this.noisePlane, staticMaterial(seed));
+            noise.renderOrder = 7;
+            noise.frustumCulled = false;
+            const shards = new THREE.InstancedMesh(
+                this.shardGeometry,
+                new THREE.MeshBasicMaterial({ color: SPLIT.white, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+                SHARDS
+            );
+            shards.frustumCulled = false;
+            for (let i = 0; i < SHARDS; i++) shards.setColorAt(i, i % 3 === 0 ? SPLIT.red : i % 3 === 1 ? SPLIT.cyan : SPLIT.white);
+            group.add(red, cyan, noise, shards);
+            group.position.set(cellX(k % 4), 0, cellZ(Math.floor(k / 4)));
+            this.group.add(group);
+            this.slots.push({ group, red, cyan, noise, shards, cracked: false, owner: null, tier: null, shown: 0, spike: 0, seed });
         }
+        full.dispose();
     }
 
     /** Shows a square's piece cracked or whole, at once (no piece: nothing). */
     set(key: number, cracked: boolean, owner: PlayerSide | null = null, tier: Axis.Tier | null = null): void {
         const slot = this.slots[key];
         if (!slot) return;
-        const was = slot.cracks;
-        const cracks = cracked ? 1 : 0;
-        slot.cracks = cracks;
-        // One crack of the two hits that break a piece: what the badge draws.
-        slot.toughness = cracked ? 2 : 0;
+        const was = slot.cracked;
+        slot.cracked = cracked && !!tier;
         slot.owner = owner;
         slot.tier = tier;
-        if (cracks > 0) {
-            const variant = this.fractures[key % VARIANTS];
-            const map = variant[Math.min(cracks, variant.length) - 1];
-            if (slot.fracture.material.map !== map) {
-                slot.fracture.material.map = map;
-                slot.fracture.material.needsUpdate = true;
-            }
-            if (was === 0) slot.grow = 1;
-        }
-        this.placeBadge(key);
+        if (slot.cracked && tier) this.wrap(slot, tier);
+        // Shown at once, unless a crack or a heal animates it.
+        if (slot.cracked !== was) slot.shown = slot.cracked ? 1 : 0;
     }
 
-    /** A healthy piece cracks: its fracture flashes and spreads, and its badge pops. */
+    /** A healthy piece cracks: the corruption bursts onto it. */
     hit(key: number, owner: PlayerSide, tier: Axis.Tier): void {
-        const fresh = (this.slots[key]?.cracks ?? 0) === 0;
-        this.set(key, true, owner, tier);
         const slot = this.slots[key];
         if (!slot) return;
-        slot.flash = 1;
-        if (fresh) slot.grow = 0;
+        const fresh = !slot.cracked;
+        this.set(key, true, owner, tier);
+        if (fresh) slot.shown = 0.35;
+        slot.spike = 1;
     }
 
-    /** A square's piece is whole again: healed, evolved, or gone. */
+    /** A square's piece is whole again (healed, evolved, or gone): the corruption fizzles out. */
     clear(key: number): void {
         const slot = this.slots[key];
-        this.set(key, false, slot?.owner ?? null, null);
+        if (!slot) return;
+        slot.cracked = false;
+        slot.spike = Math.max(slot.spike, 0.6);
     }
 
-    /** The square pointed at (null: none): its piece shows its badge, cracked or not. */
-    setHovered(key: number | null): void {
-        if (key === this.hovered) return;
-        const was = this.hovered;
-        this.hovered = key;
-        if (was !== null) this.placeBadge(was);
-        if (key !== null) this.placeBadge(key);
+    /** Two squares trade their pieces' corruption (a Shift moves a piece; a swap moves both). */
+    swap(a: number, b: number): void {
+        const sa = this.slots[a];
+        const sb = this.slots[b];
+        if (!sa || !sb) return;
+        const was = { cracked: sa.cracked, owner: sa.owner, tier: sa.tier };
+        this.set(a, sb.cracked, sb.owner, sb.tier);
+        this.set(b, was.cracked, was.owner, was.tier);
     }
 
     /** Every square from the engine's board. */
@@ -140,198 +278,77 @@ export class CrackView {
         }
     }
 
-    /** Shows (or hides) a square's badge for its piece's current hits. */
-    private placeBadge(key: number): void {
-        const slot = this.slots[key];
-        const { badge, owner, tier, toughness, cracks } = slot;
-        const show = !!owner && !!tier && cracks > 0;
-        badge.visible = show;
-        if (!show) return;
-        const id = `${owner}|${toughness}|${cracks}`;
-        let map = this.badges.get(id);
-        if (!map) {
-            map = badgeTexture(SIDE_FILL[owner!], toughness, cracks);
-            this.badges.set(id, map);
-        }
-        if (badge.material.map !== map) {
-            badge.material.map = map;
-            badge.material.needsUpdate = true;
-        }
-        badge.position.set(cellX(key % 4), BADGE_Y[tier!], cellZ(Math.floor(key / 4)));
-        badge.userData['aspect'] = (map.userData as { aspect: number }).aspect;
-    }
-
     tick(dt: number, reducedMotion: boolean): void {
         if (!reducedMotion) this.time += dt;
-        this.slots.forEach((slot, k) => {
-            slot.flash = Math.max(0, slot.flash - dt * 1.8);
-            if (slot.badge.visible) {
-                const pop = reducedMotion ? 1 : 1 + 0.3 * slot.flash;
-                const h = BADGE_HEIGHT * pop;
-                slot.badge.scale.set(h * (slot.badge.userData['aspect'] ?? 2), h, 1);
+        for (const slot of this.slots) {
+            // Fade toward cracked or whole; a heal fizzles out quickly, a crack bursts on.
+            const goal = slot.cracked ? 1 : 0;
+            slot.shown += (goal - slot.shown) * Math.min(1, dt * (slot.cracked ? 6 : 9));
+            slot.spike = Math.max(0, slot.spike - dt * 1.6);
+            const on = slot.shown > 0.01 && !!slot.tier;
+            slot.group.visible = on;
+            if (!on) continue;
+            const glitch = reducedMotion ? 0 : 0.55 + 2.2 * slot.spike;
+            const opacity = slot.shown * (0.5 + 0.4 * slot.spike);
+            const n = slot.noise.material.uniforms;
+            n['uTime'].value = this.time;
+            n['uGlitch'].value = reducedMotion ? 0.3 : glitch;
+            n['uOpacity'].value = slot.shown * (0.7 + 0.3 * slot.spike);
+            for (const line of [slot.red, slot.cyan]) {
+                const u = line.material.uniforms;
+                u['uTime'].value = this.time;
+                u['uGlitch'].value = glitch;
+                u['uOpacity'].value = opacity;
             }
-            const on = slot.cracks > 0;
-            slot.fracture.visible = on;
-            if (!on) return;
-            slot.grow = reducedMotion ? 1 : Math.min(1, slot.grow + dt * 3.5);
-            // A faint flicker, as if energy leaks through the cracks; a new hit flashes.
-            const flicker = reducedMotion ? 0 : 0.12 * Math.sin(this.time * 7.3 + k * 1.7) * Math.sin(this.time * 2.9 + k);
-            const near = slot.cracks / Math.max(1, slot.toughness - 1);
-            slot.fracture.material.opacity = Math.min(1, 0.55 + 0.25 * near + flicker + slot.flash * 0.6);
-            const s = 0.55 + 0.45 * easeOut(slot.grow) + slot.flash * 0.05;
-            slot.fracture.scale.set(s, 1, s);
-        });
+            // The two channels pull apart, more on a fresh hit; they wobble in stepped time.
+            const step = Math.floor(this.time * 9 + slot.seed);
+            const split = (reducedMotion ? SPLIT_REST : SPLIT_REST + (SPLIT_HIT - SPLIT_REST) * slot.spike) * (0.6 + 0.8 * hash(step));
+            const wrap = WRAP[slot.tier!];
+            slot.red.position.set(-split, wrap.y, split * 0.4);
+            slot.cyan.position.set(split, wrap.y, -split * 0.4);
+            // Pixel shards snap to new places around the piece, a few times a second.
+            const shards = slot.shards;
+            shards.material.opacity = opacity;
+            for (let i = 0; i < SHARDS; i++) {
+                const t = Math.floor(this.time * (reducedMotion ? 0 : 5 + i * 0.7) + i * 13.7 + slot.seed);
+                const angle = hash(t * 1.3 + i) * Math.PI * 2;
+                const reach = wrap.r * (0.85 + 0.45 * hash(t * 2.1 + i));
+                const lift = (hash(t * 3.7 + i) - 0.5) * 2 * wrap.h;
+                this.dummy.position.set(Math.cos(angle) * reach, wrap.y + lift, Math.sin(angle) * reach);
+                this.dummy.scale.setScalar(0.6 + 1.6 * hash(t * 5.3 + i) * (1 + slot.spike));
+                this.dummy.updateMatrix();
+                shards.setMatrixAt(i, this.dummy.matrix);
+            }
+            shards.instanceMatrix.needsUpdate = true;
+        }
     }
 
     dispose(): void {
-        this.geometry.dispose();
+        for (const g of this.lattices) g.dispose();
+        this.noisePlane.dispose();
+        this.shardGeometry.dispose();
         for (const slot of this.slots) {
-            slot.fracture.material.dispose();
-            slot.badge.material.dispose();
+            slot.red.material.dispose();
+            slot.cyan.material.dispose();
+            slot.noise.material.dispose();
+            slot.shards.material.dispose();
+            slot.shards.dispose();
         }
-        for (const set of this.fractures) for (const t of set) t.dispose();
-        for (const t of this.badges.values()) t.dispose();
-        this.badges.clear();
+    }
+
+    /** Sizes both channels' lattices to wrap a piece of `tier`. */
+    private wrap(slot: Slot, tier: Axis.Tier): void {
+        const { y, r, h } = WRAP[tier];
+        for (const line of [slot.red, slot.cyan]) {
+            line.scale.set(r, h, r);
+            line.position.y = y;
+        }
+        slot.noise.position.set(0, y, 0);
+        slot.noise.material.uniforms['uSize'].value.set(r * 2.1, Math.max(h * 2.3, r * 1.3));
     }
 }
 
-const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
-
-/** A seeded random for the fracture drawings, so each variant looks the same every time. */
-function seeded(seed: number): () => number {
-    let a = seed * 2654435761;
-    return () => {
-        a = (a + 0x6d2b79f5) | 0;
-        let t = a;
-        t = Math.imul(t ^ (t >>> 15), t | 1);
-        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-/**
- * Lightning fractures for a square: `level` bolts (one per hit) running from
- * near the middle, under the piece, out toward the edges, each jagged and
- * forked, drawn white with a glow (the material tints them).
- */
-function fractureTexture(variant: number, level: number): THREE.CanvasTexture {
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const ctx = c.getContext('2d')!;
-    const random = seeded(17 + variant * 31);
-    const mid = size / 2;
-    // The bolts' directions: spread round the square, the second set between the first.
-    const bolts: number[] = [];
-    const base = random() * Math.PI * 2;
-    for (let i = 0; i < 2; i++) bolts.push(base + i * Math.PI + (random() - 0.5) * 0.6);
-    for (let i = 0; i < 2; i++) bolts.push(base + Math.PI / 2 + i * Math.PI + (random() - 0.5) * 0.6);
-    const drawn = bolts.slice(0, level * 2);
-    const path = (angle: number, from: number, length: number, jag: number): [number, number][] => {
-        const points: [number, number][] = [];
-        const steps = 6;
-        for (let s = 0; s <= steps; s++) {
-            const r = from + (length * s) / steps;
-            const a = angle + (s === 0 ? 0 : (random() - 0.5) * jag);
-            points.push([mid + Math.cos(a) * r, mid + Math.sin(a) * r]);
-        }
-        return points;
-    };
-    const stroke = (points: [number, number][], width: number) => {
-        ctx.beginPath();
-        points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.lineWidth = width;
-        ctx.stroke();
-    };
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const angle of drawn) {
-        const main = path(angle, size * 0.2, size * 0.28, 0.55);
-        const forkAt = main[3];
-        const fork = path(angle + (random() < 0.5 ? -1 : 1) * (0.5 + random() * 0.4), 0, size * 0.14, 0.7).map(([x, y]) => [x - mid + forkAt[0], y - mid + forkAt[1]] as [number, number]);
-        // A wide soft glow, then the bright core.
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-        ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
-        ctx.shadowBlur = 14;
-        stroke(main, 14);
-        stroke(fork, 9);
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = '#ffffff';
-        stroke(main, 5);
-        stroke(fork, 3.5);
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-}
-
-/** A lightning bolt in a box of `size` at (x, y). */
-function bolt(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
-    const points: [number, number][] = [
-        [0.6, 0.04],
-        [0.22, 0.56],
-        [0.46, 0.56],
-        [0.36, 0.96],
-        [0.8, 0.4],
-        [0.55, 0.4],
-        [0.7, 0.04],
-    ];
-    ctx.beginPath();
-    points.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * size, y + py * size) : ctx.moveTo(x + px * size, y + py * size)));
-    ctx.closePath();
-}
-
-/**
- * A piece's health badge: a dark pill with one segment for each hit its tier
- * takes (`toughness`). Cracked segments come first, dark with a white-hot
- * bolt; whole ones are filled in the owner's color (`fill`).
- */
-function badgeTexture(fill: string, toughness: number, cracks: number): THREE.CanvasTexture {
-    const k = 2;
-    const seg = 30 * k;
-    const gap = 6 * k;
-    const pad = 7 * k;
-    const w = pad * 2 + toughness * seg + (toughness - 1) * gap;
-    const h = seg + pad * 2;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d')!;
-    const round = (x: number, y: number, rw: number, rh: number, r: number) => {
-        ctx.beginPath();
-        ctx.roundRect(x, y, rw, rh, r);
-    };
-    round(k, k, w - 2 * k, h - 2 * k, h / 2 - k);
-    ctx.fillStyle = 'rgba(6, 8, 16, 0.9)';
-    ctx.fill();
-    ctx.lineWidth = 2.5 * k;
-    ctx.strokeStyle = fill;
-    ctx.globalAlpha = 0.85;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    for (let i = 0; i < toughness; i++) {
-        const x = pad + i * (seg + gap);
-        const y = pad;
-        round(x, y, seg, seg, 7 * k);
-        if (i < cracks) {
-            ctx.fillStyle = '#3a130d';
-            ctx.fill();
-            ctx.lineWidth = 2 * k;
-            ctx.strokeStyle = '#ff7a5c';
-            ctx.stroke();
-            ctx.shadowColor = 'rgba(255, 241, 207, 0.9)';
-            ctx.shadowBlur = 6 * k;
-            ctx.fillStyle = '#fff1cf';
-            bolt(ctx, x + seg * 0.1, y + seg * 0.08, seg * 0.84);
-            ctx.fill();
-            ctx.shadowBlur = 0;
-        } else {
-            ctx.fillStyle = fill;
-            ctx.fill();
-        }
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.userData = { aspect: w / h };
-    return t;
-}
+const hash = (n: number): number => {
+    const x = Math.sin(n * 12.9898) * 43758.5453;
+    return x - Math.floor(x);
+};
