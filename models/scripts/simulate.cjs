@@ -1,6 +1,6 @@
 // Bot-versus-bot games under each rule set, with the numbers the rulebooks report.
 // Usage (after `npm run build` in models):
-//   node models/scripts/simulate.cjs [games per row] [--rows all|nuke|pulse|tiers] [--json out.json]
+//   node models/scripts/simulate.cjs [games per row] [--rows all|rules] [--json out.json]
 const { Axis } = require('../dist');
 
 const args = process.argv.slice(2);
@@ -11,52 +11,23 @@ const only = flag('--rows') ?? 'all';
 
 const draft = Axis.CURRENT_DRAFT;
 const current = Axis.PRESETS[draft];
-/** The Nuke study (before the rebalance): each way of paying for a Nuke on the current draft, with its cracks said outright, strict doubles and no Atom Pulse. */
-const study = { ...current, nukeWild: false, atomPulse: false };
-const NUKE_ROWS = [
-	['Nuke A · doubles', { ...study, nukeDice: 'doubles', nukeCracks: true }],
-	['Nuke B · flexible', { ...study, nukeDice: 'flexible', nukeCracks: true }],
-	['Nuke C · single', { ...study, nukeDice: 'single', nukeCracks: true }],
-	['Nuke D · enhanced', { ...study, nukeDice: 'enhanced', nukeCracks: true }],
-	['Nuke E · no cracks', { ...study, nukeDice: 'doubles', nukeCracks: false }],
-	['Nuke C + E · single, no cracks', { ...study, nukeDice: 'single', nukeCracks: false }],
-	['Nuke D + E · enhanced, no cracks', { ...study, nukeDice: 'enhanced', nukeCracks: false }],
-	['Nuke C + E, no Shift', { ...study, nukeDice: 'single', nukeCracks: false, shift: false }],
-];
-/** The rebalance: a Nuke takes a pair of its element (a Wild standing in), and one die Pulses an Atom; against the one-die Nuke it replaced. */
-const PULSE_ROWS = [
-	[`${draft} (pair Nuke, Atom Pulse)`, current],
-	[`${draft} pair Nuke, no Atom Pulse`, { ...current, atomPulse: false }],
-	[`${draft} one-die Nuke, no Atom Pulse (before)`, { ...current, nukeDice: 'single', nukeWild: false, atomPulse: false }],
-	[`${draft} one-die Nuke and Atom Pulse`, { ...current, nukeDice: 'single', nukeWild: false }],
-];
-/** Four Tiers against v3.12, and each of its pulse rules undone. */
-const TIER_ROWS = [
-	[`${draft} (Four Tiers)`, current],
+/** The current draft, and each of its rules changed on its own. */
+const RULE_ROWS = [
+	[draft, current],
 	[`${draft} + rays lift lower tiers only`, { ...current, plusReach: 'lower' }],
-	[`${draft} one-die Nuke`, { ...current, nukeDice: 'single', nukeWild: false }],
-	[`${draft} cycle limit 20`, { ...current, cycleCap: 20 }],
 	[`${draft} × rays reach any tier`, { ...current, pulseReach: 'any' }],
-	[`${draft} three tiers, no cracks`, { ...current, tiers: 3 }],
-	['v3.12', Axis.PRESETS['v3.12']],
+	[`${draft} three tiers`, { ...current, tiers: 3 }],
+	[`${draft} cycle limit 20`, { ...current, cycleCap: 20 }],
+	[`${draft} no wrapping`, { ...current, wrapPulses: false }],
 ];
 const ROWS =
-	only === 'tiers'
-		? TIER_ROWS
-		: only === 'nuke'
-		? NUKE_ROWS
-		: only === 'pulse'
-		? PULSE_ROWS
+	only === 'rules'
+		? RULE_ROWS
 		: [
-				['v3.10', Axis.PRESETS['v3.10']],
-				['v3.11', Axis.PRESETS['v3.11']],
-				['v3.12', Axis.PRESETS['v3.12']],
 				...Object.entries(Axis.VARIANTS).map(([name, change]) => [`${draft} ${name}`, { ...current, ...change }]),
 				[`${draft} Force to win 8`, { ...current, forceTarget: 8 }],
 				[`${draft} Force to win 10`, { ...current, forceTarget: 10 }],
-				[`${draft} no Shift`, { ...current, shift: false }],
-				...PULSE_ROWS,
-				...NUKE_ROWS,
+				...RULE_ROWS.slice(1),
 			];
 
 /** A seeded random in [0, 1). */
@@ -71,7 +42,7 @@ function mulberry32(a) {
 }
 
 const sign = side => (side === 'light' ? 1 : -1);
-const LABEL = { 'cast-rune': 'Cast', 'cast-gem': 'Gem Cast', evolve: 'Evolve', attack: 'Attack', warp: 'Warp', nuke: 'another Nuke', pulse: 'Pulse', shift: 'Shift', pull: 'Pull' };
+const LABEL = { 'cast-rune': 'Cast', 'cast-gem': 'Spar Cast', evolve: 'Evolve', attack: 'Attack', warp: 'Warp', nuke: 'another Nuke', pull: 'Pull' };
 
 function playOne(seed, options, t) {
 	const rng = mulberry32(seed * 7919 + 13);
@@ -92,7 +63,7 @@ function playOne(seed, options, t) {
 			if (nukes.length) t.nukeChances++;
 			// A strong chance: a Nuke worth +3 or more.
 			if (nukes.some(a => Axis.nukeForceOf(s, me, a.target) >= 3)) t.strongChances++;
-			if (legal.some(a => a.type === 'shift')) t.shiftChances++;
+			if (legal.some(a => a.type === 'warp')) t.warpChances++;
 		}
 		const pick = Axis.chooseBotAction(s, rng);
 		if (s.phase === 'draft' && pick.type === 'draft') {
@@ -112,7 +83,7 @@ function playOne(seed, options, t) {
 			if (next.phase === 'game-over' && next.winner === me && next.winReason === 'forcebreak') t.finishers++;
 			else t.midgame++;
 		}
-		if (pick.type === 'shift' && next.phase === 'game-over' && next.winReason === 'atommate') t.shiftMates++;
+		if (pick.type === 'warp' && next.phase === 'game-over' && next.winReason === 'atommate') t.warpMates++;
 		s = next;
 		events.push(...s.lastEvents);
 		for (const side of ['light', 'dark']) m.worstForce[side] = Math.min(m.worstForce[side], s.force * sign(side));
@@ -123,12 +94,12 @@ function playOne(seed, options, t) {
 function tally(name, options) {
 	const t = {
 		rules: name, games: GAMES, light: 0, dark: 0, draw: 0, forcebreak: 0, atommate: 0, atoms: 0, cycles: 0,
-		pulls: 0, pullForce: 0, maxPull: 0, blockedPulls: 0, forceByPull: 0, forceByWarp: 0, forceByNuke: 0, forceByCombat: 0,
+		pulls: 0, pullForce: 0, maxPull: 0, blockedPulls: 0, forceByPull: 0, forceByNuke: 0, forceByCombat: 0,
 		dieAttacks: 0, pulseCracks: 0, pulseBreaks: 0, dieCracks: 0, dieBreaks: 0, heals: 0, evolvesByDie: 0, evolvesByRay: 0,
 		atomsMade: 0, atomsDowngraded: 0, runesLost: 0, multiPulses: 0, largestPulse: 0, conducted: 0, passes: 0, warps: 0,
 		comebacks: 0, firstLeadWins: 0, atomsAtEnd: 0,
 		nukes: 0, nukeForce: 0, maxNuke: 0, nukeChances: 0, nukeDenials: 0, finishers: 0, midgame: 0,
-		rejected: 0, rejectGap: 0, rejections: {}, atomPulses: 0, coresMade: 0, shifts: 0, shiftMates: 0, shiftsAcross: 0, strongChances: 0, strongNukes: 0, shiftChances: 0,
+		rejected: 0, rejectGap: 0, rejections: {}, coresMade: 0, warpMates: 0, warpsAcross: 0, strongChances: 0, strongNukes: 0, warpChances: 0,
 	};
 	for (let seed = 0; seed < GAMES; seed++) {
 		const { s, events, m } = playOne(seed, options, t);
@@ -169,19 +140,16 @@ function tally(name, options) {
 					t.nukeForce += p.force;
 					t.maxNuke = Math.max(t.maxNuke, p.force);
 					break;
-				case 'Piece Shifted':
+				case 'Atom Warped':
 					closePulse();
-					t.shifts++;
-					if (elementAt(p.from) !== elementAt(p.to)) t.shiftsAcross++;
+					t.warps++;
+					if (elementAt(p.from) !== elementAt(p.to)) t.warpsAcross++;
 					break;
 				case 'Die Used':
 				case 'Piece Cast':
-				case 'Piece Warped':
 				case 'Die Drafted':
 					closePulse();
 					if (e.type === 'Die Used' && p.use === 'attack') t.dieAttacks++;
-					if (e.type === 'Die Used' && p.use === 'pulse') t.atomPulses++;
-					if (e.type === 'Piece Warped') t.warps++;
 					break;
 				case 'Piece Cracked':
 					if (p.cause === 'pulse') { t.pulseCracks++; if (pulse) pulse.enemy++; } else t.dieCracks++;
@@ -205,7 +173,6 @@ function tally(name, options) {
 				case 'Force Moved': {
 					const steps = Math.abs(p.to - p.from);
 					if (p.cause === 'pull') t.forceByPull += steps;
-					else if (p.cause === 'warp') t.forceByWarp += steps;
 					else if (p.cause === 'nuke') t.forceByNuke += steps;
 					else t.forceByCombat += steps;
 					break;
@@ -238,7 +205,7 @@ table(
 	results.map(t => [t.rules, t.light, t.dark, t.draw, pct(t.forcebreak, t.games), pct(t.atommate, t.games), pct(t.atoms, t.games), per(t.cycles, t.games), pct(t.firstLeadWins, t.games), pct(t.comebacks, t.games)])
 );
 table(
-	['Rules', 'Nuke chances (+3 or more)', 'Nukes (+3 or more)', 'Taken (of +3 chances)', 'Avg Nuke', 'Max', 'Finishers / midgame', 'Denied in draft (+3)', 'Instead of a Nuke (share, avg preference)', 'Shift chances', 'Shifts (across elements)', 'Shift Atommates'],
+	['Rules', 'Nuke chances (+3 or more)', 'Nukes (+3 or more)', 'Taken (of +3 chances)', 'Avg Nuke', 'Max', 'Finishers / midgame', 'Denied in draft (+3)', 'Instead of a Nuke (share, avg preference)', 'Warp chances', 'Warps (across elements)', 'Warp Atommates'],
 	results.map(t => {
 		const reasons = Object.entries(t.rejections)
 			.sort((a, b) => b[1] - a[1])
@@ -255,15 +222,15 @@ table(
 			`${t.finishers} / ${t.midgame}`,
 			per2(t.nukeDenials, t.games),
 			t.rejected ? `${reasons} (+${(t.rejectGap / t.rejected).toFixed(1)})` : '–',
-			per(t.shiftChances, t.games),
-			`${per2(t.shifts, t.games)} (${per2(t.shiftsAcross, t.games)})`,
-			t.shiftMates,
+			per(t.warpChances, t.games),
+			`${per2(t.warps, t.games)} (${per2(t.warpsAcross, t.games)})`,
+			t.warpMates,
 		];
 	})
 );
 table(
-	['Rules', 'Atom Pulses', 'Pulls', 'Avg Pull', 'Blocked Pulls', 'Force: Pull / Warp / Nuke / combat', 'Warps', 'Passes'],
-	results.map(t => [t.rules, per(t.atomPulses, t.games), per(t.pulls, t.games), t.pulls ? (t.pullForce / t.pulls).toFixed(2) : '–', per(t.blockedPulls, t.games), `${per(t.forceByPull, t.games)} / ${per(t.forceByWarp, t.games)} / ${per(t.forceByNuke, t.games)} / ${per(t.forceByCombat, t.games)}`, per(t.warps, t.games), per(t.passes, t.games)])
+	['Rules', 'Pulls', 'Avg Pull', 'Blocked Pulls', 'Force: Pull / Nuke / combat', 'Passes'],
+	results.map(t => [t.rules, per(t.pulls, t.games), t.pulls ? (t.pullForce / t.pulls).toFixed(2) : '–', per(t.blockedPulls, t.games), `${per(t.forceByPull, t.games)} / ${per(t.forceByNuke, t.games)} / ${per(t.forceByCombat, t.games)}`, per(t.passes, t.games)])
 );
 table(
 	['Rules', 'Die attacks', 'Cracks (die / pulse)', 'Breaks (die / pulse)', 'Heals', 'Evolves (die / ray)', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target pulses', 'Largest pulse', 'Rays conducted', 'Atoms at end'],

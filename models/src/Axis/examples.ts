@@ -26,13 +26,13 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'evolve', title: 'Evolve' },
 	{ id: 'attack', title: 'Attack and cracks' },
 	{ id: 'pulse', title: 'Pulses' },
-	{ id: 'nuke', title: 'Nuke' },
+	{ id: 'nuke', title: 'Warp and Nuke' },
 	{ id: 'pull', title: 'Pull' },
 	{ id: 'win', title: 'Winning' },
 ];
 
 /** The move an example makes: a die (or both, for a Gem or a Nuke) on a square, or a Pull (with both dice when `both`). */
-export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp' | 'nuke' | 'pulse'; on: Square } | { type: 'pull'; both?: boolean };
+export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'nuke'; on: Square } | { type: 'warp'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
 
 export interface RuleExample {
 	id: string;
@@ -110,13 +110,13 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 	return s;
 }
 
-/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Gem, a Nuke). */
+/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Spar Cast, a Nuke). */
 export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
 	if (move.type === 'pull') return { type: 'pull', dieIds: move.both ? [0, 1] : [0] };
 	const target = squareOf(move.on);
-	if (move.type === 'cast-gem') return { type: move.type, dieIds: [0, 1], target };
-	if (move.type === 'nuke') return { type: move.type, dieIds: example.dice.length === 2 ? [0, 1] : [0], target };
+	if (move.type === 'warp') return { type: 'warp', dieId: 0, target, to: squareOf(move.to) };
+	if (move.type === 'cast-gem' || move.type === 'nuke') return { type: move.type, dieIds: [0, 1], target };
 	return { type: move.type, dieId: 0, target };
 }
 
@@ -382,23 +382,33 @@ export const RULE_EXAMPLES: RuleExample[] = [
 
 	// ─── Nuke ───────────────────────────────────────────────────────────────
 	{
-		id: 'atom-pulse',
+		id: 'warp',
 		topic: 'nuke',
-		rule: 'One die of its element, or a Wild, Pulses your Atom: it fires its pulse, as an Evolve would, and stays.',
+		rule: 'One die of its element, or a Wild, Warps your Atom to an empty square beside it, and it waves where it lands.',
 		pieces: [
 			['C3', 'light', 'atom'],
-			['B3', 'light', 'rune'],
-			['D2', 'dark', 'rune'],
+			['D4', 'light', 'rune'],
+			['C2', 'dark', 'gem'],
 		],
 		dice: ['water'],
-		move: { type: 'pulse', on: 'C3' },
+		move: { type: 'warp', on: 'C3', to: 'D3' },
 		after: {
 			pieces: [
-				['C3', 'light', 'atom'],
-				['B3', 'light', 'gem'],
+				['D3', 'light', 'atom'],
+				['D4', 'light', 'gem'],
+				['C2', 'dark', 'rune'],
 			],
 			force: 1,
 		},
+	},
+	{
+		id: 'warp-wrap',
+		topic: 'nuke',
+		rule: "An Atom Warps round the board's edges: off one side, it comes in on the other.",
+		pieces: [['D3', 'light', 'atom']],
+		dice: ['water'],
+		move: { type: 'warp', on: 'D3', to: 'A3' },
+		after: { pieces: [['A3', 'light', 'atom']] },
 	},
 	{
 		id: 'nuke-alone',

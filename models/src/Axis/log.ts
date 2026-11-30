@@ -54,9 +54,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(player, `${sideName(player)} ${DIE_USE_VERB[use]} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
-			case 'Piece Warped': {
-				const { player, face, position, tier } = e.payload;
-				line(player, `${sideName(player)} warps the ${TIER_NAME[tier]} at ${coordName(position)} with ${faceName(face)}.`, true);
+			case 'Atom Warped': {
+				const { player, face, from, to } = e.payload;
+				line(player, `${sideName(player)} warps the Atom from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Atom Nuked': {
@@ -68,12 +68,6 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			case 'Energy Drained':
 				effect(`Drained ${coordName(e.payload.position)}`);
 				break;
-			case 'Piece Shifted': {
-				const { player, faces, from, to, tier, swapped } = e.payload;
-				const swap = swapped ? `, swapping with the ${TIER_NAME[swapped]} there` : '';
-				line(player, `${sideName(player)} shifts the ${TIER_NAME[tier]} from ${coordName(from)} to ${coordName(to)}${swap} with ${faces.map(faceName).join(' and ')}.`, true);
-				break;
-			}
 			case 'Dice Pulled': {
 				const { player, faces, force, element } = e.payload;
 				// A Wild's Pull names the element it counted.
@@ -120,7 +114,6 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 export const DIE_USE_VERB: Record<DieUse, string> = {
 	evolve: 'evolves',
 	attack: 'attacks',
-	pulse: 'pulses the Atom on',
 };
 
 /** Each tier's name as players read it: the second tier is the Spar (the Gem before v3.13). */

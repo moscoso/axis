@@ -77,10 +77,14 @@ export function applyEvent(s: State, e: GameEvent): void {
 				s.lost[e.payload.owner]++;
 			}
 			return;
-		case 'Piece Warped':
+		case 'Atom Warped': {
+			// The Atom moves to the empty square beside it.
 			die(s, e.payload.dieId).used = true;
-			s.board[e.payload.position.row][e.payload.position.col].piece = null;
+			const { from, to } = e.payload;
+			s.board[to.row][to.col].piece = s.board[from.row][from.col].piece;
+			s.board[from.row][from.col].piece = null;
 			return;
+		}
 		case 'Atom Nuked':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].piece = null;
@@ -88,15 +92,6 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Energy Drained':
 			if (e.payload.cracked) piece(s, e.payload.position).cracked = true;
 			return;
-		case 'Piece Shifted': {
-			// The piece moves beside it; one of the mover's there (a swap) comes the other way.
-			for (const id of e.payload.dieIds) die(s, id).used = true;
-			const { from, to } = e.payload;
-			const moving = s.board[from.row][from.col].piece;
-			s.board[from.row][from.col].piece = s.board[to.row][to.col].piece;
-			s.board[to.row][to.col].piece = moving;
-			return;
-		}
 		case 'Force Moved':
 			s.force = e.payload.to;
 			return;

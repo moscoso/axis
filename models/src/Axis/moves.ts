@@ -41,7 +41,7 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options,
  */
 
 /** An action that uses dice on the board. */
-export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp' | 'nuke' | 'pulse' | 'shift' }>;
+export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp' | 'nuke' }>;
 
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
 	{ row: -1, col: 0 },
@@ -118,10 +118,10 @@ const castFits = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolea
 
 /**
  * What `player` using a die showing `face` on `cell`'s piece would do: Evolve
- * their own healthy Rune or Gem, or Attack any enemy piece. Null when the die
- * can't be used that way there: the wrong element, an empty square, their own
- * Atom (the top tier; it can Warp, see `canWarp`), or their own cracked piece
- * (only a + ray heals it).
+ * their own healthy piece below an Atom, or Attack any enemy piece. Null when
+ * the die can't be used that way there: the wrong element, an empty square,
+ * their own Atom (the top tier; it can Warp, see `warpDestinations`), or
+ * their own cracked piece (only a + ray heals it).
  */
 export function dieUse(player: PlayerSide, face: Face, cell: Cell): DieUse | null {
 	if (!cell.piece || !matchesSquare(face, cell)) return null;
@@ -129,84 +129,14 @@ export function dieUse(player: PlayerSide, face: Face, cell: Cell): DieUse | nul
 	return cell.piece.tier === 'atom' || cell.piece.cracked ? null : 'evolve';
 }
 
-/** Whether `player` could Warp the piece on `cell` with a die that fits it: their own Atom (with `warpAnyTier`, any of their pieces), cracked or not. */
-export const canWarp = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
-	state.options.warpForce > 0 && cell.piece?.owner === player && (cell.piece.tier === 'atom' || state.options.warpAnyTier);
+/** Whether `player` could Warp or Nuke the piece on `cell`: their own healthy Atom. */
+export const ownAtom = (player: PlayerSide, cell: Cell): boolean => hasAtomOf(cell, player) && !cell.piece!.cracked;
 
-/** How far Warping a piece of `tier` pulls the Force: an Atom `warpForce`; with `warpAnyTier` a Gem 2 and a Rune 1. */
-export const warpForceOf = (options: Pick<Options, 'warpForce'>, tier: Tier): number => (tier === 'atom' ? options.warpForce : RANK[tier]);
-
-/**
- * The element two dice Nuke on as doubles: two identical elemental dice,
- * Wilds never; with `nukeWild` a Wild stands in for one (two Wilds: any
- * element). Null when they aren't doubles.
- */
-export function nukeElement(options: Pick<Options, 'nukeWild'>, a: Face, b: Face): Element | 'any' | null {
-	if (options.nukeWild) return pairOf(a, b);
-	return isElement(a) && a === b ? a : null;
-}
-
-/** Whether dice showing `faces` (one or two) can Nuke an Atom on `cell`, by `nukeDice`. */
-export function nukeFits(options: Pick<Options, 'nukeDice' | 'nukeWild'>, faces: Face[], cell: Cell): boolean {
-	const doubles = () => {
-		const element = faces.length === 2 ? nukeElement(options, faces[0], faces[1]) : null;
-		return !!element && (element === 'any' || element === cell.element);
-	};
-	switch (options.nukeDice) {
-		case 'flexible':
-			return faces.length === 2 && faces.some(f => matchesSquare(f, cell));
-		case 'single':
-			return faces.length === 1 && matchesSquare(faces[0], cell);
-		case 'enhanced':
-			return faces.length === 1 ? matchesSquare(faces[0], cell) : doubles();
-		default:
-			return doubles();
-	}
-}
-
-/** Whether a Nuke with `dice` dice blasts: with `nukeBlast`, except an enhanced Nuke's one-die version. */
-export const nukeBlasts = (options: Pick<Options, 'nukeBlast' | 'nukeDice'>, dice: number): boolean =>
-	options.nukeBlast && (options.nukeDice !== 'enhanced' || dice === 2);
-
-/**
- * Whether dice showing `a` and `b` can Shift a piece on `cell`, by
- * `shiftDice`: an element and a Wild (a piece on that element), or two Wilds
- * (any piece); two Wilds only; or any pair (two of an element too).
- */
-export function shiftFits(options: Pick<Options, 'shiftDice'>, a: Face, b: Face, cell: Cell): boolean {
-	const wilds = (a === 'wild' ? 1 : 0) + (b === 'wild' ? 1 : 0);
-	if (wilds === 2) return true;
-	if (options.shiftDice === 'wilds') return false;
-	if (options.shiftDice === 'pair') return pairFits(pairOf(a, b), cell);
-	return wilds === 1 && (a === cell.element || b === cell.element);
-}
-
-/** Whether `player` could Shift the piece on `cell`: their own healthy piece, any tier, with Shift in the rules. */
-export const canShift = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
-	state.options.shift && cell.piece?.owner === player && !cell.piece.cracked;
-
-/** Where `player`'s piece on `from` can Shift to: an empty square beside it (with `shiftSwap`, or one of theirs to swap with). Never round the edges. */
-export function shiftDestinations(state: State, player: PlayerSide, from: Position): Position[] {
-	const out: Position[] = [];
-	for (const d of DIRECTIONS.slice(0, 4)) {
-		const p = { row: from.row + d.row, col: from.col + d.col };
-		if (!inBounds(p)) continue;
-		const there = state.board[p.row][p.col].piece;
-		if (!there || (state.options.shiftSwap && there.owner === player)) out.push(p);
-	}
-	return out;
-}
-
-/** Whether `player` could Nuke the piece on `cell`: their own healthy Atom, with the Nuke in the rules. */
-export const canNuke = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
-	state.options.nuke && hasAtomOf(cell, player) && !cell.piece!.cracked;
-
-/** Whether `player` could Pulse the piece on `cell` (with a die that fits it): their own healthy Atom, with `atomPulse`. */
-export const canPulse = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
-	state.options.atomPulse && hasAtomOf(cell, player) && !cell.piece!.cracked;
+/** Whether two dice showing `a` and `b` Nuke an Atom on `cell`: a pair of its element (two of it, it and a Wild, or two Wilds). */
+export const nukeFits = (a: Face, b: Face, cell: Cell): boolean => pairFits(pairOf(a, b), cell);
 
 /** The four squares beside `position`, round the edges with `wrapPulses` (fewer at an edge without). */
-function besideOf(state: Pick<State, 'options'>, position: Position): Position[] {
+export function besideOf(state: Pick<State, 'options'>, position: Position): Position[] {
 	const out: Position[] = [];
 	for (const d of DIRECTIONS.slice(0, 4)) {
 		const p = { row: position.row + d.row, col: position.col + d.col };
@@ -216,22 +146,24 @@ function besideOf(state: Pick<State, 'options'>, position: Position): Position[]
 	return out;
 }
 
+/** Where `player`'s Atom on `from` can Warp to: an empty square beside it, round the edges. */
+export const warpDestinations = (state: State, from: Position): Position[] =>
+	besideOf(state, from).filter(p => isEmptySquare(state.board[p.row][p.col]));
+
 /**
  * The pieces a Nuke on `position` draws energy from: `player`'s healthy
  * pieces beside it, any tier, round the edges with wrapping but never
- * through conduction. Cracked pieces give nothing. None for a flat Nuke.
+ * through conduction. Cracked pieces give nothing.
  */
 export function nukeDrain(state: State, player: PlayerSide, position: Position): Position[] {
-	if (state.options.nukeStrength === 'flat') return [];
 	return besideOf(state, position).filter(p => {
 		const piece = state.board[p.row][p.col].piece;
 		return !!piece && piece.owner === player && !piece.cracked;
 	});
 }
 
-/** The Force a Nuke on `position` gives `player`: 1, and 1 for each piece it drains (5 at most); or a flat `nukeForce`. */
-export const nukeForceOf = (state: State, player: PlayerSide, position: Position): number =>
-	state.options.nukeStrength === 'flat' ? state.options.nukeForce : 1 + nukeDrain(state, player, position).length;
+/** The Force a Nuke on `position` gives `player`: 1, and 1 for each piece it drains (5 at most). */
+export const nukeForceOf = (state: State, player: PlayerSide, position: Position): number => 1 + nukeDrain(state, player, position).length;
 
 /**
  * What a hit does to `piece`: a die's (`by` null) or a pulse's of tier `by`.
@@ -276,27 +208,15 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 		for (const cell of cells) {
 			const use = dieUse(player, die.face, cell);
 			if (use) out.push({ type: use, dieId: die.id, target: cell.position });
-			if (canWarp(state, player, cell) && matchesSquare(die.face, cell)) out.push({ type: 'warp', dieId: die.id, target: cell.position });
-			if (canPulse(state, player, cell) && matchesSquare(die.face, cell)) out.push({ type: 'pulse', dieId: die.id, target: cell.position });
-		}
-	}
-	if (state.options.nuke) {
-		// A Nuke with one die, then (holding two) with both, as `nukeDice` allows.
-		const sets: Die[][] = [...dice.map(d => [d]), ...(dice.length === 2 ? [dice] : [])];
-		for (const set of sets) {
-			const faces = set.map(d => d.face);
-			for (const cell of cells) {
-				if (canNuke(state, player, cell) && nukeFits(state.options, faces, cell)) {
-					out.push({ type: 'nuke', dieIds: set.map(d => d.id) as [number] | [number, number], target: cell.position });
-				}
+			if (ownAtom(player, cell) && matchesSquare(die.face, cell)) {
+				for (const to of warpDestinations(state, cell.position)) out.push({ type: 'warp', dieId: die.id, target: cell.position, to });
 			}
 		}
 	}
-	if (dice.length === 2 && state.options.shift) {
+	if (dice.length === 2) {
 		const dieIds: [number, number] = [dice[0].id, dice[1].id];
 		for (const cell of cells) {
-			if (!canShift(state, player, cell) || !shiftFits(state.options, dice[0].face, dice[1].face, cell)) continue;
-			for (const to of shiftDestinations(state, player, cell.position)) out.push({ type: 'shift', dieIds, target: cell.position, to });
+			if (ownAtom(player, cell) && nukeFits(dice[0].face, dice[1].face, cell)) out.push({ type: 'nuke', dieIds, target: cell.position });
 		}
 	}
 	if (dice.length === 2 && state.options.gemCast) {
@@ -350,56 +270,23 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 		}
 		case 'warp': {
 			const die = own(action.dieId);
-			if (state.options.warpForce <= 0) return 'There is no Warp in these rules.';
 			if (!die) return 'You do not hold that die.';
 			const cell = cellAt(state, action.target);
-			const what = state.options.warpAnyTier ? 'piece' : 'Atom';
-			if (!cell || !canWarp(state, player, cell)) return `Warp one of your own ${what}s.`;
-			return matchesSquare(die.face, cell) ? null : `A ${faceName(die.face)} die can only Warp ${what === 'Atom' ? 'an Atom' : 'a piece'} on a ${faceName(die.face)} square.`;
+			if (!cell || !ownAtom(player, cell)) return 'Warp one of your own Atoms.';
+			if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only Warp an Atom on a ${faceName(die.face)} square.`;
+			const to = action.to;
+			const ok = !!to && warpDestinations(state, cell.position).some(p => p.row === to.row && p.col === to.col);
+			return ok ? null : 'Warp it to an empty square beside it.';
 		}
 		case 'nuke': {
-			if (!state.options.nuke) return 'There is no Nuke in these rules.';
 			const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
-			const dice = ids.map(own);
-			if (!ids.length || ids.length > 2 || new Set(ids).size !== ids.length || dice.some(d => !d)) return 'You do not hold those dice.';
+			const [a, b] = ids.map(own);
+			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Nuke takes both of your dice.';
 			const cell = cellAt(state, action.target);
-			if (!cell || !canNuke(state, player, cell)) return 'Nuke one of your own healthy Atoms.';
-			if (nukeFits(state.options, dice.map(d => d!.face), cell)) return null;
-			switch (state.options.nukeDice) {
-				case 'flexible':
-					return dice.length === 2 ? `One of the dice must be ${faceName(cell.element)} or a Wild.` : 'A Nuke takes both of your dice.';
-				case 'single':
-					return dice.length === 1 ? `A Nuke takes a ${faceName(cell.element)} die or a Wild.` : 'A Nuke takes one die.';
-				default: {
-					if (dice.length === 1 && state.options.nukeDice === 'enhanced') return `A Nuke takes a ${faceName(cell.element)} die or a Wild.`;
-					const element = dice.length === 2 ? nukeElement(state.options, dice[0]!.face, dice[1]!.face) : null;
-					if (element) return `That Atom is not on a ${faceName(element as Element)} square.`;
-					return state.options.nukeWild ? 'A Nuke needs a pair: two of an element, one with a Wild, or two Wilds.' : 'A Nuke needs two dice of the same element (Wilds cannot stand in).';
-				}
-			}
-		}
-		case 'pulse': {
-			if (!state.options.atomPulse) return 'There is no Atom Pulse in these rules.';
-			const die = own(action.dieId);
-			if (!die) return 'You do not hold that die.';
-			const cell = cellAt(state, action.target);
-			if (!cell || !canPulse(state, player, cell)) return 'Pulse one of your own healthy Atoms.';
-			return matchesSquare(die.face, cell) ? null : `A ${faceName(die.face)} die can only Pulse an Atom on a ${faceName(die.face)} square.`;
-		}
-		case 'shift': {
-			if (!state.options.shift) return 'There is no Shift in these rules.';
-			const [a, b] = (Array.isArray(action.dieIds) ? action.dieIds : []).map(own);
-			if (!a || !b || a.id === b.id) return 'A Shift takes both of your dice.';
-			const cell = cellAt(state, action.target);
-			if (!cell || !canShift(state, player, cell)) return 'Shift one of your own healthy pieces.';
-			if (!shiftFits(state.options, a.face, b.face, cell)) {
-				if (state.options.shiftDice === 'wilds') return 'A Shift takes two Wilds.';
-				if (state.options.shiftDice === 'pair') return `A Shift takes a pair that fits ${faceName(cell.element)}: two of it, one with a Wild, or two Wilds.`;
-				return `A Shift takes a ${faceName(cell.element)} die and a Wild, or two Wilds.`;
-			}
-			const to = action.to;
-			const ok = !!to && shiftDestinations(state, player, cell.position).some(p => p.row === to.row && p.col === to.col);
-			return ok ? null : state.options.shiftSwap ? 'Shift it one square, onto an empty square or one of your pieces.' : 'Shift it one square, onto an empty square.';
+			if (!cell || !ownAtom(player, cell)) return 'Nuke one of your own Atoms.';
+			if (nukeFits(a.face, b.face, cell)) return null;
+			const pair = pairOf(a.face, b.face);
+			return pair ? `That Atom is not on a ${faceName(pair as Element)} square.` : 'A Nuke needs a pair: two of the Atom\'s element, one with a Wild, or two Wilds.';
 		}
 		default:
 			return 'That is not a move in these rules.';
@@ -450,13 +337,6 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			firePulse(s, player, position);
 			return;
 		}
-		case 'pulse': {
-			// One die on your healthy Atom: it fires its pulse, and stays as it is.
-			const die = dieById(s, action.dieId);
-			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'pulse', tier: 'atom' });
-			firePulse(s, player, position);
-			return;
-		}
 		case 'attack': {
 			// A die hits their piece. A direct Attack does not pulse.
 			const die = dieById(s, action.dieId);
@@ -466,11 +346,10 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			return;
 		}
 		case 'warp': {
-			// Your piece is sacrificed to pull the Force.
+			// Your Atom moves to an empty square beside it, then waves from there.
 			const die = dieById(s, action.dieId);
-			const { tier } = cell.piece!;
-			emit(s, 'Piece Warped', { player, dieId: die.id, face: die.face, element: cell.element, position, tier });
-			moveForce(s, player, warpForceOf(s.options, tier), position, 'warp');
+			emit(s, 'Atom Warped', { player, dieId: die.id, face: die.face, from: position, to: { ...action.to } });
+			firePulse(s, player, { ...action.to });
 			return;
 		}
 		case 'nuke': {
@@ -478,33 +357,15 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			const dice = action.dieIds.map(id => dieById(s, id));
 			const drained = nukeDrain(s, player, position);
 			const force = nukeForceOf(s, player, position);
-			const { conduction, nukeBlastConduction, nukeCracks } = s.options;
-			const blast = nukeBlasts(s.options, dice.length) ? tracePulse(s, player, position, { crossOnly: true, conduction: conduction && nukeBlastConduction }) : null;
+			const blast = tracePulse(s, player, position, { crossOnly: true });
 			emit(s, 'Atom Nuked', { player, dieIds: dice.map(d => d.id), faces: dice.map(d => d.face), element: cell.element, position, force });
 			for (const p of drained) {
-				emit(s, 'Energy Drained', { player, position: { ...p }, into: position, tier: cellAt(s, p)!.piece!.tier, cracked: nukeCracks });
+				emit(s, 'Energy Drained', { player, position: { ...p }, into: position, tier: cellAt(s, p)!.piece!.tier, cracked: false });
 			}
-			if (blast) {
-				// The Atom's × rays, as its pulse: what they break moves no Force (the Nuke's own Force is all it gives).
-				emit(s, 'Pulse Fired', { player, position, rays: blast.rays, tier: 'atom', blast: true });
-				for (const target of blast.hits.values()) hit(s, player, target.cell, 'atom', 'pulse', false);
-			}
+			// The Atom's × rays, as its wave: what they break moves no Force (the Nuke's own Force is all it gives).
+			emit(s, 'Pulse Fired', { player, position, rays: blast.rays, tier: 'atom', blast: true });
+			for (const target of blast.hits.values()) hit(s, player, target.cell, 'atom', 'pulse', false);
 			moveForce(s, player, force, position, 'nuke');
-			return;
-		}
-		case 'shift': {
-			// The piece slides one square (swapping with yours there, with shiftSwap). No pulse, no Force.
-			const [a, b] = action.dieIds.map(id => dieById(s, id));
-			const there = cellAt(s, action.to)!.piece;
-			emit(s, 'Piece Shifted', {
-				player,
-				dieIds: [a.id, b.id],
-				faces: [a.face, b.face],
-				from: position,
-				to: { ...action.to },
-				tier: cell.piece!.tier,
-				...(there ? { swapped: there.tier } : {}),
-			});
 			return;
 		}
 	}
@@ -688,7 +549,7 @@ export function pullDice(s: State, player: PlayerSide, dice: Die[]): void {
 }
 
 /** Moves the Force `steps` toward `player`, held at its ends. */
-function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'attack' | 'warp' | 'pull' | 'nuke'): void {
+function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'attack' | 'pull' | 'nuke'): void {
 	if (steps <= 0) return;
 	const limit = s.options.forceTarget;
 	const from = s.force;

@@ -26,10 +26,8 @@ export const MOVES = {
 	CastGem: { action: 'cast-gem', fields: ['dieIds', 'target'], dice: [2, 2] },
 	Evolve: { action: 'evolve', fields: ['dieId', 'target'] },
 	Attack: { action: 'attack', fields: ['dieId', 'target'] },
-	Warp: { action: 'warp', fields: ['dieId', 'target'] },
-	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [1, 2] },
-	Pulse: { action: 'pulse', fields: ['dieId', 'target'] },
-	Shift: { action: 'shift', fields: ['dieIds', 'target', 'to'], dice: [2, 2] },
+	Warp: { action: 'warp', fields: ['dieId', 'target', 'to'] },
+	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [2, 2] },
 	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 2] },
 } as const satisfies Record<string, MoveSpec>;
 

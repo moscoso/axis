@@ -1,8 +1,8 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { canNuke, diceActions, dieUse, hasAtomOf, LINES, nukeForceOf, pieceCount, territory } from './moves';
+import { diceActions, dieUse, hasAtomOf, LINES, nukeForceOf, ownAtom, pieceCount, territory } from './moves';
 import { applyAction, forceSign, heldDice, legalActions, opponent, playsFor, simulatePlay } from './rules';
-import { Action, Cell, Die, ELEMENTS, isElement, Options, State, Tier } from './types';
+import { Action, Cell, Die, ELEMENTS, isElement, State, Tier } from './types';
 
 const WIN = 1000;
 
@@ -35,21 +35,18 @@ export function evaluate(state: State, me: PlayerSide): number {
 		crackLoss(state, me) +
 		crackLoss(state, them) +
 		(state.options.pull === 'flat' ? 0 : dominion(state, me) - dominion(state, them)) +
-		(state.options.nuke ? nukeOutlook(state, me) - 1.2 * nukeOutlook(state, them) : 0)
+		nukeOutlook(state, me) -
+		1.2 * nukeOutlook(state, them)
 	);
 }
 
-/**
- * How often the dice for a Nuke come, by `nukeDice`: identical doubles of
- * the Atom's element are rare; one die of it (or a Wild) is common.
- */
-const NUKE_REACH: Record<Options['nukeDice'], number> = { doubles: 0.3, flexible: 0.7, single: 1, enhanced: 1 };
+/** How often the dice for a Nuke come: a pair of the Atom's element (a Wild standing in) is about one hand in six. */
+const NUKE_REACH = 0.5;
 
 /** The Force a Nuke would give `side` now on each of their healthy Atoms, strongest first. */
 function nukeForces(state: State, side: PlayerSide): number[] {
-	if (!state.options.nuke) return [];
 	const out: number[] = [];
-	for (const cell of state.board.flat()) if (canNuke(state, side, cell)) out.push(nukeForceOf(state, side, cell.position));
+	for (const cell of state.board.flat()) if (ownAtom(side, cell)) out.push(nukeForceOf(state, side, cell.position));
 	return out.sort((a, b) => b - a);
 }
 
@@ -66,9 +63,7 @@ function nukeOutlook(state: State, side: PlayerSide): number {
 	const [best, ...rest] = forces;
 	const toWin = state.options.forceTarget - state.force * forceSign(side);
 	const stored = 0.7 * best + 0.25 * rest.reduce((sum, f) => sum + (f - 1), 0);
-	// A pair of the element with a Wild standing in comes about four times as often as identical doubles.
-	const reach = state.options.nukeDice === 'doubles' && state.options.nukeWild ? 0.5 : NUKE_REACH[state.options.nukeDice];
-	return reach * (stored + (best >= toWin ? 6 : 0));
+	return NUKE_REACH * (stored + (best >= toWin ? 6 : 0));
 }
 
 /** What the next knock-down of a tier costs, in `evaluate`'s terms. */
@@ -180,15 +175,14 @@ function draftValue(state: State, me: PlayerSide, action: Action): number {
 	if (action.type !== 'draft') return 0;
 	const die = state.dice.find(d => d.id === action.dieId)!;
 	const pairs = heldDice(state, me).some(d => d.face === die.face && isElement(d.face));
-	const doubles = state.options.nuke ? nukeDraft(state, me, die) : 0;
+	const doubles = nukeDraft(state, me, die);
 	return bestUse(state, me, die) + 0.6 * bestUse(state, opponent(me), die) + (pairs ? 1 : 0) + doubles;
 }
 
 /**
- * A die that completes a two-dice Nuke (doubles, flexible, or an enhanced
- * Nuke's blast): for me, with a die I already hold; or, kept from the
- * opponent, with theirs (denial). Worth the Force past the Atom it costs,
- * and much more when it would win. One-die Nukes are in `bestUse` already.
+ * A die that completes a Nuke's pair: for me, with a die I already hold; or,
+ * kept from the opponent, with theirs (denial). Worth the Force past the
+ * Atom it costs, and much more when it would win.
  */
 function nukeDraft(state: State, me: PlayerSide, die: Die): number {
 	const gain = (side: PlayerSide): number => {
@@ -196,7 +190,7 @@ function nukeDraft(state: State, me: PlayerSide, die: Die): number {
 		if (!held) return 0;
 		let force = 0;
 		for (const a of diceActions(state, side, [held, { ...die, owner: side, used: false }])) {
-			if (a.type === 'nuke' && a.dieIds.length === 2) force = Math.max(force, nukeForceOf(state, side, a.target));
+			if (a.type === 'nuke') force = Math.max(force, nukeForceOf(state, side, a.target));
 		}
 		if (!force) return 0;
 		const toWin = state.options.forceTarget - state.force * forceSign(side);
@@ -205,13 +199,12 @@ function nukeDraft(state: State, me: PlayerSide, die: Die): number {
 	return gain(me) + 0.8 * gain(opponent(me));
 }
 
-/** Whether drafting `die` keeps from the opponent a two-dice Nuke worth `least` or more that they could make with a die they hold (for the simulations' counts). */
+/** Whether drafting `die` keeps from the opponent a Nuke worth `least` or more that they could make with a die they hold (for the simulations' counts). */
 export function deniesNuke(state: State, picker: PlayerSide, die: Die, least = 3): boolean {
-	if (!state.options.nuke) return false;
 	const them = opponent(picker);
 	const held = heldDice(state, them)[0];
 	if (!held) return false;
-	return diceActions(state, them, [held, { ...die, owner: them, used: false }]).some(a => a.type === 'nuke' && a.dieIds.length === 2 && nukeForceOf(state, them, a.target) >= least);
+	return diceActions(state, them, [held, { ...die, owner: them, used: false }]).some(a => a.type === 'nuke' && nukeForceOf(state, them, a.target) >= least);
 }
 
 /** The most `player` could gain by using `die` now. */

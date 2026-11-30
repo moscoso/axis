@@ -71,9 +71,12 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('rebuilds commands from their wire form', async () => {
-		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
+		let dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
+		// The deal is random, and a roll of four alike deals itself out (no pick to make): deal again until there is one.
+		for (let i = 0; i < 10 && dealer.gameState.phase !== 'draft'; i++) dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
 		const s = dealer.gameState;
-		const wire = JSON.parse(JSON.stringify({ name: 'Draft', params: { player: s.turn, dieId: 0 } }));
+		const die = s.dice.find(d => d.owner === null)!;
+		const wire = JSON.parse(JSON.stringify({ name: 'Draft', params: { player: s.turn, dieId: die.id } }));
 		const command = gameCommand(wire.name, wire.params);
 		expect(command).to.be.instanceOf(Draft);
 		expect(command.name).to.equal('Draft');
@@ -88,10 +91,8 @@ describe('AXIS on the Dealer', () => {
 			{ type: 'cast-gem', dieIds: [0, 2], target: at },
 			{ type: 'evolve', dieId: 1, target: at },
 			{ type: 'attack', dieId: 1, target: at },
-			{ type: 'warp', dieId: 1, target: at },
+			{ type: 'warp', dieId: 1, target: at, to: at },
 			{ type: 'nuke', dieIds: [0, 2], target: at },
-			{ type: 'pulse', dieId: 1, target: at },
-			{ type: 'shift', dieIds: [0, 2], target: at, to: at },
 			{ type: 'pull', dieIds: [3] },
 			{ type: 'pull', dieIds: [1, 3] },
 		];

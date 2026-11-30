@@ -59,14 +59,9 @@ describe('AXIS rule examples', () => {
 		expect(under('pull', { pull: 'population' }).holds).to.equal(false);
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		// A move the setup takes away is not legal at all.
-		expect(under('nuke-alone', { nuke: false }).after).to.equal(null);
-		expect(under('nuke-formation', { nukeStrength: 'flat' }).holds).to.equal(false);
-		expect(under('nuke-formation', { nukeCracks: true }).holds).to.equal(false);
-		expect(under('nuke-alone', { nukeDice: 'single' }).after).to.equal(null);
-		expect(under('nuke-alone', { nukeWild: false }).after).to.equal(null);
-		expect(under('atom-pulse', { atomPulse: false }).after).to.equal(null);
+		expect(under('warp-wrap', { wrapPulses: false }).after).to.equal(null);
+		expect(under('warp', { attackForce: 0 }).holds).to.equal(false);
 		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
-		expect(under('nuke-blast', { nukeBlast: false }).holds).to.equal(false);
 		expect(under('pulse-wrap', { wrapPulses: false }).holds).to.equal(false);
 		// Rules the setup leaves alone still hold.
 		expect(under('cast-rune', { conduction: false, attackForce: 2, warpForce: 0 }).holds).to.equal(true);

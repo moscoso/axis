@@ -131,7 +131,7 @@ export class Attack implements GameCommand<MoveCommandParams<'Attack'>> {
 	}
 }
 
-/** Sacrifices your Atom (or any piece, with that option) with one die to pull the Force. */
+/** Moves your Atom to an empty square beside it with one die of its element; it waves there. */
 export class Warp implements GameCommand<MoveCommandParams<'Warp'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Warp'>) {}
 
@@ -140,30 +140,12 @@ export class Warp implements GameCommand<MoveCommandParams<'Warp'>> {
 	}
 }
 
-/** Sacrifices your healthy Atom with one die or two: it drains the pieces beside it and blasts its diagonals, for Force. */
+/** Sacrifices your Atom with a pair of its element: Force from the pieces beside it, and a blast along its diagonals. */
 export class Nuke implements GameCommand<MoveCommandParams<'Nuke'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Nuke'>) {}
 
 	execute(): GameCommandResult {
 		return decide('Nuke', this.params);
-	}
-}
-
-/** Fires your healthy Atom's pulse with one die; the Atom stays. */
-export class Pulse implements GameCommand<MoveCommandParams<'Pulse'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Pulse'>) {}
-
-	execute(): GameCommandResult {
-		return decide('Pulse', this.params);
-	}
-}
-
-/** Moves your healthy piece one square beside it, with two dice. */
-export class Shift implements GameCommand<MoveCommandParams<'Shift'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Shift'>) {}
-
-	execute(): GameCommandResult {
-		return decide('Shift', this.params);
 	}
 }
 
@@ -179,7 +161,7 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Draft, CastRune, CastGem, Evolve, Attack, Warp, Nuke, Pulse, Shift, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Draft, CastRune, CastGem, Evolve, Attack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };
