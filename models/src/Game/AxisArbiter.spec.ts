@@ -26,6 +26,17 @@ async function seat<D extends AnyDealer>(dealer: D): Promise<D> {
 	return dealer;
 }
 
+/**
+ * A seated table whose game starts with a pick. The deal is random, and a roll
+ * of four alike (about one deal in 65) deals itself out with no pick to make:
+ * deal again until there is one.
+ */
+async function dealtWithPick() {
+	let dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
+	for (let i = 0; i < 10 && dealer.gameState.phase !== 'pick'; i++) dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
+	return dealer;
+}
+
 const act = (player: State['turn'], action: Action) => moveCommand(player, action);
 
 /** The position, without per-action fields the aggregate doesn't keep. */
@@ -33,7 +44,7 @@ const position = (s: State) => ({ ...s, lastEvents: [], lastEffects: [] });
 
 describe('AXIS on the Dealer', () => {
 	it('deals a game with sides from the seats once both are filled', async () => {
-		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
+		const dealer = await dealtWithPick();
 		const s = dealer.gameState;
 		expect(s.phase).to.equal('pick');
 		expect(s.players).to.deep.equal({ light: 'ana', dark: 'bo' });
@@ -71,9 +82,7 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('rebuilds commands from their wire form', async () => {
-		let dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
-		// The deal is random, and a roll of four alike deals itself out (no pick to make): deal again until there is one.
-		for (let i = 0; i < 10 && dealer.gameState.phase !== 'pick'; i++) dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
+		const dealer = await dealtWithPick();
 		const s = dealer.gameState;
 		const die = s.dice.find(d => d.owner === null)!;
 		const wire = JSON.parse(JSON.stringify({ name: 'Pick', params: { player: s.turn, dieId: die.id } }));
@@ -133,7 +142,9 @@ describe('AXIS on the Dealer', () => {
 			reason: dealer.gameState.winReason,
 		});
 
+		// A new deal, random again: a roll of four alike skips the pick, so restart until there is one.
 		dealer.restartGame();
+		for (let i = 0; i < 10 && dealer.gameState.phase !== 'pick'; i++) dealer.restartGame();
 		expect(dealer.gameState.phase).to.equal('pick');
 		expect(dealer.gameState.cycle).to.equal(1);
 	});
