@@ -230,7 +230,7 @@ export interface Options {
 }
 
 /** The cycle limit's range. Nothing else ends a game decided by Atoms since v3.11, so there is always one. */
-export const CYCLE_CAP = { min: 12, max: 99 } as const;
+export const CYCLE_CAP = { min: 12, max: 256 } as const;
 
 /**
  * The rules. `v3.16` is the current draft: Seed receives, Grow radiates.
