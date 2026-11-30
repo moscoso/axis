@@ -15,6 +15,8 @@
 >   rule set: v3.14's one-die move is its Seed (a Rune, which waves).
 > - A new variant, **F · Contested**, counts their pieces around a Seed
 >   against yours.
+> - Two more, **G · Warp** and **H · Warp, not theirs**, try a sixth move:
+>   one elemental die turns a square of another element to its own.
 >
 > v3.15 and v3.14 stay in the engine as rule sets to compare.
 
@@ -34,6 +36,7 @@
 | **VOID** | a Rune hacked is gone, out of the game |
 | **PULL** | draw the Force toward you |
 | **NUKE** | sacrifice a piece of yours for Force |
+| **WARP** | (variants G, H) a square turned to your die's element |
 | **PASS** | no move with your dice |
 
 The tiers are **Rune → Spar → Core → Atom**.
@@ -121,6 +124,24 @@ two Wilds), sacrifice any piece of yours. The Force moves toward you by its
 tier: a Rune 1, a Spar 2, a Core 3, an Atom 4. Its × rays blast their
 pieces on the diagonals, each a tier down; what they Hack gives no Force.
 
+## Warp (variants G and H)
+
+With **G · Warp**, one elemental die on a square of another element Warps
+it: the square takes the die's element, whatever stands on it (a piece
+keeps its tier and its side). A Wild matches every square, so it never
+Warps. With **H · Warp, not theirs**, a square their piece stands on can't
+be Warped; empty squares and yours can. A Warp sends no rays and moves no
+Force, and with variant C it is once a cycle like the rest.
+
+An element can then hold more than four squares, and fewer: a Pull counts
+your pieces on the die's element as the board now stands, and a die Seeds,
+Grows and Hacks on its element's squares wherever they are now. Pull
+exploits the balance; Warp reshapes it.
+
+On the board the squares a die can Warp are lit, and pointing at one names
+the change ("↻ Water → Fire"); when it is made, the die flies to the
+square, which twists into its new element, and that territory flares.
+
 ## The Force
 
 The Force moves by Pulls, Nukes and the board's **drift**: at the end of
@@ -139,10 +160,13 @@ The draft's playtest variants, each with one change: **A · Race** (as it
 is), **B · Readable** (rays stay on the board),
 **C · Controlled** (Seed, Grow, Hack and Pull once a cycle each),
 **D · Advantage** (a Pull counts your pieces less theirs), **E · Long**
-(Forcebreak at 9) and **F · Contested** (a Seed counts your pieces around
-it less theirs). The setup's **An empty square is Seeded** option switches
-between v3.16's Seed and v3.15's Grow on an empty square (`seed`), and
-**A Seed counts** between your pieces and yours less theirs (`seedCount`).
+(Forcebreak at 9), **F · Contested** (a Seed counts your pieces around it
+less theirs), **G · Warp** (a die turns a square of another element to its
+own) and **H · Warp, not theirs** (the same, never a square their piece
+stands on). The setup's **An empty square is Seeded** option switches
+between v3.16's Seed and v3.15's Grow on an empty square (`seed`), **A Seed
+counts** between your pieces and yours less theirs (`seedCount`), and
+**Warp a square** between off, any square and not theirs (`warpSquares`).
 
 ## The study
 
@@ -158,6 +182,8 @@ winner was 3 or more behind on the Force at some point.
 | v3.15 | 155–137 | 8 | 81% / 7% / 12% | 11.0 | 24% / 69% | 71% |
 | **v3.16 (this default)** | 155–127 | 18 | 68% / 4% / 28% | 13.2 | 5% / 39% | 66% |
 | F · Contested | 140–115 | 45 | 62% / 2% / 36% | 13.6 | 3% / 33% | 59% |
+| G · Warp | 165–116 | 19 | 68% / 5% / 27% | 13.2 | 3% / 42% | 67% |
+| H · Warp, not theirs | 147–120 | 33 | 70% / 3% / 27% | 13.2 | 2% / 42% | 62% |
 | B · Readable (rays and Seeds off the edges) | 107–121 | 72 | 43% / 0% / 57% | 14.4 | 3% / 20% | 43% |
 | C · Controlled | 158–135 | 7 | 66% / 20% / 13% | 11.8 | 13% / 60% | 71% |
 
@@ -168,6 +194,8 @@ What the Seeds made:
 | v3.15 | 7.9 (Grows on empty) | 100% / – / – / – | – | 5.5 |
 | **v3.16** | 7.9 | 49% / 27% / 19% / 4% | 1.47 | 7.4 |
 | F · Contested | 8.5 | 74% / 15% / 9% / 1% | 1.08 | 5.3 |
+| G · Warp | 7.1 | 45% / 33% / 18% / 3% | 1.51 | – |
+| H · Warp, not theirs | 7.1 | 43% / 32% / 21% / 4% | 1.59 | – |
 | B · Readable | 8.0 | 71% / 15% / 12% / 2% | 0.89 | 4.3 |
 | C · Controlled | 10.1 | 45% / 28% / 21% / 6% | 1.62 | 6.8 |
 
@@ -185,3 +213,8 @@ What the numbers say:
 - **Off the edges (B)** a Seed has fewer squares around it to draw on, and
   a quarter of games are draws.
 - **Once a cycle (C)** keeps the pace of v3.15 and raises Atommate to 20%.
+- **Warp (G, H)** comes about twice a game (2.0, 1.7) and leaves the game's
+  shape as it was. G widens Light's edge (59% of decided games, against
+  55%); H, which can't touch their squares, draws more (11%). The bots see
+  a Warp only for what it does to their next Pull, so it is one to judge at
+  the table.

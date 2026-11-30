@@ -11,16 +11,31 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Warp, a playtest option
+
+- **Warp** (`warpSquares`, variants **G · Warp** and **H · Warp, not
+  theirs**): one elemental die on a square of another element turns it to
+  the die's element, whatever stands there; a Wild always matches, so it
+  never Warps. H never Warps a square their piece stands on. No rays, no
+  Force; once a cycle with variant C. An element can then hold more or
+  fewer than four squares, which Pulls, Seeds, Grows and Hacks follow.
+- On the board the squares a die can Warp are lit with a "↻ Water → Fire"
+  chip; the square twists into its new element and its territory flares.
+  The move is `warp-square` (command WarpSquare, event Square Warped), apart
+  from v3.14's Warp, which moves an Atom.
+
 ### The side panel, and clicks
 
 - **The side panel no longer jumps.** Pointing at a move grew the panel
   past its slot, a scrollbar appeared, the row slid away and the preview
-  went, over and over. The panel now never scrolls, and its size doesn't
-  depend on what is pointed at.
-- **It is a billboard:** a tile for each move (its guide, and the squares
-  it reaches or a Pull's Force), the Force track with the hovered move's
-  change, the dice in the pick, and the last move as a picture. No words;
-  each move's line moved to a Moves section at the top of the Rules screen.
+  went, over and over. The panel now never scrolls (only a long list of
+  squares scrolls inside itself), and a hover never changes its size.
+- **Fewer words:** a row for each move (its guide, its name, and the
+  squares it reaches or a Pull's Force), and under the chosen move its
+  squares to pick from; the dice in the pick; the last move as a picture.
+  Each move's line moved to a Moves section at the top of the Rules screen,
+  and the Force a hovered move would win shows on the board's own track
+  only (its ghost marble and label).
 - **A click makes its move;** a tap still stages it for a second tap. The
   top bar's Confirm clicks toggle asks for a second click again.
 

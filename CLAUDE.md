@@ -44,7 +44,8 @@ npm run build:pwa
   `pwa/src/app/game/rule-options.ts` (the compiler checks).
 - `examples.ts` is the rules by example, checked by `examples.spec.ts` and
   shown in the app's Rules screen; update them with the rules.
-- The words: PICK, SEED, GROW (+), HACK (×), VOID, PULL, NUKE, PASS; the
+- The words: PICK, SEED, GROW (+), HACK (×), VOID, PULL, NUKE, PASS, and
+  WARP (a square to another element, an option); the
   tiers Rune → Spar → Core → Atom. SEED is the only word for a new piece
   on an empty square, in code and docs; the earlier drafts' word for it is
   gone (old saved names survive only in `playtests.ts`, to load them).
