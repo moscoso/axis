@@ -636,7 +636,7 @@ describe('AXIS v3.16', () => {
 			expect(validateAction(s, warpOn('C1'))).to.equal('There is no Warp in these rules.');
 		});
 
-		it("takes one elemental die to any square of another element, never a Wild: 12 squares on the quadrant board", () => {
+		it('takes one elemental die to any square of another element, never a Wild: 12 squares on the quadrant board', () => {
 			const s = lightWith16('fire', [], G);
 			const squares = legalActions(s).filter(a => a.type === 'warp-square');
 			expect(squares).to.have.length(12);
