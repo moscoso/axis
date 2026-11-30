@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
 import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
-import { DIE, Layout, RACK_TOP, rackSlot } from './layout';
+import { DIE, Layout, pullDock, RACK_TOP, rackSlot } from './layout';
 import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geometry';
 import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
@@ -42,7 +42,9 @@ const LEVEL = { tumbling: 0.4, side: 0.1, top: 0.55, clickable: 0.72, hovered: 1
 /** Opacity of the element-colored light a die spills on the surface under it. */
 const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
 
-type Place = 'tray' | 'rack';
+/** Where a die is: in the tray, in its owner's rack, or (Pulled) in its owner's Pull dock. */
+type Place = 'tray' | 'rack' | 'dock';
+
 
 /** Everything the dice share: geometry, base materials (one per face, built on first use) and decals. */
 class DiceKit {
@@ -337,6 +339,15 @@ export class DiceView {
         light: this.poolMaterial(RUNE_GLOW.light),
         dark: this.poolMaterial(RUNE_GLOW.dark),
     };
+    /** The Pull docks' inlays: gold, lit while their side may still Pull this cycle (brighter on its turn), dark once it has. */
+    private readonly dockInlay: Record<PlayerSide, THREE.MeshStandardMaterial> = {
+        light: new THREE.MeshStandardMaterial({ color: '#8a7448', metalness: 1, roughness: 0.3, emissive: '#ffd25a', emissiveIntensity: 0 }),
+        dark: new THREE.MeshStandardMaterial({ color: '#8a7448', metalness: 1, roughness: 0.3, emissive: '#ffd25a', emissiveIntensity: 0 }),
+    };
+    /** The docks (built per layout, shown only while Pulls are once a cycle). */
+    private readonly docks = new THREE.Group();
+    /** Whether Pulls are once a cycle, so the docks stand. */
+    private dockOn = false;
     /** Each rack socket's outline, lit while a drafted die could go there (one material per socket, for its own brightness). */
     private readonly socketMarks: Record<PlayerSide, THREE.MeshBasicMaterial[]> = {
         light: [0, 1].map(() => this.markMaterial(RUNE_GLOW.light)),
@@ -428,6 +439,10 @@ export class DiceView {
             texUp.addScaledVector(normal, -texUp.dot(normal)).normalize();
             const q1 = new THREE.Quaternion().setFromUnitVectors(normal, UP);
             const d1 = texUp.applyQuaternion(q1).setY(0).normalize();
+            // The face's up runs along one of the cube's edges: the average above is skewed by the bevels, so snap it to the
+            // nearest edge, and the die sits square in its socket.
+            const square = Math.round(Math.atan2(d1.x, d1.z) / (Math.PI / 2)) * (Math.PI / 2);
+            d1.set(Math.sin(square), 0, Math.cos(square));
             const q2 = new THREE.Quaternion().setFromUnitVectors(d1, AWAY);
             this.faceQ[slot] = q2.multiply(q1);
         });
@@ -441,7 +456,7 @@ export class DiceView {
     /** Builds the tray and racks for a layout and moves the dice to match. */
     setLayout(layout: Layout, state: Axis.State | null): void {
         this.layout = layout;
-        for (const holder of [this.furniture, this.trayWalls]) {
+        for (const holder of [this.furniture, this.trayWalls, this.docks]) {
             for (const child of [...holder.children]) {
                 holder.remove(child);
                 if (child instanceof THREE.Mesh && child.geometry !== this.kit.decal) child.geometry.dispose();
@@ -520,12 +535,22 @@ export class DiceView {
             glow.scale.set(4.4, 1, 2.2);
             glow.renderOrder = 1;
         }
+        // ─── The Pull docks: a plinth with one brass socket and a gold inlay, at each side's end of the Force track ───
+        for (const side of ['light', 'dark'] as const) {
+            const base = layout.pull[side];
+            add(this.docks, new THREE.Mesh(beveledSlab(1.06, 1.0, RACK_TOP, { radius: 0.14, bevel: 0.035 }), [this.obsidian, this.obsidian]), base.x, 0, base.z);
+            add(this.docks, new THREE.Mesh(beveledSlab(0.88, 0.88, 0.055, { radius: 0.07, bevel: 0.014, hole: { w: 0.76, d: 0.76, radius: 0.05 } }), [this.brass, this.gunmetal]), base.x, RACK_TOP, base.z);
+            add(this.docks, new THREE.Mesh(flatOutline(0.98, 0.92, 0.07, 0.03), this.dockInlay[side]), base.x, RACK_TOP + 0.0015, base.z, 'none');
+        }
+        this.docks.visible = this.dockOn;
+        this.furniture.add(this.docks);
         this.relaid = true;
         if (state) this.snap(state);
     }
 
-    /** Places every die where `state` says, with no animation. */
+    /** Places every die where `state` says, with no animation. A Pulled die sits in its owner's dock while the docks stand. */
     snap(state: Axis.State): void {
+        this.showDocks(state.options);
         const ids = new Set(state.dice.map(d => d.id));
         for (const [id, die] of this.dice) {
             if (!ids.has(id) || die.face !== state.dice.find(d => d.id === id)!.face) {
@@ -543,6 +568,12 @@ export class DiceView {
                 // Dice stay where they landed; only new arrivals (or a new layout) get tidied.
                 if (fresh) this.tidyTrayHome(die, pool.indexOf(d), pool.length);
                 die.floorY = TRAY_FLOOR;
+            } else if (d.pulled && this.dockOn) {
+                die.place = 'dock';
+                die.owner = d.owner;
+                die.home.copy(pullDock(this.layout, d.owner));
+                die.homeQ.copy(this.faceQ[die.topSlot]);
+                die.floorY = RACK_TOP;
             } else {
                 const keepSlot = die.place === 'rack' && die.owner === d.owner;
                 die.place = 'rack';
@@ -552,19 +583,20 @@ export class DiceView {
                 die.homeQ.copy(this.faceQ[die.topSlot]);
                 die.floorY = RACK_TOP;
             }
-            // A spent die is gone from its socket: only its ghost is left there.
+            // A spent die is gone from its socket: only its ghost is left there. A docked one stays, seen.
+            const docked = die.place === 'dock';
             die.used = d.used;
-            die.gone = d.used;
+            die.gone = d.used && !docked;
             die.flying = false;
-            die.ghostLevel = d.used ? 1 : 0;
+            die.ghostLevel = d.used && !docked ? 1 : 0;
             die.setDim(0);
-            die.animating = d.used;
+            die.animating = d.used && !docked;
             die.reveal = 1;
             die.squash = 0;
             die.mesh.scale.setScalar(1);
             die.mesh.position.copy(die.home);
             die.mesh.quaternion.copy(die.homeQ);
-            die.mesh.visible = !d.used;
+            die.mesh.visible = !die.gone;
         }
         this.rolling = false;
         this.relaid = false;
@@ -717,6 +749,60 @@ export class DiceView {
         die.animating = false;
         die.flash = 0.7;
         die.squash = reducedMotion ? 0 : 1;
+    }
+
+    /** The Pull docks stand while Pulls are once a cycle, whatever dice are out. */
+    showDocks(options: Axis.Options): void {
+        this.dockOn = options.pullLimit === 'cycle';
+        this.docks.visible = this.dockOn;
+    }
+
+    /** Whether the Pull docks stand (Pulls are once a cycle). */
+    get hasPullDock(): boolean {
+        return this.dockOn;
+    }
+
+    /** Where a die sits in `side`'s Pull dock. */
+    dockAt(side: PlayerSide): THREE.Vector3 {
+        return pullDock(this.layout, side);
+    }
+
+    /**
+     * A Pulled die goes to its owner's dock: it lifts out of its socket, arcs
+     * over, turning its face upright, and drops into the dock, where it
+     * stays for the rest of the cycle (one Pull a cycle, and this is it).
+     */
+    async park(dieId: number, side: PlayerSide, animator: Animator, reducedMotion: boolean): Promise<boolean> {
+        const die = this.dice.get(dieId);
+        if (!die) return true;
+        if (this.drag?.id === dieId) this.drag = null;
+        die.place = 'dock';
+        die.owner = side;
+        die.used = true;
+        die.returning = false;
+        die.animating = true;
+        const fromP = die.mesh.position.clone();
+        const fromQ = die.mesh.quaternion.clone();
+        const toP = pullDock(this.layout, side);
+        const toQ = this.faceQ[die.topSlot].clone();
+        die.home.copy(toP);
+        die.homeQ.copy(toQ);
+        const spin = new THREE.Quaternion();
+        const done = await animator.tween(reducedMotion ? 0.25 : 0.55, (k, t) => {
+            die.mesh.position.lerpVectors(fromP, toP, k);
+            if (!reducedMotion) die.mesh.position.y += Math.sin(t * Math.PI) * 1.1;
+            spin.setFromAxisAngle(UP, reducedMotion ? 0 : (1 - k) * Math.PI);
+            die.mesh.quaternion.slerpQuaternions(fromQ, toQ, k).premultiply(spin);
+            die.flash = 0.3 + 0.6 * t;
+        }, ease.inOutCubic);
+        if (!done) return false;
+        die.mesh.position.copy(toP);
+        die.mesh.quaternion.copy(toQ);
+        die.floorY = RACK_TOP;
+        die.animating = false;
+        die.squash = reducedMotion ? 0 : 1;
+        die.flash = 1;
+        return true;
     }
 
     /**
@@ -900,6 +986,9 @@ export class DiceView {
                 this.socketMarks[side][slot].opacity = taken ? 0 : drop * (this.dropHot ? 1 : 0.55 + 0.45 * pulse);
             }
             this.rackInlay[side].emissiveIntensity = glow * (side === 'dark' ? 1.5 : 1.1) * (0.85 + 0.15 * breathe);
+            // The dock: gold while its side may still Pull (brighter on its turn), dark once its die is in it.
+            const docked = this.list.some(d => d.place === 'dock' && d.owner === side);
+            this.dockInlay[side].emissiveIntensity = docked ? 0.05 : (0.35 + 0.9 * this.turnGlow[side]) * (0.8 + 0.2 * breathe);
             this.rackPool[side].opacity = glow * (side === 'dark' ? 0.2 : 0.14) * (0.8 + 0.2 * breathe);
         }
 
@@ -939,9 +1028,10 @@ export class DiceView {
                 if (die.offerWait > 0) die.offerWait -= dt;
                 else die.offer += (1 - die.offer) * Math.min(1, dt * (reducedMotion ? 20 : 2.6));
             }
-            // Its ghost: faded in once it is spent, sitting in its socket.
+            // Its ghost: faded in once it is spent, sitting in its socket (a docked die is still there, and leaves none).
+            const docked = die.place === 'dock';
             if (!this.gathering) {
-                die.ghostLevel += ((die.used ? 1 : 0) - die.ghostLevel) * Math.min(1, dt * 4);
+                die.ghostLevel += ((die.used && !docked ? 1 : 0) - die.ghostLevel) * Math.min(1, dt * 4);
                 die.ghost.position.copy(die.home);
                 die.ghost.quaternion.copy(die.homeQ);
                 die.ghost.scale.setScalar(1);
@@ -953,7 +1043,7 @@ export class DiceView {
             const clickable = this.clickable.has(die.id);
             const hovered = clickable && this.hovered === die.id;
             const bob = selected && !reducedMotion ? Math.sin(this.time * 2.2) * 0.025 : 0;
-            const lift = (selected ? 0.3 + bob : hovered ? 0.13 : 0) - (die.used ? 0.2 : 0);
+            const lift = (selected ? 0.3 + bob : hovered ? 0.13 : 0) - (die.used && !docked ? 0.2 : 0);
             die.lift += (lift - die.lift) * Math.min(1, dt * 10);
 
             // Chosen: the light swells and ebbs, and spreads to every face.
@@ -961,7 +1051,9 @@ export class DiceView {
             const glow = reducedMotion ? 1 : 1 + 0.22 * Math.sin(this.time * 3.1 + die.id);
             // A die in flight keeps its light.
             const spent = die.used && !die.flying;
-            const top = spent
+            const top = docked
+                ? LEVEL.top * 0.7
+                : spent
                 ? LEVEL.used
                 : die.flying
                   ? LEVEL.selected

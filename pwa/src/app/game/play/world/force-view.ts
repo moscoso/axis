@@ -252,20 +252,21 @@ export class ForceView {
         this.dropOutline = outline;
         this.built.add(outline);
         for (const side of SIDES) this.emblems[side].group.position.set(cx, 0.24, side === 'light' ? helix.end + 0.3 : -(helix.end + 0.3));
-        // A seat on every step's top.
+        // A soft glow pad under every step's number (lit from 0 to the marble), drawn beneath the number so it never crosses it.
         const count = this.target * 2 + 1;
-        const ring = new THREE.RingGeometry(0.05, 0.066, 40);
-        ring.rotateX(-Math.PI / 2);
-        const seatMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: true });
+        const pad = new THREE.CircleGeometry(0.16, 32);
+        pad.rotateX(-Math.PI / 2);
+        const seatMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: true });
         seatMat.userData['own'] = true;
-        this.seats = new THREE.InstancedMesh(ring, seatMat, count);
-        this.seats.renderOrder = 4;
+        this.seats = new THREE.InstancedMesh(pad, seatMat, count);
+        this.seats.renderOrder = 2;
         const m = new THREE.Matrix4();
         for (let i = 0; i < count; i++) {
             const v = i - this.target;
             const z = this.zFor(v);
-            const scale = v === 0 ? 1.55 : Math.abs(v) === this.target ? 1.45 : 1;
-            m.makeScale(scale, 1, scale).setPosition(cx, helix.stepTop(z) + 0.006, z - 0.02);
+            const scale = v === 0 ? 1.4 : Math.abs(v) === this.target ? 1.3 : 1;
+            // Centred on the step's number (which sits a touch toward the camera).
+            m.makeScale(scale, 1, scale).setPosition(cx, helix.stepTop(z) + 0.002, z + 0.013);
             this.seats.setMatrixAt(i, m);
             this.seats.setColorAt(i, this.seatColor.setRGB(0, 0, 0));
         }

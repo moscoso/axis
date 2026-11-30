@@ -76,7 +76,7 @@ export const FORCE_TUNING_DEFAULTS: Readonly<ForceTuning> = {
     veinIntensity: 0.85,
     trackWidth: 0.2,
     trackDepth: 0.16,
-    trackLength: 2.6,
+    trackLength: 2.2,
     trackStyle: 'helix',
     helixWidth: 0.62,
     stairRise: 0.014,

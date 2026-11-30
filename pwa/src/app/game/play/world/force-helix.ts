@@ -64,17 +64,30 @@ export interface Helix {
     end: number;
     /** The helix's half-width with its frame (for anchors and the drop outline). */
     halfWidth: number;
-    /** A step's top at \`z\` (the marble rides on it). */
+    /** A step's top at `z` (the marble rides on it). */
     stepTop(z: number): number;
 }
 
-/** The helix's half-width at \`s\` (−1 Dark's end … 0 the waist … +1 Light's end): zero at both ends and the waist. */
-const envelope = (s: number, width: number): number => width * Math.pow(Math.abs(Math.sin(Math.PI * s)), 0.8);
+/**
+ * The helix's half-width at `s` (−1 Dark's end … 0 the waist … +1 Light's
+ * end): zero at the waist, widening steadily to its widest at the last step
+ * (`last`), so the steps grow toward each Forcebreak like a gradient; then
+ * the strands close in a short loop round the end, a garnish for the side
+ * that gets there.
+ */
+const envelope = (s: number, width: number, last: number): number => {
+    const a = Math.abs(s);
+    if (a <= last) return width * Math.pow(a / last, 0.75);
+    const k = Math.min(1, (a - last) / (1 - last));
+    return width * Math.pow(Math.cos((k * Math.PI) / 2), 0.55);
+};
 
 export function buildHelix(o: HelixSize, time: { value: number }): Helix {
     const group = new THREE.Group();
     const end = o.half + 0.34;
     const along = (z: number) => THREE.MathUtils.clamp(z / end, -1, 1);
+    // Where the last step sits along the helix: it is widest there.
+    const last = o.half / end;
     const stepTop = (z: number) => STEP_BASE + o.rise * (Math.abs(z) / o.half) * o.target;
 
     // ─── The frame: an hourglass of dark stone, a gold line round it ───
@@ -83,7 +96,7 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
     const steps = 64;
     for (let i = 0; i <= steps; i++) {
         const z = -end - 0.22 + ((end + 0.22) * 2 * i) / steps;
-        outline.push(new THREE.Vector2(o.cx + envelope(along(z), o.width) + margin + 0.03 * Math.cos((Math.PI * z) / end), z));
+        outline.push(new THREE.Vector2(o.cx + envelope(along(z), o.width, last) + margin + 0.03 * Math.cos((Math.PI * z) / end), z));
     }
     for (let i = steps; i >= 0; i--) {
         const p = outline[i];
@@ -101,17 +114,19 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
     trim.renderOrder = 3;
     group.add(trim);
 
-    // ─── The steps: one block per value, as wide as the helix there, rising toward each crown ───
+    // ─── The steps: one block per value, as wide as the helix there (wider toward each end), rising toward each crown ───
     const blocks: THREE.BufferGeometry[] = [];
     const edges: THREE.BufferGeometry[] = [];
+    // A step is a little shallower than the spacing, so a long track's steps keep a gap between them.
+    const depth = Math.min(STEP_DEPTH, (o.half / o.target) * 0.84);
     for (let v = -o.target; v <= o.target; v++) {
         const z = (v / o.target) * o.half;
-        const width = Math.max(0.3, 2 * envelope(along(z), o.width) * 0.8);
+        const width = Math.max(0.3, 2 * envelope(along(z), o.width, last) * 0.8);
         const top = stepTop(z);
-        const box = new THREE.BoxGeometry(width, top - FRAME_TOP + 0.02, STEP_DEPTH);
+        const box = new THREE.BoxGeometry(width, top - FRAME_TOP + 0.02, depth);
         box.translate(o.cx, (top + FRAME_TOP - 0.02) / 2, z);
         blocks.push(box);
-        edges.push(ribbonGeometry([rectLoop(o.cx, z, width / 2, STEP_DEPTH / 2)], { inset: 0.012, radius: 0.03, halfWidth: 0.014, y: top + 0.003 }));
+        edges.push(ribbonGeometry([rectLoop(o.cx, z, width / 2, depth / 2)], { inset: 0.012, radius: 0.03, halfWidth: 0.014, y: top + 0.003 }));
     }
     const stepMesh = new THREE.Mesh(mergeGeometries(blocks), stoneMaterial());
     stepMesh.castShadow = true;
@@ -204,8 +219,8 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
         const n = 120;
         for (let i = 0; i <= n; i++) {
             const s = -1 + (2 * i) / n;
-            const r = envelope(s, o.width) * Math.sign(Math.sin(Math.PI * s));
-            const lift = Math.pow(Math.abs(Math.sin(Math.PI * s)), 0.8);
+            const r = envelope(s, o.width, last) * Math.sign(Math.sin(Math.PI * s));
+            const lift = envelope(s, 1, last);
             const y = STRAND_LOW + (STRAND_HIGH - STRAND_LOW) * lift + sign * CROSSING_GAP * Math.cos(Math.PI * s);
             points.push(new THREE.Vector3(o.cx - sign * r, y, s * end));
         }
