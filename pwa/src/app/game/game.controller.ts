@@ -581,9 +581,6 @@ export class GameController {
         return s ? Axis.pieceCount(s) : null;
     });
 
-    /** The log, newest first: a projection of every event so far (undo truncates it with the history). */
-    readonly log = computed(() => Axis.logOf(this.history().flatMap(s => s.lastEvents)).reverse());
-
     readonly prompt = computed(() => {
         const s = this.state();
         if (!s) return '';

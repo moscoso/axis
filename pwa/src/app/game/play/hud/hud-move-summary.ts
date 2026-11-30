@@ -8,13 +8,15 @@ import { MoveSummary } from './hud-text';
     standalone: true,
     template: `
         @if (summary(); as m) {
-            <p class="action" [attr.data-side]="m.player">
-                @if (showSide() && m.player) {
-                    <b>{{ sideName(m.player) }}</b> {{ m.action.charAt(0).toLowerCase() + m.action.slice(1) }}
-                } @else {
-                    {{ m.action }}
-                }
-            </p>
+            @if (showAction()) {
+                <p class="action" [attr.data-side]="m.player">
+                    @if (showSide() && m.player) {
+                        <b>{{ sideName(m.player) }}</b> {{ m.action.charAt(0).toLowerCase() + m.action.slice(1) }}
+                    } @else {
+                        {{ m.action }}
+                    }
+                </p>
+            }
             @if (m.chips.length) {
                 <ul>
                     @for (c of m.chips; track $index) {
@@ -48,6 +50,8 @@ export class HudMoveSummary {
     readonly summary = input<MoveSummary | null>(null);
     /** Start with who moved ("Dark seeds …"), for the last move rather than your own preview. */
     readonly showSide = input(false);
+    /** The action's line; off where its words are already there (a log line). */
+    readonly showAction = input(true);
 
     readonly sideName = Axis.sideName;
 }

@@ -32,10 +32,14 @@ There are no releases yet, so entries are grouped by date. The format follows
   squares scrolls inside itself), and a hover never changes its size.
 - **Fewer words:** a row for each move (its guide, its name, and the
   squares it reaches or a Pull's Force), and under the chosen move its
-  squares to pick from; the dice in the pick; the last move as a picture.
-  Each move's line moved to a Moves section at the top of the Rules screen,
-  and the Force a hovered move would win shows on the board's own track
-  only (its ghost marble and label).
+  squares to pick from; and the dice in the pick. Each move's line moved to
+  a Moves section at the top of the Rules screen, and the Force a hovered
+  move would win shows on the board's own track only (its ghost marble and
+  label).
+- **The last move is by the log,** in words again: under the log's heading,
+  who moved, what, and what it did ("Light hacks D4 with Water · Atom →
+  Core · Hacks A1"), whoever's turn it is. In the open log a move's line
+  opens to the same, the newest open; a click opens another.
 - **A click makes its move;** a tap still stages it for a second tap. The
   top bar's Confirm clicks toggle asks for a second click again.
 

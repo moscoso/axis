@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Axis, PlayerSide } from 'axis-models';
+import { Axis } from 'axis-models';
 import { GameController, TapBy, tapBy } from '../../game.controller';
 import { diceText, distinctMoves, Move, MOVE_KINDS, MOVE_UI, MoveKind, moveResult, moveTitle, pullForce } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
 import { MoveGuide } from './move-guide';
-import { faceColor, ICON, summarize } from './hud-text';
+import { faceColor } from './hud-text';
 
-type Mode = 'pick' | 'act' | 'last';
+type Mode = 'pick' | 'act';
 
 /** The moves these rules have, so the panel keeps one tile for each whatever the dice allow (a Warp and a pair's Spar only in older drafts). */
 function kindsOf(o: Axis.Options): MoveKind[] {
@@ -26,7 +26,8 @@ function kindsOf(o: Axis.Options): MoveKind[] {
  * dice on offer (pointing at one lights its squares on the board); in the
  * act phase a tile for each of your moves (its guide, and the squares it
  * reaches, or the Force a Pull gains), and once one is chosen its squares to
- * pick from; while you can't act, the last move.
+ * pick from. While you can't act it is empty: the last move shows under the
+ * log's heading.
  * The Force a hovered move would win shows on the board's own track (its
  * ghost marble and status label), not here. Its size never depends on what
  * is pointed at, so it never scrolls or jumps.
@@ -43,16 +44,13 @@ export class HudContextPanel {
     readonly game = inject(GameController);
 
     readonly faceColor = faceColor;
-    readonly icon = ICON;
-
-    readonly last = computed(() => summarize(this.game.state()?.lastEvents));
 
     readonly mode = computed<Mode | null>(() => {
         const s = this.game.state();
         if (!s) return null;
         if (this.game.canAct() && s.phase === 'pick') return 'pick';
         if (this.game.canAct() && s.phase === 'act') return 'act';
-        return this.last() ? 'last' : null;
+        return null;
     });
 
     /** The pool in the pick: pointing at a die lights its squares on the board, which says the rest. */
@@ -115,62 +113,6 @@ export class HudContextPanel {
             }
         }
         return list.sort((a, b) => a.square.localeCompare(b.square) || a.faces.length - b.faces.length);
-    });
-
-    /** The last move as a picture: who, which move (or the die they picked), where, and what it did to the Force. */
-    readonly lastMove = computed(() => {
-        const s = this.game.state();
-        const summary = this.last();
-        if (!s || !summary) return null;
-        let side: PlayerSide | null = summary.player;
-        let kind: MoveKind | null = null;
-        let face: Axis.Face | null = null;
-        let square = '';
-        let force = 0;
-        for (const e of s.lastEvents) {
-            if (kind || face) {
-                if (e.type === 'Force Moved') force += (e.payload.to - e.payload.from) * (side === 'dark' ? -1 : 1);
-                if (e.type === 'Turn Started' || e.type === 'Cycle Started') break;
-                continue;
-            }
-            switch (e.type) {
-                case 'Die Picked':
-                    side = e.payload.player;
-                    face = e.payload.face;
-                    break;
-                case 'Piece Seeded':
-                    side = e.payload.player;
-                    kind = e.payload.grow ? 'grow' : e.payload.pairDieId !== undefined ? 'spar' : 'seed';
-                    square = Axis.coordName(e.payload.position);
-                    break;
-                case 'Die Used':
-                    side = e.payload.player;
-                    kind = e.payload.use;
-                    square = Axis.coordName(e.payload.position);
-                    break;
-                case 'Atom Nuked':
-                    side = e.payload.player;
-                    kind = 'nuke';
-                    square = Axis.coordName(e.payload.position);
-                    break;
-                case 'Square Warped':
-                    side = e.payload.player;
-                    kind = 'warpSquare';
-                    square = Axis.coordName(e.payload.position);
-                    break;
-                case 'Atom Warped':
-                    side = e.payload.player;
-                    kind = 'warp';
-                    square = `${Axis.coordName(e.payload.from)}→${Axis.coordName(e.payload.to)}`;
-                    break;
-                case 'Dice Pulled':
-                    side = e.payload.player;
-                    kind = 'pull';
-                    break;
-            }
-        }
-        const aria = `${summary.player ? `${Axis.sideName(summary.player)}: ` : ''}${summary.action}. ${summary.chips.map(c => c.text).join('. ')}`;
-        return { side, kind, face, square, force: force ? `${force > 0 ? '+' : '−'}${Math.abs(force)}` : '', aria };
     });
 
     /** A tile: on the staged square, switch to its move there; otherwise choose the move (again, let it go). A click on the Pull makes it. */

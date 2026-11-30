@@ -80,26 +80,4 @@
             </div>
         </section>
     }
-    @case ('last') {
-        @if (lastMove(); as l) {
-            <section class="panel quiet" [attr.aria-label]="'Last move. ' + l.aria" [attr.title]="l.aria">
-                <div class="last" aria-hidden="true">
-                    @if (l.side) {
-                        <i class="material-symbols-outlined side" [style.color]="'var(--color-' + l.side + ')'">{{ icon[l.side] }}</i>
-                    }
-                    @if (l.kind) {
-                        <app-move-guide [kind]="l.kind" [mini]="true" [size]="30"></app-move-guide>
-                    } @else if (l.face) {
-                        <app-hud-face class="face small" [face]="l.face" [style.color]="faceColor(l.face)"></app-hud-face>
-                    }
-                    @if (l.square) {
-                        <b class="square">{{ l.square }}</b>
-                    }
-                    @if (l.force) {
-                        <b class="delta">{{ l.force }}</b>
-                    }
-                </div>
-            </section>
-        }
-    }
 }
