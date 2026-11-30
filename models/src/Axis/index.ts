@@ -5,6 +5,7 @@ export * from './evolve';
 export * from './rules';
 export * from './log';
 export * from './bot';
+export * from './search';
 export * from './commands';
 export * from './moves';
 export * from './examples';

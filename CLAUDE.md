@@ -60,3 +60,11 @@ node models/scripts/simulate.cjs 300 --rows v316   # or playtest, v315, rules, â
 
 The bots are one-move-deep and greedy. The row sets are defined at the top
 of `models/scripts/simulate.cjs`.
+
+The bot ladder plays bots that look further ahead against each other (random,
+greedy, and `chooseSearchAction` at depth 1â€“4, which sees to the cycle's end
+and never past it), each seed twice with the sides swapped:
+
+```sh
+node models/scripts/ladder.cjs 200            # or --rules v3.15, --rules B, --pairs greedy:s4
+```
