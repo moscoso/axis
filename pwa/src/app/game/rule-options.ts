@@ -157,17 +157,17 @@ export const OPTION_GROUPS = [
                 key: 'waves',
                 label: 'Waves',
                 choices: [
-                    { value: 'whole', label: 'Whole', title: 'A Cast, Grow or Warp sends + and × rays; a die Hacks an enemy piece' },
-                    { value: 'split', label: 'Split', title: 'A Cast, Grow or Warp sends + rays; a Hack sends × rays from your own piece' },
+                    { value: 'whole', label: 'Whole', title: 'A Seed, Grow or Warp sends + and × rays; a die Hacks an enemy piece' },
+                    { value: 'split', label: 'Split', title: 'A Seed, Grow or Warp sends + rays; a Hack sends × rays from your own piece' },
                 ],
             },
             {
                 key: 'moveLimit',
-                label: 'Grow, Hack, Pull once a cycle',
+                label: 'Seed, Grow, Hack, Pull once a cycle',
                 choices: [
-                    { value: 'none', label: 'No limit', title: 'Grow and Hack with every die; Pull as above' },
-                    { value: 'each', label: 'Each once', title: 'One Grow, one Hack and one Pull a cycle' },
-                    { value: 'one', label: 'One of them', title: 'One Grow, Hack or Pull a cycle: the other die Casts, Warps or Nukes' },
+                    { value: 'none', label: 'No limit', title: 'Seed, Grow and Hack with every die; Pull as above' },
+                    { value: 'each', label: 'Each once', title: 'One Seed, one Grow, one Hack and one Pull a cycle' },
+                    { value: 'one', label: 'One of them', title: 'One Seed, Grow, Hack or Pull a cycle (v3.14: the other die Seeds, Warps or Nukes)' },
                 ],
             },
         ],
@@ -180,7 +180,23 @@ export const OPTION_GROUPS = [
                 label: 'Actions',
                 choices: [
                     { value: true, label: 'Grow + / Hack ×', title: 'v3.15: an empty square or yours Grows (+ rays), theirs Hacks (× rays); a Nuke takes any piece' },
-                    { value: false, label: 'Cast and Warp', title: 'v3.14: Cast a Rune, Grow, Hack, Warp, and the Atom-only Nuke' },
+                    { value: false, label: 'Seed and Warp', title: 'v3.14: Seed a Rune (it waves), Grow, Hack, Warp, and the Atom-only Nuke' },
+                ],
+            },
+            {
+                key: 'seed',
+                label: 'An empty square is Seeded',
+                choices: [
+                    { value: true, label: 'Seed', title: 'v3.16: a new piece by your pieces it draws on (0–1 a Rune, 2 a Spar, 3 a Core), no rays; Grow takes only yours' },
+                    { value: false, label: 'Grown', title: 'v3.15: a Grow there makes a Rune, and its + rays go out' },
+                ],
+            },
+            {
+                key: 'seedAllies',
+                label: "A Seed's allies",
+                choices: [
+                    { value: 'element', label: 'Its element', title: "v3.16: your pieces on its element's other squares, wherever they are (a Core at most)" },
+                    { value: 'around', label: 'Around it', title: 'Variant F: your pieces on the eight squares around, any element (four or more make an Atom)' },
                 ],
             },
             {
@@ -191,8 +207,8 @@ export const OPTION_GROUPS = [
                     { value: 'line', label: 'Along lines', title: 'v3.14: up to three squares, through your Atoms' },
                 ],
             },
-            { key: 'castOnElement', label: "Dice play only on their element's squares", choices: ON_OFF },
-            { key: 'sparCast', label: 'A pair Casts a Spar', choices: ON_OFF },
+            { key: 'seedOnElement', label: "Dice Seed only on their element's squares (v3.14)", choices: ON_OFF },
+            { key: 'sparSeed', label: 'A pair Seeds a Spar', choices: ON_OFF },
             { key: 'conduction', label: 'Waves pass your Atoms', choices: ON_OFF },
             { key: 'wrapWaves', label: 'Waves and Warps wrap round the edges', choices: ON_OFF },
             {

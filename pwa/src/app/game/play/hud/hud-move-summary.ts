@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { Axis } from 'axis-models';
 import { MoveSummary } from './hud-text';
 
-/** A move and its consequences as a line of chips: "Casts a Spar on B2 · Fire pair · both dice · waves · Hacks C3 · the Rune is voided · Force → Light 1". */
+/** A move and its consequences as a line of chips: "Seeds a Core on B2 with Fire · 3 allies draw in · no rays", "Hacks C3 · the Rune is voided · Force → Light 1". */
 @Component({
     selector: 'app-hud-move-summary',
     standalone: true,
@@ -46,7 +46,7 @@ import { MoveSummary } from './hud-text';
 })
 export class HudMoveSummary {
     readonly summary = input<MoveSummary | null>(null);
-    /** Start with who moved ("Dark casts …"), for the last move rather than your own preview. */
+    /** Start with who moved ("Dark seeds …"), for the last move rather than your own preview. */
     readonly showSide = input(false);
 
     readonly sideName = Axis.sideName;

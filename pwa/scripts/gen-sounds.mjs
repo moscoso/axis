@@ -104,7 +104,7 @@ const cues = {
 	'dice-throw': () => normalize(bandpass(render(0.32, t => noise() * Math.sin(Math.PI * Math.min(1, t / 0.32)) ** 2), 300, 1800), 0.5),
 	'die-draft': () => normalize(render(0.16, t => sine(420 + 2600 * t, t) * env(t, 0.005, 0.06)), 0.55),
 	'die-select': () => normalize(render(0.05, t => sine(1250, t) * env(t, 0.001, 0.012)), 0.45),
-	'cast': () => normalize(mix(
+	'seed': () => normalize(mix(
 		render(0.25, t => sine(150 - 220 * t, t) * env(t, 0.002, 0.07)),
 		lowpass(render(0.05, t => noise() * env(t, 0.001, 0.01)), 2500),
 	)),

@@ -32,10 +32,10 @@ export interface PlaytestCounts {
     waves?: number;
     /** The Force Nukes gave, in all. */
     nukeForce?: number;
-    /** Every Cast, a Rune or a Spar. */
-    casts: number;
-    /** Spars Cast with a pair (also counted in `casts`). */
-    sparCasts: number;
+    /** Every Seed: a new piece on an empty square (v3.15: a Grow there). */
+    seeds: number;
+    /** Spars Seeded with a pair (also counted in `seeds`). */
+    sparSeeds: number;
     /** Runes Grew to Spars by a die. */
     runeGrowsByDie: number;
     /** Spars Grew to Atoms by a die. */
@@ -131,8 +131,10 @@ export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.O
     if (old['knockForce'] === 'per-pulse') old['knockForce'] = 'per-wave';
     // A setup from before v3.9 (it has Pass options) with v3.8's two-dice Warp of 2 takes v3.9's one-die Warp of 3.
     if (('passForce' in old || 'passAnytime' in old) && old['warpForce'] === 2) delete old['warpForce'];
-    // A setup from before v3.15 keeps its Cast, Warp and rays along their lines.
+    // A setup from before v3.15 keeps its Seed (a Rune that waves), Warp and rays along their lines.
     if (Object.keys(old).length && !('energy' in old)) Object.assign(old, { energy: false, rayReach: 'line' });
+    // A setup from before v3.16 keeps v3.15's Grow on an empty square (no Seed).
+    if (Object.keys(old).length && !('seed' in old)) old['seed'] = false;
     const keys = (Object.keys(defaults) as (keyof Axis.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);
     const saved = Object.fromEntries(keys.map(k => [k, old[k]])) as Partial<Axis.Options>;
     // Options saved as a preset (whatever its layout and pick order) stay that preset, with any rule it has gained since.
@@ -160,13 +162,19 @@ const OLD_OPTIONS: Record<string, string> = {
     pulseReach: 'waveReach',
     wrapPulses: 'wrapWaves',
     draftOrder: 'pickOrder',
-    gemCast: 'sparCast',
+    gemCast: 'sparSeed',
+    // The Seed's options under their names from before v3.16.
+    castOnElement: 'seedOnElement',
+    sparCast: 'sparSeed',
     cracks: 'chips',
     cracksPersist: 'chipsPersist',
     crackedConduct: 'chippedConduct',
 };
-/** Action types from before the verb pass. */
-const RENAMED_ACTIONS: Record<string, string> = { evolve: 'grow', attack: 'hack', draft: 'pick', 'cast-gem': 'cast-spar' };
+/** Action types from before the verb pass, and the Seed's from before v3.16. */
+const RENAMED_ACTIONS: Record<string, string> = { evolve: 'grow', attack: 'hack', draft: 'pick', 'cast-gem': 'seed-spar', 'cast-rune': 'seed', 'cast-spar': 'seed-spar' };
+/** The Seed's counts and options under their names from before v3.16. */
+const PRE_SEED_COUNTS: Record<string, string> = { casts: 'seeds', sparCasts: 'sparSeeds' };
+const PRE_SEED_OPTIONS: Record<string, string> = { castOnElement: 'seedOnElement', sparCast: 'sparSeed' };
 const OLD_FIELDS: Record<string, string> = { rounds: 'cycles', crystals: 'atoms', rift: 'force' };
 const OLD_COUNTS: Record<string, string> = {
     charges: 'runeGrowsByDie',
@@ -179,7 +187,7 @@ const OLD_COUNTS: Record<string, string> = {
     passedDice: 'pulls',
 };
 const OLD_REASONS: Record<string, Axis.WinReason> = { 'rift-break': 'forcebreak', alignment: 'atommate', crystals: 'atoms' };
-const OLD_ACTIONS: Record<string, string> = { place: 'cast-rune', build: 'cast-spar', transmute: 'warp' };
+const OLD_ACTIONS: Record<string, string> = { place: 'seed', build: 'seed-spar', transmute: 'warp' };
 
 /** `source` with its old keys renamed; a key already under its new name wins. */
 function renamed(source: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
@@ -228,13 +236,15 @@ const withPullDice = (r: PlaytestRecord): PlaytestRecord => ({
     actions: r.actions.map(a => (isOldPull(a) ? ({ type: 'pull', dieIds: [(a as unknown as { dieId: number }).dieId] } as Axis.Action) : a)),
 });
 
-/** A record's actions in today's names (Grow, Hack, Pick, a Spar Cast). */
+/** A record's actions, counts and options in today's names (Grow, Hack, Pick, Seed). */
 const withNewNames = (r: PlaytestRecord): PlaytestRecord => ({
     ...r,
     actions: r.actions.map(a => {
         const type = RENAMED_ACTIONS[a.type as string];
         return type ? ({ ...a, type } as Axis.Action) : a;
     }),
+    counts: renamed((r.counts ?? {}) as unknown as Record<string, unknown>, PRE_SEED_COUNTS) as unknown as PlaytestCounts,
+    options: renamed((r.options ?? {}) as unknown as Record<string, unknown>, PRE_SEED_OPTIONS) as unknown as Axis.Options,
 });
 
 /** Every saved game, oldest first. Records from earlier builds are brought up to date once and saved back. */
@@ -243,7 +253,9 @@ export function readPlaytests(): PlaytestRecord[] {
     const isOld = (r: Record<string, unknown>) => 'rounds' in r || 'rift' in r || 'crystals' in r;
     const hasOldPull = (r: Record<string, unknown>) => Array.isArray(r['actions']) && (r['actions'] as unknown[]).some(isOldPull);
     const hasOldNames = (r: Record<string, unknown>) =>
-        Array.isArray(r['actions']) && (r['actions'] as { type?: string }[]).some(a => !!a && typeof a.type === 'string' && a.type in RENAMED_ACTIONS);
+        (Array.isArray(r['actions']) && (r['actions'] as { type?: string }[]).some(a => !!a && typeof a.type === 'string' && a.type in RENAMED_ACTIONS)) ||
+        Object.keys((r['counts'] ?? {}) as object).some(k => k in PRE_SEED_COUNTS) ||
+        Object.keys((r['options'] ?? {}) as object).some(k => k in PRE_SEED_OPTIONS);
     if (!saved.some(r => isOld(r) || hasOldPull(r) || hasOldNames(r))) return saved as unknown as PlaytestRecord[];
     const records = saved.map(r => withNewNames(withPullDice(isOld(r) ? upgradeRecord(r) : (r as unknown as PlaytestRecord))));
     writeJson(STORAGE.playtests, records);
@@ -253,8 +265,8 @@ export function readPlaytests(): PlaytestRecord[] {
 /** Tallies a game's moves and effects from its events. */
 export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
     const c: PlaytestCounts = {
-        casts: 0,
-        sparCasts: 0,
+        seeds: 0,
+        sparSeeds: 0,
         runeGrowsByDie: 0,
         sparGrowsByDie: 0,
         sparGrowsByRay: 0,
@@ -275,9 +287,9 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
     };
     for (const e of events) {
         switch (e.type) {
-            case 'Piece Cast':
-                c.casts++;
-                if (e.payload.tier === 'spar') c.sparCasts++;
+            case 'Piece Seeded':
+                c.seeds++;
+                if (e.payload.pairDieId !== undefined) c.sparSeeds++;
                 break;
             case 'Piece Grown': {
                 const { to, cause } = e.payload;

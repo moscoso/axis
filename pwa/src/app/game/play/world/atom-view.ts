@@ -422,6 +422,26 @@ export class AtomView {
         this.kit.setEnvironment(environment);
     }
 
+    /**
+     * Draws this view's Atoms see-through, as a preview's ghost (a Seed that
+     * would make an Atom): its own materials at `opacity`, casting no shadow,
+     * and without the contact shade (whose material the kit shares).
+     */
+    ghostly(opacity = 0.75): void {
+        for (const side of SIDES) {
+            const parts = this.parts[side];
+            for (const mesh of [parts.nucleus, parts.orbits, parts.electrons, parts.pool, parts.halo]) {
+                mesh.castShadow = false;
+                const material = mesh.material as THREE.Material;
+                material.transparent = true;
+                material.opacity *= opacity;
+                material.depthWrite = false;
+                material.needsUpdate = true;
+            }
+            parts.contact.visible = false;
+        }
+    }
+
     // ─── State ──────────────────────────────────────────────────────────────
 
     /** Makes the Atoms match `board`, at rest. Atoms mid-animation keep their pose. */

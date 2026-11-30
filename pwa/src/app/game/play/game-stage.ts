@@ -20,7 +20,7 @@ import { moveSquare } from '../moves';
 import type { CellMark } from './world/board-view';
 import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
 import { forceTuning } from './world/force-tuning';
-import { CAST_COLOR, MARKS, Mark } from './world/mark-colors';
+import { SEED_COLOR, MARKS, Mark } from './world/mark-colors';
 import { setWorldTheme, ThemeId } from './world/theme';
 import { ForceAnchor, Interaction, GameWorld, WaveShape, WorldChange } from './world/world';
 
@@ -129,21 +129,20 @@ export class GameStage {
                 if (nuke?.target) labels.push({ position: nuke.target, mark: 'nuke', text: `☢ +${Axis.nukeForceOf(s, s.turn, nuke.target)}` });
             }
         }
-        // An empty square is a Cast, whatever the die, so it wears the Cast color.
-        const markColor = CAST_COLOR;
+        // An empty square is a Seed, whatever the die, so it wears the Seed color.
+        const markColor = SEED_COLOR;
 
         const clickableDice = new Set<number>();
         for (const d of s?.dice ?? []) if (g.isPoolDieClickable(d) || g.isHandDieClickable(d)) clickableDice.add(d.id);
 
         const action = g.previewAction();
         const preview = g.preview();
-        // The wave the hovered move fires, ray by ray, straight from the engine's result.
+        // The wave the hovered move fires, ray by ray, straight from the engine's result; a Seed's piece and (v3.16) the allies it draws on.
         let wave: WaveShape | null = null;
+        let seeded: Extract<Axis.GameEvent, { type: 'Piece Seeded' }>['payload'] | null = null;
         for (const e of preview?.lastEvents ?? []) {
-            if (e.type === 'Wave Fired') {
-                wave = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays };
-                break;
-            }
+            if (e.type === 'Wave Fired' && !wave) wave = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays };
+            if (e.type === 'Piece Seeded' && !e.payload.grow && !seeded) seeded = e.payload;
         }
         return {
             marks,
@@ -160,15 +159,9 @@ export class GameStage {
             preview:
                 s && action && preview
                     ? {
-                          // A Cast's piece, ghosted on its square: a Rune from one die, a Spar from a pair.
-                          ghost:
-                              action.type === 'cast-rune' || action.type === 'cast-spar'
-                                  ? {
-                                        position: action.target,
-                                        owner: s.turn,
-                                        tier: action.type === 'cast-spar' ? 'spar' : 'rune',
-                                    }
-                                  : null,
+                          // A Seed's piece, ghosted on its square: by the allies around it (v3.16), or a Rune from one die, a Spar from a pair.
+                          ghost: seeded ? { position: seeded.position, owner: seeded.player, tier: seeded.tier } : null,
+                          inflow: seeded?.allies ? { player: seeded.player, position: seeded.position, allies: seeded.allies } : null,
                           effects: preview.lastEffects,
                           force: g.previewForce(),
                           wave,

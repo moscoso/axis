@@ -23,8 +23,8 @@ function mulberry32(seed) {
 /** The moves open to the side to act, by name, as the HUD names them. */
 export function kindsOf(s) {
     const kinds = new Set();
-    // The action types name the moves; only a Cast needs mapping to the HUD's name.
-    const KIND = { 'cast-rune': 'rune', 'cast-gem': 'gem', evolve: 'evolve', attack: 'attack', warp: 'warp', pull: 'pull' };
+    // The action types name the HUD's moves; a pair's Seed is its Spar.
+    const KIND = { seed: 'seed', 'seed-spar': 'spar', grow: 'grow', hack: 'hack', nuke: 'nuke', warp: 'warp', pull: 'pull' };
     for (const a of Axis.legalActions(s)) if (KIND[a.type]) kinds.add(KIND[a.type]);
     return kinds;
 }

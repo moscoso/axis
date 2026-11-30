@@ -57,14 +57,14 @@ Pick a name for the change. Use filters to shoot only the states it affects,
 and use the **same filters** for both halves:
 
 ```powershell
-npm run shots -- --evidence gem-ghost --before --suite full --positions act-rich,act-pair --states staged:gem --viewports desktop,phone --title "A locked-in Gem Cast shows its ghost Gem" --note "Gem Casts had no preview ghost."
+npm run shots -- --evidence seed-ghost --before --suite full --positions act-rich,act-pair --states staged:seed --viewports desktop,phone --title "A locked-in Seed shows its ghost piece" --note "Seeds had no preview ghost."
 ```
 
 Make the fix, then run the same command with `--after` (the title and note
 are remembered):
 
 ```powershell
-npm run shots -- --evidence gem-ghost --after --suite full --positions act-rich,act-pair --states staged:gem --viewports desktop,phone
+npm run shots -- --evidence seed-ghost --after --suite full --positions act-rich,act-pair --states staged:seed --viewports desktop,phone
 ```
 
 Each shot taken both times becomes one image: before and after side by side,

@@ -36,6 +36,9 @@
                             </li>
                         }
                     </ul>
+                    @if (topic.id === 'seed') {
+                        <p class="more">Seed receives, Grow radiates: a Seed draws its allies' energy in, and sends nothing out.</p>
+                    }
                     @if (topic.id === 'grow' || topic.id === 'hack') {
                         <p class="more">A piece a ray changes doesn't send rays in turn.</p>
                     }

@@ -6,7 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { effectMark, Mark } from './mark-colors';
+import { effectMark, Mark, SEED_COLOR } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment, WorldEnvironment } from './environment';
@@ -83,6 +83,8 @@ export class GameWorld {
     private readonly kit = new RuneKit();
     /** The Atoms on the board. */
     private readonly atoms = new AtomView(this.kit);
+    /** A Seed's previewed Atom, see-through (a Rune, Spar or Core is a ghost stone). */
+    private readonly ghostAtoms = new AtomView(this.kit);
     /** The hovered move's wave, as faint paths. */
     private readonly rayPreview = new RayPreview();
     /** Chips on the pieces (the damage models with toughness). */
@@ -190,6 +192,8 @@ export class GameWorld {
         this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
         this.scene.environmentIntensity = theme.renderer.envIntensity;
         this.atoms.setEnvironment(this.scene.environment);
+        this.ghostAtoms.setEnvironment(this.scene.environment);
+        this.ghostAtoms.ghostly();
         pmrem.dispose();
 
         // Lighting (celestial): cool navy-violet ambience, one warm golden key that
@@ -222,6 +226,7 @@ export class GameWorld {
             this.force.group,
             this.runes,
             this.atoms.group,
+            this.ghostAtoms.group,
             this.rayPreview.group,
             this.chips.group,
             this.fx.group,
@@ -463,6 +468,7 @@ export class GameWorld {
         this.dice.tick(dt, still);
         this.force.tick(dt, still);
         this.atoms.tick(dt, still);
+        this.ghostAtoms.tick(dt, still);
         this.rayPreview.tick(dt, still);
         this.fx.tick(dt);
         for (const token of this.tokens.values()) token.tick(this.time, still);
@@ -766,9 +772,10 @@ export class GameWorld {
 
     private showPreview(preview: Preview | null, labels: { position: Position; mark: Mark; text: string }[] = []): void {
         for (const ghost of this.ghosts.values()) ghost.group.visible = false;
+        this.ghostAtoms.setBoard(null);
         for (const m of this.markers) m.visible = false;
         this.force.setPreview(preview?.force ?? null, this.shown?.turn ?? null);
-        this.showWavePreview(preview?.wave ?? null);
+        this.showWavePreview(preview?.wave ?? null, preview?.inflow ?? null);
         // Chips that stand before anything is pointed at (a Nuke's Force over each Atom it could take), except where the preview speaks.
         const spoken = new Set((preview?.effects ?? []).map(e => key(e.position)));
         let used = 0;
@@ -777,25 +784,32 @@ export class GameWorld {
             this.placeMarker(this.markers[used++], label.mark, label.text, cellCenter(label.position, 1.15));
         }
         if (!preview) return;
-        if (preview.ghost) {
-            const id = `${preview.ghost.owner}-${preview.ghost.tier}`;
+        const { ghost: seed, inflow } = preview;
+        if (seed?.tier === 'atom') this.ghostAtoms.add(key(seed.position), seed.owner);
+        else if (seed) {
+            const id = `${seed.owner}-${seed.tier}`;
             let ghost = this.ghosts.get(id);
             if (!ghost) {
-                ghost = new RuneToken(this.kit, preview.ghost.owner, preview.ghost.tier, true);
+                ghost = new RuneToken(this.kit, seed.owner, seed.tier, true);
                 this.ghosts.set(id, ghost);
                 this.scene.add(ghost.group);
             }
-            ghost.group.position.copy(cellCenter(preview.ghost.position, RUNE_Y + 0.12));
+            ghost.group.position.copy(cellCenter(seed.position, RUNE_Y + 0.12));
             ghost.group.visible = true;
         }
         const perCell = new Map<number, number>();
         for (const effect of preview.effects) {
-            if (effect.kind === 'cast' || used >= this.markers.length) continue;
+            // A Seed's chip (v3.16) names the piece and the allies it draws on; before, the ghost said it all.
+            if ((effect.kind === 'seeded' && !inflow) || used >= this.markers.length) continue;
             const k = key(effect.position);
             const stack = perCell.get(k) ?? 0;
             perCell.set(k, stack + 1);
             // A Nuke's chip says its Force; a Warp's, the territory it changes.
             let text = effect.kind === 'nuked' && effect.force !== undefined ? `☢ Nuke +${effect.force}` : undefined;
+            if (effect.kind === 'seeded' && inflow) {
+                const n = inflow.allies.length;
+                text = `✦ ${Axis.TIER_NAME[effect.tier ?? 'rune']} · ${n} ${n === 1 ? 'ally' : 'allies'}`;
+            }
             if (effect.kind === 'warped' && effect.from && this.shown) {
                 const was = this.shown.board[effect.from.row][effect.from.col].element;
                 const now = this.shown.board[effect.position.row][effect.position.col].element;
@@ -829,10 +843,30 @@ export class GameWorld {
     /**
      * The hovered move's wave as faint paths. Rays that act, pass through
      * Atoms or are blocked are drawn; the rest would only add noise. The Atoms
-     * a ray would pass through glow.
+     * a ray would pass through glow. A Seed's allies (v3.16) send theirs the
+     * other way: from each one in to its square, with an arrowhead where it
+     * arrives (a neighbour's round the edges as rays go; one further off, on
+     * its element, straight across).
      */
-    private showWavePreview(wave: WaveShape | null): void {
+    private showWavePreview(wave: WaveShape | null, inflow: Preview['inflow'] = null): void {
         const lines: RayLine[] = [];
+        for (const ally of inflow?.allies ?? []) {
+            const ray = inwardRay(inflow!.position, ally);
+            if (!ray) {
+                const to = cellCenter(inflow!.position);
+                const from = cellCenter(ally);
+                lines.push({ from: from.clone().lerp(to, 0.12), to: to.clone().lerp(from, 0.3 / from.distanceTo(to)), color: SEED_COLOR, strength: 0.9, wall: false, arrow: true });
+                continue;
+            }
+            // Laid out from the Seed's square out to the ally, then turned round so it flows in.
+            const legs = rayLegs(inflow!.position, ray).reverse();
+            legs.forEach((leg, i) => {
+                const to = leg.from.clone();
+                // The last leg stops short of the new piece, so its head shows.
+                if (i === legs.length - 1) to.lerp(leg.to, 0.3);
+                lines.push({ from: i === 0 ? leg.to.clone().lerp(to, 0.18) : leg.to, to, color: SEED_COLOR, strength: 0.9, wall: false, arrow: i === legs.length - 1 });
+            });
+        }
         const conduct = new Set<number>();
         if (wave) {
             for (const ray of wave.rays) {
@@ -1026,6 +1060,7 @@ export class GameWorld {
         // First: the environment owns textures held only in shader uniforms and instancing buffers, which the sweep misses.
         this.environment.dispose();
         this.atoms.dispose();
+        this.ghostAtoms.dispose();
         this.unDemo();
         this.force.dispose();
         this.rayPreview.dispose();
@@ -1048,3 +1083,19 @@ export class GameWorld {
     }
 }
 
+/**
+ * The ray from a Seed's square to one of the allies around it, as a wave's ray
+ * would run there (round the edges when it is across one), so `rayLegs` can lay
+ * it out. Null when `ally` is not one of the eight squares around.
+ */
+function inwardRay(from: Position, ally: Position): Axis.WaveRay | null {
+    for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            if ((from.row + dr + 4) % 4 === ally.row && (from.col + dc + 4) % 4 === ally.col) {
+                return { direction: { row: dr, col: dc }, path: [{ ...ally }], end: 'empty' };
+            }
+        }
+    }
+    return null;
+}

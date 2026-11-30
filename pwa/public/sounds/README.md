@@ -18,7 +18,7 @@ fine; volume per cue is set in `sound.ts`.
 | `dice-hit.wav` | Each time a die hits the tray or another die | One short clack (~50 ms). Played many times per roll at the real collision times, with random pitch and volume by impact. |
 | `die-draft.wav` | A drafted die lifts out of the tray | |
 | `die-select.wav` | You select one of your dice | UI click |
-| `cast.wav` | A Cast piece (a Rune or a Gem) lands on its square | |
+| `seed.wav` | A Seeded piece forms on its square | |
 | `pulse.wav` | A piece pulses | Pitched up when a die is used on a piece |
 | `evolve.wav` | A Rune Evolves into a Gem | Played lower as a Gem gathers itself to become an Atom, and before a Warp |
 | `atom.wav` | A Gem Evolves into an Atom | |

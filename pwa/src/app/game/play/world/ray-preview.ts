@@ -10,16 +10,19 @@ export interface RayLine {
     strength: number;
     /** Ends against an enemy Atom: drawn with a bar across its end. */
     wall: boolean;
+    /** Ends in an arrowhead: energy flowing toward `to` (a Seed's allies, drawn in). */
+    arrow?: boolean;
 }
 
-/** A wave has eight rays; each is a line and maybe a wall bar. */
-const MAX = 16;
+/** A wave has eight rays, each a line and maybe a wall bar; a Seed's eight allies' lines may wrap (two legs) and end in a head of two strokes. */
+const MAX = 40;
 const Y = TILE_TOP + 0.22;
 
 /**
  * The hovered move's wave, drawn as fine straight paths at the height the
  * live rays travel: through the source's own Atoms and up to the square each
- * ray stops on, with a bar where an enemy Atom blocks one.
+ * ray stops on, with a bar where an enemy Atom blocks one. A Seed's are the
+ * other way round: from each ally in to its square, with an arrowhead.
  * One instanced mesh; rebuilt only when the preview changes.
  */
 export class RayPreview {
@@ -64,6 +67,18 @@ export class RayPreview {
             this.s.set(length, 0.014, 0.022 + 0.012 * line.strength);
             this.mesh.setMatrixAt(n, this.m.compose(this.p, this.q, this.s));
             this.mesh.setColorAt(n++, this.c);
+            if (line.arrow) {
+                // A head of two short strokes, swept back from the tip.
+                for (const turn of [0.6, -0.6]) {
+                    if (n >= MAX) break;
+                    const back = angle + Math.PI + turn;
+                    this.q.setFromAxisAngle(this.up, back);
+                    this.p.set(line.to.x + Math.cos(back) * 0.09, Y, line.to.z - Math.sin(back) * 0.09);
+                    this.s.set(0.2, 0.014, 0.03 + 0.012 * line.strength);
+                    this.mesh.setMatrixAt(n, this.m.compose(this.p, this.q, this.s));
+                    this.mesh.setColorAt(n++, this.c);
+                }
+            }
             if (line.wall) {
                 this.q.setFromAxisAngle(this.up, angle + Math.PI / 2);
                 this.p.set(line.to.x, Y, line.to.z);

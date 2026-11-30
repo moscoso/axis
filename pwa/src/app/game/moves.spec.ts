@@ -32,10 +32,10 @@ describe('split waves in the moves the HUD offers (v3.14)', () => {
         expect(moveResult(s, move)).toBe(`Hacks ${Axis.coordName({ row: 2, col: 2 })}`);
     });
 
-    it('says a Grow and a Cast send + rays, and a Hack comes from your own piece', () => {
+    it('says a Grow and a Seed send + rays, and a Hack comes from your own piece', () => {
         const o = Axis.normalizeOptions({ ...Axis.PRESETS['v3.14'], waves: 'split' });
         expect(MOVE_UI.grow.brief(o)).toContain('+ rays');
-        expect(MOVE_UI.rune.brief(o)).toContain('+ rays');
+        expect(MOVE_UI.seed.brief(o)).toContain('+ rays');
         expect(MOVE_UI.hack.brief(o)).toContain('your own piece');
     });
 
@@ -60,7 +60,7 @@ describe('v3.15 in the moves the HUD offers', () => {
         expect(at(0, 0)).toEqual(['grow-new']);
         expect(at(1, 1)).toEqual(['grow-atom']);
         expect(at(2, 2)).toEqual(['hack-rune']);
-        expect(moves.some(m => m.kind === 'rune' || m.kind === 'warp')).toBe(false);
+        expect(moves.some(m => m.kind === 'seed' || m.kind === 'warp')).toBe(false);
     });
 
     it('says once a cycle only when the setup holds moves to it, and a Nuke on any piece by its tier', () => {
@@ -69,5 +69,34 @@ describe('v3.15 in the moves the HUD offers', () => {
         expect(MOVE_UI.grow.brief({ ...o, moveLimit: 'each' })).toContain('once a cycle');
         expect(MOVE_UI.hack.brief(o)).toContain('× rays');
         expect(MOVE_UI.nuke.brief(o)).toContain('any piece of yours');
+    });
+});
+
+describe('v3.16 in the moves the HUD offers', () => {
+    it('offers a Seed on an empty square, marked by the piece its allies make, and Grows only your own pieces', () => {
+        // Light's Runes on A1, B1, A2: three allies around B2 make a Core there.
+        const board: [string, 'light' | 'dark', Axis.Tier][] = [
+            ['A1', 'light', 'rune'],
+            ['B1', 'light', 'rune'],
+            ['A2', 'light', 'rune'],
+            ['C3', 'dark', 'rune'],
+        ];
+        const s = lightWithFire(board, Axis.PRESETS['v3.16']);
+        const moves = Axis.legalActions(s).map(a => toMove(s, a)!).filter(Boolean);
+        const at = (row: number, col: number) => moves.filter(m => m.target?.row === row && m.target.col === col).map(m => `${m.kind} ${m.mark}`);
+        expect(at(1, 1)).toEqual(['seed seed-core']);
+        expect(at(0, 0)).toEqual(['grow grow-rune']);
+        expect(at(2, 2)).toEqual(['hack hack-rune']);
+        expect(moves.filter(m => m.kind === 'grow').every(m => s.board[m.target!.row][m.target!.col].piece)).toBe(true);
+    });
+
+    it('says what a Seed draws on, and that it sends no rays', () => {
+        const o = Axis.PRESETS['v3.16'];
+        expect(MOVE_UI.seed.brief(o)).toContain("its element's other squares");
+        expect(MOVE_UI.seed.brief(o)).toContain('3 a Core)');
+        expect(MOVE_UI.seed.brief(o)).toContain('no rays');
+        expect(MOVE_UI.seed.brief({ ...o, seedAllies: 'around' })).toContain('eight squares around it, any element');
+        expect(MOVE_UI.seed.brief({ ...o, seedAllies: 'around' })).toContain('4+ an Atom');
+        expect(MOVE_UI.grow.brief(o)).not.toContain('empty square');
     });
 });

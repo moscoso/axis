@@ -23,8 +23,8 @@ export interface ActionButtonTuning {
     hack: string;
     warp: string;
     pull: string;
-    /** A Cast with no element (two Wilds) and the idle state. */
-    cast: string;
+    /** A Seed with no element (a Wild) and the idle state. */
+    seed: string;
     victory: string;
     /** Shows a sample state instead of the game's, to tune it (never kept). */
     sample: 'off' | 'ready' | 'victory' | 'idle' | 'waiting';
@@ -42,7 +42,7 @@ export const ACTION_BUTTON_DEFAULTS: Readonly<ActionButtonTuning> = {
     hack: HACK_COLOR,
     warp: WARP_COLOR,
     pull: FORCE_COLOR,
-    cast: '#dfe3f5',
+    seed: '#dfe3f5',
     victory: '#ffd36b',
     sample: 'off',
 };
@@ -57,7 +57,7 @@ export const actionButtonTuning = new TuningStore<ActionButtonTuning>('axis.acti
         type: { min: 0.75, max: 1.4, step: 0.05, label: 'Type size' },
         speed: { min: 0.3, max: 2.5, step: 0.05, label: 'Animation length' },
     },
-    colors: { grow: 'Grow', hack: 'Hack', warp: 'Warp', pull: 'Pull', cast: 'Cast (no element)', victory: 'Victory' },
+    colors: { grow: 'Grow', hack: 'Hack', warp: 'Warp', pull: 'Pull', seed: 'Seed (no element)', victory: 'Victory' },
     choices: { sample: { label: 'Show a sample', options: ['off', 'ready', 'victory', 'idle', 'waiting'] } },
     transient: ['sample'],
 });

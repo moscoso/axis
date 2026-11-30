@@ -17,11 +17,11 @@ export interface PrimaryAction {
     tone: MoveKind | 'pick' | 'victory' | 'idle' | PlayerSide;
     /** A Material Symbol, or a die face (drawn as the HUD draws faces). */
     icon: { symbol: string } | { face: Axis.Face };
-    /** The action as one big word or two ("CAST RUNE"). */
+    /** The action as one big word or two ("SEED CORE"). */
     verb: string;
     /** Its most important consequence ("B3 · Air", "C2 · +1 Force"). */
     detail: string;
-    /** The element a Cast or a pick is made in: the button takes its color. */
+    /** The element a Seed or a pick is made in: the button takes its color. */
     element: Axis.Face | null;
     /** The staged move wins the game. */
     win: boolean;
@@ -89,11 +89,15 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
     const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
     let detail: string;
     let element: Axis.Face | null = null;
+    // v3.16: the piece a Seed makes and the allies it draws on, from the engine's preview ("Seed Core · B3 · 3 allies").
+    const seeded = after?.lastEvents.find(e => e.type === 'Piece Seeded');
+    const drawn = seeded?.type === 'Piece Seeded' && seeded.payload.allies ? seeded.payload : null;
     switch (move.kind) {
-        case 'rune':
+        case 'seed':
         case 'spar': {
             element = move.kind === 'spar' && faces.length === 2 ? pairFace(faces) : faces[0];
-            detail = join(at, Axis.faceName(element), force);
+            const allies = drawn ? `${drawn.allies!.length} ${drawn.allies!.length === 1 ? 'ally' : 'allies'}` : '';
+            detail = join(at, allies || Axis.faceName(element), force);
             break;
         }
         case 'grow':
@@ -128,8 +132,8 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
             break;
         }
     }
-    // A Nuke says its Force in the verb: "Nuke +4", in a win's detail too.
-    const verb = move.kind === 'nuke' ? `Nuke +${gain}` : MOVE_UI[move.kind].verb;
+    // A Nuke says its Force in the verb: "Nuke +4", in a win's detail too; a Seed (v3.16), its piece: "Seed Core".
+    const verb = move.kind === 'nuke' ? `Nuke +${gain}` : drawn ? `Seed ${Axis.TIER_NAME[drawn.tier]}` : MOVE_UI[move.kind].verb;
     if (win) {
         const how = WIN_BY[after!.winReason!];
         return make({ mode: 'ready', tone: 'victory', icon: { symbol: 'crown' }, verb: 'Claim victory', detail: join(how, `${verb}${at ? ' ' + at : ''}`), element: null, win, action: move.action });
@@ -137,7 +141,7 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
     return make({ mode: 'ready', tone: move.kind, icon: { symbol: MOVE_UI[move.kind].icon }, verb, detail, element, win, action: move.action });
 }
 
-/** The face a pair Casts in: its element, or Wild for two Wilds. */
+/** The face a pair Seeds in: its element, or Wild for two Wilds. */
 function pairFace(faces: Axis.Face[]): Axis.Face {
     const fits = Axis.pairOf(faces[0], faces[1]);
     return fits && fits !== 'any' ? fits : 'wild';

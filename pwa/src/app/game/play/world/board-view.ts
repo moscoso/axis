@@ -20,12 +20,12 @@ export type CellMark = 'target' | Exclude<Mark, 'pull'>;
 
 /**
  * Each action's own color (`mark-colors.ts`), so a selection's targets read at
- * a glance. Casts are left out here: their squares take the selection's Cast
+ * a glance. Seeds are left out here: their squares take the selection's Seed
  * color (`setMarks`).
  */
 export const MARK_COLOR: Partial<Record<CellMark, string>> = Object.fromEntries(
     Object.entries(MARKS)
-        .filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-spar' && mark !== 'pull')
+        .filter(([mark]) => !mark.startsWith('seed-') && mark !== 'pull')
         .map(([mark, look]) => [mark, look.color])
 );
 
@@ -393,7 +393,7 @@ export class BoardView {
 
             const mark = this.marks.get(k);
             const hovered = this.hovered === k;
-            // An action with its own color (Grow, Hack, Warp) keeps it; a Cast wears the selection's color.
+            // An action with its own color (Grow, Hack, Warp) keeps it; a Seed wears the selection's color.
             const kind = mark ? this.kindColor[mark] : undefined;
             let markGoal = 0;
             let hoverGoal = hovered ? 0.3 : 0;

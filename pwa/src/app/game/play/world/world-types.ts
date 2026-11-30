@@ -1,7 +1,6 @@
 import { Axis, PlayerSide, Position } from 'axis-models';
 import type { Mark } from './mark-colors';
 import { CellMark } from './board-view';
-import { StoneTier } from './rune-view';
 
 /* The types the 3D world and its page share: what the world calls back, and what it is given to show. */
 
@@ -52,7 +51,10 @@ export interface WorldChange {
 }
 
 export interface Preview {
-    ghost: { position: Position; owner: PlayerSide; tier: StoneTier } | null;
+    /** A Seed's new piece, ghosted on its square (an Atom too). */
+    ghost: { position: Position; owner: PlayerSide; tier: Axis.Tier } | null;
+    /** v3.16: the allies a Seed draws on, their energy shown flowing in to its square. */
+    inflow?: { player: PlayerSide; position: Position; allies: Position[] } | null;
     effects: Axis.CellEffect[];
     force: number | null;
     /** The wave the move would fire, ray by ray. */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { CHIP_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, useMark, WARP_COLOR } from './mark-colors';
+import { CHIP_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, SEED_COLOR, useMark, WARP_COLOR } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
@@ -471,31 +471,65 @@ export class EventPlayer {
                 if (this.w.dice.trayCount === 0) this.w.focusGoal = 1;
                 return;
             }
-            case 'Piece Cast': {
-                const { player, position, tier, dieId, pairDieId, element, wild, grow } = e.payload;
-                // One die Casts a Rune (v3.15: Grows one on an empty square), a pair a Spar; either waves as its tier.
+            case 'Piece Seeded': {
+                const { player, position, tier, dieId, pairDieId, element, wild, grow, allies } = e.payload;
+                // v3.16: a Seed's piece by the allies around it, drawing their energy in. Before: one die Seeds a Rune (v3.15: Grows one), a pair a Spar; either waves as its tier.
                 const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Axis.faceName(element)) ? 'an' : 'a'} ${Axis.faceName(element)} pair`;
-                const anyTier = this.w.shown?.options.waveReach !== 'lower';
-                const split = this.w.shown?.options.energy || this.w.shown?.options.waves === 'split';
-                const tone = split ? ' Its + rays lift yours beside it.' : anyTier ? ' It waves: + grows and heals, × hits.' : tier === 'spar' ? ' It waves: + grows, × hacks Runes.' : ' It waves: + grows.';
-                this.w.callbacks.narrate(
-                    `${side(player)} ${grow ? 'grows' : 'casts'} a ${tier === 'spar' ? 'Spar' : 'Rune'} on ${Axis.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element)}.${tone}`
-                );
+                const dice = pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element);
+                const made = `${/^[AEIOU]/.test(TIER_NAME[tier]) ? 'an' : 'a'} ${TIER_NAME[tier]}`;
+                if (allies) {
+                    const n = allies.length;
+                    this.w.callbacks.narrate(
+                        `${side(player)} seeds ${made} on ${Axis.coordName(position)} with ${dice}: ${n ? `${n} ${n === 1 ? 'ally draws' : 'allies draw'} in` : 'no allies around it'}.`
+                    );
+                } else {
+                    const anyTier = this.w.shown?.options.waveReach !== 'lower';
+                    const split = this.w.shown?.options.energy || this.w.shown?.options.waves === 'split';
+                    const tone = split ? ' Its + rays lift yours beside it.' : anyTier ? ' It waves: + grows and heals, × hits.' : tier === 'spar' ? ' It waves: + grows, × hacks Runes.' : ' It waves: + grows.';
+                    this.w.callbacks.narrate(`${side(player)} ${grow ? 'grows' : 'seeds'} ${made} on ${Axis.coordName(position)} with ${dice}.${tone}`);
+                }
                 // The die (or the pair) flies to the square and turns into the piece.
                 const to = cellCenter(position, RUNE_Y);
                 const at = cellCenter(position, RUNE_Y + 0.3);
-                const token = new RuneToken(this.w.kit, player, tier);
-                token.group.position.copy(to);
-                token.group.scale.setScalar(0.001);
-                token.group.visible = false;
-                this.w.runes.add(token.group);
+                const atom = tier === 'atom';
+                const token = atom ? null : new RuneToken(this.w.kit, player, tier);
+                if (token) {
+                    token.group.position.copy(to);
+                    token.group.scale.setScalar(0.001);
+                    token.group.visible = false;
+                    this.w.runes.add(token.group);
+                }
                 this.w.tokens.get(key(position))?.group.removeFromParent();
-                this.w.tokens.set(key(position), token);
+                if (token) this.w.tokens.set(key(position), token);
+                else this.w.tokens.delete(key(position));
                 const spent = pairDieId !== undefined ? [dieId, pairDieId] : [dieId];
                 if (grow) this.w.dice.markSpent(dieId, 'grow');
+                if (allies) this.w.dice.markSpent(dieId, 'seed');
                 const arrived = await Promise.all(spent.map((id, i) => this.w.dice.spend(id, at, a, this.w.reducedMotion, 0.5 + i * 0.07)));
                 if (arrived.includes(false)) return;
-                sfx('cast');
+                // v3.16: each ally's light flows in to the square (from beyond the edge, for one across it), and the piece forms of it.
+                if (allies?.length) {
+                    const color = sideColor(player);
+                    const flows = allies.map((p, i) => {
+                        const from = cellCenter(nearSide(position, p), RUNE_Y + 0.3);
+                        this.w.fx.flash(cellCenter(p, RUNE_Y + 0.3), SEED_COLOR, 0.8, 0.3);
+                        return this.w.fx.mote(from, at, color, a, this.w.reducedMotion ? 0.12 : 0.38 + i * 0.04);
+                    });
+                    await Promise.all(flows);
+                }
+                sfx('seed', atom ? { rate: 0.8 } : undefined);
+                if (atom) {
+                    // An Atom gathers where the light met, as one grown from a Core does.
+                    const k = key(position);
+                    this.w.atoms.add(k, player, 0);
+                    this.w.environment.surge(sideColor(player), 0.45);
+                    this.w.fx.flash(cellCenter(position, ATOM_CORE_Y), sideColor(player), 2.6, 0.55);
+                    this.w.fx.sparks(cellCenter(position, ATOM_CORE_Y), sideColor(player), 22, 2.3, 0.8);
+                    void this.w.fx.ringWave(to, SEED_COLOR, 1.2, a, 0.55);
+                    await this.w.atoms.grow(k, a, this.w.reducedMotion);
+                    return;
+                }
+                if (!token) return;
                 const glow = wild ? PALETTE.wild : PALETTE[element];
                 token.group.visible = true;
                 this.w.fx.flash(at, glow, 1.5, 0.35);
@@ -799,4 +833,21 @@ export class EventPlayer {
     // ─── Snapping ───────────────────────────────────────────────────────────
 
     /** Makes the scene match `state` with no animation. `withoutDice` leaves the tray empty for a roll. */
+}
+
+/**
+ * Where a Seed's ally lies as seen from its square: the ally's own square,
+ * or, for a neighbour across an edge (round the board), the square just past
+ * that edge, so its light comes in the way the preview's arrow runs.
+ */
+function nearSide(square: Position, ally: Position): Position {
+    const step = (from: number, to: number) => {
+        const d = (((to - from) % 4) + 4) % 4;
+        return d === 3 ? -1 : d;
+    };
+    const row = step(square.row, ally.row);
+    const col = step(square.col, ally.col);
+    // Further off than a neighbour (on its element, across the board): straight from where it stands.
+    if (Math.abs(row) > 1 || Math.abs(col) > 1) return ally;
+    return { row: square.row + row, col: square.col + col };
 }

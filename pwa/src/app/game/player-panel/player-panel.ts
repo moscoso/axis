@@ -49,7 +49,7 @@ import { GameController } from '../game.controller';
                     @if (moves(); as m) {
                         <div class="moves" [attr.aria-label]="'Moves this cycle: ' + m.said">
                             @for (k of m.list; track k.kind) {
-                                <app-move-guide [kind]="k.kind" [mini]="true" [size]="20" [class.used]="k.used" [class.dim]="!k.used" [attr.title]="k.title"></app-move-guide>
+                                <app-move-guide [kind]="k.kind" [mini]="true" [size]="20" [around]="game.seedsAround()" [class.used]="k.used" [class.dim]="!k.used" [attr.title]="k.title"></app-move-guide>
                             }
                         </div>
                     }
@@ -89,17 +89,23 @@ export class PlayerPanel {
     readonly faceColor = faceColor;
 
     /**
-     * The moves this side makes once a cycle (`moveLimit: 'each'`): Grow,
-     * Hack and Pull, each lit once made this cycle; a Nuke, which takes both
-     * dice, shows only once made.
+     * The moves this side makes once a cycle (`moveLimit: 'each'`): Seed
+     * (v3.16), Grow, Hack and Pull, each lit once made this cycle; a Nuke,
+     * which takes both dice, shows only once made.
      */
     readonly moves = computed(() => {
         const s = this.game.state();
         if (!s || s.options.moveLimit !== 'each' || s.phase === 'game-over') return null;
         const spent = s.dice.filter(d => d.owner === this.side() && d.used);
-        const did = { grow: spent.some(d => d.use === 'grow'), hack: spent.some(d => d.use === 'hack'), pull: spent.some(d => d.pulled), nuke: spent.some(d => !d.use && !d.pulled) };
-        const name = { grow: 'Grow', hack: 'Hack', pull: 'Pull', nuke: 'Nuke' } as const;
-        const kinds = (['grow', 'hack', 'pull', 'nuke'] as const).filter(k => k !== 'nuke' || did.nuke);
+        const did = {
+            seed: spent.some(d => d.use === 'seed'),
+            grow: spent.some(d => d.use === 'grow'),
+            hack: spent.some(d => d.use === 'hack'),
+            pull: spent.some(d => d.pulled),
+            nuke: spent.some(d => !d.use && !d.pulled),
+        };
+        const name = { seed: 'Seed', grow: 'Grow', hack: 'Hack', pull: 'Pull', nuke: 'Nuke' } as const;
+        const kinds = (['seed', 'grow', 'hack', 'pull', 'nuke'] as const).filter(k => (k !== 'nuke' || did.nuke) && (k !== 'seed' || Axis.seeds(s)));
         const list = kinds.map(kind => ({ kind, used: did[kind], title: `${name[kind]}: ${did[kind] ? 'made this cycle' : 'open'}` }));
         const made = list.filter(k => k.used).map(k => name[k.kind]);
         return { list, said: made.length ? made.join(', ') : 'none yet' };

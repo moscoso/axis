@@ -7,7 +7,7 @@ import type { Axis } from 'axis-models';
  *
  * | Action | Color                                             |
  * | ------ | ------------------------------------------------- |
- * | Cast   | pearl `#eef0fb` (v3.14: a Rune; a Spar, both dice) |
+ * | Seed   | pearl `#eef0fb` (a new piece, and its allies' energy drawn in) |
  * | Grow   | mint `#7dffb0` (a new Rune, a climb, the + rays)  |
  * | Heal   | pale mint `#c6ffe8` (a + ray seals a chip)       |
  * | Hack | crimson `#ff3d5a` (the × hack rays)             |
@@ -21,7 +21,8 @@ import type { Axis } from 'axis-models';
  * redder than Fire's orange so the two never read alike. The Force's moves
  * (and a Pull) share the Force track's own gold.
  */
-export const CAST_COLOR = '#eef0fb';
+/** A Seed: pearl, light gathering into a new piece (v3.16: drawn in from the allies around it). */
+export const SEED_COLOR = '#eef0fb';
 export const GROW_COLOR = '#7dffb0';
 /** A heal: the + rays' mint, paler, as light sealing a chip. */
 export const HEAL_COLOR = '#c6ffe8';
@@ -46,8 +47,8 @@ export interface MarkLook {
 }
 
 /**
- * A mark: what a move does to its square. The Casts are named for the piece
- * they make, and a die on a piece for the piece it is used on: `evolve-rune`
+ * A mark: what a move does to its square. The Seeds are named for the piece
+ * they make, and a die on a piece for the piece it is used on: `grow-rune`
  * lifts a Rune to a Spar, and `hack-atom` knocks an Atom down to a Spar.
  * Every mark with its color and its words: the one table the board, the
  * preview's chips, the codex and the HUD read. A climb is a Grow (◆ when
@@ -55,8 +56,11 @@ export interface MarkLook {
  * and every knock-down a Hack (a Rune it breaks says so).
  */
 const MARK_TABLE = {
-    'cast-rune': { color: CAST_COLOR, chip: '', badge: 'Cast' },
-    'cast-spar': { color: CAST_COLOR, chip: '', badge: 'Cast' },
+    /** A Seed, by the piece it makes (v3.16: by the allies around it; before, a Rune, or a Spar from a pair). */
+    'seed-rune': { color: SEED_COLOR, chip: '✦ Rune', badge: 'Seed', result: 'a new Rune' },
+    'seed-spar': { color: SEED_COLOR, chip: '✦ Spar', badge: 'Seed', result: 'a new Spar' },
+    'seed-core': { color: SEED_COLOR, chip: '✦ Core', badge: 'Seed', result: 'a new Core' },
+    'seed-atom': { color: SEED_COLOR, chip: '✦ Atom', badge: 'Seed', result: 'a new Atom' },
     /** v3.15: a Grow on an empty square, a new Rune. */
     'grow-new': { color: GROW_COLOR, chip: '+ Rune', badge: 'Grow', result: 'a new Rune' },
     'grow-rune': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Rune → Spar' },
@@ -95,8 +99,8 @@ export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => `${use}-${ti
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */
 export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark {
     switch (effect.kind) {
-        case 'cast':
-            return effect.tier === 'spar' ? 'cast-spar' : 'cast-rune';
+        case 'seeded':
+            return `seed-${effect.tier ?? 'rune'}`;
         case 'grown':
             return effect.tier === 'atom' ? 'grow-core' : effect.tier === 'core' ? 'grow-spar' : effect.tier === 'rune' ? 'grow-new' : 'grow-rune';
         case 'healed':

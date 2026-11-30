@@ -242,7 +242,10 @@ export class GameController {
     /** The chosen dice still in hand. */
     private readonly chosenHeld = computed(() => this.heldNow().filter(d => this.chosenDice().includes(d.id)));
 
-    /** Both dice in hand, when both are chosen: they Pull together, and Cast a Spar when they match (two of an element, an element and a Wild, or two Wilds). */
+    /** Whether a Seed draws on the eight squares around it (variant F), for its guide. */
+    readonly seedsAround = computed(() => this.state()?.options.seedAllies === 'around');
+
+    /** Both dice in hand, when both are chosen: they Pull together, and Seed a Spar when they match (two of an element, an element and a Wild, or two Wilds). */
     readonly selectedPair = computed<Axis.Die[] | null>(() => {
         const chosen = this.chosenHeld();
         return chosen.length === 2 ? chosen : null;
@@ -625,13 +628,13 @@ export class GameController {
         }
         if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${MOVE_UI[kind].pick}`;
         if (pair) {
-            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke, a Spar Cast, or a Pull with both.
+            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke, a Spar Seed, or a Pull with both.
             const both = this.pullMoves().find(m => m.dice.length === 2);
             const nukes = this.moves().filter(m => m.kind === 'nuke' && fitsDice(m, pair.map(d => d.id)) && m.target);
             const strongest = Math.max(0, ...nukes.map(m => Axis.nukeForceOf(s, s.turn, m.target!)));
             const moves = [
                 nukes.length ? `Nuke a lit ${s.options.energy ? 'piece' : 'Atom'} (up to +${strongest})` : '',
-                fits && s.options.sparCast ? 'Cast a Spar on a lit square' : '',
+                fits && s.options.sparSeed ? 'Seed a Spar on a lit square' : '',
                 both ? `Pull +${pullForce(s, both)} with both` : '',
             ].filter(Boolean);
             const name = fits ? `${fits === 'any' ? 'Wild' : Axis.faceName(fits)} pair` : pair.map(d => Axis.faceName(d.face)).join(' and ');
@@ -640,11 +643,13 @@ export class GameController {
         if (die) {
             const pull = this.pullHint(s, die);
             const name = Axis.faceName(die.face);
-            // v3.15: the square decides, an empty one or yours Grows and theirs Hacks.
-            if (s.options.energy) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Grow on an empty square or yours, or Hack theirs, ${die.face === 'wild' ? 'anywhere' : `on ${name} squares`}.${pull}`;
-            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Grow yours or Hack theirs, anywhere.${pull} Tap it again to let it go.`;
-            if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Grow yours or Hack theirs on ${name}.${pull}`;
-            return `${who}: ${name}: Cast a Rune, Grow yours or Hack theirs, on ${name} squares.${pull}`;
+            const where = die.face === 'wild' ? 'anywhere' : `on ${name} squares`;
+            // v3.16: the square decides, an empty one is Seeded, yours Grows and theirs Hacks. v3.15: an empty one or yours Grows.
+            if (Axis.seeds(s)) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Seed an empty square, Grow yours or Hack theirs, ${where}.${pull}`;
+            if (s.options.energy) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Grow on an empty square or yours, or Hack theirs, ${where}.${pull}`;
+            if (die.face === 'wild') return `${who}: Wild: Seed a Rune, Grow yours or Hack theirs, anywhere.${pull} Tap it again to let it go.`;
+            if (!s.options.seedOnElement) return `${who}: ${name}: Seed a Rune on any empty square, or Grow yours or Hack theirs on ${name}.${pull}`;
+            return `${who}: ${name}: Seed a Rune, Grow yours or Hack theirs, on ${name} squares.${pull}`;
         }
         return `${who}: pick a move or a die to light its squares, or try any square.`;
     }
@@ -744,14 +749,14 @@ export class GameController {
     /**
      * Each tap on a die toggles it. Tapped while your other die is chosen, it
      * joins it: any two dice Pull together, and two that match (two of an
-     * element, an element and a Wild, or two Wilds) can also Cast a Spar.
+     * element, an element and a Wild, or two Wilds) can also Seed a Spar.
      * Tapping a chosen die lets it go.
      */
     onHandDie(die: Axis.Die): void {
         const s = this.state();
         if (!s || !this.heldNow().some(d => d.id === die.id)) return;
         const chosen = this.chosenHeld();
-        // Two dice go together only when a move takes both (a Spar Cast, or v3.10's Pull with both); otherwise the tap switches dice.
+        // Two dice go together only when a move takes both (a Spar Seed, or v3.10's Pull with both); otherwise the tap switches dice.
         const together = (a: number, b: number) => this.moves().some(m => m.dice.length === 2 && m.dice.includes(a) && m.dice.includes(b));
         let next: number[];
         if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);

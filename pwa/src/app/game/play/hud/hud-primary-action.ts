@@ -123,11 +123,11 @@ export class HudPrimaryAction {
         return icon && 'symbol' in icon ? icon.symbol : '';
     });
 
-    /** The color the button takes: a win's gold, a Cast's or pick's element, a move's own, a side's, or plain. */
+    /** The color the button takes: a win's gold, a Seed's or pick's element, a move's own, a side's, or plain. */
     readonly accent = computed(() => {
         const v = this.view();
         const t = this.tuning();
-        if (!v) return t.cast;
+        if (!v) return t.seed;
         if (v.win || v.tone === 'victory') return t.victory;
         if (v.element && v.element !== 'wild') return faceColor(v.element);
         switch (v.tone) {
@@ -142,7 +142,7 @@ export class HudPrimaryAction {
             case 'dark':
                 return `var(--color-${v.tone})`;
             default:
-                return v.element === 'wild' ? faceColor('wild') : t.cast;
+                return v.element === 'wild' ? faceColor('wild') : t.seed;
         }
     });
 

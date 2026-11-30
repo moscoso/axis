@@ -7,11 +7,11 @@ export const cellKey = (p: Position): number => p.row * 4 + p.col;
 export interface MoveUi {
     /** The engine action it makes. */
     action: Axis.Action['type'];
-    /** Its name, for lists and prompts ("Cast a Rune"). */
+    /** Its name, for lists and prompts ("Seed"). */
     name: string;
-    /** Its short name, for chips ("Rune"). */
+    /** Its short name, for chips ("Seed"). */
     short: string;
-    /** The action button's verb ("Cast Rune"). */
+    /** The action button's verb ("Seed"). */
     verb: string;
     /** Its Material symbol. */
     icon: string;
@@ -29,6 +29,17 @@ export interface MoveUi {
  * Grows it before it Warps). A pick pick isn't here: it has a place of its own.
  */
 const MOVE_TABLE = {
+    /** A new piece on an empty square (only there, so it is never in another move's way). */
+    seed: {
+        action: 'seed',
+        name: 'Seed',
+        short: 'Seed',
+        verb: 'Seed',
+        icon: 'psychiatry',
+        mark: 'seed-rune',
+        pick: 'pick a lit empty square.',
+        brief: o => seedText(o),
+    },
     grow: {
         action: 'grow',
         name: 'Grow',
@@ -38,7 +49,9 @@ const MOVE_TABLE = {
         mark: 'grow-rune',
         pick: 'pick a lit square.',
         brief: o =>
-            o.energy
+            o.energy && o.seed
+                ? `One die on its element${onceText(o)}: your piece rises a tier (${tierLadder(o)}; an Atom stays). ${waveText(o)}`
+                : o.energy
                 ? `One die on its element${onceText(o)}: an empty square takes a Rune, your piece rises a tier (${tierLadder(o)}; an Atom stays). ${waveText(o)}`
                 : `One die on its element: your ${o.chips ? 'healthy ' : ''}piece up a tier (${tierLadder(o)}). ${waveText(o)}${o.chips ? ' (Only a + ray heals a chip.)' : ''}`,
     },
@@ -69,25 +82,16 @@ const MOVE_TABLE = {
                 ? `One die on its element: chips their healthy piece, or hacks a chipped one down a tier (${knockText(o)}).`
                 : `One die on its element: their piece down a tier (a Rune is voided; ${knockText(o)}).`,
     },
-    rune: {
-        action: 'cast-rune',
-        name: 'Cast a Rune',
-        short: 'Cast',
-        verb: 'Cast',
-        icon: 'radio_button_unchecked',
-        mark: 'cast-rune',
-        pick: 'pick a lit empty square.',
-        brief: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. ${waveText(o)}`,
-    },
+    /** A pair Seeds a Spar (with `sparSeed`, before v3.15). */
     spar: {
-        action: 'cast-spar',
-        name: 'Cast a Spar',
+        action: 'seed-spar',
+        name: 'Seed a Spar',
         short: 'Spar',
-        verb: 'Cast Spar',
+        verb: 'Seed Spar',
         icon: 'hexagon',
-        mark: 'cast-spar',
+        mark: 'seed-spar',
         pick: 'pick a lit empty square (both dice).',
-        brief: o => `Both dice as a pair: a Spar on an empty square${o.castOnElement ? ' of their element' : ''}. ${waveText(o)}`,
+        brief: o => `Both dice as a pair: a Spar on an empty square${o.seedOnElement ? ' of their element' : ''}. ${waveText(o)}`,
     },
     nuke: {
         action: 'nuke',
@@ -149,6 +153,8 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     const target = 'target' in action ? action.target : null;
     const to = action.type === 'warp' ? action.to : null;
     let mark: Mark = MOVE_UI[kind].mark;
+    // v3.16: a Seed is marked by the piece it would make, from the allies around it.
+    if (action.type === 'seed' && Axis.seeds(s)) mark = `seed-${Axis.seedOf(s, s.turn, action.target).tier}`;
     // A die on a piece is marked by the piece's tier: a Grow from a Rune, a Hack on an Atom (a Chip when it only chips it).
     if (action.type === 'grow' || action.type === 'hack') {
         const piece = s.board[action.target.row][action.target.col].piece;
@@ -181,7 +187,7 @@ export function fitsDice(move: Move, chosen: readonly number[]): boolean {
     return move.dice.length === chosen.length && chosen.every(id => move.dice.includes(id));
 }
 
-/** Equal for moves that differ only in which of two same-faced dice they spend (two Air dice Cast the same Rune). */
+/** Equal for moves that differ only in which of two same-faced dice they spend (two Air dice Seed the same Rune). */
 export function faceKey(s: Axis.State, move: Move): string {
     const faces = move.dice.map(id => s.dice.find(d => d.id === id)?.face ?? '').sort();
     return `${move.kind}:${move.target ? cellKey(move.target) : '-'}:${move.to ? cellKey(move.to) : '-'}:${faces.join('+')}`;
@@ -231,10 +237,30 @@ export function warpText(o: Axis.Options): string {
     return `One die of its element (or a Wild): your Atom moves to an empty square beside it${o.wrapWaves ? ', round the edges' : ''}, ${wave}.`;
 }
 
-/** ", once a cycle" when Grows and Hacks are each once a cycle (`moveLimit: each`), otherwise nothing. */
+/** ", once a cycle" when Seeds, Grows and Hacks are each once a cycle (`moveLimit: each`), otherwise nothing. */
 const onceText = (o: Axis.Options): string => (o.moveLimit === 'each' ? ', once a cycle' : '');
 
-/** The wave a Cast or a Grow sends under `o`: the whole wave, or (split waves, and v3.15) + rays only. */
+/**
+ * What a Seed does under `o`, in a line. v3.16: a new piece whose tier is set
+ * by your pieces on its element (or, around, on the eight squares around it),
+ * drawing energy in (no rays, no Force). Before v3.15: a Rune, which waves.
+ */
+export function seedText(o: Axis.Options): string {
+    if (!(o.energy && o.seed)) return `One die: a Rune on an empty square${o.seedOnElement ? ' of its element' : ''}. ${waveText(o)}`;
+    return `One die on an empty square of its element${onceText(o)}: a new piece, its tier by ${seedSource(o)} (${seedTiers(o)}). It draws energy in: no rays, no Force.`;
+}
+
+/** Whose energy a v3.16 Seed draws on under `o`: "your pieces on its element's other squares". */
+export const seedSource = (o: Axis.Options): string =>
+    o.seedAllies === 'around' ? `your pieces on the eight squares around it, any element${o.wrapWaves ? ', round the edges' : ''}` : "your pieces on its element's other squares, wherever they are";
+
+/** The tiers a v3.16 Seed makes under `o`: "0–1 a Rune, 2 a Spar, 3 a Core" (around, "4+ an Atom" too: an element has only three other squares). */
+export function seedTiers(o: Axis.Options): string {
+    const tiers = o.tiers === 4 ? ['0–1 a Rune', '2 a Spar', '3 a Core'] : ['0–1 a Rune', '2–3 a Spar'];
+    return [...tiers, ...(o.seedAllies === 'around' ? ['4+ an Atom'] : [])].join(', ');
+}
+
+/** The wave a Seed (before v3.15) or a Grow sends under `o`: the whole wave, or (split waves, and v3.15) + rays only. */
 export function waveText(o: Axis.Options): string {
     return o.energy || o.waves === 'split' ? 'Then its + rays lift your pieces beside it.' : 'Then it waves.';
 }
@@ -272,7 +298,7 @@ export function pullText(o: Axis.Options): string {
     return `${dice}: the Force moves by ${count}${healthy}${cap}. None when that is 0.${once}`;
 }
 
-/** What a move does in a few words: "Grow B2 · Rune → Spar", "Cast a Spar on C1", "Pull · +2 Force". */
+/** What a move does in a few words: "Grow B2 · Rune → Spar", "Seed a Core on C1", "Pull · +2 Force". */
 export function moveTitle(s: Axis.State, move: Move): string {
     const at = move.target ? Axis.coordName(move.target) : '';
     switch (move.kind) {
@@ -281,10 +307,13 @@ export function moveTitle(s: Axis.State, move: Move): string {
             const wild = !!element && move.dice.length === 1 && s.dice.find(d => d.id === move.dice[0])?.face === 'wild';
             return `${force > 0 ? `Pull · +${force} Force` : 'Pull'}${wild ? ` · Wild → ${Axis.faceName(element!)}` : ''}`;
         }
-        case 'rune':
-            return `Cast a Rune on ${at}`;
+        case 'seed': {
+            // v3.16: the piece the allies around it make; before, a Rune.
+            const made = Axis.seeds(s) && move.target ? Axis.seedOf(s, s.turn, move.target) : null;
+            return made ? `Seed ${/^[aeiou]/i.test(made.tier) ? 'an' : 'a'} ${TIER_NAME[made.tier]} on ${at} · ${made.allies.length} ${made.allies.length === 1 ? 'ally' : 'allies'}` : `Seed a Rune on ${at}`;
+        }
         case 'spar':
-            return `Cast a Spar on ${at}`;
+            return `Seed a Spar on ${at}`;
         case 'nuke':
             return `Nuke ${at} · +${move.target ? Axis.nukeForceOf(s, s.turn, move.target) : 0} Force`;
         case 'grow':

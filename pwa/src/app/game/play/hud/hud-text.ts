@@ -1,12 +1,12 @@
 import { Axis, PlayerSide } from 'axis-models';
-import { knockText, pullText, tierLadder, driftText } from '../../moves';
-import { HACK_COLOR, CAST_COLOR, GROW_COLOR, FORCE_COLOR, HEAL_COLOR, NUKE_COLOR, WARP_COLOR, CHIP_COLOR } from '../world/mark-colors';
+import { knockText, pullText, tierLadder, driftText, seedSource, seedTiers } from '../../moves';
+import { HACK_COLOR, SEED_COLOR, GROW_COLOR, FORCE_COLOR, HEAL_COLOR, NUKE_COLOR, WARP_COLOR, CHIP_COLOR } from '../world/mark-colors';
 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
  * events: the pieces are Runes, Spars, Cores and Atoms, healthy or chipped; the
- * actions are Cast, Grow (any climb), Hack (a chip or a knock-down), Warp
- * and Pull, each in its color from `mark-colors.ts`; the tug-of-war track is
+ * actions are Seed (a new piece), Grow (any climb), Hack (a chip or a
+ * knock-down), Warp, Nuke and Pull, each in its color from `mark-colors.ts`; the tug-of-war track is
  * the Force.
  */
 
@@ -43,9 +43,10 @@ const TIER_NAME = Axis.TIER_NAME;
 /** One line on what a die does, for lists of dice. */
 export function dieBrief(s: Axis.State, face: Axis.Face): string {
     const on = Axis.isElement(face) ? `on ${faceName(face)}` : 'anywhere';
+    if (Axis.seeds(s)) return `Seed an empty square · Grow yours · Hack theirs ${on} · pair: Nuke`;
     if (s.options.energy) return `Grow on an empty square or yours · Hack theirs ${on} · pair: Nuke`;
-    if (!s.options.castOnElement) return `Cast a Rune anywhere · Grow yours or Hack theirs ${on} · pair: Cast a Spar`;
-    return `Cast a Rune, Grow yours or Hack theirs ${on} · pair: Cast a Spar`;
+    if (!s.options.seedOnElement) return `Seed a Rune anywhere · Grow yours or Hack theirs ${on} · pair: Seed a Spar`;
+    return `Seed a Rune, Grow yours or Hack theirs ${on} · pair: Seed a Spar`;
 }
 
 /** One line of the selected die's detail: an action's name in its color, then what it does. */
@@ -59,14 +60,14 @@ const plain = (text: string): DetailLine => ({ text });
 
 /**
  * What the selected die does, one line per action. The square decides: an
- * empty one is Cast on, your piece is Grew and theirs Hacked. The last
+ * empty one is Seeded, your piece Grown and theirs Hacked. The last
  * lines say how waves work, what moves the Force and how to win.
  */
 export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const o = s.options;
     if (o.energy) return energyDetail(s, face);
     const split = o.waves === 'split';
-    // What a Cast, Grow or Warp sends: the whole wave, or (split waves) only + rays.
+    // What a Seed, Grow or Warp sends: the whole wave, or (split waves) only + rays.
     const waves = split ? 'Its + rays lift yours beside it.' : 'It waves.';
     const line = (color: string, label: string, text: string): DetailLine => ({ label, color, text });
     // " on Fire", or "" for a Wild, which goes anywhere.
@@ -75,14 +76,14 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     // A Spar needs both of the dice in hand, as a pair.
     const held = s.dice.filter(d => d.owner === s.turn && !d.used);
     const pair = held.length === 2 ? Axis.pairOf(held[0].face, held[1].face) : null;
-    const element = o.castOnElement;
+    const element = o.seedOnElement;
     const sparWhere = !element || pair === 'any' ? 'any empty square' : `an empty ${pair ? faceName(pair) : ''} square`;
     const spar =
-        held.length !== 2 || !o.sparCast
+        held.length !== 2 || !o.sparSeed
             ? []
             : pair
-              ? [line(CAST_COLOR, 'Cast', `a Spar with both dice as a pair, on ${sparWhere}. ${waves}`)]
-              : [plain("Your two dice don't pair, so they can't Cast a Spar (two of an element, or one with a Wild).")];
+              ? [line(SEED_COLOR, 'Seed', `a Spar with both dice as a pair, on ${sparWhere}. ${waves}`)]
+              : [plain("Your two dice don't pair, so they can't Seed a Spar (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
     // A Warp: this die moves your Atom on its element beside it, where it waves.
     const warp = [line(WARP_COLOR, 'Warp', `your Atom${where} to an empty square beside it${o.wrapWaves ? ' (round the edges)' : ''}: ${split ? 'its + rays lift yours where it lands' : 'it waves where it lands'}.`)];
@@ -107,14 +108,14 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
                   : '× hacks theirs of any tier down a tier'
               : "× hacks theirs of a lower tier only (a Rune's × does nothing)";
     const lines: DetailLine[] = [
-        line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. ${waves}`),
+        line(SEED_COLOR, 'Seed', `a Rune on ${runeWhere}. ${waves}`),
         ...spar,
         line(GROW_COLOR, 'Grow', `your ${o.chips ? 'healthy ' : ''}piece${where} one tier up (${tierLadder(o)}), then ${split ? 'its + rays lift yours beside it' : 'it waves as its new tier'}.`),
         line(HACK_COLOR, 'Hack', hack),
         ...warp,
         ...nuke,
         plain(
-            `${split ? 'Rays (+ from a Cast, Grow or Warp; × from a Hack)' : 'Wave'}: + grows your ${o.chips ? 'healthy pieces and heals your chipped ones' : 'pieces'}; ${cross}.${o.conduction ? ` Rays pass through your ${o.chippedConduct || !o.chips ? '' : 'healthy '}Atoms.` : ''}${o.wrapWaves ? ' Rays wrap round the edges.' : ''}`
+            `${split ? 'Rays (+ from a Seed, Grow or Warp; × from a Hack)' : 'Wave'}: + grows your ${o.chips ? 'healthy pieces and heals your chipped ones' : 'pieces'}; ${cross}.${o.conduction ? ` Rays pass through your ${o.chippedConduct || !o.chips ? '' : 'healthy '}Atoms.` : ''}${o.wrapWaves ? ' Rays wrap round the edges.' : ''}`
         ),
         plain(`Force: ${forceMovers(o)} move it (${knockText(o)}). ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
@@ -126,24 +127,33 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
 
 /**
  * v3.15's lines for the selected die: the square decides, an empty one or
- * yours Grows (+ rays) and theirs Hacks (× rays), each once a cycle; a pair
- * Nukes any piece of yours by its tier.
+ * yours Grows (+ rays) and theirs Hacks (× rays); a pair Nukes any piece of
+ * yours by its tier. v3.16: an empty one is Seeded instead, a piece by the
+ * allies around it.
  */
 function energyDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const o = s.options;
     const line = (color: string, label: string, text: string): DetailLine => ({ label, color, text });
     const where = Axis.isElement(face) ? ` on ${faceName(face)}` : ' anywhere';
-    const done = (move: 'grow' | 'hack') => (Axis.whyMoveClosed(s, s.turn, move) ? ' (done this cycle)' : '');
+    const done = (move: Axis.LimitedMove) => (Axis.whyMoveClosed(s, s.turn, move) ? ' (done this cycle)' : '');
+    const seeding = Axis.seeds(s);
     const why = Axis.whyNoPull(s, s.turn, face);
     const now = Axis.pullOf(s, s.turn, face);
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
     const second = face === 'wild' ? "with any second die of the piece's element, or another Wild" : `with a second ${faceName(face)} die or a Wild`;
     const reach = o.rayReach === 'beside' ? `the squares beside it${o.wrapWaves ? ', round the edges' : ''}` : 'along their lines';
     const lines: DetailLine[] = [
-        line(GROW_COLOR, `Grow +${done('grow')}`, `an empty square${where} takes a Rune; your piece${where} rises a tier (${tierLadder(o)}; an Atom stays). Then + rays lift yours, ${reach}.`),
+        ...(seeding ? [line(SEED_COLOR, `Seed${done('seed')}`, `an empty square${where} takes a new piece, its tier by ${seedSource(o)}: ${seedTiers(o)}. It draws energy in: no rays, no Force.`)] : []),
+        seeding
+            ? line(GROW_COLOR, `Grow +${done('grow')}`, `your piece${where} rises a tier (${tierLadder(o)}; an Atom stays). Then + rays lift yours, ${reach}.`)
+            : line(GROW_COLOR, `Grow +${done('grow')}`, `an empty square${where} takes a Rune; your piece${where} rises a tier (${tierLadder(o)}; an Atom stays). Then + rays lift yours, ${reach}.`),
         line(HACK_COLOR, `Hack ×${done('hack')}`, `their piece${where} drops a tier (a Rune is voided). Then × rays drop theirs on the diagonals, any tier.`),
         line(NUKE_COLOR, 'Nuke', `${second}: any piece of yours${where} is sacrificed for Force by its tier, a Rune 1 … an Atom 4. Its × rays blast theirs.`),
-        plain(o.moveLimit === 'each' ? 'Once a cycle: one Grow, one Hack and one Pull, so your two dice do two different things.' : `Each die does what you like: Grow, Hack${o.pullLimit === 'die' ? ' or Pull' : ''}, the same twice if you want${o.pullLimit === 'die' ? '' : ' (one Pull a cycle)'}.`),
+        plain(
+            o.moveLimit === 'each'
+                ? `Once a cycle: one ${seeding ? 'Seed, one ' : ''}Grow, one Hack and one Pull, so your two dice do two different things.`
+                : `Each die does what you like: ${seeding ? 'Seed, ' : ''}Grow, Hack${o.pullLimit === 'die' ? ' or Pull' : ''}, the same twice if you want${o.pullLimit === 'die' ? '' : ' (one Pull a cycle)'}.`
+        ),
         plain(`Force: ${forceMovers(o)} move it. ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
         ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
@@ -200,23 +210,30 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 else if (forced) chips.push({ text: `${sideName(who)} takes ${faceName(face)}, no choice left`, color: faceColor(face) });
                 break;
             }
-            case 'Piece Cast': {
-                const { player: who, position, element, wild, tier, grow } = e.payload;
+            case 'Piece Seeded': {
+                const { player: who, position, element, wild, tier, grow, allies, pairDieId } = e.payload;
                 // v3.15: a Grow on an empty square.
                 if (grow) {
                     decide(who, `Grows a Rune on ${coordName(position)} with ${wild ? 'a Wild' : faceName(element)}`);
                     chips.push({ text: 'Rune · + rays', color: GROW_COLOR });
                     break;
                 }
-                if (tier === 'spar') {
-                    // A pair Casts a Spar.
-                    decide(who, `Casts a Spar on ${coordName(position)}`);
-                    chips.push({ text: `${wild ? 'Two Wilds' : `${faceName(element)} pair`} · both dice · waves`, color: CAST_COLOR, strong: true });
+                // v3.16: the piece the allies around it make, drawing their energy in.
+                if (allies) {
+                    const n = allies.length;
+                    decide(who, `Seeds ${/^[aeiou]/i.test(tier) ? 'an' : 'a'} ${TIER_NAME[tier]} on ${coordName(position)} with ${wild ? 'a Wild' : faceName(element)}`);
+                    chips.push({ text: `${n} ${n === 1 ? 'ally' : 'allies'} draw${n === 1 ? 's' : ''} in · no rays`, color: SEED_COLOR, strong: tier === 'core' || tier === 'atom' });
                     break;
                 }
-                // One die always Casts a Rune.
-                decide(who, `Casts ${wild ? 'a Wild' : faceName(element)} on ${coordName(position)}`);
-                chips.push({ text: 'Rune · waves', color: CAST_COLOR });
+                if (pairDieId !== undefined) {
+                    // A pair Seeds a Spar.
+                    decide(who, `Seeds a Spar on ${coordName(position)}`);
+                    chips.push({ text: `${wild ? 'Two Wilds' : `${faceName(element)} pair`} · both dice · waves`, color: SEED_COLOR, strong: true });
+                    break;
+                }
+                // Before v3.15 one die Seeds a Rune.
+                decide(who, `Seeds ${wild ? 'a Wild' : faceName(element)} on ${coordName(position)}`);
+                chips.push({ text: 'Rune · waves', color: SEED_COLOR });
                 break;
             }
             case 'Die Used': {

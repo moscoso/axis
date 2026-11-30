@@ -9,7 +9,7 @@ export const SOUND_CUES = {
     'dice-hit': { file: 'dice-hit.wav', volume: 0.7, when: 'Each time a die knocks the tray or another die (scaled by impact).' },
     'die-pick': { file: 'die-draft.wav', volume: 0.6, when: 'A picked die lifts out of the tray.' },
     'die-select': { file: 'die-select.wav', volume: 0.5, when: 'You select one of your dice.' },
-    'cast': { file: 'cast.wav', volume: 0.8, when: 'A Cast piece lands on its square.' },
+    'seed': { file: 'seed.wav', volume: 0.8, when: 'A Seeded piece forms on its square.' },
     'wave': { file: 'pulse.wav', volume: 0.6, when: 'A piece waves; pitched up, a die is used on a piece.' },
     'grow': { file: 'evolve.wav', volume: 0.6, when: 'A Rune Grows into a Spar; lower, a Core gathers itself to become an Atom.' },
     'atom': { file: 'atom.wav', volume: 0.6, when: 'A Spar Grows into an Atom.' },

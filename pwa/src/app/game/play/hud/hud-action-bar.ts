@@ -73,7 +73,7 @@ import { faceColor, ICON } from './hud-text';
                                     (focus)="game.peekKind.set(k.kind)"
                                     (mouseleave)="game.peekKind.set(null)"
                                     (blur)="game.peekKind.set(null)">
-                                    <app-move-guide [kind]="k.kind" [mini]="true" [size]="18"></app-move-guide>
+                                    <app-move-guide [kind]="k.kind" [mini]="true" [size]="18" [around]="game.seedsAround()"></app-move-guide>
                                     <span class="label">{{ k.label }}</span>
                                     <b class="n">{{ k.count || k.total }}</b>
                                 </button>

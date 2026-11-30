@@ -102,7 +102,7 @@ export class OnlineClient {
         void this.emit('addBot', {});
     }
 
-    /** Sends a move as its own command: `{ name: 'CastRune', params: { dieId, target } }`. */
+    /** Sends a move as its own command: `{ name: 'Seed', params: { dieId, target } }`. */
     act(action: Axis.Action): void {
         void this.emit('gameAction', { command: Axis.commandFor(action) });
     }

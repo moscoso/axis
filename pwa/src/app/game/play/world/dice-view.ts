@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
 import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
 import { DIE, Layout, pullDock, RACK_TOP, rackSlot } from './layout';
-import { GROW_COLOR, HACK_COLOR, NUKE_COLOR } from './mark-colors';
+import { GROW_COLOR, HACK_COLOR, NUKE_COLOR, SEED_COLOR } from './mark-colors';
 import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geometry';
 import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
@@ -47,16 +47,17 @@ const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
 type Place = 'tray' | 'rack' | 'dock';
 
 /** What a spent die did, as its ghost shows it: a Grow (+), a Hack (×) or a Nuke. */
-export type SpentAs = 'grow' | 'hack' | 'nuke';
+export type SpentAs = 'seed' | 'grow' | 'hack' | 'nuke';
 
 /** Each spent kind's color: its action's, from `mark-colors.ts`. */
-const SPENT_COLOR: Record<SpentAs, string> = { grow: GROW_COLOR, hack: HACK_COLOR, nuke: NUKE_COLOR };
+const SPENT_COLOR: Record<SpentAs, string> = { seed: SEED_COLOR, grow: GROW_COLOR, hack: HACK_COLOR, nuke: NUKE_COLOR };
 
 
 /**
- * What a die in `state` did, as its ghost shows it: its Grow or Hack; with
- * v3.15's actions, a die spent on neither (and not Pulled) went into a Nuke.
- * Before v3.15 a die spent otherwise Cast or Warped, which the ghost doesn't mark.
+ * What a die in `state` did, as its ghost shows it: its Seed (v3.16), Grow
+ * or Hack; with v3.15's actions, a die spent on none of them (and not
+ * Pulled) went into a Nuke. Before v3.15 a die spent otherwise Seeded or
+ * Warped, which the ghost doesn't mark.
  */
 function spentAs(state: Axis.State, d: Axis.Die): SpentAs | null {
     if (!d.used || d.pulled) return null;
@@ -98,8 +99,11 @@ class DiceKit {
         g.shadowColor = '#ffffff';
         g.shadowBlur = 12;
         g.translate(S / 2, S / 2);
+        // A Seed's ◇ (with its dot, below), a Grow's +, a Hack's ×, a Nuke's burst.
         const strokes: number[][] =
-            as === 'grow'
+            as === 'seed'
+                ? [[0, -32, 32, 0], [32, 0, 0, 32], [0, 32, -32, 0], [-32, 0, 0, -32]]
+                : as === 'grow'
                 ? [[-36, 0, 36, 0], [0, -36, 0, 36]]
                 : as === 'hack'
                   ? [[-28, -28, 28, 28], [28, -28, -28, 28]]
@@ -110,9 +114,9 @@ class DiceKit {
             g.lineTo(x1, y1);
         }
         g.stroke();
-        if (as === 'nuke') {
+        if (as === 'nuke' || as === 'seed') {
             g.beginPath();
-            g.arc(0, 0, 11, 0, Math.PI * 2);
+            g.arc(0, 0, as === 'seed' ? 8 : 11, 0, Math.PI * 2);
             g.fill();
         }
         texture = new THREE.CanvasTexture(c);
@@ -261,7 +265,7 @@ class DieMesh {
     /** The ghost it leaves in its socket once spent, and how visible it is (0…1). */
     readonly ghost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
     ghostLevel = 0;
-    /** What it did once spent (null: nothing to show, a Cast or a Warp before v3.15), and the mark on its ghost's top face. */
+    /** What it did once spent (null: nothing to show, a Seed or a Warp before v3.15), and the mark on its ghost's top face. */
     spentAs: SpentAs | null = null;
     readonly mark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
