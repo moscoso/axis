@@ -26,6 +26,12 @@ export interface PlaytestCounts {
     passes?: number;
     /** The Force moved by Pulls, in all. */
     pullForce?: number;
+    nukes?: number;
+    shifts?: number;
+    /** Atoms Pulsed with a die. */
+    pulses?: number;
+    /** The Force Nukes gave, in all. */
+    nukeForce?: number;
     /** Every Cast, a Rune or a Gem. */
     casts: number;
     /** Gems Cast with a pair (also counted in `casts`). */
@@ -233,6 +239,10 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
         heals: 0,
         passes: 0,
         pullForce: 0,
+        nukes: 0,
+        nukeForce: 0,
+        shifts: 0,
+        pulses: 0,
     };
     for (const e of events) {
         switch (e.type) {
@@ -268,6 +278,16 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
                 break;
             case 'Turn Passed':
                 c.passes!++;
+                break;
+            case 'Piece Shifted':
+                c.shifts!++;
+                break;
+            case 'Die Used':
+                if (e.payload.use === 'pulse') c.pulses!++;
+                break;
+            case 'Atom Nuked':
+                c.nukes!++;
+                c.nukeForce! += e.payload.force;
                 break;
         }
     }

@@ -38,13 +38,13 @@ const NO_KEYS: ReadonlySet<number> = new Set();
 
 /**
  * How close a match is to its end, 0…1, for the environment: the furthest of
- * how far the Force has gone, how empty the emptier supply is, and how near the
+ * how far the Force has gone, how empty the emptier supply is (if there is one), and how near the
  * cycle cap is.
  */
 function matchProgress(state: Axis.State): number {
     if (state.phase === 'game-over') return 1;
     const o = state.options;
-    const supply = 1 - Math.min(state.supply.light, state.supply.dark) / Math.max(1, o.supply);
+    const supply = o.supply > 0 ? 1 - Math.min(state.supply.light, state.supply.dark) / o.supply : 0;
     const cycles = o.cycleCap > 0 ? state.cycle / o.cycleCap : 0;
     return Math.min(1, Math.max(Math.abs(state.force) / Math.max(1, o.forceTarget), supply, cycles));
 }
@@ -98,7 +98,8 @@ export class GameWorld {
     private readonly supplies: Record<PlayerSide, SupplyStack>;
     private readonly ghosts = new Map<string, RuneToken>();
     private readonly markers: THREE.Sprite[] = [];
-    private readonly markerTextures = new Map<Mark, THREE.Texture>();
+    /** Chip textures by mark, or by mark and words (a Nuke's "☢ +4"). */
+    private readonly markerTextures = new Map<string, THREE.Texture>();
     /** Everything around the play area, in the theme the world is built in. */
     private readonly environment: WorldEnvironment = worldTheme().id === 'abyss' ? new AbyssEnvironment() : new CelestialEnvironment();
 
@@ -454,6 +455,9 @@ export class GameWorld {
 
     // ─── Render loop ────────────────────────────────────────────────────────
 
+    /** The camera's shake, decaying (see `shake`). */
+    private shakeAmount = 0;
+
     private readonly loop = () => {
         if (this.disposed) return;
         const raw = this.clock.getDelta();
@@ -498,6 +502,11 @@ export class GameWorld {
             .add(this.camOffset.copy(this.baseCamPos).sub(this.baseTarget).multiplyScalar(introScale))
             .addScaledVector(right, drift * (this.parallax.x * 0.45 + Math.sin(this.time * 0.25) * 0.08))
             .addScaledVector(up, drift * (this.parallax.y * 0.3 + Math.cos(this.time * 0.2) * 0.05));
+        if (this.shakeAmount > 0.0005 && !still) {
+            const s = this.shakeAmount;
+            this.camera.position.addScaledVector(right, (Math.random() * 2 - 1) * s).addScaledVector(up, (Math.random() * 2 - 1) * s);
+            this.shakeAmount *= Math.exp(-dt * 9);
+        } else this.shakeAmount = 0;
         this.camera.lookAt(this.baseTarget);
         this.dice.viewFrom(this.camera.position);
 
@@ -743,7 +752,6 @@ export class GameWorld {
         this.interaction = interaction;
         const hovered = interaction.hovered ? key(interaction.hovered) : null;
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
-        this.cracks.setHovered(hovered);
         this.board.setArmed(interaction.armed);
         this.board.setHint(!!interaction.draft);
         this.dice.setDraftGuide(interaction.draft ?? null);
@@ -756,7 +764,7 @@ export class GameWorld {
         if (added) this.sound.play('die-select', lit.size > 1 ? { rate: 1.2 } : undefined);
         this.litDice = lit;
         this.pushDiceInteraction();
-        this.showPreview(interaction.preview);
+        this.showPreview(interaction.preview, interaction.labels ?? []);
     }
 
     private pushDiceInteraction(): void {
@@ -764,11 +772,18 @@ export class GameWorld {
         this.dice.setInteraction(i?.clickableDice ?? new Set(), this.litDice, this.hoverDie);
     }
 
-    private showPreview(preview: Preview | null): void {
+    private showPreview(preview: Preview | null, labels: { position: Position; mark: Mark; text: string }[] = []): void {
         for (const ghost of this.ghosts.values()) ghost.group.visible = false;
         for (const m of this.markers) m.visible = false;
         this.force.setPreview(preview?.force ?? null, this.shown?.turn ?? null);
         this.showPulsePreview(preview?.pulse ?? null);
+        // Chips that stand before anything is pointed at (a Nuke's Force over each Atom it could take), except where the preview speaks.
+        const spoken = new Set((preview?.effects ?? []).map(e => key(e.position)));
+        let used = 0;
+        for (const label of labels) {
+            if (spoken.has(key(label.position)) || used >= this.markers.length) continue;
+            this.placeMarker(this.markers[used++], label.mark, label.text, cellCenter(label.position, 1.15));
+        }
         if (!preview) return;
         if (preview.ghost) {
             const id = `${preview.ghost.owner}-${preview.ghost.tier}`;
@@ -782,26 +797,41 @@ export class GameWorld {
             ghost.group.visible = true;
         }
         const perCell = new Map<number, number>();
-        let used = 0;
         for (const effect of preview.effects) {
             if (effect.kind === 'cast' || used >= this.markers.length) continue;
             const k = key(effect.position);
             const stack = perCell.get(k) ?? 0;
             perCell.set(k, stack + 1);
-            const sprite = this.markers[used++];
-            const mark = effectMark(effect);
-            let tex = this.markerTextures.get(mark);
-            if (!tex) {
-                tex = markerTexture(mark);
-                this.markerTextures.set(mark, tex);
+            // A Nuke's chip says its Force; a Shift's, the territory it changes.
+            let text = effect.kind === 'nuked' && effect.force !== undefined ? `☢ Nuke +${effect.force}` : undefined;
+            if (effect.kind === 'shifted' && effect.from && this.shown) {
+                const was = this.shown.board[effect.from.row][effect.from.col].element;
+                const now = this.shown.board[effect.position.row][effect.position.col].element;
+                text = was === now ? '⇢ Shift' : `⇢ ${Axis.faceName(was)} → ${Axis.faceName(now)}`;
             }
-            sprite.material.map = tex;
-            sprite.material.needsUpdate = true;
-            const aspect = (tex.userData as { aspect: number }).aspect;
-            sprite.scale.set(0.36 * aspect, 0.36, 1);
-            sprite.position.copy(cellCenter(effect.position, 1.15 + stack * 0.42));
-            sprite.visible = true;
+            this.placeMarker(this.markers[used++], effectMark(effect), text, cellCenter(effect.position, 1.15 + stack * 0.42));
         }
+    }
+
+    /** Shows one chip: a mark's words (or `text`), at `at`. */
+    private placeMarker(sprite: THREE.Sprite, mark: Mark, text: string | undefined, at: THREE.Vector3): void {
+        const id = text ? `${mark}|${text}` : mark;
+        let tex = this.markerTextures.get(id);
+        if (!tex) {
+            tex = markerTexture(mark, text);
+            this.markerTextures.set(id, tex);
+        }
+        sprite.material.map = tex;
+        sprite.material.needsUpdate = true;
+        const aspect = (tex.userData as { aspect: number }).aspect;
+        sprite.scale.set(0.36 * aspect, 0.36, 1);
+        sprite.position.copy(at);
+        sprite.visible = true;
+    }
+
+    /** A brief, restrained shake of the camera (a Nuke's): gone in a third of a second, never with reduced motion. */
+    shake(amount: number): void {
+        if (!this.reducedMotion) this.shakeAmount = Math.max(this.shakeAmount, amount);
     }
 
     /**
@@ -927,6 +957,7 @@ export class GameWorld {
             set focusGoal(v) { w.focusGoal = v; },
             get forceFed() { return w.forceFed; },
             set forceFed(v) { w.forceFed = v; },
+            shake(amount: number) { w.shake(amount); },
         };
     }
 
@@ -983,6 +1014,7 @@ export class GameWorld {
 
         // The last cycle's dice sink away before Game Ended; leave them gone.
         const sunk = state.phase === 'game-over' && this.dice.count === 0;
+        this.dice.showDocks(state.options);
         if (withoutDice) this.dice.clear();
         else if (!sunk) this.dice.snap(state);
         this.focusGoal = state.phase !== 'draft' && this.dice.trayCount === 0 ? 1 : 0;

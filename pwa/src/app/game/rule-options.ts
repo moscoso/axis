@@ -43,7 +43,7 @@ export const OPTION_GROUPS = [
     {
         title: 'Winning and ending',
         fields: [
-            { key: 'forceTarget', label: 'Force to win', range: { min: 2, max: 12 } },
+            { key: 'forceTarget', label: 'Force to win', range: { min: 2, max: 16 } },
             { key: 'atommate', label: 'Four Atoms in a line win (Atommate)', choices: ON_OFF },
             { key: 'atommateHealthy', label: 'Atommate needs healthy Atoms', choices: ON_OFF, when: o => o.atommate },
             { key: 'cycleCap', label: 'Cycle limit', range: { min: Axis.CYCLE_CAP.min, max: Axis.CYCLE_CAP.max } },
@@ -109,6 +109,15 @@ export const OPTION_GROUPS = [
                 ],
             },
             {
+                key: 'wildPull',
+                label: 'A Wild Pulls',
+                choices: [
+                    { value: 'one', label: '+1', title: 'A flat 1, whatever the board' },
+                    { value: 'best', label: 'Its best element', title: 'As an elemental die would there' },
+                ],
+                when: o => o.pull !== 'flat' && o.pullDice !== 'elemental',
+            },
+            {
                 key: 'pullLimit',
                 label: 'How often',
                 choices: [
@@ -116,6 +125,55 @@ export const OPTION_GROUPS = [
                     { value: 'die', label: 'Every die' },
                 ],
             },
+        ],
+    },
+    {
+        title: 'Nuke and Pulse',
+        fields: [
+            { key: 'atomPulse', label: 'Pulse: one die fires your healthy Atom', choices: ON_OFF },
+            { key: 'nuke', label: 'Nuke (instead of Warp)', choices: ON_OFF },
+            {
+                key: 'nukeDice',
+                label: 'Nuke dice',
+                choices: [
+                    { value: 'single', label: 'One die', title: "One die of the Atom's element, or a Wild" },
+                    { value: 'doubles', label: 'A pair', title: "Two dice of the Atom's element (a Wild stands in with the option below)" },
+                    { value: 'flexible', label: 'Any two', title: "Any two dice, one of them the Atom's element or a Wild" },
+                    { value: 'enhanced', label: 'One, or doubles to blast', title: 'One die without the blast; doubles add it' },
+                ],
+                when: o => o.nuke,
+            },
+            {
+                key: 'nukeStrength',
+                label: 'Nuke strength',
+                choices: [
+                    { value: 'formation', label: 'Formation', title: '1, and 1 more for each healthy piece of yours beside the Atom' },
+                    { value: 'flat', label: 'Flat' },
+                ],
+                when: o => o.nuke,
+            },
+            { key: 'nukeForce', label: 'Force per flat Nuke', range: { min: 1, max: 6 }, when: o => o.nuke && o.nukeStrength === 'flat' },
+            { key: 'nukeCracks', label: 'Drained pieces crack', choices: ON_OFF, when: o => o.nuke && o.nukeStrength === 'formation' },
+            { key: 'nukeBlast', label: 'Blast along the diagonals', choices: ON_OFF, when: o => o.nuke },
+            { key: 'nukeBlastConduction', label: 'The blast passes your Atoms', choices: ON_OFF, when: o => o.nuke && o.nukeBlast && o.conduction },
+            { key: 'nukeWild', label: "A Wild can stand in for a pair's die", choices: ON_OFF, when: o => o.nuke && (o.nukeDice === 'doubles' || o.nukeDice === 'enhanced') },
+        ],
+    },
+    {
+        title: 'Shift',
+        fields: [
+            { key: 'shift', label: 'Shift: two dice move your piece one square', choices: ON_OFF },
+            {
+                key: 'shiftDice',
+                label: 'Dice that Shift',
+                choices: [
+                    { value: 'element-wild', label: 'Element + Wild', title: "An element and a Wild (a piece on that element's square), or two Wilds (any piece)" },
+                    { value: 'wilds', label: 'Two Wilds' },
+                    { value: 'pair', label: 'Any pair', title: 'Two of an element too' },
+                ],
+                when: o => o.shift,
+            },
+            { key: 'shiftSwap', label: 'Swap with your piece beside it', choices: ON_OFF, when: o => o.shift },
         ],
     },
     {
@@ -185,7 +243,7 @@ export const OPTION_GROUPS = [
                     { value: 'random', label: 'Random' },
                 ],
             },
-            { key: 'supply', label: 'Runes each', range: { min: 4, max: 16 } },
+            { key: 'supply', label: 'Rune supply each', range: { min: 0, max: 16, none: 'None' } },
         ],
     },
     {

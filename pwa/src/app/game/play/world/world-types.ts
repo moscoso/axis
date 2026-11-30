@@ -1,4 +1,5 @@
 import { Axis, PlayerSide, Position } from 'axis-models';
+import type { Mark } from './mark-colors';
 import { CellMark } from './board-view';
 import { StoneTier } from './rune-view';
 
@@ -56,7 +57,7 @@ export interface Preview {
     force: number | null;
     /** The pulse the move would fire, ray by ray. */
     pulse?: PulseShape | null;
-    /** The Atom a Warp would sacrifice. */
+    /** The Atom a Warp or a Nuke would sacrifice. */
     consumed?: Position | null;
 }
 
@@ -76,8 +77,10 @@ export interface Interaction {
     /** The dice chosen, and the ones the previewed move would spend: they rise and glow. */
     litDice: number[];
     preview: Preview | null;
-    /** Your Atoms a Warp could sacrifice. */
+    /** Your Atoms a Warp or a Nuke could sacrifice. */
     warps?: ReadonlySet<number>;
+    /** Chips over squares before anything is pointed at: each Atom a Nuke could take, with its Force ("☢ +4"). */
+    labels?: { position: Position; mark: Mark; text: string }[];
     /**
      * In the draft, the pool die in focus and the side drafting it. Its rack
      * is the bright guide; the squares it could play are only a faint hint.

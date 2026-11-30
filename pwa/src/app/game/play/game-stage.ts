@@ -14,11 +14,13 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
+import { Axis, Position } from 'axis-models';
 import { cellKey, GameChange, GameController } from '../game.controller';
+import { moveSquare } from '../moves';
 import type { CellMark } from './world/board-view';
 import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
 import { forceTuning } from './world/force-tuning';
-import { CAST_COLOR, MARKS } from './world/mark-colors';
+import { CAST_COLOR, MARKS, Mark } from './world/mark-colors';
 import { setWorldTheme, ThemeId } from './world/theme';
 import { ForceAnchor, Interaction, GameWorld, PulseShape, WorldChange } from './world/world';
 
@@ -109,12 +111,24 @@ export class GameStage {
         // otherwise only the square pointed at or staged.
         const all = g.marksAll();
         const focus = new Set<number>();
-        for (const p of [g.stagedMove()?.target, g.hovered(), g.peekMove()?.target]) if (p) focus.add(cellKey(p));
+        const staged = g.stagedMove();
+        for (const p of [staged ? moveSquare(staged) : null, g.hovered(), g.peekMove()?.target, g.shiftFrom()]) if (p) focus.add(cellKey(p));
         const marks = new Map<number, CellMark>();
         for (const [k, kind] of g.targetKinds()) if (all || focus.has(k)) marks.set(k, markOf(kind));
         // Your Atoms a Warp could take glow on the board.
         const warps = new Set<number>();
-        for (const [k, list] of g.squareMoves()) if ((all || focus.has(k)) && list.some(m => m.kind === 'warp')) warps.add(k);
+        for (const [k, list] of g.squareMoves()) if ((all || focus.has(k)) && list.some(m => m.kind === 'warp' || m.kind === 'nuke')) warps.add(k);
+        // Aiming a Nuke (its move chosen or pointed at, or one staged), each Atom it could take says its Force. Otherwise,
+        // in the draft or another move, those Atoms only glow.
+        const aimingNuke =
+            g.moveKind() === 'nuke' || g.peekKind() === 'nuke' || g.stagedMove()?.kind === 'nuke' || g.peekMove()?.kind === 'nuke';
+        const labels: { position: Position; mark: Mark; text: string }[] = [];
+        if (s && s.phase === 'act' && aimingNuke) {
+            for (const list of g.squareMoves().values()) {
+                const nuke = list.find(m => m.kind === 'nuke');
+                if (nuke?.target) labels.push({ position: nuke.target, mark: 'nuke', text: `☢ +${Axis.nukeForceOf(s, s.turn, nuke.target)}` });
+            }
+        }
         // An empty square is a Cast, whatever the die, so it wears the Cast color.
         const markColor = CAST_COLOR;
 
@@ -134,9 +148,10 @@ export class GameStage {
         return {
             marks,
             warps,
+            labels,
             markColor,
             // The staged move's square stays lit as if hovered, and so does the target a move's name previews.
-            hovered: g.stagedMove()?.target ?? g.hovered() ?? g.peekMove()?.target ?? null,
+            hovered: (staged ? moveSquare(staged) : null) ?? g.hovered() ?? g.peekMove()?.target ?? g.shiftFrom() ?? null,
             armed: g.armedElement(),
             clickableDice,
             litDice: [...g.litDice()],
@@ -153,11 +168,18 @@ export class GameStage {
                                         owner: s.turn,
                                         tier: action.type === 'cast-gem' ? 'gem' : 'rune',
                                     }
-                                  : null,
+                                  : action.type === 'shift' && s.board[action.target.row][action.target.col].piece?.tier !== 'atom'
+                                    ? {
+                                          // A Shift's Rune or Gem, ghosted where it would go.
+                                          position: action.to,
+                                          owner: s.turn,
+                                          tier: s.board[action.target.row][action.target.col].piece!.tier as 'rune' | 'gem',
+                                      }
+                                    : null,
                           effects: preview.lastEffects,
                           force: g.previewForce(),
                           pulse,
-                          consumed: action.type === 'warp' ? action.target : null,
+                          consumed: action.type === 'warp' || action.type === 'nuke' ? action.target : null,
                       }
                     : null,
         };

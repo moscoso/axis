@@ -39,6 +39,16 @@ const MOVE_TABLE = {
         pick: 'pick your lit piece.',
         brief: () => 'One die: your healthy Rune → Gem or Gem → Atom, on its element. Then it pulses. (Only a + ray heals a crack.)',
     },
+    pulse: {
+        action: 'pulse',
+        name: 'Pulse',
+        short: 'Pulse',
+        verb: 'Pulse',
+        icon: 'radar',
+        mark: 'pulse',
+        pick: 'pick your lit Atom.',
+        brief: () => 'One die on its element (or a Wild): your healthy Atom fires its pulse, and stays.',
+    },
     attack: {
         action: 'attack',
         name: 'Attack',
@@ -71,6 +81,26 @@ const MOVE_TABLE = {
         mark: 'cast-gem',
         pick: 'pick a lit empty square (both dice).',
         brief: o => `Both dice as a pair: a Gem on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
+    },
+    nuke: {
+        action: 'nuke',
+        name: 'Nuke',
+        short: 'Nuke',
+        verb: 'Nuke',
+        icon: 'flare',
+        mark: 'nuke',
+        pick: 'pick your lit Atom (both dice).',
+        brief: o => nukeText(o),
+    },
+    shift: {
+        action: 'shift',
+        name: 'Shift',
+        short: 'Shift',
+        verb: 'Shift',
+        icon: 'open_with',
+        mark: 'shift',
+        pick: 'pick your lit piece, then where it goes.',
+        brief: o => shiftText(o),
     },
     warp: {
         action: 'warp',
@@ -117,8 +147,10 @@ export interface Move {
     mark: Mark;
     /** The dice it spends, by id. */
     dice: number[];
-    /** Its square, or null for a Pull. */
+    /** Its square, or null for a Pull (a Shift's: the piece it moves). */
     target: Position | null;
+    /** A Shift's destination. */
+    to: Position | null;
     /** Equal for equal actions. */
     id: string;
 }
@@ -131,6 +163,7 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     if (!kind) return null;
     const dice = 'dieIds' in action ? [...action.dieIds] : 'dieId' in action ? [action.dieId] : [];
     const target = 'target' in action ? action.target : null;
+    const to = action.type === 'shift' ? action.to : null;
     let mark: Mark = MOVE_UI[kind].mark;
     // A die on a piece is marked by the piece's tier: an Evolve from a Rune, an Attack on an Atom (a Crack when it only cracks it).
     if (action.type === 'evolve' || action.type === 'attack') {
@@ -138,7 +171,7 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
         if (!piece) return null;
         mark = action.type === 'attack' && Axis.hitOutcome(s.options, null, piece) === 'crack' ? 'crack' : useMark(action.type, piece.tier);
     }
-    return { action, kind, mark, dice, target, id: moveId(action) };
+    return { action, kind, mark, dice, target, to, id: moveId(action) };
 }
 
 /**
@@ -159,7 +192,7 @@ export function fitsDice(move: Move, chosen: readonly number[]): boolean {
 /** Equal for moves that differ only in which of two same-faced dice they spend (two Air dice Cast the same Rune). */
 export function faceKey(s: Axis.State, move: Move): string {
     const faces = move.dice.map(id => s.dice.find(d => d.id === id)?.face ?? '').sort();
-    return `${move.kind}:${move.target ? cellKey(move.target) : '-'}:${faces.join('+')}`;
+    return `${move.kind}:${move.target ? cellKey(move.target) : '-'}:${move.to ? cellKey(move.to) : '-'}:${faces.join('+')}`;
 }
 
 /** `moves` without the ones `faceKey` makes the same as an earlier one. */
@@ -197,6 +230,31 @@ export function knockText(o: Axis.Options): string {
     return `${o.attackForce} Force a Break${o.knockForce === 'pulses' ? ' by a pulse' : ''}`;
 }
 
+/** The square a move is made on: its target, or a Shift's destination. */
+export const moveSquare = (move: Move): Position | null => (move.kind === 'shift' ? move.to : move.target);
+
+/** What a Shift does under `o`, in a line. */
+export function shiftText(o: Axis.Options): string {
+    const dice = o.shiftDice === 'wilds' ? 'Two Wilds' : o.shiftDice === 'pair' ? 'A pair (two of an element, one with a Wild, or two Wilds)' : 'An element and a Wild (or two Wilds)';
+    return `${dice}: your healthy piece on that element moves one square beside it, onto an empty square${o.shiftSwap ? ' or swapping with yours' : ''}. No pulse, no Force.`;
+}
+
+/** What a Nuke does under `o`, in a line. */
+export function nukeText(o: Axis.Options): string {
+    const DICE: Record<Axis.Options['nukeDice'], string> = {
+        single: 'One die of its element (or a Wild)',
+        doubles: o.nukeWild ? 'Two dice of its element (a Wild may stand in)' : 'Two identical dice of its element',
+        flexible: 'Any two dice, one of its element (or a Wild)',
+        enhanced: 'One die of its element (or a Wild); doubles add the blast',
+    };
+    const dice = DICE[o.nukeDice];
+    const force =
+        o.nukeStrength === 'flat'
+            ? `${o.nukeForce} Force`
+            : `1 Force, and 1 more for each healthy piece of yours beside it${o.nukeCracks ? ', which cracks' : ''}`;
+    return `${dice}: sacrifice your healthy Atom for ${force}.${o.nukeBlast ? " Its × rays blast theirs, for no Force." : ''}`;
+}
+
 /** What a Pull does under `o`, in a line. */
 export function pullText(o: Axis.Options): string {
     const once = o.pullLimit === 'cycle' ? ' Once a cycle.' : '';
@@ -206,10 +264,12 @@ export function pullText(o: Axis.Options): string {
     const cap = o.pullCap < 4 ? `, ${o.pullCap} at most` : '';
     const dice =
         o.pullDice === 'wild'
-            ? 'Only a Wild Pulls, on your best element'
+            ? `Only a Wild Pulls, ${o.wildPull === 'one' ? 'a flat 1' : 'on your best element'}`
             : o.pullDice === 'elemental'
               ? 'An elemental die (not a Wild) Pulls'
-              : 'One die Pulls (a Wild on your best element)';
+              : o.wildPull === 'one'
+                ? 'One die Pulls (a Wild a flat 1)'
+                : 'One die Pulls (a Wild on your best element)';
     return `${dice}: the Force moves by ${count}${healthy}${cap}. None when that is 0.${once}`;
 }
 
@@ -226,6 +286,10 @@ export function moveTitle(s: Axis.State, move: Move): string {
             return `Cast a Rune on ${at}`;
         case 'gem':
             return `Cast a Gem on ${at}`;
+        case 'nuke':
+            return `Nuke ${at} · +${move.target ? Axis.nukeForceOf(s, s.turn, move.target) : 0} Force`;
+        case 'shift':
+            return `Shift ${at} → ${move.to ? Axis.coordName(move.to) : ''}`;
         case 'warp': {
             const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
             return `Warp ${at} · +${Axis.warpForceOf(s.options, piece?.tier ?? 'atom')} Force`;

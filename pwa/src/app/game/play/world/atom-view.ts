@@ -480,6 +480,30 @@ export class AtomView {
         return slot;
     }
 
+    /** Slides Atoms one square each (a Shift, or both sides of a swap), rekeyed at once. */
+    async slide(pairs: [number, number][], animator: Animator, reducedMotion: boolean): Promise<boolean> {
+        const moving = pairs.map(([from, to]) => ({ slot: this.slots.get(from), to })).filter((m): m is { slot: Slot; to: number } => !!m.slot);
+        for (const { slot } of moving) this.slots.delete(slot.key);
+        const paths = moving.map(({ slot, to }) => {
+            slot.key = to;
+            this.slots.set(to, slot);
+            return { slot, x0: slot.x, z0: slot.z, x1: cellX(to % 4), z1: cellZ(Math.floor(to / 4)) };
+        });
+        const place = (k: number) => {
+            for (const p of paths) {
+                p.slot.x = p.x0 + (p.x1 - p.x0) * k;
+                p.slot.z = p.z0 + (p.z1 - p.z0) * k;
+            }
+        };
+        if (reducedMotion || !paths.length) {
+            place(1);
+            return true;
+        }
+        const done = await animator.tween(0.5, place, ease.inOutCubic);
+        place(1);
+        return done;
+    }
+
     remove(key: number): void {
         const slot = this.slots.get(key);
         if (!slot) return;

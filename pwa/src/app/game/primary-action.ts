@@ -106,6 +106,30 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
         case 'warp':
             detail = join(at, force);
             break;
+        case 'pulse': {
+            // What the pulse lifts and what it hits, from the engine's preview.
+            const events = after?.lastEvents ?? [];
+            const lifts = events.filter(e => e.type === 'Piece Evolved' || e.type === 'Piece Healed').length;
+            const hits = events.filter(e => e.type === 'Piece Attacked' || e.type === 'Piece Cracked').length;
+            detail = join(at, lifts ? `${lifts} up` : '', hits ? `${hits} ${hits === 1 ? 'hit' : 'hits'}` : '', force);
+            break;
+        }
+        case 'nuke': {
+            // What it drains and what its blast hits, from the engine's preview.
+            const events = after?.lastEvents ?? [];
+            const drained = events.filter(e => e.type === 'Energy Drained').length;
+            const hits = events.filter(e => e.type === 'Piece Attacked' || e.type === 'Piece Cracked').length;
+            detail = join(at, drained ? `drains ${drained}` : '', hits ? `${hits} ${hits === 1 ? 'hit' : 'hits'}` : '');
+            break;
+        }
+        case 'shift': {
+            // Where it goes, and the territory it changes.
+            const from = move.target && s.board[move.target.row][move.target.col];
+            const to = move.to && s.board[move.to.row][move.to.col];
+            const across = from && to && from.element !== to.element ? `${Axis.faceName(from.element)} → ${Axis.faceName(to.element)}` : '';
+            detail = join(`${at} → ${move.to ? Axis.coordName(move.to) : ''}`, across);
+            break;
+        }
         case 'pull': {
             // A Wild names the element it counts; two faces would not fit (the side panel names them).
             const pulled = after?.lastEvents.find(e => e.type === 'Dice Pulled');
@@ -115,11 +139,13 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
             break;
         }
     }
+    // A Nuke says its Force in the verb: "Nuke +4", in a win's detail too.
+    const verb = move.kind === 'nuke' ? `Nuke +${gain}` : MOVE_UI[move.kind].verb;
     if (win) {
         const how = WIN_BY[after!.winReason!];
-        return make({ mode: 'ready', tone: 'victory', icon: { symbol: 'crown' }, verb: 'Claim victory', detail: join(how, `${MOVE_UI[move.kind].verb}${at ? ' ' + at : ''}`), element: null, win, action: move.action });
+        return make({ mode: 'ready', tone: 'victory', icon: { symbol: 'crown' }, verb: 'Claim victory', detail: join(how, `${verb}${at ? ' ' + at : ''}`), element: null, win, action: move.action });
     }
-    return make({ mode: 'ready', tone: move.kind, icon: { symbol: MOVE_UI[move.kind].icon }, verb: MOVE_UI[move.kind].verb, detail, element, win, action: move.action });
+    return make({ mode: 'ready', tone: move.kind, icon: { symbol: MOVE_UI[move.kind].icon }, verb, detail, element, win, action: move.action });
 }
 
 /** The face a pair Casts in: its element, or Wild for two Wilds. */

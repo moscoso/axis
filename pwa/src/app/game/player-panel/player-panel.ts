@@ -39,7 +39,9 @@ import { GameController } from '../game.controller';
                         <dl class="facts">
                             <div title="Gems: tier 2"><dt>Gems</dt><dd>{{ c[side()].gem }}</dd></div>
                             <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].rune }}</dd></div>
-                            <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
+                            @if (s.options.supply > 0) {
+                                <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
+                            }
                             <div title="Runes broken: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
                         </dl>
                     }

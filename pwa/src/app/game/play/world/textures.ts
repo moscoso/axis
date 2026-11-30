@@ -233,8 +233,10 @@ export function ringTexture(): THREE.Texture {
 
 
 /** A pill-shaped chip floating over a square in the move preview: its mark's `chip`, in its color. */
-export function markerTexture(mark: Mark): THREE.Texture {
-    const { chip: text, color } = MARKS[mark];
+/** A mark's chip: its own words, or `label` instead (a Nuke's "☢ +4"). */
+export function markerTexture(mark: Mark, label?: string): THREE.Texture {
+    const { color } = MARKS[mark];
+    const text = label ?? MARKS[mark].chip;
     const px = 44;
     const font = `800 ${px}px Oxanium, Orbitron, system-ui, sans-serif`;
     const [, mctx] = canvas(4);
