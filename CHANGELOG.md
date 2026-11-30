@@ -11,6 +11,19 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### The side panel, and clicks
+
+- **The side panel no longer jumps.** Pointing at a move grew the panel
+  past its slot, a scrollbar appeared, the row slid away and the preview
+  went, over and over. The panel now never scrolls, and its size doesn't
+  depend on what is pointed at.
+- **It is a billboard:** a tile for each move (its guide, and the squares
+  it reaches or a Pull's Force), the Force track with the hovered move's
+  change, the dice in the pick, and the last move as a picture. No words;
+  each move's line moved to a Moves section at the top of the Rules screen.
+- **A click makes its move;** a tap still stages it for a second tap. The
+  top bar's Confirm clicks toggle asks for a second click again.
+
 ### v3.16: Seed receives, Grow radiates
 
 Rules draft v3.16 ([rulebook](./docs/AXIS_Rulebook_v3.16.md)), the default for
