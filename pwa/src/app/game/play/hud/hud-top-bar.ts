@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output } from '@angular/core';
+import { Axis } from 'axis-models';
 import { GameController } from '../../game.controller';
 import { ICON } from './hud-text';
 import { THEMES, ThemeId } from '../world/theme';
@@ -17,6 +18,15 @@ import { THEMES, ThemeId } from '../world/theme';
                 <div class="status">
                     <span class="cycle">Cycle <b>{{ s.cycle }}</b></span>
                     <span class="phase" [class.over]="s.phase === 'game-over'">{{ phase() }}</span>
+                    @if (order(); as o) {
+                        <ol class="order" [attr.aria-label]="o.label">
+                            @for (p of o.turns; track $index) {
+                                <li [attr.data-side]="p.side" [class.done]="p.done" [class.now]="p.now" [title]="p.title">
+                                    <span class="material-symbols-outlined" aria-hidden="true">{{ icon[p.side] }}</span>
+                                </li>
+                            }
+                        </ol>
+                    }
                     @if (s.phase === 'game-over') {
                         <span class="result">{{ game.resultText() }}</span>
                     } @else {
@@ -80,6 +90,24 @@ export class HudTopBar {
     readonly phase = computed(() => {
         const phase = this.game.state()?.phase;
         return phase === 'draft' ? 'Draft' : phase === 'act' ? 'Act' : phase === 'game-over' ? 'Game over' : '';
+    });
+
+    /** The phase's turns in order (the draft's picks, then the act's), each done, now, or to come. */
+    readonly order = computed(() => {
+        const s = this.game.state();
+        if (!s || (s.phase !== 'draft' && s.phase !== 'act')) return null;
+        const draft = s.phase === 'draft';
+        const sides = draft ? Axis.draftOrder(s) : Axis.actOrder(s);
+        const what = draft ? 'pick' : 'turn';
+        return {
+            label: `${draft ? 'Draft' : 'Act'} order: ${sides.map(side => this.game.sideName(side)).join(', ')}`,
+            turns: sides.map((side, i) => ({
+                side,
+                done: i < s.step,
+                now: i === s.step,
+                title: `${this.game.sideName(side)}'s ${what} ${i + 1} of ${sides.length}${i < s.step ? ' (done)' : i === s.step ? ' (now)' : ''}`,
+            })),
+        };
     });
 
     /** Who is to move: you, the bot or the other player (nothing in pass and play). */
