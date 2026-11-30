@@ -305,6 +305,7 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
                 break;
             }
             case 'Atom Warped':
+            case 'Square Warped':
                 c.warps++;
                 break;
             case 'Dice Pulled':

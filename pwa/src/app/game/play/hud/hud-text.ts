@@ -43,7 +43,8 @@ const TIER_NAME = Axis.TIER_NAME;
 /** One line on what a die does, for lists of dice. */
 export function dieBrief(s: Axis.State, face: Axis.Face): string {
     const on = Axis.isElement(face) ? `on ${faceName(face)}` : 'anywhere';
-    if (Axis.seeds(s)) return `Seed an empty square · Grow yours · Hack theirs ${on} · pair: Nuke`;
+    const warp = Axis.warpsSquares(s) && face !== 'wild' ? ' · Warp other squares' : '';
+    if (Axis.seeds(s)) return `Seed an empty square · Grow yours · Hack theirs ${on}${warp} · pair: Nuke`;
     if (s.options.energy) return `Grow on an empty square or yours · Hack theirs ${on} · pair: Nuke`;
     if (!s.options.seedOnElement) return `Seed a Rune anywhere · Grow yours or Hack theirs ${on} · pair: Seed a Spar`;
     return `Seed a Rune, Grow yours or Hack theirs ${on} · pair: Seed a Spar`;
@@ -148,6 +149,9 @@ function energyDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
             ? line(GROW_COLOR, `Grow +${done('grow')}`, `your piece${where} rises a tier (${tierLadder(o)}; an Atom stays). Then + rays lift yours, ${reach}.`)
             : line(GROW_COLOR, `Grow +${done('grow')}`, `an empty square${where} takes a Rune; your piece${where} rises a tier (${tierLadder(o)}; an Atom stays). Then + rays lift yours, ${reach}.`),
         line(HACK_COLOR, `Hack ×${done('hack')}`, `their piece${where} drops a tier (a Rune is voided). Then × rays drop theirs on the diagonals, any tier.`),
+        ...(Axis.warpsSquares(s) && face !== 'wild'
+            ? [line(WARP_COLOR, `Warp ↻${done('warp')}`, `a square of another element takes ${faceName(face)}, whatever stands there${o.warpSquares === 'not-theirs' ? ' (never one their piece stands on)' : ''}. No rays, no Force.`)]
+            : []),
         line(NUKE_COLOR, 'Nuke', `${second}: any piece of yours${where} is sacrificed for Force by its tier, a Rune 1 … an Atom 4. Its × rays blast theirs.`),
         plain(
             o.moveLimit === 'each'
@@ -271,6 +275,12 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
             case 'Piece Healed': {
                 const { position, tier } = e.payload;
                 chips.push({ text: `Heals ${coordName(position)} · ${TIER_NAME[tier]}`, color: HEAL_COLOR });
+                break;
+            }
+            case 'Square Warped': {
+                const { player: who, face, position, from, to } = e.payload;
+                decide(who, `Warps ${coordName(position)} with ${faceName(face)}`);
+                chips.push({ text: `${faceName(from)} → ${faceName(to)}`, color: WARP_COLOR, strong: true });
                 break;
             }
             case 'Atom Warped': {

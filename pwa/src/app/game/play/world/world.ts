@@ -811,6 +811,7 @@ export class GameWorld {
                 const m = inflow.enemies?.length ?? 0;
                 text = `✦ ${Axis.TIER_NAME[effect.tier ?? 'rune']} · ${n} ${n === 1 ? 'ally' : 'allies'}${inflow.enemies ? ` − ${m}` : ''}`;
             }
+            if (effect.kind === 'warped' && effect.was && effect.element) text = `↻ ${Axis.faceName(effect.was)} → ${Axis.faceName(effect.element)}`;
             if (effect.kind === 'warped' && effect.from && this.shown) {
                 const was = this.shown.board[effect.from.row][effect.from.col].element;
                 const now = this.shown.board[effect.position.row][effect.position.col].element;

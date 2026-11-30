@@ -634,6 +634,26 @@ export class EventPlayer {
                 await a.wait(0.18);
                 return;
             }
+            case 'Square Warped': {
+                // Warp: the die flies to its square, which twists from its element into the die's, and that territory flares.
+                const { player, dieId, position, from, to } = e.payload;
+                this.w.callbacks.narrate(`${side(player)} warps ${Axis.coordName(position)} from ${Axis.faceName(from)} to ${Axis.faceName(to)}.`);
+                this.w.dice.markSpent(dieId, 'warp');
+                const at = cellCenter(position, RUNE_Y + 0.3);
+                const arrived = await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.5);
+                if (!arrived) return;
+                sfx('warp');
+                this.w.fx.flash(at, PALETTE[from], 1.4, 0.3);
+                void this.w.fx.ringWave(cellCenter(position), PALETTE[to], 0.9, a, 0.5);
+                const regions = this.w.shown?.board.map(row => row.map(c => c.element));
+                if (regions) {
+                    regions[position.row][position.col] = to;
+                    this.w.board.setRegions(regions);
+                }
+                this.w.fx.sparks(at, PALETTE[to], 16, 1.8, 0.6);
+                await this.w.board.flare(to, a);
+                return;
+            }
             case 'Atom Warped': {
                 // The die flies into the Atom; it glides to the empty square beside it (its wave follows, as a Wave Fired).
                 const { player, dieId, face, from, to } = e.payload;

@@ -82,6 +82,17 @@ const MOVE_TABLE = {
                 ? `One die on its element: chips their healthy piece, or hacks a chipped one down a tier (${knockText(o)}).`
                 : `One die on its element: their piece down a tier (a Rune is voided; ${knockText(o)}).`,
     },
+    /** A die on a square of another element turns it to the die's (with `warpSquares`). */
+    warpSquare: {
+        action: 'warp-square',
+        name: 'Warp',
+        short: 'Warp',
+        verb: 'Warp',
+        icon: 'autorenew',
+        mark: 'warp-square',
+        pick: 'pick a lit square.',
+        brief: o => warpSquareText(o),
+    },
     /** A pair Seeds a Spar (with `sparSeed`, before v3.15). */
     spar: {
         action: 'seed-spar',
@@ -231,6 +242,12 @@ export function knockText(o: Axis.Options): string {
 /** The square a move is made on: its target, or where a Warp lands. */
 export const moveSquare = (move: Move): Position | null => (move.kind === 'warp' ? move.to : move.target);
 
+/** What a Warp (a square to the die's element, with `warpSquares`) does under `o`, in a line. */
+export function warpSquareText(o: Axis.Options): string {
+    const theirs = o.warpSquares === 'not-theirs' ? ' (never one their piece stands on)' : '';
+    return `One elemental die${onceText(o)} on a square of another element${theirs}: it takes the die's element, whatever stands there. A Wild matches every square, so it never Warps. No rays, no Force.`;
+}
+
 /** What a Warp does under `o`, in a line. */
 export function warpText(o: Axis.Options): string {
     const wave = o.waves === 'split' ? 'and its + rays lift yours beside it there' : 'and waves there';
@@ -318,6 +335,8 @@ export function moveTitle(s: Axis.State, move: Move): string {
         }
         case 'spar':
             return `Seed a Spar on ${at}`;
+        case 'warpSquare':
+            return `Warp ${at} · ${moveResult(s, move)}`;
         case 'nuke':
             return `Nuke ${at} · +${move.target ? Axis.nukeForceOf(s, s.turn, move.target) : 0} Force`;
         case 'grow':
@@ -337,6 +356,11 @@ export function moveTitle(s: Axis.State, move: Move): string {
  * any other move.
  */
 export function moveResult(s: Axis.State, move: Move): string {
+    // A Warp turns its square to the die's element: "Water → Fire".
+    if (move.kind === 'warpSquare' && move.target) {
+        const face = s.dice.find(d => d.id === move.dice[0])?.face;
+        return face ? `${Axis.faceName(s.board[move.target.row][move.target.col].element)} → ${Axis.faceName(face)}` : '';
+    }
     const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
     if (!piece || (move.kind !== 'hack' && move.kind !== 'grow')) return '';
     if (move.mark === 'hack-from') return `Hacks ${Axis.hackTargets(s, s.turn, move.target!).map(Axis.coordName).join(', ')}`;

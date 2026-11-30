@@ -192,6 +192,15 @@ export const OPTION_GROUPS = [
                 ],
             },
             {
+                key: 'warpSquares',
+                label: 'Warp a square',
+                choices: [
+                    { value: 'off', label: 'Off', title: 'v3.16: no Warp' },
+                    { value: 'any', label: 'Any square', title: "Variant G: one elemental die turns a square of another element to its own, whatever stands there" },
+                    { value: 'not-theirs', label: 'Not theirs', title: 'Variant H: the same, never a square their piece stands on' },
+                ],
+            },
+            {
                 key: 'seedCount',
                 label: 'A Seed counts',
                 choices: [

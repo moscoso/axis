@@ -14,7 +14,7 @@ const AROUND: Cell[] = [...PLUS, ...CROSS];
 interface GuideShape {
     color: string;
     reach: Cell[];
-    mark: 'plus' | 'cross' | 'nuke' | 'pull' | 'warp' | 'seed' | 'spar';
+    mark: 'plus' | 'cross' | 'nuke' | 'pull' | 'warp' | 'seed' | 'spar' | 'twist';
 }
 
 const SHAPES: Record<MoveKind, GuideShape> = {
@@ -25,6 +25,7 @@ const SHAPES: Record<MoveKind, GuideShape> = {
     pull: { color: FORCE_COLOR, reach: [], mark: 'pull' },
     warp: { color: WARP_COLOR, reach: PLUS, mark: 'warp' },
     spar: { color: SEED_COLOR, reach: AROUND, mark: 'spar' },
+    warpSquare: { color: WARP_COLOR, reach: [], mark: 'twist' },
 };
 
 /** The guide's cell size and gap in its 92-unit box. */
@@ -38,8 +39,8 @@ const at = (i: number): number => i * (CELL + GAP) + CELL / 2;
  * to them and its mark in the middle. A Grow is the + (orthogonal), a Hack
  * the × (diagonal), a Nuke the × with a burst; a Seed draws in instead, an
  * arrow in each of the eight squares around pointing to the new piece in
- * the middle. A Pull, which is made on the Force rather than a square, is its
- * arrow. `mini` drops the grid and keeps the pattern, for chips and cards;
+ * the middle. A Warp of a square is its own square only, turning (↻). A
+ * Pull, which is made on the Force rather than a square, is its arrow. `mini` drops the grid and keeps the pattern, for chips and cards;
  * `used` lights it, `dim` quiets it.
  */
 @Component({
@@ -86,6 +87,10 @@ const at = (i: number): number => i * (CELL + GAP) + CELL / 2;
                     }
                     @case ('spar') {
                         <circle class="glyph-ring" cx="46" cy="46" r="6" />
+                    }
+                    @case ('twist') {
+                        <path class="glyph" d="M 52.2 42.4 A 7 7 0 1 0 52.6 49.6" />
+                        <path class="glyph" d="M 53.5 36.5 L 52.2 42.4 L 46.4 41" />
                     }
                 }
             }

@@ -651,7 +651,8 @@ export class GameController {
             const name = Axis.faceName(die.face);
             const where = die.face === 'wild' ? 'anywhere' : `on ${name} squares`;
             // v3.16: the square decides, an empty one is Seeded, yours Grows and theirs Hacks. v3.15: an empty one or yours Grows.
-            if (Axis.seeds(s)) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Seed an empty square, Grow yours or Hack theirs, ${where}.${pull}`;
+            const warp = Axis.warpsSquares(s) && die.face !== 'wild' ? `, or Warp another square to ${name}` : '';
+            if (Axis.seeds(s)) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Seed an empty square, Grow yours or Hack theirs, ${where}${warp}.${pull}`;
             if (s.options.energy) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Grow on an empty square or yours, or Hack theirs, ${where}.${pull}`;
             if (die.face === 'wild') return `${who}: Wild: Seed a Rune, Grow yours or Hack theirs, anywhere.${pull} Tap it again to let it go.`;
             if (!s.options.seedOnElement) return `${who}: ${name}: Seed a Rune on any empty square, or Grow yours or Hack theirs on ${name}.${pull}`;

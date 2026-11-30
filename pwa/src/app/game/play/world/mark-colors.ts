@@ -78,6 +78,8 @@ const MARK_TABLE = {
     heal: { color: HEAL_COLOR, chip: '+ Heal', badge: 'Heal', result: 'healed' },
     chip: { color: CHIP_COLOR, chip: '× Chip', badge: 'Chip', result: 'chips' },
     warp: { color: WARP_COLOR, chip: '⇢ Warp', badge: 'Warp' },
+    /** A square turned to another element (with `warpSquares`). */
+    'warp-square': { color: WARP_COLOR, chip: '↻ Warp', badge: 'Warp' },
     nuke: { color: NUKE_COLOR, chip: '☢ Nuke', badge: 'Nuke' },
     drain: { color: NUKE_COLOR, chip: '− Drained', badge: 'Drained', result: 'drained' },
     pull: { color: FORCE_COLOR, chip: '', badge: '' },
@@ -97,7 +99,7 @@ export const markColor = (mark: string): string | undefined => markLook(mark)?.c
 export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => `${use}-${tier}` as Mark;
 
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */
-export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark {
+export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier' | 'was'>): Mark {
     switch (effect.kind) {
         case 'seeded':
             return `seed-${effect.tier ?? 'rune'}`;
@@ -110,7 +112,7 @@ export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark
         case 'voided':
             return 'hack-rune';
         case 'warped':
-            return 'warp';
+            return effect.was ? 'warp-square' : 'warp';
         case 'nuked':
             return 'nuke';
         case 'drained':

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
 import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
 import { DIE, Layout, pullDock, RACK_TOP, rackSlot } from './layout';
-import { GROW_COLOR, HACK_COLOR, NUKE_COLOR, SEED_COLOR } from './mark-colors';
+import { GROW_COLOR, HACK_COLOR, NUKE_COLOR, SEED_COLOR, WARP_COLOR } from './mark-colors';
 import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geometry';
 import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
@@ -47,10 +47,10 @@ const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
 type Place = 'tray' | 'rack' | 'dock';
 
 /** What a spent die did, as its ghost shows it: a Grow (+), a Hack (×) or a Nuke. */
-export type SpentAs = 'seed' | 'grow' | 'hack' | 'nuke';
+export type SpentAs = 'seed' | 'grow' | 'hack' | 'warp' | 'nuke';
 
 /** Each spent kind's color: its action's, from `mark-colors.ts`. */
-const SPENT_COLOR: Record<SpentAs, string> = { seed: SEED_COLOR, grow: GROW_COLOR, hack: HACK_COLOR, nuke: NUKE_COLOR };
+const SPENT_COLOR: Record<SpentAs, string> = { seed: SEED_COLOR, grow: GROW_COLOR, hack: HACK_COLOR, warp: WARP_COLOR, nuke: NUKE_COLOR };
 
 
 /**
@@ -99,9 +99,22 @@ class DiceKit {
         g.shadowColor = '#ffffff';
         g.shadowBlur = 12;
         g.translate(S / 2, S / 2);
+        // A Warp's ↻: most of a ring, and its arrowhead.
+        if (as === 'warp') {
+            g.beginPath();
+            g.arc(0, 0, 26, -Math.PI * 0.35, Math.PI * 1.25);
+            g.stroke();
+            g.beginPath();
+            g.moveTo(30, -34);
+            g.lineTo(23, -14);
+            g.lineTo(4, -20);
+            g.stroke();
+        }
         // A Seed's ◇ (with its dot, below), a Grow's +, a Hack's ×, a Nuke's burst.
         const strokes: number[][] =
-            as === 'seed'
+            as === 'warp'
+                ? []
+                : as === 'seed'
                 ? [[0, -32, 32, 0], [32, 0, 0, 32], [0, 32, -32, 0], [-32, 0, 0, -32]]
                 : as === 'grow'
                 ? [[-36, 0, 36, 0], [0, -36, 0, 36]]

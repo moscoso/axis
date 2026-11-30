@@ -99,13 +99,16 @@ export class PlayerPanel {
         const spent = s.dice.filter(d => d.owner === this.side() && d.used);
         const did = {
             seed: spent.some(d => d.use === 'seed'),
+            warpSquare: spent.some(d => d.use === 'warp'),
             grow: spent.some(d => d.use === 'grow'),
             hack: spent.some(d => d.use === 'hack'),
             pull: spent.some(d => d.pulled),
             nuke: spent.some(d => !d.use && !d.pulled),
         };
-        const name = { seed: 'Seed', grow: 'Grow', hack: 'Hack', pull: 'Pull', nuke: 'Nuke' } as const;
-        const kinds = (['seed', 'grow', 'hack', 'pull', 'nuke'] as const).filter(k => (k !== 'nuke' || did.nuke) && (k !== 'seed' || Axis.seeds(s)));
+        const name = { seed: 'Seed', grow: 'Grow', hack: 'Hack', warpSquare: 'Warp', pull: 'Pull', nuke: 'Nuke' } as const;
+        const kinds = (['seed', 'grow', 'hack', 'warpSquare', 'pull', 'nuke'] as const).filter(
+            k => (k !== 'nuke' || did.nuke) && (k !== 'seed' || Axis.seeds(s)) && (k !== 'warpSquare' || Axis.warpsSquares(s))
+        );
         const list = kinds.map(kind => ({ kind, used: did[kind], title: `${name[kind]}: ${did[kind] ? 'made this cycle' : 'open'}` }));
         const made = list.filter(k => k.used).map(k => name[k.kind]);
         return { list, said: made.length ? made.join(', ') : 'none yet' };

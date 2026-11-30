@@ -103,6 +103,11 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
         case 'grow':
             detail = join(at, result, force);
             break;
+        case 'warpSquare':
+            // The square takes the die's element: the button wears it.
+            element = faces[0];
+            detail = join(at, result);
+            break;
         case 'hack':
             // A die on a healthy piece only chips it: `moveResult` says so.
             detail = join(at, force || result);
