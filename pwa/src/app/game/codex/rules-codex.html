@@ -18,6 +18,17 @@
                     <p class="setup">This game's setup changes the standard rules shown here. {{ changed().join(' · ') }}.</p>
                 }
             </section>
+            <section class="topic">
+                <h3>Moves</h3>
+                <ul class="moves">
+                    @for (m of moves(); track m.kind) {
+                        <li>
+                            <app-move-guide [kind]="m.kind" [size]="40"></app-move-guide>
+                            <span><b>{{ m.name }}</b> {{ m.brief }}</span>
+                        </li>
+                    }
+                </ul>
+            </section>
             @for (topic of topics(); track topic.id) {
                 <section class="topic">
                     <h3>{{ topic.title }}</h3>

@@ -3,7 +3,8 @@ import { Axis } from 'axis-models';
 import { HudFace } from '../play/hud/hud-face';
 import { HudMoveSummary } from '../play/hud/hud-move-summary';
 import { faceColor, summarize } from '../play/hud/hud-text';
-import { moveTitle, toMove } from '../moves';
+import { MOVE_KINDS, MOVE_UI, moveTitle, toMove } from '../moves';
+import { MoveGuide } from '../play/hud/move-guide';
 import { OPTION_LABEL } from '../rule-options';
 import { MiniBoard } from './mini-board';
 
@@ -19,7 +20,7 @@ const BEFORE_MS = 1200;
 @Component({
     selector: 'app-rules-codex',
     standalone: true,
-    imports: [MiniBoard, HudFace, HudMoveSummary],
+    imports: [MiniBoard, HudFace, HudMoveSummary, MoveGuide],
     templateUrl: './rules-codex.html',
     styleUrl: './rules-codex.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,6 +35,13 @@ export class RulesCodex {
     readonly selected = signal<Axis.RuleExample>(Axis.RULE_EXAMPLES[0]);
     /** Whether the board shows the example's position, or the result of its move. */
     readonly stage = signal<'before' | 'after'>('before');
+
+    /** Each move these rules have, with its guide and what it does in a line (the HUD's side panel shows only the guides). */
+    readonly moves = computed(() => {
+        const o = this.options();
+        const has = (kind: (typeof MOVE_KINDS)[number]) => (kind === 'seed' ? Axis.seeds({ options: o }) || !o.energy : kind === 'warp' ? !o.energy : kind === 'spar' ? o.sparSeed : true);
+        return MOVE_KINDS.filter(has).map(kind => ({ kind, name: MOVE_UI[kind].name, brief: MOVE_UI[kind].brief(o) }));
+    });
 
     /** The examples by topic, each with its rule in words and whether this game's setup changes it. */
     readonly topics = computed(() => {
