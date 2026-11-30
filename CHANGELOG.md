@@ -11,6 +11,31 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules draft v3.14: Warp and Nuke
+
+The rules the engine plays, in the [v3.14 rulebook](./docs/AXIS_Rulebook_v3.14.md):
+v3.13 with the Atom's moves made simple. It is the only rule set now: the
+presets v3.10 to v3.13 are at the git tag `axis-presets-v3.10-v3.13`, and
+their rulebooks stay in `docs/`.
+
+- **Warp:** one die of its element (or a Wild) moves your Atom to an empty
+  square beside it, round the edges, and it waves where it lands (an
+  `Atom Warped` event, then its wave). It replaces Shift (and its swap),
+  the Atom Pulse, and the old Warp that sacrificed an Atom for Force.
+- **Nuke:** a pair of the Atom's element (two of it, it and a Wild, or two
+  Wilds): 1 Force and 1 more for each of your pieces beside it, and a blast
+  along its diagonals for no Force.
+- **No options for the Atom's moves** (`nuke*`, `warp*`, `shift*`,
+  `atomPulse` are gone); the variants are re-lettered A to E.
+- **One test suite** (`rules.spec.ts`) for the rules as they are, with the
+  event-sourcing, replay and whole-game checks of the old suites.
+- **The most even draft yet** in 300 bot games: 144–146, 3% draws,
+  Forcebreak 48%, Atommate 24%, the most Atoms 28%; about 3 Warps a game.
+- On the board: Warp's two taps (your Atom, then where it goes), its glide
+  (out past an edge and in from the other when it wraps) and wave; every
+  piece lights its cell as the Spar did, the Atom without its metal ring;
+  and a bigger Core.
+
 ### Rules draft v3.13: Four Tiers
 
 The new default rules, in the [v3.13 rulebook](./docs/AXIS_Rulebook_v3.13.md):
