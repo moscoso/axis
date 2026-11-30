@@ -16,14 +16,14 @@ interface MoveSpec {
  * The moves players make, one command each: the one list the rest derives
  * from (the names on the wire, reading moves back, the server's commands and
  * which commands players may send). A move travels as
- * `{ name: 'CastRune', params: { dieId, target } }`. The commands themselves
+ * `{ name: 'Seed', params: { dieId, target } }`. The commands themselves
  * (Game/AxisArbiter.ts) run on the server; clients use this file, which
  * needs nothing but the engine's types.
  */
 export const MOVES = {
 	Pick: { action: 'pick', fields: ['dieId'] },
-	CastRune: { action: 'cast-rune', fields: ['dieId', 'target'] },
-	CastSpar: { action: 'cast-spar', fields: ['dieIds', 'target'], dice: [2, 2] },
+	Seed: { action: 'seed', fields: ['dieId', 'target'] },
+	SeedSpar: { action: 'seed-spar', fields: ['dieIds', 'target'], dice: [2, 2] },
 	Grow: { action: 'grow', fields: ['dieId', 'target'] },
 	Hack: { action: 'hack', fields: ['dieId', 'target'] },
 	Warp: { action: 'warp', fields: ['dieId', 'target', 'to'] },

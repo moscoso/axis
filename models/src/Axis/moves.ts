@@ -5,14 +5,18 @@ import { DieUse, EffectCause, WaveRay } from './events';
 import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options, Piece, Position, State, Tier, TIERS } from './types';
 
 /**
- * Rules draft v3.11 (Formation & Dominion), with v3.10 as options.
+ * Rules draft v3.11 (Formation & Dominion), with v3.10 as options, and the
+ * later drafts' options: v3.15's Grow + and Hack × (`energy`, see `Options`)
+ * and v3.16's Seed (`seed`: a die on an empty square makes a piece whose tier
+ * is set by your pieces on its element; see `seedOf`).
  *
  * - Pieces stand on three tiers, a Rune, a Spar and an Atom, and each is
  *   healthy or chipped. A chipped piece breaks at the next hit, whatever hits
  *   it; only a + ray heals it, and it never waves.
- * - Every die plays on its own element's squares (with `castOnElement`), and
- *   a Wild anywhere. One die Casts a Rune on an empty square (with `sparCast`,
- *   a pair Casts a Spar). What is Cast waves. Atoms only come by growing.
+ * - Every die plays on its own element's squares (with `seedOnElement`),
+ *   and a Wild anywhere. One die Seeds a Rune on an empty square (with
+ *   `sparSeed`, a pair Seeds a Spar). What is Seeded waves (v3.16's Seed,
+ *   below, does not). Atoms only come by growing.
  * - A die on your own healthy Rune or Spar Grows it a tier, and it waves as
  *   its new tier. A die on your own Atom (with `warpAnyTier`, any piece)
  *   Warps it for Force. A die on an enemy piece hits it (see `hit`).
@@ -41,7 +45,7 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options,
  */
 
 /** An action that uses dice on the board. */
-export type DiceAction = Extract<Action, { type: 'cast-rune' | 'cast-spar' | 'grow' | 'hack' | 'warp' | 'nuke' }>;
+export type DiceAction = Extract<Action, { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'warp' | 'nuke' }>;
 
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
 	{ row: -1, col: 0 },
@@ -113,8 +117,8 @@ export function atomCount(state: State): Record<PlayerSide, number> {
 /** Whether a die showing `face` may be used on `cell`: a Wild, or the square's own element. */
 export const matchesSquare = (face: Face, cell: Cell): boolean => face === 'wild' || face === cell.element;
 
-/** Whether a die showing `face` may Cast on `cell`: anywhere, or (with `castOnElement`) only on its own element's squares (a Wild anywhere). */
-const castFits = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolean => !state.options.castOnElement || matchesSquare(face, cell);
+/** Whether a die showing `face` may Seed on `cell` (before v3.15): anywhere, or (with `seedOnElement`) only on its own element's squares (a Wild anywhere). */
+const seedFits = (state: Pick<State, 'options'>, face: Face, cell: Cell): boolean => !state.options.seedOnElement || matchesSquare(face, cell);
 
 /**
  * What `player` using a die showing `face` on `cell`'s piece would do: Grow
@@ -194,6 +198,49 @@ export function besideOf(state: Pick<State, 'options'>, position: Position): Pos
 	return out;
 }
 
+/** The eight squares around `position`, round the edges with `wrapWaves` (fewer at an edge without). */
+export function aroundOf(state: Pick<State, 'options'>, position: Position): Position[] {
+	const out: Position[] = [];
+	for (const d of DIRECTIONS) {
+		const p = { row: position.row + d.row, col: position.col + d.col };
+		if (state.options.wrapWaves) out.push({ row: (p.row + 4) % 4, col: (p.col + 4) % 4 });
+		else if (inBounds(p)) out.push(p);
+	}
+	return out;
+}
+
+/**
+ * The pieces a Seed on `position` draws from (v3.16), any tier: `player`'s
+ * pieces on the other squares of `position`'s element, wherever they stand
+ * (`seedAllies: 'element'`: at most three, an element having four squares);
+ * or, with `around`, those on the eight squares around it, any element,
+ * round the edges with `wrapWaves`.
+ */
+export function seedAllies(state: State, player: PlayerSide, position: Position): Position[] {
+	if (state.options.seedAllies === 'around') return aroundOf(state, position).filter(p => state.board[p.row][p.col].piece?.owner === player);
+	const element = state.board[position.row][position.col].element;
+	return state.board
+		.flat()
+		.filter(cell => cell.element === element && cell.piece?.owner === player)
+		.map(cell => ({ ...cell.position }));
+}
+
+/** The tier a Seed drawing on `allies` pieces makes: none or one, a Rune; two, a Spar; three, a Core (with three tiers, a Spar); four or more, an Atom. */
+export function seedTier(options: Pick<Options, 'tiers'>, allies: number): Tier {
+	if (allies >= 4) return 'atom';
+	if (allies === 3) return options.tiers === 4 ? 'core' : 'spar';
+	return allies === 2 ? 'spar' : 'rune';
+}
+
+/** What a Seed by `player` on `position` would make: its tier, and the allies it draws on. */
+export function seedOf(state: State, player: PlayerSide, position: Position): { tier: Tier; allies: Position[] } {
+	const allies = seedAllies(state, player, position);
+	return { tier: seedTier(state.options, allies.length), allies };
+}
+
+/** Whether these rules have v3.16's Seed (it comes with `energy`'s actions). */
+export const seeds = (state: Pick<State, 'options'>): boolean => state.options.energy && state.options.seed;
+
 /** Where `player`'s Atom on `from` can Warp to: an empty square beside it, round the edges. */
 export const warpDestinations = (state: State, from: Position): Position[] =>
 	besideOf(state, from).filter(p => isEmptySquare(state.board[p.row][p.col]));
@@ -259,16 +306,19 @@ export const pairFits = (pair: Element | 'any' | null, cell: Cell): boolean => p
 export function diceActions(state: State, player: PlayerSide, dice: Die[]): DiceAction[] {
 	const out: DiceAction[] = [];
 	const cells = state.board.flat();
-	// A Grow or a Hack already made this cycle, with `moveLimit`.
-	const open = { grow: !whyMoveClosed(state, player, 'grow'), hack: !whyMoveClosed(state, player, 'hack') };
+	// A Seed, Grow or Hack already made this cycle, with `moveLimit`.
+	const open = { seed: !whyMoveClosed(state, player, 'seed'), grow: !whyMoveClosed(state, player, 'grow'), hack: !whyMoveClosed(state, player, 'hack') };
 	const { energy } = state.options;
+	const seeding = seeds(state);
 	for (const die of dice) {
 		for (const cell of cells) {
 			if (!isEmptySquare(cell)) continue;
-			// v3.15: a die on an empty square of its element Grows a Rune there; before, it Cast one.
-			if (energy) {
+			// A die on an empty square Seeds a piece there (v3.16: of its element, the tier by the allies around; v3.14: a Rune). v3.15 Grows a Rune there instead.
+			if (seeding) {
+				if (open.seed && matchesSquare(die.face, cell)) out.push({ type: 'seed', dieId: die.id, target: cell.position });
+			} else if (energy) {
 				if (open.grow && matchesSquare(die.face, cell)) out.push({ type: 'grow', dieId: die.id, target: cell.position });
-			} else if (castFits(state, die.face, cell)) out.push({ type: 'cast-rune', dieId: die.id, target: cell.position });
+			} else if (seedFits(state, die.face, cell)) out.push({ type: 'seed', dieId: die.id, target: cell.position });
 		}
 		for (const cell of cells) {
 			for (const use of dieUses(state, player, die.face, cell)) if (open[use]) out.push({ type: use, dieId: die.id, target: cell.position });
@@ -283,14 +333,14 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 			if (nukeable(state, player, cell) && nukeFits(dice[0].face, dice[1].face, cell)) out.push({ type: 'nuke', dieIds, target: cell.position });
 		}
 	}
-	if (dice.length === 2 && state.options.sparCast) {
+	if (dice.length === 2 && state.options.sparSeed) {
 		const pair = pairOf(dice[0].face, dice[1].face);
 		const dieIds: [number, number] = [dice[0].id, dice[1].id];
 		if (pair) {
 			for (const cell of cells) {
 				const fits = pairFits(pair, cell);
-				if (isEmptySquare(cell) && (fits || !state.options.castOnElement)) {
-					out.push({ type: 'cast-spar', dieIds, target: cell.position });
+				if (isEmptySquare(cell) && (fits || !state.options.seedOnElement)) {
+					out.push({ type: 'seed-spar', dieIds, target: cell.position });
 				}
 			}
 		}
@@ -302,23 +352,28 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 export function validateDiceAction(state: State, player: PlayerSide, held: Die[], action: Action): string | null {
 	const own = (id: number) => held.find(d => d.id === id);
 	switch (action.type) {
-		case 'cast-rune': {
-			if (state.options.energy) return 'There is no Cast in these rules: Grow on an empty square.';
+		case 'seed': {
+			if (state.options.energy && !state.options.seed) return 'There is no Seed in these rules: Grow on an empty square.';
 			const die = own(action.dieId);
 			if (!die) return 'You do not hold that die.';
 			const cell = cellAt(state, action.target);
-			if (!cell || !isEmptySquare(cell)) return 'That square is not empty.';
-			return castFits(state, die.face, cell) ? null : `A ${faceName(die.face)} die can only Cast on ${faceName(die.face)} squares.`;
+			if (!cell || !isEmptySquare(cell)) return 'Seed an empty square.';
+			// v3.16: on its element's squares (a Wild anywhere), at most once a cycle with `moveLimit`.
+			if (seeds(state)) {
+				if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only Seed ${faceName(die.face)} squares.`;
+				return whyMoveClosed(state, player, 'seed');
+			}
+			return seedFits(state, die.face, cell) ? null : `A ${faceName(die.face)} die can only Seed ${faceName(die.face)} squares.`;
 		}
-		case 'cast-spar': {
-			if (!state.options.sparCast) return 'There is no Spar Cast in these rules.';
+		case 'seed-spar': {
+			if (!state.options.sparSeed) return 'There is no Spar Seed in these rules.';
 			const [a, b] = action.dieIds.map(own);
 			if (!a || !b || a.id === b.id) return 'A Spar needs both of your dice.';
 			const pair = pairOf(a.face, b.face);
 			if (!pair) return 'A Spar needs a pair: two of an element, one with a Wild, or two Wilds.';
 			const cell = cellAt(state, action.target);
-			if (!cell || !isEmptySquare(cell)) return 'Cast a Spar on an empty square.';
-			if (!state.options.castOnElement) return null;
+			if (!cell || !isEmptySquare(cell)) return 'Seed a Spar on an empty square.';
+			if (!state.options.seedOnElement) return null;
 			return pairFits(pair, cell) ? null : `That square is not ${faceName(pair as Element)}.`;
 		}
 		case 'grow':
@@ -326,12 +381,13 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			const die = own(action.dieId);
 			if (!die) return 'You do not hold that die.';
 			const cell = cellAt(state, action.target);
-			// v3.15: Grow on an empty square or your piece, Hack theirs; each once a cycle.
+			// v3.15: Grow on an empty square or your piece, Hack theirs; each once a cycle. v3.16: an empty square is Seeded instead.
 			if (state.options.energy) {
 				if (!cell) return 'There is no such square.';
 				if (!matchesSquare(die.face, cell)) return `A ${faceName(die.face)} die can only be used on ${faceName(die.face)} squares.`;
+				if (action.type === 'grow' && !cell.piece && seeds(state)) return 'Seed an empty square; Grow one of your own pieces.';
 				const mine = !cell.piece || cell.piece.owner === player;
-				if (action.type === 'grow' && !mine) return 'Grow on an empty square or one of your own pieces.';
+				if (action.type === 'grow' && !mine) return seeds(state) ? 'Grow one of your own pieces.' : 'Grow on an empty square or one of your own pieces.';
 				if (action.type === 'hack' && mine) return 'Hack one of their pieces.';
 				return whyMoveClosed(state, player, action.type);
 			}
@@ -375,28 +431,29 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 export function resolveDiceAction(s: State, player: PlayerSide, action: DiceAction): void {
 	const position = { ...action.target };
 	const cell = cellAt(s, action.target)!;
-	// With split waves (and v3.15's energy) a Cast, Grow or Warp sends only its + rays; a Hack sends the × rays.
+	// With split waves (and v3.15's energy) a Seed, Grow or Warp sends only its + rays; a Hack sends the × rays.
 	const build = s.options.energy || s.options.waves === 'split' ? 'plus' : 'all';
 	switch (action.type) {
-		case 'cast-rune': {
-			// One die Casts a Rune; it waves as a Rune.
+		case 'seed': {
 			const die = dieById(s, action.dieId);
-			emit(s, 'Piece Cast', {
-				player,
-				dieId: die.id,
-				element: isElement(die.face) ? die.face : cell.element,
-				position,
-				tier: 'rune',
-				...(die.face === 'wild' ? { wild: true } : {}),
-			});
+			const element = isElement(die.face) ? die.face : cell.element;
+			const wild = die.face === 'wild' ? { wild: true } : {};
+			// v3.16: the new piece takes its tier from the allies around it. It draws energy in: no rays, no Force, and the allies stay as they are.
+			if (seeds(s)) {
+				const { tier, allies } = seedOf(s, player, position);
+				emit(s, 'Piece Seeded', { player, dieId: die.id, element, position, tier, allies: allies.map(p => ({ ...p })), ...wild });
+				return;
+			}
+			// Before v3.15, one die Seeds a Rune, and it waves as a Rune.
+			emit(s, 'Piece Seeded', { player, dieId: die.id, element, position, tier: 'rune', ...wild });
 			fireWave(s, player, position, build);
 			return;
 		}
-		case 'cast-spar': {
-			// A pair Casts a Spar; it waves as a Spar.
+		case 'seed-spar': {
+			// A pair Seeds a Spar; it waves as a Spar.
 			const [a, b] = action.dieIds.map(id => dieById(s, id));
 			const pair = pairOf(a.face, b.face);
-			emit(s, 'Piece Cast', {
+			emit(s, 'Piece Seeded', {
 				player,
 				dieId: a.id,
 				pairDieId: b.id,
@@ -410,9 +467,9 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 		}
 		case 'grow': {
 			const die = dieById(s, action.dieId);
-			// v3.15: a Grow on an empty square makes a Rune there, which sends its + rays.
+			// v3.15: a Grow on an empty square Seeds a Rune there, which sends its + rays.
 			if (!cell.piece) {
-				emit(s, 'Piece Cast', {
+				emit(s, 'Piece Seeded', {
 					player,
 					dieId: die.id,
 					element: isElement(die.face) ? die.face : cell.element,
@@ -657,25 +714,28 @@ export function pullOf(state: State, player: PlayerSide, face: Face): { force: n
 }
 
 /** The moves `moveLimit` can hold to once a cycle. */
-export type LimitedMove = 'grow' | 'hack' | 'pull';
+export type LimitedMove = 'seed' | 'grow' | 'hack' | 'pull';
 
 /** What `player`'s dice have done this cycle among the limited moves. */
 const limitedUses = (state: State, player: PlayerSide): LimitedMove[] =>
 	state.dice.filter(d => d.owner === player && d.used).flatMap(d => (d.pulled ? ['pull' as const] : d.use ? [d.use] : []));
 
+/** Each limited move's past tense, for the reasons. */
+const DONE: Record<LimitedMove, string> = { seed: 'Seeded', grow: 'Grown', hack: 'Hacked', pull: 'Pulled' };
+
 /**
  * Why `player` can't make `move` again this cycle, or null while they may:
- * with `moveLimit: 'one'` not after any Grow, Hack or Pull; with `each` not
- * after one of the same; and (any limit) not a second Pull with
+ * with `moveLimit: 'one'` not after any Seed, Grow, Hack or Pull; with
+ * `each` not after one of the same; and (any limit) not a second Pull with
  * `pullLimit: 'cycle'`.
  */
 export function whyMoveClosed(state: State, player: PlayerSide, move: LimitedMove): string | null {
 	const done = limitedUses(state, player);
 	const limit = state.options.moveLimit;
-	if (limit === 'one' && done.length) return 'You have made your Grow, Hack or Pull this cycle.';
+	if (limit === 'one' && done.length) return `You have made your ${seeds(state) ? 'Seed, Grow' : 'Grow'}, Hack or Pull this cycle.`;
 	const again = done.includes(move) && (limit === 'each' || (move === 'pull' && state.options.pullLimit === 'cycle'));
 	if (!again) return null;
-	return `You have already ${move === 'grow' ? 'Grown' : move === 'hack' ? 'Hacked' : 'Pulled'} this cycle.`;
+	return `You have already ${DONE[move]} this cycle.`;
 }
 
 /** Whether `player` may still Pull this cycle (see `whyMoveClosed`). */

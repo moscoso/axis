@@ -43,10 +43,12 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(player, forced ? `${sideName(player)} takes ${faceName(face)}: no choice left.` : `${sideName(player)} picks ${faceName(face)}.`);
 				break;
 			}
-			case 'Piece Cast': {
-				const { player, position, element, wild, tier, pairDieId, grow } = e.payload;
+			case 'Piece Seeded': {
+				const { player, position, element, wild, tier, pairDieId, grow, allies } = e.payload;
 				const dice = pairDieId === undefined ? (wild ? 'Wild' : faceName(element)) : wild ? 'two Wilds' : `${/^[aeiou]/i.test(element) ? 'an' : 'a'} ${faceName(element)} pair`;
-				line(player, `${sideName(player)} ${grow ? 'grows' : 'casts'} a ${tier === 'spar' ? 'Spar' : 'Rune'} on ${coordName(position)} with ${dice}.`, true);
+				// v3.16: a Seed's tier comes from the allies around it.
+				const from = allies ? ` (${allies.length} ${allies.length === 1 ? 'ally' : 'allies'})` : '';
+				line(player, `${sideName(player)} ${grow ? 'grows' : 'seeds'} ${/^[aeiou]/i.test(tier) ? 'an' : 'a'} ${TIER_NAME[tier]} on ${coordName(position)} with ${dice}${from}.`, true);
 				break;
 			}
 			case 'Die Used': {

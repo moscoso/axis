@@ -53,8 +53,8 @@ export interface Die {
 	used: boolean;
 	/** It was used for a Pull (with `pullLimit: 'cycle'`, one Pull a cycle). */
 	pulled?: boolean;
-	/** It Grew or Hacked a piece (for `moveLimit`). */
-	use?: 'grow' | 'hack';
+	/** It Seeded, Grew or Hacked a piece (for `moveLimit`). */
+	use?: 'seed' | 'grow' | 'hack';
 }
 
 /** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they picked. */
@@ -96,10 +96,10 @@ export interface Options {
 	atommate: boolean;
 	/** Atommate takes four healthy Atoms: a chipped Atom breaks the line. */
 	atommateHealthy: boolean;
-	/** A die plays only on its own element's squares (a Wild anywhere), a pair's Spar only on its element's (two Wilds anywhere). */
-	castOnElement: boolean;
-	/** A pair (two of an element, an element and a Wild, or two Wilds) can Cast a Spar, with both dice in one action. */
-	sparCast: boolean;
+	/** Before v3.15: a die Seeds only on its own element's squares (a Wild anywhere), a pair's Spar only on its element's (two Wilds anywhere). */
+	seedOnElement: boolean;
+	/** A pair (two of an element, an element and a Wild, or two Wilds) can Seed a Spar, with both dice in one action. */
+	sparSeed: boolean;
 	/**
 	 * How far a Pull moves the Force. `flat`: `pullForce` for each die.
 	 * `population`: your pieces on the die's element's squares. `advantage`:
@@ -133,14 +133,14 @@ export interface Options {
 	/**
 	 * The moves a player makes at most once a cycle, with a die: `none`, only
 	 * the Pull (by `pullLimit`); `each`, one Grow, one Hack and one Pull a
-	 * cycle; `one`, one of the three a cycle, so the other die Casts, Warps or
-	 * Nukes. Waves still Grow and Hack freely.
+	 * cycle; `one`, one of the three a cycle, so the other die Seeds, Warps or
+	 * Nukes (v3.16: one Seed, Grow, Hack or Pull; Seed is held like the rest). Waves still Grow and Hack freely.
 	 */
 	moveLimit: 'none' | 'each' | 'one';
 	/**
-	 * How waves and Hacks work. `whole`: a Cast, Grow or Warp sends the whole
+	 * How waves and Hacks work. `whole`: a Seed, Grow or Warp sends the whole
 	 * wave (+ rays lift your pieces, × rays Hack theirs), and a die on an
-	 * enemy piece Hacks it. `split`: a Cast, Grow or Warp sends only its +
+	 * enemy piece Hacks it. `split`: a Seed, Grow or Warp sends only its +
 	 * rays; a Hack is a die on your own piece (an Atom too), which sends only
 	 * its × rays and stays as it is, offered when they reach an enemy piece.
 	 */
@@ -150,11 +150,28 @@ export interface Options {
 	 * square or your own piece Grows: an empty square takes a Rune, a piece
 	 * rises a tier (an Atom stays an Atom), and it sends only its + rays. A die
 	 * on their piece Hacks it down a tier and sends × rays from its square.
-	 * There is no Cast and no Warp, and a Nuke takes any piece of yours, for
+	 * There is no Seed and no Warp, and a Nuke takes any piece of yours, for
 	 * Force by its tier (a Rune 1 … an Atom 4), draining nothing. It sets
 	 * `waves` aside.
 	 */
 	energy: boolean;
+	/**
+	 * v3.16's Seed (with `energy`), where v3.15 Grew on an empty square: a die
+	 * on an empty square of its element (a Wild on any) Seeds a piece there,
+	 * its tier set by your pieces it draws on (`seedAllies`): none or one, a
+	 * Rune; two, a Spar; three, a Core; four or more, an Atom. It draws energy
+	 * in: no rays go out, the Force doesn't move, and the pieces it draws on
+	 * stay as they are. Grow then takes only your own pieces, and sends its +
+	 * rays out.
+	 */
+	seed: boolean;
+	/**
+	 * Which of your pieces a Seed draws on: those on its `element`'s other
+	 * squares, wherever they stand (at most three, so a Seed is at most a
+	 * Core); or those on the eight squares `around` it, any element, round the
+	 * edges with `wrapWaves`.
+	 */
+	seedAllies: 'element' | 'around';
 	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
@@ -212,25 +229,28 @@ export interface Options {
 export const CYCLE_CAP = { min: 12, max: 99 } as const;
 
 /**
- * The rules. `v3.15` is the current draft: four actions. Grow (a die on an
- * empty square or your piece: a Rune, or a tier up, then + rays), Hack (a
- * die on their piece: a tier down, then × rays) and Pull (your pieces on the
+ * The rules. `v3.16` is the current draft: Seed receives, Grow radiates.
+ * Seed (a die on an empty square of its element: a new piece, its tier by
+ * your pieces on that element, 0–1 a Rune, 2 a Spar, 3 a Core; no rays, no
+ * Force), Grow (a die on your piece: a tier up, then + rays), Hack (a die
+ * on their piece: a tier down, then × rays) and Pull (your pieces on the
  * die's element, at most 4), with any die, as often as your dice allow; a
  * Nuke spends a pair on any piece of yours for Force by its tier. Rays reach
  * only the eight squares around their source, round the edges, and drop or
  * lift any tier. The elements hold the board's quadrants. Four tiers with
  * no chips; the Force moves by Pulls, Nukes and the board's drift (1 toward
  * more Atoms at each cycle's end), and 8 on your side wins; an Atom and a
- * Rune each to start, mirrored through the centre. (Its first form held
- * Grow, Hack and Pull to once a cycle each; see the rulebook's study.)
+ * Rune each to start, mirrored through the centre.
  *
- * `v3.14`, the draft before, stays for comparison: Cast, Grow, Hack, Warp
- * and the Atom-only Nuke, with whole waves running along their lines round
- * the edges. The drafts before it (v3.10 to v3.13) are in git history, tag
- * `axis-presets-v3.10-v3.13`, and their rulebooks in docs/.
+ * `v3.15`, the draft before, stays for comparison: a Grow on an empty square
+ * makes a Rune and sends its + rays (no Seed). So does `v3.14`, the one
+ * before that: Seed (a Rune, which waves), Grow, Hack, Warp and the Atom-only Nuke, with whole
+ * waves running along their lines round the edges. The drafts before it
+ * (v3.10 to v3.13) are in git history, tag `axis-presets-v3.10-v3.13`, and
+ * their rulebooks in docs/.
  */
-export const PRESETS: Record<'v3.14' | 'v3.15', Options> = {
-	'v3.15': {
+export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
+	'v3.16': {
 		forceTarget: 8,
 		layout: 'quadrants',
 		pickOrder: 'snake',
@@ -238,8 +258,8 @@ export const PRESETS: Record<'v3.14' | 'v3.15', Options> = {
 		knockForce: 'all',
 		atommate: true,
 		atommateHealthy: false,
-		castOnElement: true,
-		sparCast: false,
+		seedOnElement: true,
+		sparSeed: false,
 		pull: 'population',
 		pullForce: 1,
 		pullCap: 4,
@@ -253,6 +273,51 @@ export const PRESETS: Record<'v3.14' | 'v3.15', Options> = {
 		moveLimit: 'none',
 		waves: 'whole',
 		energy: true,
+		seed: true,
+		seedAllies: 'element',
+		rayReach: 'beside',
+		tiers: 4,
+		chips: false,
+		waveReach: 'any',
+		plusReach: 'any',
+		dieHack: 'hack',
+		chipsPersist: true,
+		healFirst: true,
+		chippedConduct: false,
+		startAtoms: 'mirrored',
+		startRune: true,
+		conduction: true,
+		wrapWaves: true,
+		cycleCap: 16,
+		earlyEndings: false,
+		leadRule: 'alternate',
+		firstLead: 'light',
+	},
+	'v3.15': {
+		forceTarget: 8,
+		layout: 'quadrants',
+		pickOrder: 'snake',
+		hackForce: 0,
+		knockForce: 'all',
+		atommate: true,
+		atommateHealthy: false,
+		seedOnElement: true,
+		sparSeed: false,
+		pull: 'population',
+		pullForce: 1,
+		pullCap: 4,
+		pullTiers: false,
+		drift: 'atom-lead',
+		pullHealthyOnly: false,
+		pullDice: 'any',
+		wildPull: 'one',
+		pullLimit: 'die',
+		pullBoth: false,
+		moveLimit: 'none',
+		waves: 'whole',
+		energy: true,
+		seed: false,
+		seedAllies: 'element',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -279,8 +344,8 @@ export const PRESETS: Record<'v3.14' | 'v3.15', Options> = {
 		knockForce: 'all',
 		atommate: true,
 		atommateHealthy: false,
-		castOnElement: true,
-		sparCast: false,
+		seedOnElement: true,
+		sparSeed: false,
 		pull: 'advantage',
 		pullForce: 1,
 		pullCap: 16,
@@ -294,6 +359,8 @@ export const PRESETS: Record<'v3.14' | 'v3.15', Options> = {
 		moveLimit: 'none',
 		waves: 'whole',
 		energy: false,
+		seed: false,
+		seedAllies: 'element',
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -315,15 +382,17 @@ export const PRESETS: Record<'v3.14' | 'v3.15', Options> = {
 };
 
 /** The current rules draft: the default for new games, and what the variants change. */
-export const CURRENT_DRAFT = 'v3.15' as const;
+export const CURRENT_DRAFT = 'v3.16' as const;
 
 export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
  * The current draft's playtest variants, each with one change, to compare in
- * playtests and simulations (A is the draft itself). B keeps rays off the
- * edges; C holds Grow, Hack and Pull to once a cycle each (v3.15's first
- * form); D Pulls less theirs (advantage); E wins by Forcebreak at 9.
+ * playtests and simulations (A is the draft itself). B keeps rays (and a
+ * Seed's reach) off the edges; C holds Seed, Grow, Hack and Pull to once a
+ * cycle each; D Pulls less theirs (advantage); E wins by Forcebreak at 9;
+ * F Seeds from the eight squares around instead of the element (any
+ * element, so four or more make an Atom).
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -331,6 +400,7 @@ export const VARIANTS = {
 	'C · Controlled': { moveLimit: 'each', pullLimit: 'cycle' },
 	'D · Advantage': { pull: 'advantage' },
 	'E · Long': { forceTarget: 9 },
+	'F · Around': { seedAllies: 'around' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -346,6 +416,7 @@ export const OPTION_CHOICES = {
 	pullLimit: ['cycle', 'die'],
 	moveLimit: ['none', 'each', 'one'],
 	waves: ['whole', 'split'],
+	seedAllies: ['element', 'around'],
 	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
@@ -382,12 +453,12 @@ export function normalizeOptions(options: Partial<Options> = {}): Options {
 }
 
 /**
- * What happened to a square, for highlights: a piece was `cast`, `grown` a
+ * What happened to a square, for highlights: a piece was `seeded`, `grown` a
  * tier, `healed`, `chipped`, `hacked` down a tier, `broken` (a Rune knocked
  * down), `warped` there (an Atom, from `from`), `nuked` (an Atom
  * sacrificed in a Nuke), or `drained` by a Nuke beside it.
  */
-export type EffectKind = 'cast' | 'grown' | 'healed' | 'hacked' | 'voided' | 'warped' | 'chipped' | 'nuked' | 'drained';
+export type EffectKind = 'seeded' | 'grown' | 'healed' | 'hacked' | 'voided' | 'warped' | 'chipped' | 'nuked' | 'drained';
 
 /** One thing that happened to one square during the latest action (for UI highlights). */
 export interface CellEffect {
@@ -447,11 +518,11 @@ export interface State {
 /** Actions are always taken by `state.turn`. */
 export type Action =
 	| { type: 'pick'; dieId: number }
-	/** Cast a Rune with one die on the empty square `target`. */
-	| { type: 'cast-rune'; dieId: number; target: Position }
-	/** Both dice, as a pair, Cast a Spar on the empty square `target`. */
-	| { type: 'cast-spar'; dieIds: [number, number]; target: Position }
-	/** Grow your piece on `target` one tier with one die (with `energy`, or an empty square: a Rune). */
+	/** Seed a piece with one die on the empty square `target`: v3.16, its tier by your pieces on its element; v3.14, a Rune, which waves. */
+	| { type: 'seed'; dieId: number; target: Position }
+	/** Both dice, as a pair, Seed a Spar on the empty square `target` (with `sparSeed`). */
+	| { type: 'seed-spar'; dieIds: [number, number]; target: Position }
+	/** Grow your piece on `target` one tier with one die (v3.15, without Seed: or an empty square, a Rune). */
 	| { type: 'grow'; dieId: number; target: Position }
 	/** Hack the enemy piece on `target` one tier down with one die. */
 	| { type: 'hack'; dieId: number; target: Position }

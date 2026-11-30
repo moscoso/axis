@@ -1,6 +1,6 @@
 // Bot-versus-bot games under each rule set, with the numbers the rulebooks report.
 // Usage (after `npm run build` in models):
-//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|v315|playtest|pull|population|fours|drift|start|limit|split] [--json out.json]
+//   node models/scripts/simulate.cjs [games per row] [--rows all|rules|v316|v315|playtest|pull|population|fours|drift|start|limit|split] [--json out.json]
 const { Axis } = require('../dist');
 
 const args = process.argv.slice(2);
@@ -20,7 +20,7 @@ const RULE_ROWS = [
 	[`${draft} cycle limit 20`, { ...current, cycleCap: 20 }],
 	[`${draft} no wrapping`, { ...current, wrapWaves: false }],
 ];
-/** The studies below were run on v3.14, the draft before (Cast, Warp, whole waves). */
+/** The studies below were run on v3.14 (Seed a Rune that waves, Warp, whole waves). */
 const v314 = Axis.PRESETS['v3.14'];
 /** The Pull: the draft's (counting tiers, at most 3), its cap, and what it replaced. */
 const PULL_ROWS = [
@@ -77,7 +77,7 @@ const LIMIT_ROWS = [
 	['Grow, Hack and Pull each once a cycle', { ...v314, moveLimit: 'each' }],
 	['One Grow, Hack or Pull a cycle', { ...v314, moveLimit: 'one' }],
 ];
-/** Split waves: a Cast, Grow or Warp sends + rays, a Hack × rays from your own piece; with and without the once-a-cycle limits. */
+/** Split waves: a Seed, Grow or Warp sends + rays, a Hack × rays from your own piece; with and without the once-a-cycle limits. */
 const SPLIT_ROWS = [
 	['v3.14 (whole waves)', v314],
 	['Split waves', { ...v314, waves: 'split' }],
@@ -85,8 +85,9 @@ const SPLIT_ROWS = [
 	['Split waves, one Grow, Hack or Pull a cycle', { ...v314, waves: 'split', moveLimit: 'one' }],
 ];
 /** v3.15 (Grow and Hack as + and − energy, each once a cycle, a Nuke on any piece, rays beside their source) against v3.14, and its rules changed one at a time. */
+const v315 = Axis.PRESETS['v3.15'];
 /** v3.15 as first drafted: Grow, Hack and Pull once a cycle each, a Pull less theirs, rays kept off the edges, Forcebreak 9, random regions. */
-const first = { ...current, forceTarget: 9, layout: 'random', pull: 'advantage', pullCap: 16, pullLimit: 'cycle', moveLimit: 'each', wrapWaves: false };
+const first = { ...v315, forceTarget: 9, layout: 'random', pull: 'advantage', pullCap: 16, pullLimit: 'cycle', moveLimit: 'each', wrapWaves: false };
 const V315_ROWS = [
 	['v3.14', v314],
 	['v3.15 first form', first],
@@ -98,10 +99,10 @@ const V315_ROWS = [
 	['v3.15 first form, random first lead', { ...first, firstLead: 'random' }],
 ];
 /** The playtest setup that became v3.15's default (Forcebreak 8, a Pull by population, at most 4, with every die, no once-a-cycle limit, rays round the edges, quadrant regions), against v3.15's first form, and its rules changed back one at a time. */
-const yours = current;
+const yours = v315;
 const PLAYTEST_ROWS = [
 	['v3.15 first form', first],
-	[draft, yours],
+	['v3.15', yours],
 	['Playtest, random regions', { ...yours, layout: 'random' }],
 	['Playtest, Grow, Hack, Pull once a cycle each', { ...yours, moveLimit: 'each', pullLimit: 'cycle' }],
 	['Playtest, Pull once a cycle', { ...yours, pullLimit: 'cycle' }],
@@ -110,8 +111,19 @@ const PLAYTEST_ROWS = [
 	['Playtest, Forcebreak 9', { ...yours, forceTarget: 9 }],
 	['Playtest, random first lead', { ...yours, firstLead: 'random' }],
 ];
+/** v3.16's Seed (a new piece, its tier by your pieces on its element, no rays) against v3.15 (a Grow on an empty square: a Rune and its + rays), with its variants. */
+const V316_ROWS = [
+	['v3.15', v315],
+	[draft, current],
+	[`${draft} random regions`, { ...current, layout: 'random' }],
+	[`${draft} F · Around`, { ...current, seedAllies: 'around' }],
+	[`${draft} B · Readable (no wrapping)`, { ...current, wrapWaves: false }],
+	[`${draft} C · Controlled`, { ...current, moveLimit: 'each', pullLimit: 'cycle' }],
+];
 const ROWS =
-	only === 'playtest'
+	only === 'v316'
+		? V316_ROWS
+		: only === 'playtest'
 		? PLAYTEST_ROWS
 		: only === 'v315'
 		? V315_ROWS
@@ -150,7 +162,7 @@ function mulberry32(a) {
 }
 
 const sign = side => (side === 'light' ? 1 : -1);
-const LABEL = { 'cast-rune': 'Cast', 'cast-spar': 'Spar Cast', grow: 'Grow', hack: 'Hack', warp: 'Warp', nuke: 'another Nuke', pull: 'Pull' };
+const LABEL = { seed: 'Seed', 'seed-spar': 'Spar Seed', grow: 'Grow', hack: 'Hack', warp: 'Warp', nuke: 'another Nuke', pull: 'Pull' };
 
 function playOne(seed, options, t) {
 	const rng = mulberry32(seed * 7919 + 13);
@@ -209,6 +221,7 @@ function tally(name, options) {
 		nukes: 0, nukeForce: 0, maxNuke: 0, nukeChances: 0, nukeDenials: 0, finishers: 0, midgame: 0,
 		rejected: 0, rejectGap: 0, rejections: {}, coresMade: 0, warpMates: 0, warpsAcross: 0, strongChances: 0, strongNukes: 0, warpChances: 0,
 		undone: 0, hitBack: 0, growEmpty: 0, growPiece: 0, leadChanges: 0, by8: 0, by12: 0, forceAtEnd: 0,
+		seeds: 0, seedAllies: 0, seedTier: { rune: 0, spar: 0, core: 0, atom: 0 },
 	};
 	for (let seed = 0; seed < GAMES; seed++) {
 		const { s, events, m } = playOne(seed, options, t);
@@ -290,10 +303,18 @@ function tally(name, options) {
 					if (elementAt(p.from) !== elementAt(p.to)) t.warpsAcross++;
 					break;
 				case 'Die Used':
-				case 'Piece Cast':
+				case 'Piece Seeded':
 				case 'Die Picked':
 					closeWave();
-					if (e.type === 'Piece Cast' && p.grow) t.growEmpty++;
+					if (e.type === 'Piece Seeded' && p.grow) t.growEmpty++;
+					// v3.16's Seed: its tier by the allies around it; a Seeded Core or Atom is made like a grown one.
+					if (e.type === 'Piece Seeded' && p.allies) {
+						t.seeds++;
+						t.seedAllies += p.allies.length;
+						t.seedTier[p.tier]++;
+						if (p.tier === 'atom') t.atomsMade++;
+						if (p.tier === 'core') t.coresMade++;
+					}
 					if (e.type === 'Die Used' && p.use === 'hack') t.dieHacks++;
 					break;
 				case 'Piece Chipped':
@@ -383,10 +404,17 @@ table(
 	results.map(t => [t.rules, per(t.dieHacks, t.games), `${pct(t.undone, t.dieBreaks)} (${pct(t.hitBack, t.undone)})`, `${per(t.dieChips, t.games)} / ${per(t.waveChips, t.games)}`, `${per(t.dieBreaks, t.games)} / ${per(t.waveBreaks, t.games)}`, per(t.heals, t.games), `${per(t.growsByDie, t.games)} / ${per(t.growsByRay, t.games)}`, per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiWaves, t.games), t.largestWave, per(t.conducted, t.games), per(t.atomsAtEnd, t.games)])
 );
 table(
-	['Rules', 'A game: Grows on empty / on pieces', 'Hacks', 'Pulls', 'Nukes', 'Passes', 'Force changes hands', 'Force at the end', 'Over by cycle 8 / 12', 'Light of decided', 'First lead of decided'],
+	['Rules', 'A game: Seeds or Grows on empty / Grows on pieces', 'Hacks', 'Pulls', 'Nukes', 'Passes', 'Force changes hands', 'Force at the end', 'Over by cycle 8 / 12', 'Light of decided', 'First lead of decided'],
 	results.map(t => {
 		const decided = t.light + t.dark;
-		return [t.rules, `${per(t.growEmpty, t.games)} / ${per(t.growPiece, t.games)}`, per(t.dieHacks, t.games), per(t.pulls, t.games), per2(t.nukes, t.games), per(t.passes, t.games), per(t.leadChanges, t.games), per(t.forceAtEnd, t.games), `${pct(t.by8, t.games)} / ${pct(t.by12, t.games)}`, pct(t.light, decided), pct(t.firstLeadWins, decided)];
+		return [t.rules, `${per(t.growEmpty + t.seeds, t.games)} / ${per(t.growPiece, t.games)}`, per(t.dieHacks, t.games), per(t.pulls, t.games), per2(t.nukes, t.games), per(t.passes, t.games), per(t.leadChanges, t.games), per(t.forceAtEnd, t.games), `${pct(t.by8, t.games)} / ${pct(t.by12, t.games)}`, pct(t.light, decided), pct(t.firstLeadWins, decided)];
 	})
 );
+// v3.16's Seeds, by the tier they made, and the allies each drew on.
+if (results.some(t => t.seeds)) {
+	table(
+		['Rules', 'Seeds a game', 'Rune / Spar / Core / Atom', 'Allies a Seed'],
+		results.filter(t => t.seeds).map(t => [t.rules, per(t.seeds, t.games), ['rune', 'spar', 'core', 'atom'].map(k => pct(t.seedTier[k], t.seeds)).join(' / '), per2(t.seedAllies, t.seeds)])
+	);
+}
 if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify(results, null, 2));

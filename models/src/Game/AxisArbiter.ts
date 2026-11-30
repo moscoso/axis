@@ -95,21 +95,21 @@ export class Pick implements GameCommand<MoveCommandParams<'Pick'>> {
 	}
 }
 
-/** Casts a Rune with one die on an empty square. */
-export class CastRune implements GameCommand<MoveCommandParams<'CastRune'>> {
-	constructor(public name: string, public params: MoveCommandParams<'CastRune'>) {}
+/** Seeds a Spar with a pair of dice on an empty square (with the Spar Seed option). */
+export class SeedSpar implements GameCommand<MoveCommandParams<'SeedSpar'>> {
+	constructor(public name: string, public params: MoveCommandParams<'SeedSpar'>) {}
 
 	execute(): GameCommandResult {
-		return decide('CastRune', this.params);
+		return decide('SeedSpar', this.params);
 	}
 }
 
-/** Casts a Spar with a pair of dice on an empty square (with the Spar Cast option). */
-export class CastSpar implements GameCommand<MoveCommandParams<'CastSpar'>> {
-	constructor(public name: string, public params: MoveCommandParams<'CastSpar'>) {}
+/** Seeds a piece on an empty square with one die: v3.16, its tier from your pieces around it; v3.14, a Rune. */
+export class Seed implements GameCommand<MoveCommandParams<'Seed'>> {
+	constructor(public name: string, public params: MoveCommandParams<'Seed'>) {}
 
 	execute(): GameCommandResult {
-		return decide('CastSpar', this.params);
+		return decide('Seed', this.params);
 	}
 }
 
@@ -161,7 +161,7 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Pick, CastRune, CastSpar, Grow, Hack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, Grow, Hack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };

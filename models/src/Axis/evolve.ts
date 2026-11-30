@@ -40,9 +40,10 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Die Picked':
 			die(s, e.payload.dieId).owner = e.payload.player;
 			return;
-		case 'Piece Cast': {
-			const { player, dieId, pairDieId, position, tier, grow } = e.payload;
-			Object.assign(die(s, dieId), { used: true, ...(grow ? { use: 'grow' } : {}) });
+		case 'Piece Seeded': {
+			// A v3.15 Grow on an empty square is the cycle's Grow; a v3.16 Seed (it has `allies`) is its Seed.
+			const { player, dieId, pairDieId, position, tier, grow, allies } = e.payload;
+			Object.assign(die(s, dieId), { used: true, ...(grow ? { use: 'grow' } : allies ? { use: 'seed' } : {}) });
 			if (pairDieId !== undefined) die(s, pairDieId).used = true;
 			s.board[position.row][position.col].piece = { owner: player, tier };
 			return;

@@ -18,10 +18,11 @@ export type Square = string;
 /** A piece in an example: where, whose, its tier, and `'chipped'` when it is chipped. */
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier, chipped?: 'chipped'];
 
-export type RuleTopic = 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'win';
+export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
+	{ id: 'seed', title: 'Seed' },
 	{ id: 'grow', title: 'Grow +' },
 	{ id: 'hack', title: 'Hack ×' },
 	{ id: 'cycle', title: 'Your two dice' },
@@ -31,7 +32,7 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 ];
 
 /** The move an example makes: a die (or both, for a Spar or a Nuke) on a square, or a Pull (with both dice when `both`). */
-export type ExampleMove = { type: 'cast-rune' | 'cast-spar' | 'grow' | 'hack' | 'nuke'; on: Square } | { type: 'warp'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
+export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke'; on: Square } | { type: 'warp'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
 
 export interface RuleExample {
 	id: string;
@@ -53,7 +54,7 @@ export interface RuleExample {
 	/** The move ends the cycle (Dark holds no die), so what a cycle's end does follows it. */
 	endsCycle?: boolean;
 	/** What Light's other dice already did this cycle (for the once-a-cycle rule). */
-	spent?: ('grow' | 'hack' | 'pull')[];
+	spent?: ('seed' | 'grow' | 'hack' | 'pull')[];
 	/** After the move: every piece on the board, the Force, and the win if it ends the game. */
 	after: { pieces: PieceSpec[]; force?: number; winner?: PlayerSide; reason?: WinReason };
 }
@@ -97,7 +98,7 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 		const { row, col } = squareOf(square);
 		s.board[row][col].piece = { owner, tier, ...(chipped ? { chipped: true } : {}) };
 	}
-	const faces: { face: Face; owner: PlayerSide; used: boolean; use?: 'grow' | 'hack'; pulled?: boolean }[] = [
+	const faces: { face: Face; owner: PlayerSide; used: boolean; use?: 'seed' | 'grow' | 'hack'; pulled?: boolean }[] = [
 		...example.dice.map(face => ({ face, owner: 'light' as const, used: false })),
 		{ face: 'wild', owner: 'dark', used: !!example.endsCycle },
 		...(example.spent ?? []).map(use => ({ face: 'wild' as const, owner: 'light' as const, used: true, ...(use === 'pull' ? { pulled: true } : { use }) })),
@@ -115,13 +116,13 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 	return s;
 }
 
-/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Spar Cast, a Nuke). */
+/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Spar Seed, a Nuke). */
 export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
 	if (move.type === 'pull') return { type: 'pull', dieIds: move.both ? [0, 1] : [0] };
 	const target = squareOf(move.on);
 	if (move.type === 'warp') return { type: 'warp', dieId: 0, target, to: squareOf(move.to) };
-	if (move.type === 'cast-spar' || move.type === 'nuke') return { type: move.type, dieIds: [0, 1], target };
+	if (move.type === 'seed-spar' || move.type === 'nuke') return { type: move.type, dieIds: [0, 1], target };
 	return { type: move.type, dieId: 0, target };
 }
 
@@ -158,29 +159,103 @@ export function playExample(example: RuleExample, base: Options = DEFAULT_OPTION
 }
 
 export const RULE_EXAMPLES: RuleExample[] = [
-	// ─── Grow + ─────────────────────────────────────────────────────────────
+	// ─── Seed ───────────────────────────────────────────────────────────────
 	{
-		id: 'grow-empty',
-		topic: 'grow',
-		rule: 'A die on an empty square of its element Grows a Rune there. Every piece starts as a Rune.',
-		pieces: [],
+		id: 'seed-rune',
+		topic: 'seed',
+		rule: "A die on an empty square of its element Seeds a new piece there. With none or one of your pieces on that element's other squares, a Rune.",
+		pieces: [['A4', 'light', 'rune']],
 		dice: ['fire'],
-		move: { type: 'grow', on: 'B3' },
-		after: { pieces: [['B3', 'light', 'rune']] },
+		move: { type: 'seed', on: 'B3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'rune'],
+				['A4', 'light', 'rune'],
+			],
+		},
 	},
 	{
-		id: 'grow-wild',
-		topic: 'grow',
-		rule: 'A Wild counts as any element, so it Grows on any square.',
+		id: 'seed-tier',
+		topic: 'seed',
+		rule: "It draws on your pieces on its element's other squares, any tier: two make a Spar. Theirs give nothing, and so do yours on other elements, even beside it.",
+		pieces: [
+			['A4', 'light', 'rune'],
+			['B4', 'light', 'spar'],
+			['A3', 'dark', 'core'],
+			['C3', 'light', 'atom'],
+		],
+		dice: ['fire'],
+		move: { type: 'seed', on: 'B3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'spar'],
+				['A4', 'light', 'rune'],
+				['B4', 'light', 'spar'],
+				['A3', 'dark', 'core'],
+				['C3', 'light', 'atom'],
+			],
+		},
+	},
+	{
+		id: 'seed-core',
+		topic: 'seed',
+		rule: 'All three of its other squares yours make a Core, the most a Seed makes: Atoms come by Growing. A Seed draws energy in: no rays, the Force stays put, and the pieces it draws on stay as they are.',
+		pieces: [
+			['A4', 'light', 'rune'],
+			['B4', 'light', 'rune'],
+			['A3', 'light', 'rune'],
+			['B2', 'dark', 'rune'],
+		],
+		dice: ['fire'],
+		move: { type: 'seed', on: 'B3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'core'],
+				['A4', 'light', 'rune'],
+				['B4', 'light', 'rune'],
+				['A3', 'light', 'rune'],
+				['B2', 'dark', 'rune'],
+			],
+		},
+	},
+	{
+		id: 'seed-wild',
+		topic: 'seed',
+		rule: 'A Wild counts as any element, so it Seeds any empty square, drawing on that square\'s element.',
 		pieces: [],
 		dice: ['wild'],
-		move: { type: 'grow', on: 'C2' },
+		move: { type: 'seed', on: 'C2' },
 		after: { pieces: [['C2', 'light', 'rune']] },
 	},
 	{
+		id: 'seed-around',
+		topic: 'seed',
+		rule: "With variant F (around), it draws instead on your pieces on the eight squares around it, any element, round the board's edges: four or more make an Atom.",
+		options: { seedAllies: 'around' },
+		pieces: [
+			['A4', 'light', 'rune'],
+			['B4', 'light', 'rune'],
+			['A2', 'light', 'rune'],
+			['C2', 'light', 'rune'],
+		],
+		dice: ['fire'],
+		move: { type: 'seed', on: 'B3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'atom'],
+				['A4', 'light', 'rune'],
+				['B4', 'light', 'rune'],
+				['A2', 'light', 'rune'],
+				['C2', 'light', 'rune'],
+			],
+		},
+	},
+
+	// ─── Grow + ─────────────────────────────────────────────────────────────
+	{
 		id: 'grow-piece',
 		topic: 'grow',
-		rule: 'A die on your own piece Grows it a tier: Rune, Spar, Core, Atom.',
+		rule: 'A die on your own piece Grows it a tier: Rune, Spar, Core, Atom. (An empty square is Seeded, not Grown.)',
 		pieces: [['B3', 'light', 'spar']],
 		dice: ['fire'],
 		move: { type: 'grow', on: 'B3' },
@@ -378,7 +453,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		],
 		dice: ['air'],
 		endsCycle: true,
-		move: { type: 'grow', on: 'A1' },
+		move: { type: 'seed', on: 'A1' },
 		after: {
 			pieces: [
 				['C3', 'light', 'atom'],

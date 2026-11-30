@@ -12,7 +12,7 @@ export const GAME_EVENT_TYPES = [
 	'Dice Rolled',
 	'Turn Started',
 	'Die Picked',
-	'Piece Cast',
+	'Piece Seeded',
 	'Wave Fired',
 	'Die Used',
 	'Piece Grown',
@@ -34,7 +34,7 @@ export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 /** What changed a piece: a wave's ray, or a die used on it directly. */
 export type EffectCause = 'wave' | 'direct';
 
-/** What a die does to the piece it is used on: it Grows your own healthy Rune or Spar, and Hacks an enemy's piece. */
+/** What a die does to the piece it is used on: it Grows your own healthy Rune or Spar, and Hacks an enemy's piece. (A Seed, on an empty square, is a Piece Seeded.) */
 export type DieUse = 'grow' | 'hack';
 
 /**
@@ -75,20 +75,23 @@ interface Payloads {
 	/** `forced`: a pick with no choice (the last die, or every die left alike), handed to the player whose pick it was. */
 	'Die Picked': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
 	/**
-	 * A new piece: a Rune with one die, or a Spar with a pair (`pairDieId` is
-	 * its second die). `element` is the die's (or the pair's) element; with
-	 * `wild` (a Wild, or two Wilds) the square's. `grow`: a v3.15 Grow on an
-	 * empty square, the cycle's Grow (before v3.15, a Cast). A Wave Fired follows.
+	 * A new piece on an empty square. v3.16's Seed: of any `tier`, set by
+	 * `allies`, the player's pieces around it that it drew on; nothing
+	 * follows it. Before: a Rune with one die, or a Spar with a pair
+	 * (`pairDieId` is its second die), and a Wave Fired follows. `grow`: a
+	 * v3.15 Grow on an empty square, the cycle's Grow. `element` is the die's
+	 * (or the pair's) element; with `wild` (a Wild, or two Wilds) the square's.
 	 */
-	'Piece Cast': {
+	'Piece Seeded': {
 		player: PlayerSide;
 		dieId: number;
 		pairDieId?: number;
 		element: Element;
 		position: Position;
-		tier: 'rune' | 'spar';
+		tier: Tier;
 		wild?: boolean;
 		grow?: true;
+		allies?: Position[];
 	};
 	/**
 	 * A wave: `+` rays Grow or heal the source's pieces, `×` rays hit enemy
@@ -200,9 +203,9 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 	const out: CellEffect[] = [];
 	for (const e of events) {
 		switch (e.type) {
-			case 'Piece Cast':
+			case 'Piece Seeded':
 				// v3.15: a Grow on an empty square shows as a Grow, of a new Rune.
-				out.push({ position: { ...e.payload.position }, kind: e.payload.grow ? 'grown' : 'cast', tier: e.payload.tier });
+				out.push({ position: { ...e.payload.position }, kind: e.payload.grow ? 'grown' : 'seeded', tier: e.payload.tier });
 				break;
 			case 'Piece Grown':
 				out.push({ position: { ...e.payload.position }, kind: 'grown', tier: e.payload.to });
