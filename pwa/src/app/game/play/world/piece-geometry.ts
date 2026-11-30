@@ -229,11 +229,10 @@ export function darkRuneGeometry(yaw = 0): THREE.BufferGeometry {
 }
 
 /**
- * The Gem's cut, the "Sims" shard: a six-sided crystal pointed at both ends.
- * The radius of its girdle and the heights of its upper point and its longer
- * lower one.
+ * The Spar's cut: an octahedron, a four-sided crystal pointed at both ends.
+ * The radius of its girdle and the heights of its points.
  */
-export const GEM_SHARD = { sides: 6, radius: 0.17, top: 0.27, bottom: 0.43 };
+export const GEM_SHARD = { sides: 4, radius: 0.2, top: 0.3, bottom: 0.34 };
 
 /**
  * The Gem: a double-pointed crystal centred on its girdle, a pyramid of

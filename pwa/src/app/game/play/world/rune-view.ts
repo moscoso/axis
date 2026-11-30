@@ -6,9 +6,9 @@ import { contactTexture, disposeMaps, haloTexture, poolTexture, RUNE_GLOW, runeF
 import { Animator, ease } from './tween';
 
 /**
- * The turn about y that `SupplyStack` (world.ts) gives each side's coins. The
- * Dark geometry is pre-turned by the opposite amount, so a coin turned by this
- * shows its octagon square to the camera. Use it for any mesh of the kit.
+ * The turn about y each side's Rune discs take. The Dark geometry is
+ * pre-turned by the opposite amount, so a disc turned by this shows its
+ * octagon square to the camera. Use it for any mesh of the kit.
  */
 export const RUNE_YAW: Record<PlayerSide, number> = { light: 0, dark: Math.PI / 6 };
 
@@ -17,15 +17,15 @@ const REST: Record<PlayerSide, number> = {
     light: LIGHT_RUNE.dome - RUNE_H / 2,
     dark: DARK_RUNE.table - RUNE_H / 2,
 };
-/** Emissive intensity of the kit's lit face (the supply coins show it). */
+/** Emissive intensity of the kit's lit face. */
 const FACE_LIGHT: Record<PlayerSide, number> = { light: 2.4, dark: 2.4 };
 /** Emissive intensity of a disc's waist seam while a charge gathers in it. */
 const SEAM_LIGHT: Record<PlayerSide, number> = { light: 2, dark: 2.6 };
-/** The kit's own (shared) seam: the dormant glimmer of coins in the supply. */
+/** The kit's own (shared) seam: a dormant glimmer. */
 const SEAM_DORMANT = 0.25;
-/** A Rune on the board shows the lit face and keeps the supply coins' soft glimmer in its seam (a Rune has one look: no lit and unlit states any more). */
+/** A Rune on the board shows the lit face and keeps a soft glimmer in its seam (a Rune has one look: no lit and unlit states any more). */
 const SEAM_IDLE = SEAM_DORMANT;
-/** The lit face's resting glow on a Rune, as on the supply coins. */
+/** The lit face's resting glow on a Rune. */
 const FACE_REST = 0.4;
 /** How much brighter a Rune's face grows (emissive intensity, a share of FACE_LIGHT) as a charge gathers in it. */
 const FACE_KINDLE = 0.5;
@@ -60,6 +60,10 @@ const tmpSpin = new THREE.Quaternion();
 const GEM_LIGHT: Record<PlayerSide, number> = { light: 0.45, dark: 0.55 };
 /** Ghost previews are see-through. */
 const GHOST_OPACITY = 0.5;
+/** The Core: its heart's light, its cage's opacity, and how fast the cage turns (radians a second). */
+const CORE_LIGHT: Record<PlayerSide, number> = { light: 1.8, dark: 2.4 };
+const CAGE_OPACITY = 0.9;
+const CAGE_SPIN: Record<PlayerSide, number> = { light: 0.55, dark: -0.45 };
 
 /**
  * The Gem's surface, the floating shard's recipe: a deep, saturated body
@@ -114,13 +118,12 @@ function gemShardMaterial(side: PlayerSide, environment: THREE.Texture | null): 
 /**
  * Shared geometry, materials and maps for Rune tokens, built once per world.
  *
- * A token is a Rune (tier 1) or a Gem (tier 2). The Rune is a flat engraved
+ * A token is a Rune (tier 1), a Spar (tier 2) or a Core (tier 3). The Rune is a flat engraved
  * disc. Light's is a round ivory piece in a gold bezel, domed on both faces;
  * Dark's an octagonal obsidian gem with faceted crowns and a metal girdle.
  * Each disc is two-sided: group 1 (top) is the lit face, group 2 (bottom) the
- * plain one. Supply coins turn over to show either (rotation.x 0 or π);
- * tokens always show the plain face. `materials[side]` is [band, lit face,
- * plain face]. The Gem is a floating crystal shard (`shardGeometry`), each with
+ * plain one; tokens lie lit face up. `materials[side]` is [band, lit face,
+ * plain face]. The Spar is a floating crystal shard (`shardGeometry`), each with
  * its own material from `gemMaterial`.
  */
 export class RuneKit {
@@ -132,8 +135,11 @@ export class RuneKit {
     readonly contactMaterial: THREE.MeshBasicMaterial;
     readonly poolTexture = poolTexture();
     readonly haloTexture = haloTexture();
-    /** The Gem's shard; morph target 0 draws its points in. */
+    /** The Spar's shard; morph target 0 draws its points in. */
     readonly shardGeometry = gemShardGeometry();
+    /** The Core's heart, and the wire cage round it (an icosahedron's edges). */
+    readonly coreHeartGeometry = new THREE.SphereGeometry(0.1, 32, 20);
+    readonly coreCageGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.22, 0));
     private readonly maps: SurfaceMaps[] = [];
     private environment: THREE.Texture | null = null;
     private readonly gems = new Set<THREE.MeshPhysicalMaterial>();
@@ -199,8 +205,7 @@ export class RuneKit {
                 emissiveIntensity: glow ? FACE_LIGHT[side] : 0,
                 ...(dark ? { iridescence: 0.3, iridescenceMap: maps.orm, iridescenceIOR: 1.35, iridescenceThicknessMinimum: 160, iridescenceThicknessMaximum: 420 } : {}),
             });
-        // The shared materials dress the supply coins: their light is held back.
-        // Tokens clone them and drive their own light in `tick`.
+        // The shared materials hold their light back; tokens clone them and drive their own light in `tick`.
         const bandMaterial = surface(band, true);
         bandMaterial.emissiveIntensity = SEAM_DORMANT;
         const litFace = surface(lit, true);
@@ -216,6 +221,8 @@ export class RuneKit {
         this.maps.forEach(disposeMaps);
         this.decal.dispose();
         this.shardGeometry.dispose();
+        this.coreHeartGeometry.dispose();
+        this.coreCageGeometry.dispose();
         this.gems.forEach(m => m.dispose());
         this.gems.clear();
         this.contactMaterial.map?.dispose();
@@ -251,8 +258,8 @@ function setFade(material: THREE.Material, fade: number, ghost: boolean): void {
  * small flare. Struck, the shard jolts, its points draw in as its light dims,
  * and it drops back into a disc with a dull settle.
  */
-/** The tiers a stone shows: a Rune, or a Gem with its face lit. An Atom is drawn by `atom-view.ts`. */
-export type StoneTier = 'rune' | 'gem';
+/** The tiers a token shows: a Rune, a Spar (`gem`) or a Core. An Atom is drawn by `atom-view.ts`. */
+export type StoneTier = 'rune' | 'gem' | 'core';
 
 export class RuneToken {
     readonly group = new THREE.Group();
@@ -262,6 +269,13 @@ export class RuneToken {
     private readonly coin: THREE.Mesh;
     /** Holds the shard where it floats; animations kick and drop it. */
     private readonly shard = new THREE.Group();
+    /** The Core: a glowing heart in a wire cage, floating where the shard does. */
+    private readonly core = new THREE.Group();
+    private readonly heart: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    private readonly cage: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+    /** The Core's size (0 gone … 1) and opacity. */
+    private coreSize: number;
+    private coreFade = 1;
     /** The shard itself, spinning on its leaning axis inside `shard`. */
     private readonly shardMesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
     /** How far the shard has turned on its own axis. */
@@ -311,8 +325,15 @@ export class RuneToken {
         this.face.emissiveIntensity = FACE_LIGHT[owner] * FACE_REST;
         this.gem = kit.gemMaterial(owner);
         this.owned.push(this.band, this.face);
+        const heartMaterial = new THREE.MeshStandardMaterial({ color: RUNE_GLOW[owner], emissive: RUNE_GLOW[owner], emissiveIntensity: CORE_LIGHT[owner], roughness: 0.35, metalness: 0 });
+        const cageMaterial = new THREE.LineBasicMaterial({ color: RUNE_GLOW[owner], transparent: true, opacity: CAGE_OPACITY, toneMapped: false });
+        this.owned.push(heartMaterial, cageMaterial);
+        this.heart = new THREE.Mesh(kit.coreHeartGeometry, heartMaterial);
+        this.heart.castShadow = !ghost;
+        this.cage = new THREE.LineSegments(kit.coreCageGeometry, cageMaterial);
+        this.core.add(this.heart, this.cage);
         if (ghost) {
-            for (const m of [this.band, this.face, this.gem]) {
+            for (const m of [this.band, this.face, this.gem, heartMaterial]) {
                 m.transparent = true;
                 m.opacity = GHOST_OPACITY;
                 m.depthWrite = false;
@@ -327,7 +348,7 @@ export class RuneToken {
         this.shardMesh.castShadow = !ghost;
         this.shardMesh.receiveShadow = !ghost;
         this.shard.add(this.shardMesh);
-        this.body.add(this.coin, this.shard);
+        this.body.add(this.coin, this.shard, this.core);
         this.group.add(this.body);
 
         if (!ghost) {
@@ -368,9 +389,11 @@ export class RuneToken {
         }
 
         const gem = tier === 'gem';
-        this.glow = gem ? 1 : 0;
-        this.discSize = gem ? 0 : 1;
+        const core = tier === 'core';
+        this.glow = gem || core ? 1 : 0;
+        this.discSize = gem || core ? 0 : 1;
         this.shardSize = gem ? 1 : 0;
+        this.coreSize = core ? 1 : 0;
         this.reach = gem ? 1 : 0;
         this.pose();
         this.group.position.y = RUNE_Y;
@@ -379,17 +402,22 @@ export class RuneToken {
     /** Snaps to the current tier's resting pose. */
     private pose(): void {
         const gem = this.tier === 'gem';
+        const core = this.tier === 'core';
         this.body.position.y = REST[this.owner];
         this.body.scale.setScalar(1);
         this.coin.position.y = 0;
         this.shard.position.y = GEM_LIFT;
         this.shard.rotation.set(0, 0, 0);
-        this.discSize = gem ? 0 : 1;
+        this.core.position.y = GEM_LIFT;
+        this.core.rotation.set(0, 0, 0);
+        this.discSize = gem || core ? 0 : 1;
         this.shardSize = gem ? 1 : 0;
+        this.coreSize = core ? 1 : 0;
         this.reach = gem ? 1 : 0;
         this.discFade = 1;
         this.shardFade = 1;
-        this.glow = gem ? 1 : 0;
+        this.coreFade = 1;
+        this.glow = gem || core ? 1 : 0;
         this.kindle = 0;
         this.apply();
     }
@@ -404,6 +432,10 @@ export class RuneToken {
         setFade(this.band, this.discFade, this.ghost);
         setFade(this.face, this.discFade, this.ghost);
         setFade(this.gem, this.shardFade, this.ghost);
+        this.core.visible = this.coreSize > 0.002 && this.coreFade > 0.002;
+        this.core.scale.setScalar(Math.max(0.002, this.coreSize));
+        setFade(this.heart.material, this.coreFade, this.ghost);
+        this.cage.material.opacity = (this.ghost ? GHOST_OPACITY : CAGE_OPACITY) * this.coreFade;
     }
 
     /**
@@ -414,6 +446,7 @@ export class RuneToken {
      */
     async flipTo(tier: StoneTier, animator: Animator): Promise<void> {
         if (tier === this.tier) return;
+        if (tier === 'core' || this.tier === 'core') return this.flipCore(tier, animator);
         this.tier = tier;
         const glow0 = this.glow;
         this.animating = true;
@@ -511,6 +544,46 @@ export class RuneToken {
         this.settle();
     }
 
+    /**
+     * Spar ↔ Core. Charged, the shard spins up and draws into a light that
+     * swells into the Core, its cage opening round it. Struck, the cage jolts
+     * askew and folds in, and the shard drops back out of the dimmed light.
+     */
+    private async flipCore(tier: StoneTier, animator: Animator): Promise<void> {
+        const up = tier === 'core';
+        this.tier = tier;
+        this.animating = true;
+        const glow0 = this.glow;
+        const shard0 = this.shardSize;
+        const core0 = this.coreSize;
+        this.discSize = 0;
+        this.shard.position.y = GEM_LIFT;
+        this.core.position.y = GEM_LIFT;
+        const done = await animator.tween(up ? 0.5 : 0.4, (_k, t) => {
+            if (up) {
+                this.shardSize = shard0 * (1 - ease.inQuad(Math.min(1, t / 0.6)));
+                this.reach = Math.max(0, 1 - t * 1.6);
+                this.coreSize = core0 + (1 - core0) * ease.outBack(THREE.MathUtils.clamp((t - 0.3) / 0.7, 0, 1));
+                this.flare = 0.9 * Math.sin(t * Math.PI);
+                if (!this.still) this.spin += 0.3 * t;
+                this.glow = 1;
+            } else {
+                const kick = this.still ? 0 : Math.sin(Math.min(1, t * 3) * Math.PI);
+                this.core.rotation.set(0.18 * kick, 0, -0.28 * kick);
+                this.coreSize = core0 * (1 - ease.inQuad(t));
+                this.shardSize = shard0 + (1 - shard0) * ease.outCubic(THREE.MathUtils.clamp((t - 0.35) / 0.65, 0, 1));
+                this.reach = this.shardSize;
+                this.glow = glow0 * (0.5 + 0.5 * t);
+            }
+            this.apply();
+        }, ease.linear);
+        if (done) {
+            this.flare = up ? 0.8 : 0;
+            this.squash = up ? 0.5 : 0.6;
+        }
+        this.settle();
+    }
+
     private settle(): void {
         this.animating = false;
         this.coin.rotation.z = 0;
@@ -532,7 +605,7 @@ export class RuneToken {
 
     /** A brief surge of the inner light (a Gem evolving into an Atom, the win). */
     async burst(animator: Animator, amount = 1.5): Promise<void> {
-        await animator.tween(0.45, (_k, t) => (this.pulse = amount * Math.sin(t * Math.PI) * (this.tier === 'gem' ? 1 : 0.6)), ease.linear);
+        await animator.tween(0.45, (_k, t) => (this.pulse = amount * Math.sin(t * Math.PI) * (this.tier === 'rune' ? 0.6 : 1)), ease.linear);
         this.pulse = 0;
     }
 
@@ -552,6 +625,13 @@ export class RuneToken {
         const light = this.glow * breathe + this.flare + this.pulse;
         // Strong light rises more gently in the shard itself, so a burst doesn't blow it out to a blob.
         this.gem.emissiveIntensity = GEM_LIGHT[this.owner] * (light > 1.6 ? 1.6 + (light - 1.6) * 0.45 : light);
+        // The Core's cage turns slowly, rocking on a leaning axis; its heart breathes, swelling with a flare or a burst.
+        if (!reducedMotion) {
+            this.cage.rotation.y += dt * CAGE_SPIN[this.owner];
+            this.cage.rotation.x = 0.4 * Math.sin(time * 0.35 + this.phase);
+        }
+        this.heart.material.emissiveIntensity = CORE_LIGHT[this.owner] * (0.55 + 0.45 * light);
+        this.heart.scale.setScalar(1 + (reducedMotion ? 0 : 0.07 * Math.sin(time * 2.1 + this.phase)) + 0.18 * (this.flare + this.pulse));
         // The disc keeps its lit face and soft seam; both brighten while a charge gathers (or a burst runs through it).
         const charge = this.kindle + this.pulse * (1 - this.shardSize);
         this.band.emissiveIntensity = SEAM_LIGHT[this.owner] * charge + SEAM_IDLE;
