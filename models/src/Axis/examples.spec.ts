@@ -32,6 +32,7 @@ describe('AXIS rule examples', () => {
 			expect(after.force, 'the Force after').to.equal(e.after.force ?? 0);
 			expect(after.winner, 'the winner').to.equal(e.after.winner ?? null);
 			expect(after.winReason, 'the way it was won').to.equal(e.after.reason ?? null);
+			for (const [square, element] of e.after.elements ?? []) expect(after.board[squareOf(square).row][squareOf(square).col].element, square).to.equal(element);
 			// A move that does not end the game hands the turn to Dark in the same cycle (or, ending the cycle, starts the next).
 			if (!e.after.winner) expect([after.phase === 'act', after.cycle]).to.deep.equal(e.endsCycle ? [false, 2] : [true, 1]);
 			expect(playExample(e).holds).to.equal(true);

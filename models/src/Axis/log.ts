@@ -59,6 +59,11 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				else line(player, `${sideName(player)} ${DIE_USE_VERB[use]}${from ? ' from' : ''} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
+			case 'Square Warped': {
+				const { player, face, position, from, to } = e.payload;
+				line(player, `${sideName(player)} warps ${coordName(position)} from ${faceName(from)} to ${faceName(to)} with ${faceName(face)}.`, true);
+				break;
+			}
 			case 'Atom Warped': {
 				const { player, face, from, to } = e.payload;
 				line(player, `${sideName(player)} warps the Atom from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}.`, true);

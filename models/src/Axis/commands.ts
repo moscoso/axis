@@ -24,6 +24,7 @@ export const MOVES = {
 	Pick: { action: 'pick', fields: ['dieId'] },
 	Seed: { action: 'seed', fields: ['dieId', 'target'] },
 	SeedSpar: { action: 'seed-spar', fields: ['dieIds', 'target'], dice: [2, 2] },
+	WarpSquare: { action: 'warp-square', fields: ['dieId', 'target'] },
 	Grow: { action: 'grow', fields: ['dieId', 'target'] },
 	Hack: { action: 'hack', fields: ['dieId', 'target'] },
 	Warp: { action: 'warp', fields: ['dieId', 'target', 'to'] },

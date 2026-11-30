@@ -21,6 +21,7 @@ export const GAME_EVENT_TYPES = [
 	'Piece Chipped',
 	'Force Moved',
 	'Atom Warped',
+	'Square Warped',
 	'Atom Nuked',
 	'Energy Drained',
 	'Dice Pulled',
@@ -151,6 +152,8 @@ interface Payloads {
 		position?: Position;
 		cause: 'hack' | 'pull' | 'nuke' | 'drift';
 	};
+	/** Warp (with `warpSquares`): one elemental die (`face`) turned the square at `position` from `from` to `to`, its own element. Whatever stands there stays as it is; nothing follows. */
+	'Square Warped': { player: PlayerSide; dieId: number; face: Element; position: Position; from: Element; to: Element };
 	/** Warp: one die (`face`) moved `player`'s Atom from `from` to `to`, an empty square beside it. Its wave (a Wave Fired from `to`) follows. */
 	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position };
 	/**
@@ -223,6 +226,9 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 				break;
 			case 'Atom Nuked':
 				out.push({ position: { ...e.payload.position }, kind: 'nuked', force: e.payload.force });
+				break;
+			case 'Square Warped':
+				out.push({ position: { ...e.payload.position }, kind: 'warped', was: e.payload.from, element: e.payload.to });
 				break;
 			case 'Energy Drained':
 				out.push({ position: { ...e.payload.position }, kind: 'drained', tier: e.payload.tier, ...(e.payload.chipped ? { chipped: true } : {}) });

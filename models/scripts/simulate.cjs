@@ -116,6 +116,8 @@ const V316_ROWS = [
 	['v3.15', v315],
 	[draft, current],
 	[`${draft} F · Contested`, { ...current, seedCount: 'difference' }],
+	[`${draft} G · Warp`, { ...current, warpSquares: 'any' }],
+	[`${draft} H · Warp, not theirs`, { ...current, warpSquares: 'not-theirs' }],
 	[`${draft} B · Readable (no wrapping)`, { ...current, wrapWaves: false }],
 	[`${draft} C · Controlled`, { ...current, moveLimit: 'each', pullLimit: 'cycle' }],
 ];
@@ -221,6 +223,7 @@ function tally(name, options) {
 		rejected: 0, rejectGap: 0, rejections: {}, coresMade: 0, warpMates: 0, warpsAcross: 0, strongChances: 0, strongNukes: 0, warpChances: 0,
 		undone: 0, hitBack: 0, growEmpty: 0, growPiece: 0, leadChanges: 0, by8: 0, by12: 0, forceAtEnd: 0,
 		seeds: 0, seedAllies: 0, seedTier: { rune: 0, spar: 0, core: 0, atom: 0 },
+		squareWarps: 0,
 	};
 	for (let seed = 0; seed < GAMES; seed++) {
 		const { s, events, m } = playOne(seed, options, t);
@@ -295,6 +298,10 @@ function tally(name, options) {
 					t.nukes++;
 					t.nukeForce += p.force;
 					t.maxNuke = Math.max(t.maxNuke, p.force);
+					break;
+				case 'Square Warped':
+					closeWave();
+					t.squareWarps++;
 					break;
 				case 'Atom Warped':
 					closeWave();
@@ -409,6 +416,10 @@ table(
 		return [t.rules, `${per(t.growEmpty + t.seeds, t.games)} / ${per(t.growPiece, t.games)}`, per(t.dieHacks, t.games), per(t.pulls, t.games), per2(t.nukes, t.games), per(t.passes, t.games), per(t.leadChanges, t.games), per(t.forceAtEnd, t.games), `${pct(t.by8, t.games)} / ${pct(t.by12, t.games)}`, pct(t.light, decided), pct(t.firstLeadWins, decided)];
 	})
 );
+// Warps of a square (variants G and H): how many a game.
+if (results.some(t => t.squareWarps)) {
+	table(['Rules', 'Warps a game'], results.filter(t => t.squareWarps).map(t => [t.rules, per(t.squareWarps, t.games)]));
+}
 // v3.16's Seeds, by the tier they made, and the allies each drew on.
 if (results.some(t => t.seeds)) {
 	table(

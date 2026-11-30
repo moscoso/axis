@@ -53,8 +53,8 @@ export interface Die {
 	used: boolean;
 	/** It was used for a Pull (with `pullLimit: 'cycle'`, one Pull a cycle). */
 	pulled?: boolean;
-	/** It Seeded, Grew or Hacked a piece (for `moveLimit`). */
-	use?: 'seed' | 'grow' | 'hack';
+	/** It Seeded, Grew or Hacked a piece, or Warped a square (for `moveLimit`). */
+	use?: 'seed' | 'grow' | 'hack' | 'warp';
 }
 
 /** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they picked. */
@@ -168,6 +168,15 @@ export interface Options {
 	/** What a Seed counts on the squares around it: your pieces (`allies`), or your pieces less theirs (`difference`). */
 	seedCount: 'allies' | 'difference';
 	/**
+	 * Warp (a playtest option, with `energy`): one elemental die on a square
+	 * of another element turns the square to the die's element, whatever
+	 * stands on it (the piece keeps its tier and side). A Wild always matches,
+	 * so it never Warps. `any` square, or `not-theirs` (never a square their
+	 * piece stands on); `off`, no Warp. An element can then hold more than
+	 * four squares. It moves no Force and sends no rays.
+	 */
+	warpSquares: 'off' | 'any' | 'not-theirs';
+	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
 	 * so a wave touches its eight neighbours at most.
@@ -270,6 +279,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		energy: true,
 		seed: true,
 		seedCount: 'allies',
+		warpSquares: 'off',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -313,6 +323,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		energy: true,
 		seed: false,
 		seedCount: 'allies',
+		warpSquares: 'off',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -356,6 +367,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		energy: false,
 		seed: false,
 		seedCount: 'allies',
+		warpSquares: 'off',
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -386,7 +398,9 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * playtests and simulations (A is the draft itself). B keeps rays (and a
  * Seed's reach) off the edges; C holds Seed, Grow, Hack and Pull to once a
  * cycle each; D Pulls less theirs (advantage); E wins by Forcebreak at 9;
- * F counts theirs around a Seed against yours (contested).
+ * F counts theirs around a Seed against yours (contested); G adds Warp (a
+ * die turns a square of another element to its own), and H the same, never
+ * on a square their piece stands on.
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -395,6 +409,8 @@ export const VARIANTS = {
 	'D · Advantage': { pull: 'advantage' },
 	'E · Long': { forceTarget: 9 },
 	'F · Contested': { seedCount: 'difference' },
+	'G · Warp': { warpSquares: 'any' },
+	'H · Warp, not theirs': { warpSquares: 'not-theirs' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -411,6 +427,7 @@ export const OPTION_CHOICES = {
 	moveLimit: ['none', 'each', 'one'],
 	waves: ['whole', 'split'],
 	seedCount: ['allies', 'difference'],
+	warpSquares: ['off', 'any', 'not-theirs'],
 	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
@@ -466,6 +483,9 @@ export interface CellEffect {
 	force?: number;
 	/** `shifted`: the square the piece came from. */
 	from?: Position;
+	/** `warped` (a square, with `warpSquares`): its element before, and after. */
+	was?: Element;
+	element?: Element;
 }
 
 export interface LogEntry {
@@ -514,6 +534,8 @@ export type Action =
 	| { type: 'pick'; dieId: number }
 	/** Seed a piece with one die on the empty square `target`: v3.16, its tier by your pieces around it; v3.14, a Rune, which waves. */
 	| { type: 'seed'; dieId: number; target: Position }
+	/** Warp (with `warpSquares`): one elemental die turns the square `target`, of another element, to its own. */
+	| { type: 'warp-square'; dieId: number; target: Position }
 	/** Both dice, as a pair, Seed a Spar on the empty square `target` (with `sparSeed`). */
 	| { type: 'seed-spar'; dieIds: [number, number]; target: Position }
 	/** Grow your piece on `target` one tier with one die (v3.15, without Seed: or an empty square, a Rune). */

@@ -95,6 +95,15 @@ export class Pick implements GameCommand<MoveCommandParams<'Pick'>> {
 	}
 }
 
+/** Warps a square of another element to the die's element (with the Warp option). */
+export class WarpSquare implements GameCommand<MoveCommandParams<'WarpSquare'>> {
+	constructor(public name: string, public params: MoveCommandParams<'WarpSquare'>) {}
+
+	execute(): GameCommandResult {
+		return decide('WarpSquare', this.params);
+	}
+}
+
 /** Seeds a Spar with a pair of dice on an empty square (with the Spar Seed option). */
 export class SeedSpar implements GameCommand<MoveCommandParams<'SeedSpar'>> {
 	constructor(public name: string, public params: MoveCommandParams<'SeedSpar'>) {}
@@ -161,7 +170,7 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, Grow, Hack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, WarpSquare, Grow, Hack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };

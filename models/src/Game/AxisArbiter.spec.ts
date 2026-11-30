@@ -98,6 +98,7 @@ describe('AXIS on the Dealer', () => {
 			{ type: 'pick', dieId: 0 },
 			{ type: 'seed', dieId: 1, target: at },
 			{ type: 'seed-spar', dieIds: [0, 2], target: at },
+			{ type: 'warp-square', dieId: 1, target: at },
 			{ type: 'grow', dieId: 1, target: at },
 			{ type: 'hack', dieId: 1, target: at },
 			{ type: 'warp', dieId: 1, target: at, to: at },

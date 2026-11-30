@@ -5,7 +5,7 @@ import { chooseBotAction } from './bot';
 import { effectsOf, GameEventOf, GameEventType } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
-import { seedTier, tierDown, tierUp, warpDestinations, whyMoveClosed } from './moves';
+import { pullOf, seedTier, tierDown, tierUp, warpDestinations, whyMoveClosed } from './moves';
 import { actOrder, applyAction, coordName, createGame, legalActions, validateAction } from './rules';
 import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
@@ -624,9 +624,66 @@ describe('AXIS v3.16', () => {
 		});
 	});
 
+	describe('Warp (variants G and H)', () => {
+		const G: Partial<Options> = { warpSquares: 'any' };
+		const H: Partial<Options> = { warpSquares: 'not-theirs' };
+		const warpOn = (name: string, dieId = 0): Action => ({ type: 'warp-square', dieId, target: at(name) });
+		const element = (s: State, name: string) => s.board[at(name).row][at(name).col].element;
+
+		it('is off in the draft', () => {
+			const s = lightWith16('fire', [['C1', 'light', 'rune']]);
+			expect(legalActions(s).some(a => a.type === 'warp-square')).to.equal(false);
+			expect(validateAction(s, warpOn('C1'))).to.equal('There is no Warp in these rules.');
+		});
+
+		it("takes one elemental die to any square of another element, never a Wild: 12 squares on the quadrant board", () => {
+			const s = lightWith16('fire', [], G);
+			const squares = legalActions(s).filter(a => a.type === 'warp-square');
+			expect(squares).to.have.length(12);
+			expect(validateAction(s, warpOn('A1'))).to.equal('That square is Fire already: Warp a square of another element.');
+			const wild = lightWith16('wild', [], G);
+			expect(legalActions(wild).some(a => a.type === 'warp-square')).to.equal(false);
+			expect(validateAction(wild, warpOn('C1'))).to.equal('A Wild matches every square, so it cannot Warp one.');
+		});
+
+		it("turns the square to the die's element, whatever stands there, theirs too: no rays, no Force", () => {
+			const board: Piece[] = [['C1', 'dark', 'core'], ['C2', 'light', 'rune']];
+			const after = applyAction(lightWith16('fire', board, G), warpOn('C1'));
+			expect([element(after, 'C1'), element(after, 'C2')]).to.deep.equal(['fire', 'water']);
+			expect(piece(after, 'C1')).to.deep.equal({ owner: 'dark', tier: 'core' });
+			expect(types(after)).to.not.include('Wave Fired');
+			expect(after.force).to.equal(0);
+			expect(only(after, 'Square Warped')[0]).to.include({ from: 'water', to: 'fire', face: 'fire' });
+			expect(logOf(after.lastEvents)[0].text).to.equal(`Light warps ${sq('C1')} from Water to Fire with Fire.`);
+		});
+
+		it('never on a square their piece stands on (variant H); empty squares and yours are open', () => {
+			const board: Piece[] = [['C1', 'dark', 'rune'], ['C2', 'light', 'rune']];
+			const s = lightWith16('fire', board, H);
+			expect([has(s, warpOn('C1')), has(s, warpOn('C2')), has(s, warpOn('D1'))]).to.deep.equal([false, true, true]);
+			expect(validateAction(s, warpOn('C1'))).to.equal('You cannot Warp a square their piece stands on.');
+		});
+
+		it("reshapes what a Pull counts: your piece now stands on the die's element", () => {
+			const s = lightWith16('fire', [['C1', 'light', 'spar']], G);
+			expect(pullOf(s, 'light', 'fire')).to.equal(null);
+			expect(pullOf(applyAction(s, warpOn('C1')), 'light', 'fire')).to.deep.equal({ force: 1, element: 'fire' });
+		});
+
+		it('is held to once a cycle by variant C', () => {
+			const s = position({
+				step: 0,
+				dice: [{ face: 'fire', owner: 'light' }, { face: 'wild', owner: 'dark' }, { face: 'fire', owner: 'light' }, SPENT],
+				options: { ...V16, ...G, moveLimit: 'each', pullLimit: 'cycle' },
+			});
+			const again = applyAction(applyAction(s, warpOn('C1')), on('seed', 'D4', 1));
+			expect(validateAction(again, warpOn('C2', 2))).to.equal('You have already Warped this cycle.');
+		});
+	});
+
 	it('plays whole games the bot can finish, and every game replays from its events', () => {
 		for (const seed of [1, 2, 3]) {
-			for (const options of [V16, { ...V16, seedCount: 'difference' as const }]) {
+			for (const options of [V16, { ...V16, seedCount: 'difference' as const }, { ...V16, warpSquares: 'any' as const }]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);
 				const events = [...s.lastEvents];

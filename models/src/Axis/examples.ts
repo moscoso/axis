@@ -18,7 +18,7 @@ export type Square = string;
 /** A piece in an example: where, whose, its tier, and `'chipped'` when it is chipped. */
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier, chipped?: 'chipped'];
 
-export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'win';
+export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'warp' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
@@ -28,11 +28,12 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'cycle', title: 'Your two dice' },
 	{ id: 'nuke', title: 'Nuke' },
 	{ id: 'pull', title: 'Pull' },
+	{ id: 'warp', title: 'Warp (variants G, H)' },
 	{ id: 'win', title: 'Winning' },
 ];
 
 /** The move an example makes: a die (or both, for a Spar or a Nuke) on a square, or a Pull (with both dice when `both`). */
-export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke'; on: Square } | { type: 'warp'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
+export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke' | 'warp-square'; on: Square } | { type: 'warp'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
 
 export interface RuleExample {
 	id: string;
@@ -55,8 +56,8 @@ export interface RuleExample {
 	endsCycle?: boolean;
 	/** What Light's other dice already did this cycle (for the once-a-cycle rule). */
 	spent?: ('seed' | 'grow' | 'hack' | 'pull')[];
-	/** After the move: every piece on the board, the Force, and the win if it ends the game. */
-	after: { pieces: PieceSpec[]; force?: number; winner?: PlayerSide; reason?: WinReason };
+	/** After the move: every piece on the board, the Force, the win if it ends the game, and any square whose element it changed (a Warp). */
+	after: { pieces: PieceSpec[]; force?: number; winner?: PlayerSide; reason?: WinReason; elements?: [Square, Element][] };
 }
 
 /**
@@ -154,7 +155,8 @@ export function playExample(example: RuleExample, base: Options = DEFAULT_OPTION
 		JSON.stringify(piecesOf(after)) === JSON.stringify([...expected.pieces].sort()) &&
 		after.force === (expected.force ?? 0) &&
 		after.winner === (expected.winner ?? null) &&
-		after.winReason === (expected.reason ?? null);
+		after.winReason === (expected.reason ?? null) &&
+		(expected.elements ?? []).every(([square, element]) => after.board[squareOf(square).row][squareOf(square).col].element === element);
 	return { before, after, holds };
 }
 
@@ -506,6 +508,18 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			],
 			force: 1,
 		},
+	},
+
+	// ─── Warp ───────────────────────────────────────────────────────────────
+	{
+		id: 'warp',
+		topic: 'warp',
+		rule: "With Warp (variant G), a die on a square of another element turns it to the die's element. Whatever stands there stays as it is, theirs too: no rays, no Force. A Wild matches every square, so it never Warps.",
+		options: { warpSquares: 'any' },
+		pieces: [['C3', 'dark', 'spar']],
+		dice: ['fire'],
+		move: { type: 'warp-square', on: 'C3' },
+		after: { pieces: [['C3', 'dark', 'spar']], elements: [['C3', 'fire']] },
 	},
 
 	// ─── Winning ────────────────────────────────────────────────────────────

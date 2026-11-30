@@ -48,6 +48,11 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.board[position.row][position.col].piece = { owner: player, tier };
 			return;
 		}
+		case 'Square Warped': {
+			Object.assign(die(s, e.payload.dieId), { used: true, use: 'warp' });
+			s.board[e.payload.position.row][e.payload.position.col].element = e.payload.to;
+			return;
+		}
 		case 'Die Used':
 			Object.assign(die(s, e.payload.dieId), { used: true, use: e.payload.use });
 			return;
