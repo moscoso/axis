@@ -101,8 +101,11 @@ describe('AXIS', () => {
 	});
 
 	describe('draft', () => {
+		/** Four different faces, so every pick is a choice (dice left alike are handed out). */
+		const distinct = (s: State): State => ({ ...s, dice: s.dice.map((d, i) => ({ ...d, face: (['fire', 'water', 'air', 'earth'] as const)[i] })) });
+
 		it('runs lead, other, other, lead, and gives the last die to the lead', () => {
-			let s = createGame(1);
+			let s = distinct(createGame(1));
 			s = applyAction(s, { type: 'draft', dieId: 0 });
 			expect(s.turn).to.equal('dark');
 			s = applyAction(s, { type: 'draft', dieId: 1 });
@@ -113,7 +116,7 @@ describe('AXIS', () => {
 		});
 
 		it('alternates lead, other, lead, other in the alternate variant', () => {
-			let s = createGame(1, { draftOrder: 'alternate' });
+			let s = distinct(createGame(1, { draftOrder: 'alternate' }));
 			for (const id of [0, 1, 2]) s = applyAction(s, { type: 'draft', dieId: id });
 			expect(s.dice.map(d => d.owner)).to.deep.equal(['light', 'dark', 'light', 'dark']);
 		});

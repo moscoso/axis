@@ -21,6 +21,9 @@ export const GAME_EVENT_TYPES = [
 	'Piece Cracked',
 	'Force Moved',
 	'Piece Warped',
+	'Atom Nuked',
+	'Energy Drained',
+	'Piece Shifted',
 	'Dice Pulled',
 	'Turn Passed',
 	'Cycle Ended',
@@ -33,7 +36,7 @@ export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 export type EffectCause = 'pulse' | 'direct';
 
 /** What a die does to the piece it is used on: it Evolves your own healthy Rune or Gem, and Attacks an enemy's piece. */
-export type DieUse = 'evolve' | 'attack';
+export type DieUse = 'evolve' | 'attack' | 'pulse';
 
 /**
  * One ray of a pulse. `path` runs outward from the source: any of the
@@ -68,7 +71,7 @@ interface Payloads {
 	'Dice Rolled': { cycle: number; faces: Face[]; rngCursor: number };
 	/** The next decision: `player` drafts or acts at `step` of that phase's order. */
 	'Turn Started': { player: PlayerSide; phase: 'draft' | 'act'; step: number };
-	/** `forced`: the last die in the pool, handed to the player whose pick it was. */
+	/** `forced`: a pick with no choice (the last die, or every die left alike), handed to the player whose pick it was. */
 	'Die Drafted': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
 	/**
 	 * A Cast: a Rune with one die, or a Gem with a pair (`pairDieId` is its
@@ -89,8 +92,9 @@ interface Payloads {
 	 * pieces (any tier, or with `pulseReach: 'lower'` only lower tiers than
 	 * `tier`, the tier of the piece that fired it). `rays`: each ray's path
 	 * through the pulser's Atoms and why it stopped. Effects follow.
+	 * `blast`: a Nuke's blast, the × rays of the Atom it sacrificed.
 	 */
-	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; tier: Tier };
+	'Pulse Fired': { player: PlayerSide; position: Position; rays: PulseRay[]; tier: Tier; blast?: true };
 	/**
 	 * A die used on a piece of `tier`: `evolve` on the player's own healthy
 	 * Rune or Gem (a Piece Evolved and a Pulse Fired follow), `attack` on an
@@ -128,10 +132,26 @@ interface Payloads {
 		from: number;
 		to: number;
 		position?: Position;
-		cause: 'attack' | 'warp' | 'pull';
+		cause: 'attack' | 'warp' | 'pull' | 'nuke';
 	};
 	/** Warp: one die (`face`) sacrificed `player`'s piece of `tier` (an Atom, unless `warpAnyTier`) on an `element` square. A Force Moved follows. */
 	'Piece Warped': { player: PlayerSide; dieId: number; face: Face; element: Element; position: Position; tier: Tier };
+	/**
+	 * Nuke: one die or two (`faces`) sacrificed `player`'s healthy Atom on an
+	 * `element` square, for `force`. What follows comes from the board as it
+	 * stood before: an Energy Drained for each piece it drew on, the blast (a
+	 * Pulse Fired with `blast`, × rays only, its Breaks moving no Force; none
+	 * for an enhanced one-die Nuke), then a Force Moved (cause `nuke`).
+	 */
+	'Atom Nuked': { player: PlayerSide; dieIds: number[]; faces: Face[]; element: Element; position: Position; force: number };
+	/** A Nuke at `into` drew 1 Force from `player`'s healthy piece of `tier` beside it; `cracked`: the piece cracks (`nukeCracks`). */
+	'Energy Drained': { player: PlayerSide; position: Position; into: Position; tier: Tier; cracked: boolean };
+	/**
+	 * Shift: two dice (`faces`) moved `player`'s healthy piece of `tier` from
+	 * `from` to `to`, beside it. `swapped`: their piece of that tier was on
+	 * `to` and went to `from` (`shiftSwap`). No pulse, no Force.
+	 */
+	'Piece Shifted': { player: PlayerSide; dieIds: [number, number]; faces: [Face, Face]; from: Position; to: Position; tier: Tier; swapped?: Tier };
 	/**
 	 * Pull: one die (v3.10: or both; `faces`) pulled the Force `force` toward
 	 * `player`. A flat Pull counts `pullForce` for each die; a population or
@@ -187,6 +207,16 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 				break;
 			case 'Piece Warped':
 				out.push({ position: { ...e.payload.position }, kind: 'warped' });
+				break;
+			case 'Atom Nuked':
+				out.push({ position: { ...e.payload.position }, kind: 'nuked', force: e.payload.force });
+				break;
+			case 'Energy Drained':
+				out.push({ position: { ...e.payload.position }, kind: 'drained', tier: e.payload.tier, ...(e.payload.cracked ? { cracked: true } : {}) });
+				break;
+			case 'Piece Shifted':
+				out.push({ position: { ...e.payload.to }, kind: 'shifted', tier: e.payload.tier, from: { ...e.payload.from } });
+				if (e.payload.swapped) out.push({ position: { ...e.payload.from }, kind: 'shifted', tier: e.payload.swapped, from: { ...e.payload.to } });
 				break;
 			case 'Piece Cracked':
 				out.push({ position: { ...e.payload.position }, kind: 'cracked', tier: e.payload.tier, cracked: true });

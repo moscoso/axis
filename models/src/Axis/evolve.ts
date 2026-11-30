@@ -45,7 +45,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			die(s, dieId).used = true;
 			if (pairDieId !== undefined) die(s, pairDieId).used = true;
 			s.board[position.row][position.col].piece = { owner: player, tier };
-			s.supply[player]--;
+			if (s.options.supply > 0) s.supply[player]--;
 			return;
 		}
 		case 'Die Used':
@@ -83,6 +83,22 @@ export function applyEvent(s: State, e: GameEvent): void {
 			die(s, e.payload.dieId).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
+		case 'Atom Nuked':
+			for (const id of e.payload.dieIds) die(s, id).used = true;
+			s.board[e.payload.position.row][e.payload.position.col].piece = null;
+			return;
+		case 'Energy Drained':
+			if (e.payload.cracked) piece(s, e.payload.position).cracked = true;
+			return;
+		case 'Piece Shifted': {
+			// The piece moves beside it; one of the mover's there (a swap) comes the other way.
+			for (const id of e.payload.dieIds) die(s, id).used = true;
+			const { from, to } = e.payload;
+			const moving = s.board[from.row][from.col].piece;
+			s.board[from.row][from.col].piece = s.board[to.row][to.col].piece;
+			s.board[to.row][to.col].piece = moving;
+			return;
+		}
 		case 'Force Moved':
 			s.force = e.payload.to;
 			return;

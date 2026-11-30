@@ -89,6 +89,9 @@ describe('AXIS on the Dealer', () => {
 			{ type: 'evolve', dieId: 1, target: at },
 			{ type: 'attack', dieId: 1, target: at },
 			{ type: 'warp', dieId: 1, target: at },
+			{ type: 'nuke', dieIds: [0, 2], target: at },
+			{ type: 'pulse', dieId: 1, target: at },
+			{ type: 'shift', dieIds: [0, 2], target: at, to: at },
 			{ type: 'pull', dieIds: [3] },
 			{ type: 'pull', dieIds: [1, 3] },
 		];

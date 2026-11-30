@@ -72,7 +72,7 @@ export type Ending = 'supply' | 'cycle-cap' | 'full-board' | 'deadlock';
 export interface Options {
 	/** Forcebreak: the Force reaching this on your side wins. The track ends there. */
 	forceTarget: number;
-	/** Runes per player. */
+	/** Runes per player: each Cast takes one, and an empty supply Casts no more. 0: no supply (v3.12), Casts are unlimited. */
 	supply: number;
 	layout: Layout;
 	/**
@@ -111,6 +111,8 @@ export interface Options {
 	pullHealthyOnly: boolean;
 	/** Which dice can Pull: any, elemental dice only, or Wilds only. */
 	pullDice: 'any' | 'elemental' | 'wild';
+	/** What a Wild Pulls (population and advantage Pulls): a flat `one`, always open; or its `best` element, as an elemental die there would. */
+	wildPull: 'one' | 'best';
 	/** How often you can Pull: once a cycle, or with every die. */
 	pullLimit: 'cycle' | 'die';
 	/** v3.10: both your dice can Pull together, as one action. */
@@ -119,6 +121,44 @@ export interface Options {
 	warpForce: number;
 	/** Warp any of your pieces, not only Atoms: a Rune pulls 1, a Gem 2, an Atom `warpForce`. */
 	warpAnyTier: boolean;
+	/**
+	 * Nuke: two identical elemental dice sacrifice your healthy Atom on their
+	 * element's square for Force. It drains your healthy pieces beside it
+	 * (they crack) and blasts the enemy along its diagonals.
+	 */
+	nuke: boolean;
+	/** How much Force a Nuke gives: `formation`, 1 and 1 more for each healthy piece of yours beside the Atom (5 at most); or `flat`, `nukeForce`. */
+	nukeStrength: 'formation' | 'flat';
+	/** A flat Nuke's Force. */
+	nukeForce: number;
+	/** The pieces a Nuke drains crack. */
+	nukeCracks: boolean;
+	/** A Nuke fires the Atom's four × rays at the enemy, as an Atom's pulse (what they break moves no Force). */
+	nukeBlast: boolean;
+	/** The blast's rays pass through your healthy Atoms (with `conduction`). */
+	nukeBlastConduction: boolean;
+	/** A Wild can stand in for one of a doubles Nuke's dice (two Wilds: any of your Atoms). */
+	nukeWild: boolean;
+	/**
+	 * What a Nuke costs. `doubles`: two identical elemental dice of the Atom's
+	 * element (a Wild only with `nukeWild`). `flexible`: any two dice, one of
+	 * them the Atom's element or a Wild. `single`: one die of the Atom's
+	 * element, or a Wild. `enhanced`: one such die without the blast, or a
+	 * doubles Nuke with it.
+	 */
+	nukeDice: 'doubles' | 'flexible' | 'single' | 'enhanced';
+	/** Pulse: one die on your healthy Atom (of its element, or a Wild) fires the Atom's pulse, as a Cast or an Evolve would; the Atom stays. */
+	atomPulse: boolean;
+	/** Shift: two dice move your healthy piece one square, beside it (never round the edges), onto an empty square. */
+	shift: boolean;
+	/**
+	 * The dice a Shift takes. `element-wild`: an element and a Wild (the piece
+	 * on that element's square), or two Wilds (any piece). `wilds`: two Wilds
+	 * only. `pair`: any pair, two of an element too.
+	 */
+	shiftDice: 'element-wild' | 'wilds' | 'pair';
+	/** A Shift can also swap the piece with your piece beside it. */
+	shiftSwap: boolean;
 	/**
 	 * Which enemy pieces a pulse's × rays reach: `any` tier (an equal or
 	 * higher tier is cracked, a lower one breaks), or only `lower` tiers than
@@ -154,12 +194,14 @@ export interface Options {
 	firstLead: 'random' | 'light';
 }
 
-/** The cycle limit's range. Nothing else ends a game decided by Atoms in v3.11, so there is always one. */
+/** The cycle limit's range. Nothing else ends a game decided by Atoms since v3.11, so there is always one. */
 export const CYCLE_CAP = { min: 12, max: 99 } as const;
 
 /**
- * Named rule sets. `v3.11` (Formation & Dominion) is the current draft and
- * the default: every piece can be cracked (the next hit breaks it), pulses'
+ * Named rule sets. `v3.12` is the current draft and the default: v3.11 with
+ * the Nuke instead of Warp (one die, its drained pieces left whole), Shift,
+ * and Forcebreak at 9. `v3.11` (Formation &
+ * Dominion): every piece can be cracked (the next hit breaks it), pulses'
  * × rays reach any tier, only + rays heal, a Pull counts your pieces on the
  * die's element against theirs (once a cycle), the lead alternates, and only
  * the cycle limit ends a game early. `v3.10` is the draft before it: pulses
@@ -168,7 +210,53 @@ export const CYCLE_CAP = { min: 12, max: 99 } as const;
  * deadlock end the game. Earlier drafts live in git history (tag
  * `meridian-all-presets` for the oldest).
  */
-export const PRESETS: Record<'v3.11' | 'v3.10', Options> = {
+export const PRESETS: Record<'v3.12' | 'v3.11' | 'v3.10', Options> = {
+	'v3.12': {
+		forceTarget: 9,
+		supply: 0,
+		layout: 'random',
+		draftOrder: 'snake',
+		attackForce: 1,
+		knockForce: 'all',
+		atommate: true,
+		atommateHealthy: false,
+		castOnElement: true,
+		gemCast: false,
+		pull: 'advantage',
+		pullForce: 1,
+		pullCap: 4,
+		pullHealthyOnly: false,
+		pullDice: 'any',
+		wildPull: 'one',
+		pullLimit: 'cycle',
+		pullBoth: false,
+		warpForce: 0,
+		warpAnyTier: false,
+		nuke: true,
+		nukeStrength: 'formation',
+		nukeForce: 3,
+		nukeCracks: false,
+		nukeBlast: true,
+		nukeBlastConduction: true,
+		nukeWild: true,
+		nukeDice: 'doubles',
+		atomPulse: true,
+		shift: true,
+		shiftDice: 'element-wild',
+		shiftSwap: false,
+		pulseReach: 'any',
+		dieAttack: 'crack',
+		cracksPersist: true,
+		healFirst: true,
+		crackedConduct: false,
+		startAtoms: 'random',
+		conduction: true,
+		wrapPulses: true,
+		cycleCap: 16,
+		earlyEndings: false,
+		leadRule: 'alternate',
+		firstLead: 'light',
+	},
 	'v3.11': {
 		forceTarget: 8,
 		supply: 9,
@@ -185,10 +273,23 @@ export const PRESETS: Record<'v3.11' | 'v3.10', Options> = {
 		pullCap: 4,
 		pullHealthyOnly: false,
 		pullDice: 'any',
+		wildPull: 'best',
 		pullLimit: 'cycle',
 		pullBoth: false,
 		warpForce: 3,
 		warpAnyTier: false,
+		nuke: false,
+		nukeStrength: 'formation',
+		nukeForce: 3,
+		nukeCracks: true,
+		nukeBlast: true,
+		nukeBlastConduction: true,
+		nukeWild: false,
+		nukeDice: 'doubles',
+		atomPulse: false,
+		shift: false,
+		shiftDice: 'element-wild',
+		shiftSwap: false,
 		pulseReach: 'any',
 		dieAttack: 'crack',
 		cracksPersist: true,
@@ -218,10 +319,23 @@ export const PRESETS: Record<'v3.11' | 'v3.10', Options> = {
 		pullCap: 4,
 		pullHealthyOnly: false,
 		pullDice: 'any',
+		wildPull: 'best',
 		pullLimit: 'die',
 		pullBoth: true,
 		warpForce: 3,
 		warpAnyTier: false,
+		nuke: false,
+		nukeStrength: 'formation',
+		nukeForce: 3,
+		nukeCracks: true,
+		nukeBlast: true,
+		nukeBlastConduction: true,
+		nukeWild: false,
+		nukeDice: 'doubles',
+		atomPulse: false,
+		shift: false,
+		shiftDice: 'element-wild',
+		shiftSwap: false,
 		pulseReach: 'lower',
 		dieAttack: 'break',
 		cracksPersist: true,
@@ -237,22 +351,27 @@ export const PRESETS: Record<'v3.11' | 'v3.10', Options> = {
 	},
 };
 
-export const DEFAULT_OPTIONS: Options = PRESETS['v3.11'];
+/** The current rules draft: the default for new games, and what the variants change. */
+export const CURRENT_DRAFT = 'v3.12' as const;
+
+export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
- * v3.11's playtest variants, each v3.11 with one change, to compare in
- * playtests and simulations (A is v3.11 itself). H is the first draft's
- * default: no Force for knock-downs at all.
+ * The current draft's playtest variants, each with one change, to compare in
+ * playtests and simulations (A is the draft itself). D has no Nuke (nor
+ * Warp): the Force from territory and Breaks alone. H is the first plan's
+ * default: no Force for knock-downs. I is a Nuke worth a flat 3.
  */
 export const VARIANTS = {
 	'A · Dominion': {},
 	'B · Aggressive': { knockForce: 'per-pulse' },
 	'C · Healthy': { pullHealthyOnly: true },
-	'D · Pure': { warpForce: 0 },
+	'D · Pure': { nuke: false, warpForce: 0 },
 	'E · Controlled': { pullCap: 2 },
 	'F · Fragile': { cracksPersist: false },
 	'G · Readable': { wrapPulses: false },
 	'H · Peaceful': { attackForce: 0 },
+	'I · Flat Nuke': { nukeStrength: 'flat' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -264,7 +383,11 @@ export const OPTION_CHOICES = {
 	knockForce: ['all', 'pulses', 'per-pulse'],
 	pull: ['flat', 'population', 'advantage'],
 	pullDice: ['any', 'elemental', 'wild'],
+	wildPull: ['one', 'best'],
 	pullLimit: ['cycle', 'die'],
+	nukeStrength: ['formation', 'flat'],
+	nukeDice: ['doubles', 'flexible', 'single', 'enhanced'],
+	shiftDice: ['element-wild', 'wilds', 'pair'],
 	pulseReach: ['any', 'lower'],
 	dieAttack: ['crack', 'break'],
 	startAtoms: ['random', 'mirrored', 'none'],
@@ -293,16 +416,18 @@ export function normalizeOptions(options: Partial<Options> = {}): Options {
 		cycleCap: o.cycleCap <= 0 ? CYCLE_CAP.max : clamp(o.cycleCap, CYCLE_CAP.min, CYCLE_CAP.max),
 		pullCap: clamp(o.pullCap, 1, 4),
 		forceTarget: clamp(o.forceTarget, 1, 99),
-		supply: clamp(o.supply, 1, 99),
+		supply: clamp(o.supply, 0, 99),
+		nukeForce: clamp(o.nukeForce, 0, 9),
 	};
 }
 
 /**
  * What happened to a square, for highlights: a piece was `cast`, `evolved` a
  * tier, `healed`, `cracked`, `attacked` down a tier, `broken` (a Rune knocked
- * down) or `warped` away.
+ * down), `warped` away, `nuked` (an Atom sacrificed in a Nuke), or
+ * `drained` by a Nuke beside it, or `shifted` there (from `from`).
  */
-export type EffectKind = 'cast' | 'evolved' | 'healed' | 'attacked' | 'broken' | 'warped' | 'cracked';
+export type EffectKind = 'cast' | 'evolved' | 'healed' | 'attacked' | 'broken' | 'warped' | 'cracked' | 'nuked' | 'drained' | 'shifted';
 
 /** One thing that happened to one square during the latest action (for UI highlights). */
 export interface CellEffect {
@@ -312,6 +437,10 @@ export interface CellEffect {
 	tier?: Tier;
 	/** The piece is cracked afterwards. */
 	cracked?: boolean;
+	/** `nuked`: the Force the Nuke gives. */
+	force?: number;
+	/** `shifted`: the square the piece came from. */
+	from?: Position;
 }
 
 export interface LogEntry {
@@ -369,5 +498,11 @@ export type Action =
 	| { type: 'attack'; dieId: number; target: Position }
 	/** Warp: one die sacrifices your Atom (with `warpAnyTier`, any piece) on `target` to pull the Force. */
 	| { type: 'warp'; dieId: number; target: Position }
+	/** Nuke: one die or two (`nukeDice`) sacrifice your healthy Atom on `target` for Force, draining and blasting around it. */
+	| { type: 'nuke'; dieIds: [number] | [number, number]; target: Position }
+	/** Pulse: one die fires the pulse of your healthy Atom on `target` (`atomPulse`). */
+	| { type: 'pulse'; dieId: number; target: Position }
+	/** Shift: two dice move your healthy piece on `target` one square beside it, to `to`. */
+	| { type: 'shift'; dieIds: [number, number]; target: Position; to: Position }
 	/** Pull: one die (v3.10: or both at once) pulls the Force toward you. */
 	| { type: 'pull'; dieIds: [number] | [number, number] };

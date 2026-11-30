@@ -6,7 +6,7 @@ import { GameEventOf, GameEventType } from './events';
 import { replay } from './evolve';
 import { logOf } from './log';
 import { atommateOf, nextLead } from './moves';
-import { applyAction, actOrder, createGame, legalActions, validateAction } from './rules';
+import { applyAction, actOrder, createGame as newGame, legalActions, validateAction } from './rules';
 import { Action, Element, Face, normalizeOptions, Options, Position, PRESETS, State, Tier } from './types';
 
 /**
@@ -17,6 +17,9 @@ import { Action, Element, Face, normalizeOptions, Options, Position, PRESETS, St
  * Squares go by their internal test names, as in Axis.spec.ts: "B2" is
  * { row: 1, col: 1 }, rows from the top.
  */
+/** v3.11's rules: its preset, with options on top (v3.12, the default, adds the Nuke). */
+const createGame = (seed: number, options: Partial<Options> = {}): State => newGame(seed, { ...PRESETS['v3.11'], ...options });
+
 const at = (name: string): Position => ({ row: Number(name[1]) - 1, col: 'ABCD'.indexOf(name[0]) });
 
 type Piece = [string, PlayerSide, Tier, 'cracked'?];
@@ -63,7 +66,7 @@ const pull = (dieId = 0): Action => ({ type: 'pull', dieIds: [dieId] });
 const has = (s: State, a: Action) => legalActions(s).some(x => JSON.stringify(x) === JSON.stringify(a));
 
 describe('AXIS v3.11', () => {
-	it('is the default: Runes only, territory Pulls once a cycle, alternating lead, and a 16-cycle limit', () => {
+	it('is a preset: Runes only, territory Pulls once a cycle, alternating lead, and a 16-cycle limit', () => {
 		const s = createGame(1);
 		expect(s.options).to.deep.equal(PRESETS['v3.11']);
 		expect(s.options).to.include({ gemCast: false, pull: 'advantage', pullLimit: 'cycle', leadRule: 'alternate', cycleCap: 16, earlyEndings: false });

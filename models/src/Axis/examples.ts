@@ -18,7 +18,7 @@ export type Square = string;
 /** A piece in an example: where, whose, its tier, and `'cracked'` when it is cracked. */
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier, cracked?: 'cracked'];
 
-export type RuleTopic = 'cast' | 'evolve' | 'attack' | 'pulse' | 'warp' | 'pull' | 'win';
+export type RuleTopic = 'cast' | 'evolve' | 'attack' | 'pulse' | 'nuke' | 'pull' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
@@ -26,13 +26,13 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'evolve', title: 'Evolve' },
 	{ id: 'attack', title: 'Attack and cracks' },
 	{ id: 'pulse', title: 'Pulses' },
-	{ id: 'warp', title: 'Warp' },
+	{ id: 'nuke', title: 'Nuke' },
 	{ id: 'pull', title: 'Pull' },
 	{ id: 'win', title: 'Winning' },
 ];
 
-/** The move an example makes: a die or a pair on a square, or a Pull (with both dice when `both`). */
-export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp'; on: Square } | { type: 'pull'; both?: boolean };
+/** The move an example makes: a die (or both, for a Gem or a Nuke) on a square, or a Pull (with both dice when `both`). */
+export type ExampleMove = { type: 'cast-rune' | 'cast-gem' | 'evolve' | 'attack' | 'warp' | 'nuke' | 'pulse'; on: Square } | { type: 'pull'; both?: boolean };
 
 export interface RuleExample {
 	id: string;
@@ -110,12 +110,14 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 	return s;
 }
 
-/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 as a pair. */
+/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Gem, a Nuke). */
 export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
 	if (move.type === 'pull') return { type: 'pull', dieIds: move.both ? [0, 1] : [0] };
 	const target = squareOf(move.on);
-	return move.type === 'cast-gem' ? { type: move.type, dieIds: [0, 1], target } : { type: move.type, dieId: 0, target };
+	if (move.type === 'cast-gem') return { type: move.type, dieIds: [0, 1], target };
+	if (move.type === 'nuke') return { type: move.type, dieIds: example.dice.length === 2 ? [0, 1] : [0], target };
+	return { type: move.type, dieId: 0, target };
 }
 
 /** Every piece on a board as the examples write them, in a fixed order. */
@@ -381,24 +383,96 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		},
 	},
 
-	// ─── Warp ───────────────────────────────────────────────────────────────
+	// ─── Nuke ───────────────────────────────────────────────────────────────
 	{
-		id: 'warp',
-		topic: 'warp',
-		rule: "One die on its element's square sacrifices your Atom there for {warpForce} Force toward you.",
-		pieces: [['C3', 'light', 'atom']],
+		id: 'atom-pulse',
+		topic: 'nuke',
+		rule: 'One die of its element, or a Wild, Pulses your healthy Atom: it fires its pulse, as a Cast would, and stays.',
+		pieces: [
+			['C3', 'light', 'atom'],
+			['B3', 'light', 'rune'],
+			['D2', 'dark', 'rune'],
+		],
 		dice: ['water'],
-		move: { type: 'warp', on: 'C3' },
-		after: { pieces: [], force: 3 },
+		move: { type: 'pulse', on: 'C3' },
+		after: {
+			pieces: [
+				['C3', 'light', 'atom'],
+				['B3', 'light', 'gem'],
+			],
+			force: 1,
+		},
 	},
 	{
-		id: 'warp-cracked',
-		topic: 'warp',
-		rule: 'A cracked Atom Warps too: cash it in before it breaks.',
-		pieces: [['C3', 'light', 'atom', 'cracked']],
-		dice: ['water'],
-		move: { type: 'warp', on: 'C3' },
-		after: { pieces: [], force: 3 },
+		id: 'nuke-alone',
+		topic: 'nuke',
+		rule: 'A pair of its element (a Wild may stand in for either die) Nukes your healthy Atom: it is gone, for 1 Force.',
+		pieces: [['C3', 'light', 'atom']],
+		dice: ['water', 'wild'],
+		move: { type: 'nuke', on: 'C3' },
+		after: { pieces: [], force: 1 },
+	},
+	{
+		id: 'nuke-formation',
+		topic: 'nuke',
+		rule: 'Each healthy piece of yours beside the Atom adds 1 Force: a full reactor gives 5.',
+		pieces: [
+			['C3', 'light', 'atom'],
+			['B3', 'light', 'rune'],
+			['D3', 'light', 'gem'],
+			['C4', 'light', 'rune'],
+			['C2', 'light', 'atom'],
+		],
+		dice: ['water', 'water'],
+		move: { type: 'nuke', on: 'C3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'rune'],
+				['D3', 'light', 'gem'],
+				['C4', 'light', 'rune'],
+				['C2', 'light', 'atom'],
+			],
+			force: 5,
+		},
+	},
+	{
+		id: 'nuke-cracked',
+		topic: 'nuke',
+		rule: 'A cracked piece gives no energy and stays as it is; an enemy piece beside it gives none either.',
+		pieces: [
+			['C3', 'light', 'atom'],
+			['B3', 'light', 'rune', 'cracked'],
+			['D3', 'dark', 'gem'],
+		],
+		dice: ['water', 'water'],
+		move: { type: 'nuke', on: 'C3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'rune', 'cracked'],
+				['D3', 'dark', 'gem'],
+			],
+			force: 1,
+		},
+	},
+	{
+		id: 'nuke-blast',
+		topic: 'nuke',
+		rule: "The Atom's × rays blast the enemy as it goes: healthy Gems and Runes break, an Atom cracks. What they break gives no Force.",
+		pieces: [
+			['C3', 'light', 'atom'],
+			['B4', 'dark', 'gem'],
+			['D2', 'dark', 'atom'],
+			['B2', 'dark', 'rune'],
+		],
+		dice: ['water', 'wild'],
+		move: { type: 'nuke', on: 'C3' },
+		after: {
+			pieces: [
+				['B4', 'dark', 'rune'],
+				['D2', 'dark', 'atom', 'cracked'],
+			],
+			force: 1,
+		},
 	},
 
 	// ─── Pull ───────────────────────────────────────────────────────────────
@@ -427,7 +501,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'pull-wild',
 		topic: 'pull',
-		rule: 'A Wild Pulls on your strongest element (here Water, 3 against none).',
+		rule: 'A Wild Pulls a flat 1, whatever the board: an elemental die is the one that counts your territory.',
 		pieces: [
 			['B3', 'light', 'rune'],
 			['C3', 'light', 'rune'],
@@ -445,7 +519,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['C4', 'light', 'gem'],
 				['C2', 'dark', 'rune'],
 			],
-			force: 3,
+			force: 1,
 		},
 	},
 
@@ -456,9 +530,9 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		rule: 'Forcebreak: the Force reaching {forceTarget} on your side wins at once.',
 		pieces: [['C3', 'dark', 'rune', 'cracked']],
 		dice: ['water'],
-		force: 7,
+		force: 8,
 		move: { type: 'attack', on: 'C3' },
-		after: { pieces: [], force: 8, winner: 'light', reason: 'forcebreak' },
+		after: { pieces: [], force: 9, winner: 'light', reason: 'forcebreak' },
 	},
 	{
 		id: 'atommate',

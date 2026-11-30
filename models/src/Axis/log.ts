@@ -40,7 +40,7 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				break;
 			case 'Die Drafted': {
 				const { player, face, forced } = e.payload;
-				line(player, forced ? `${sideName(player)} takes the last die, ${faceName(face)}.` : `${sideName(player)} drafts ${faceName(face)}.`);
+				line(player, forced ? `${sideName(player)} takes ${faceName(face)}: no choice left.` : `${sideName(player)} drafts ${faceName(face)}.`);
 				break;
 			}
 			case 'Piece Cast': {
@@ -57,6 +57,21 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			case 'Piece Warped': {
 				const { player, face, position, tier } = e.payload;
 				line(player, `${sideName(player)} warps the ${TIER_NAME[tier]} at ${coordName(position)} with ${faceName(face)}.`, true);
+				break;
+			}
+			case 'Atom Nuked': {
+				const { player, faces, position, force } = e.payload;
+				const dice = faces.length === 1 ? faceName(faces[0]) : faces[0] === faces[1] ? `two ${faceName(faces[0])} dice` : faces.map(faceName).join(' and ');
+				line(player, `${sideName(player)} nukes the Atom at ${coordName(position)} with ${dice} for +${force}.`, true);
+				break;
+			}
+			case 'Energy Drained':
+				effect(`Drained ${coordName(e.payload.position)}`);
+				break;
+			case 'Piece Shifted': {
+				const { player, faces, from, to, tier, swapped } = e.payload;
+				const swap = swapped ? `, swapping with the ${TIER_NAME[swapped]} there` : '';
+				line(player, `${sideName(player)} shifts the ${TIER_NAME[tier]} from ${coordName(from)} to ${coordName(to)}${swap} with ${faces.map(faceName).join(' and ')}.`, true);
 				break;
 			}
 			case 'Dice Pulled': {
@@ -105,6 +120,7 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 export const DIE_USE_VERB: Record<DieUse, string> = {
 	evolve: 'evolves',
 	attack: 'attacks',
+	pulse: 'pulses the Atom on',
 };
 
 const TIER_NAME: Record<Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };

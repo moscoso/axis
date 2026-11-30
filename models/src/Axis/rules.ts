@@ -164,21 +164,29 @@ function startCycle(s: State, cycle: number, lead: PlayerSide): void {
 	const faces = draws(s.rngSeed, s.rngCursor, DICE_PER_CYCLE).map(x => FACES[Math.floor(x * FACES.length)]);
 	emit(s, 'Cycle Started', { cycle, lead });
 	emit(s, 'Dice Rolled', { cycle, faces, rngCursor: s.rngCursor + DICE_PER_CYCLE });
-	emit(s, 'Turn Started', { player: draftOrder(s)[0], phase: 'draft', step: 0 });
+	draftFrom(s, 0);
 }
 
 function draft(s: State, player: PlayerSide, dieId: number): void {
-	const order = draftOrder(s);
 	emit(s, 'Die Drafted', { player, dieId, face: dieById(s, dieId).face, forced: false });
-	let step = s.step + 1;
+	draftFrom(s, s.step + 1);
+}
 
+/**
+ * Hands the draft to whoever picks at `step`, unless there is no choice left:
+ * when every die in the pool shows the same face (four of a kind at the roll,
+ * three alike after a pick, the last die), they are handed out in draft order,
+ * each a forced pick, and the acting starts.
+ */
+function draftFrom(s: State, step: number): void {
+	const order = draftOrder(s);
 	const pool = s.dice.filter(d => d.owner === null);
-	if (pool.length === 1) {
-		emit(s, 'Die Drafted', { player: order[step], dieId: pool[0].id, face: pool[0].face, forced: true });
-		step++;
+	if (pool.some(d => d.face !== pool[0].face)) {
+		emit(s, 'Turn Started', { player: order[step], phase: 'draft', step });
+		return;
 	}
-	if (pool.length <= 1) advanceAct(s, 0);
-	else emit(s, 'Turn Started', { player: order[step], phase: 'draft', step });
+	for (const die of pool) emit(s, 'Die Drafted', { player: order[step++], dieId: die.id, face: die.face, forced: true });
+	advanceAct(s, 0);
 }
 
 /**

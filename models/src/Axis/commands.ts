@@ -1,7 +1,7 @@
 import { Action, Position } from './types';
 
 /** A field a move carries: one die, a pair or more of dice, or the square it targets. */
-type MoveField = 'dieId' | 'dieIds' | 'target';
+type MoveField = 'dieId' | 'dieIds' | 'target' | 'to';
 
 interface MoveSpec {
 	/** The engine action the move makes. */
@@ -27,6 +27,9 @@ export const MOVES = {
 	Evolve: { action: 'evolve', fields: ['dieId', 'target'] },
 	Attack: { action: 'attack', fields: ['dieId', 'target'] },
 	Warp: { action: 'warp', fields: ['dieId', 'target'] },
+	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [1, 2] },
+	Pulse: { action: 'pulse', fields: ['dieId', 'target'] },
+	Shift: { action: 'shift', fields: ['dieIds', 'target', 'to'], dice: [2, 2] },
 	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 2] },
 } as const satisfies Record<string, MoveSpec>;
 
@@ -68,6 +71,7 @@ const isPosition = (v: unknown): v is Position =>
 const READ: Record<MoveField, (value: unknown, move: MoveSpec) => unknown> = {
 	dieId: v => (Number.isInteger(v) ? v : null),
 	target: v => (isPosition(v) ? { row: v.row, col: v.col } : null),
+	to: v => (isPosition(v) ? { row: v.row, col: v.col } : null),
 	dieIds: (v, move) => {
 		const [least, most] = move.dice ?? [1, 2];
 		const fits = Array.isArray(v) && v.length >= least && v.length <= most && v.every(d => Number.isInteger(d));
