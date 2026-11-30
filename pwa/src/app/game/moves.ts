@@ -242,7 +242,7 @@ const onceText = (o: Axis.Options): string => (o.moveLimit === 'each' ? ', once 
 
 /**
  * What a Seed does under `o`, in a line. v3.16: a new piece whose tier is set
- * by your pieces on its element (or, around, on the eight squares around it),
+ * by your pieces on the eight squares around it (contested, less theirs),
  * drawing energy in (no rays, no Force). Before v3.15: a Rune, which waves.
  */
 export function seedText(o: Axis.Options): string {
@@ -250,14 +250,18 @@ export function seedText(o: Axis.Options): string {
     return `One die on an empty square of its element${onceText(o)}: a new piece, its tier by ${seedSource(o)} (${seedTiers(o)}). It draws energy in: no rays, no Force.`;
 }
 
-/** Whose energy a v3.16 Seed draws on under `o`: "your pieces on its element's other squares". */
+/** Whose energy a v3.16 Seed draws on under `o`: "your pieces on the eight squares around it, any element, round the edges". */
 export const seedSource = (o: Axis.Options): string =>
-    o.seedAllies === 'around' ? `your pieces on the eight squares around it, any element${o.wrapWaves ? ', round the edges' : ''}` : "your pieces on its element's other squares, wherever they are";
+    `your pieces on the eight squares around it, any element${o.seedCount === 'difference' ? ', less theirs there' : ''}${o.wrapWaves ? ', round the edges' : ''}`;
 
-/** The tiers a v3.16 Seed makes under `o`: "0–1 a Rune, 2 a Spar, 3 a Core" (around, "4+ an Atom" too: an element has only three other squares). */
-export function seedTiers(o: Axis.Options): string {
-    const tiers = o.tiers === 4 ? ['0–1 a Rune', '2 a Spar', '3 a Core'] : ['0–1 a Rune', '2–3 a Spar'];
-    return [...tiers, ...(o.seedAllies === 'around' ? ['4+ an Atom'] : [])].join(', ');
+/** The tiers a v3.16 Seed makes under `o`: "0–1 a Rune, 2 a Spar, 3 a Core, 4+ an Atom". */
+export const seedTiers = (o: Axis.Options): string => (o.tiers === 4 ? '0–1 a Rune, 2 a Spar, 3 a Core, 4+ an Atom' : '0–1 a Rune, 2–3 a Spar, 4+ an Atom');
+
+/** What a v3.16 Seed counts, in a few words: "3 allies", or contested "3 allies − 1". */
+export function seedCountText(o: Axis.Options, made: { allies: readonly unknown[]; enemies?: readonly unknown[] }): string {
+    const n = made.allies.length;
+    const against = o.seedCount === 'difference' && made.enemies?.length ? ` − ${made.enemies.length}` : '';
+    return `${n} ${n === 1 ? 'ally' : 'allies'}${against}`;
 }
 
 /** The wave a Seed (before v3.15) or a Grow sends under `o`: the whole wave, or (split waves, and v3.15) + rays only. */
@@ -310,7 +314,7 @@ export function moveTitle(s: Axis.State, move: Move): string {
         case 'seed': {
             // v3.16: the piece the allies around it make; before, a Rune.
             const made = Axis.seeds(s) && move.target ? Axis.seedOf(s, s.turn, move.target) : null;
-            return made ? `Seed ${/^[aeiou]/i.test(made.tier) ? 'an' : 'a'} ${TIER_NAME[made.tier]} on ${at} · ${made.allies.length} ${made.allies.length === 1 ? 'ally' : 'allies'}` : `Seed a Rune on ${at}`;
+            return made ? `Seed ${/^[aeiou]/i.test(made.tier) ? 'an' : 'a'} ${TIER_NAME[made.tier]} on ${at} · ${seedCountText(s.options, made)}` : `Seed a Rune on ${at}`;
         }
         case 'spar':
             return `Seed a Spar on ${at}`;

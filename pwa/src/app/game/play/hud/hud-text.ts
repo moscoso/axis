@@ -211,7 +211,7 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 break;
             }
             case 'Piece Seeded': {
-                const { player: who, position, element, wild, tier, grow, allies, pairDieId } = e.payload;
+                const { player: who, position, element, wild, tier, grow, allies, enemies, pairDieId } = e.payload;
                 // v3.15: a Grow on an empty square.
                 if (grow) {
                     decide(who, `Grows a Rune on ${coordName(position)} with ${wild ? 'a Wild' : faceName(element)}`);
@@ -222,7 +222,8 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 if (allies) {
                     const n = allies.length;
                     decide(who, `Seeds ${/^[aeiou]/i.test(tier) ? 'an' : 'a'} ${TIER_NAME[tier]} on ${coordName(position)} with ${wild ? 'a Wild' : faceName(element)}`);
-                    chips.push({ text: `${n} ${n === 1 ? 'ally' : 'allies'} draw${n === 1 ? 's' : ''} in · no rays`, color: SEED_COLOR, strong: tier === 'core' || tier === 'atom' });
+                    const against = enemies ? `, ${enemies.length} against` : '';
+                    chips.push({ text: `${n} ${n === 1 ? 'ally' : 'allies'} draw${n === 1 ? 's' : ''} in${against} · no rays`, color: SEED_COLOR, strong: tier === 'core' || tier === 'atom' });
                     break;
                 }
                 if (pairDieId !== undefined) {

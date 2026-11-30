@@ -53,8 +53,8 @@ export interface WorldChange {
 export interface Preview {
     /** A Seed's new piece, ghosted on its square (an Atom too). */
     ghost: { position: Position; owner: PlayerSide; tier: Axis.Tier } | null;
-    /** v3.16: the allies a Seed draws on, their energy shown flowing in to its square. */
-    inflow?: { player: PlayerSide; position: Position; allies: Position[] } | null;
+    /** v3.16: the allies a Seed draws on, their energy shown flowing in to its square (contested: the enemies around that count against it). */
+    inflow?: { player: PlayerSide; position: Position; allies: Position[]; enemies?: Position[] } | null;
     effects: Axis.CellEffect[];
     force: number | null;
     /** The wave the move would fire, ray by ray. */

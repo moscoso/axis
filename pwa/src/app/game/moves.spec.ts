@@ -92,11 +92,10 @@ describe('v3.16 in the moves the HUD offers', () => {
 
     it('says what a Seed draws on, and that it sends no rays', () => {
         const o = Axis.PRESETS['v3.16'];
-        expect(MOVE_UI.seed.brief(o)).toContain("its element's other squares");
-        expect(MOVE_UI.seed.brief(o)).toContain('3 a Core)');
+        expect(MOVE_UI.seed.brief(o)).toContain('eight squares around it, any element');
+        expect(MOVE_UI.seed.brief(o)).toContain('3 a Core, 4+ an Atom');
         expect(MOVE_UI.seed.brief(o)).toContain('no rays');
-        expect(MOVE_UI.seed.brief({ ...o, seedAllies: 'around' })).toContain('eight squares around it, any element');
-        expect(MOVE_UI.seed.brief({ ...o, seedAllies: 'around' })).toContain('4+ an Atom');
+        expect(MOVE_UI.seed.brief({ ...o, seedCount: 'difference' })).toContain('less theirs');
         expect(MOVE_UI.grow.brief(o)).not.toContain('empty square');
     });
 });

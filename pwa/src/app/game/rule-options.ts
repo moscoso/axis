@@ -187,16 +187,16 @@ export const OPTION_GROUPS = [
                 key: 'seed',
                 label: 'An empty square is Seeded',
                 choices: [
-                    { value: true, label: 'Seed', title: 'v3.16: a new piece by your pieces it draws on (0–1 a Rune, 2 a Spar, 3 a Core), no rays; Grow takes only yours' },
+                    { value: true, label: 'Seed', title: 'v3.16: a new piece by your pieces around it (0–1 a Rune, 2 a Spar, 3 a Core, 4+ an Atom), no rays; Grow takes only yours' },
                     { value: false, label: 'Grown', title: 'v3.15: a Grow there makes a Rune, and its + rays go out' },
                 ],
             },
             {
-                key: 'seedAllies',
-                label: "A Seed's allies",
+                key: 'seedCount',
+                label: 'A Seed counts',
                 choices: [
-                    { value: 'element', label: 'Its element', title: "v3.16: your pieces on its element's other squares, wherever they are (a Core at most)" },
-                    { value: 'around', label: 'Around it', title: 'Variant F: your pieces on the eight squares around, any element (four or more make an Atom)' },
+                    { value: 'allies', label: 'Your pieces', title: 'v3.16: your pieces on the eight squares around it' },
+                    { value: 'difference', label: 'Yours less theirs', title: 'Variant F: your pieces around it, less theirs there' },
                 ],
             },
             {

@@ -6,7 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { effectMark, Mark, SEED_COLOR } from './mark-colors';
+import { effectMark, HACK_COLOR, Mark, SEED_COLOR } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment, WorldEnvironment } from './environment';
@@ -808,7 +808,8 @@ export class GameWorld {
             let text = effect.kind === 'nuked' && effect.force !== undefined ? `☢ Nuke +${effect.force}` : undefined;
             if (effect.kind === 'seeded' && inflow) {
                 const n = inflow.allies.length;
-                text = `✦ ${Axis.TIER_NAME[effect.tier ?? 'rune']} · ${n} ${n === 1 ? 'ally' : 'allies'}`;
+                const m = inflow.enemies?.length ?? 0;
+                text = `✦ ${Axis.TIER_NAME[effect.tier ?? 'rune']} · ${n} ${n === 1 ? 'ally' : 'allies'}${inflow.enemies ? ` − ${m}` : ''}`;
             }
             if (effect.kind === 'warped' && effect.from && this.shown) {
                 const was = this.shown.board[effect.from.row][effect.from.col].element;
@@ -844,20 +845,26 @@ export class GameWorld {
      * The hovered move's wave as faint paths. Rays that act, pass through
      * Atoms or are blocked are drawn; the rest would only add noise. The Atoms
      * a ray would pass through glow. A Seed's allies (v3.16) send theirs the
-     * other way: from each one in to its square, with an arrowhead where it
-     * arrives (a neighbour's round the edges as rays go; one further off, on
-     * its element, straight across).
+     * other way: from each one in to its square, round the edges as rays go,
+     * with an arrowhead where it arrives. Contested, each enemy around it
+     * draws a crimson ray out of the square, its head at the enemy.
      */
     private showWavePreview(wave: WaveShape | null, inflow: Preview['inflow'] = null): void {
         const lines: RayLine[] = [];
+        for (const enemy of inflow?.enemies ?? []) {
+            const ray = inwardRay(inflow!.position, enemy);
+            if (!ray) continue;
+            // Laid out from the Seed's square out to the enemy, as it is: the energy it takes away.
+            const legs = rayLegs(inflow!.position, ray);
+            legs.forEach((leg, i) => {
+                const from = i === 0 ? leg.from.clone().lerp(leg.to, 0.3) : leg.from;
+                const to = i === legs.length - 1 ? leg.to.clone().lerp(leg.from, 0.18) : leg.to;
+                lines.push({ from, to, color: HACK_COLOR, strength: 0.75, wall: false, arrow: i === legs.length - 1 });
+            });
+        }
         for (const ally of inflow?.allies ?? []) {
             const ray = inwardRay(inflow!.position, ally);
-            if (!ray) {
-                const to = cellCenter(inflow!.position);
-                const from = cellCenter(ally);
-                lines.push({ from: from.clone().lerp(to, 0.12), to: to.clone().lerp(from, 0.3 / from.distanceTo(to)), color: SEED_COLOR, strength: 0.9, wall: false, arrow: true });
-                continue;
-            }
+            if (!ray) continue;
             // Laid out from the Seed's square out to the ally, then turned round so it flows in.
             const legs = rayLegs(inflow!.position, ray).reverse();
             legs.forEach((leg, i) => {

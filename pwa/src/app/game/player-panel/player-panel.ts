@@ -49,7 +49,7 @@ import { GameController } from '../game.controller';
                     @if (moves(); as m) {
                         <div class="moves" [attr.aria-label]="'Moves this cycle: ' + m.said">
                             @for (k of m.list; track k.kind) {
-                                <app-move-guide [kind]="k.kind" [mini]="true" [size]="20" [around]="game.seedsAround()" [class.used]="k.used" [class.dim]="!k.used" [attr.title]="k.title"></app-move-guide>
+                                <app-move-guide [kind]="k.kind" [mini]="true" [size]="20" [class.used]="k.used" [class.dim]="!k.used" [attr.title]="k.title"></app-move-guide>
                             }
                         </div>
                     }

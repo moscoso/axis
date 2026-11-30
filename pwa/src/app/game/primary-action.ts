@@ -1,6 +1,6 @@
 import { Axis, PlayerSide } from 'axis-models';
 import type { GameController } from './game.controller';
-import { Move, MOVE_UI, MoveKind, moveResult } from './moves';
+import { Move, MOVE_UI, MoveKind, moveResult, seedCountText } from './moves';
 
 /**
  * What the primary action button says and does, from the game's live
@@ -96,7 +96,7 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
         case 'seed':
         case 'spar': {
             element = move.kind === 'spar' && faces.length === 2 ? pairFace(faces) : faces[0];
-            const allies = drawn ? `${drawn.allies!.length} ${drawn.allies!.length === 1 ? 'ally' : 'allies'}` : '';
+            const allies = drawn ? seedCountText(s.options, { allies: drawn.allies!, enemies: drawn.enemies }) : '';
             detail = join(at, allies || Axis.faceName(element), force);
             break;
         }

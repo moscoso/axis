@@ -161,7 +161,7 @@ export class GameStage {
                     ? {
                           // A Seed's piece, ghosted on its square: by the allies around it (v3.16), or a Rune from one die, a Spar from a pair.
                           ghost: seeded ? { position: seeded.position, owner: seeded.player, tier: seeded.tier } : null,
-                          inflow: seeded?.allies ? { player: seeded.player, position: seeded.position, allies: seeded.allies } : null,
+                          inflow: seeded?.allies ? { player: seeded.player, position: seeded.position, allies: seeded.allies, enemies: seeded.enemies } : null,
                           effects: preview.lastEffects,
                           force: g.previewForce(),
                           wave,

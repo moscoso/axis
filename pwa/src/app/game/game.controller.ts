@@ -242,9 +242,6 @@ export class GameController {
     /** The chosen dice still in hand. */
     private readonly chosenHeld = computed(() => this.heldNow().filter(d => this.chosenDice().includes(d.id)));
 
-    /** Whether a Seed draws on the eight squares around it (variant F), for its guide. */
-    readonly seedsAround = computed(() => this.state()?.options.seedAllies === 'around');
-
     /** Both dice in hand, when both are chosen: they Pull together, and Seed a Spar when they match (two of an element, an element and a Wild, or two Wilds). */
     readonly selectedPair = computed<Axis.Die[] | null>(() => {
         const chosen = this.chosenHeld();

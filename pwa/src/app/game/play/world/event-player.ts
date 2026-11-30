@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { CHIP_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, SEED_COLOR, useMark, WARP_COLOR } from './mark-colors';
+import { CHIP_COLOR, HACK_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, SEED_COLOR, useMark, WARP_COLOR } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
@@ -472,15 +472,17 @@ export class EventPlayer {
                 return;
             }
             case 'Piece Seeded': {
-                const { player, position, tier, dieId, pairDieId, element, wild, grow, allies } = e.payload;
+                const { player, position, tier, dieId, pairDieId, element, wild, grow, allies, enemies } = e.payload;
                 // v3.16: a Seed's piece by the allies around it, drawing their energy in. Before: one die Seeds a Rune (v3.15: Grows one), a pair a Spar; either waves as its tier.
                 const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Axis.faceName(element)) ? 'an' : 'a'} ${Axis.faceName(element)} pair`;
                 const dice = pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element);
                 const made = `${/^[AEIOU]/.test(TIER_NAME[tier]) ? 'an' : 'a'} ${TIER_NAME[tier]}`;
                 if (allies) {
                     const n = allies.length;
+                    const m = enemies?.length ?? 0;
+                    const against = m ? `, ${m} ${m === 1 ? 'enemy holds' : 'enemies hold'} it back` : '';
                     this.w.callbacks.narrate(
-                        `${side(player)} seeds ${made} on ${Axis.coordName(position)} with ${dice}: ${n ? `${n} ${n === 1 ? 'ally draws' : 'allies draw'} in` : 'no allies around it'}.`
+                        `${side(player)} seeds ${made} on ${Axis.coordName(position)} with ${dice}: ${n ? `${n} ${n === 1 ? 'ally draws' : 'allies draw'} in` : 'no allies around it'}${against}.`
                     );
                 } else {
                     const anyTier = this.w.shown?.options.waveReach !== 'lower';
@@ -507,7 +509,8 @@ export class EventPlayer {
                 if (allies) this.w.dice.markSpent(dieId, 'seed');
                 const arrived = await Promise.all(spent.map((id, i) => this.w.dice.spend(id, at, a, this.w.reducedMotion, 0.5 + i * 0.07)));
                 if (arrived.includes(false)) return;
-                // v3.16: each ally's light flows in to the square (from beyond the edge, for one across it), and the piece forms of it.
+                // v3.16: each ally's light flows in to the square (from beyond the edge, for one across it), and the piece forms of it; contested, each enemy around flares crimson.
+                for (const p of enemies ?? []) this.w.fx.flash(cellCenter(p, RUNE_Y + 0.3), HACK_COLOR, 0.8, 0.35);
                 if (allies?.length) {
                     const color = sideColor(player);
                     const flows = allies.map((p, i) => {
