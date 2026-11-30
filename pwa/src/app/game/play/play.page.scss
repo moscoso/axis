@@ -26,7 +26,7 @@
 .near { grid-area: near; align-self: end; }
 .side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 // The side panel and the log make room for the action button's dock between them.
-.context { flex: none; display: flex; flex-direction: column; overflow: hidden; }
+.context { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; max-height: calc(var(--pab-y) * 1vh - var(--pab-h) / 2 - 82px); overflow: hidden; }
 .log { margin-top: auto; flex: none; --log-height: min(34vh, 320px, calc((100 - var(--pab-y)) * 1vh - var(--pab-h) / 2 - 110px)); }
 .primary {
     position: fixed;

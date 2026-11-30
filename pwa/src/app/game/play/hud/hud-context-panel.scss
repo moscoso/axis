@@ -1,40 +1,82 @@
 @use '../../hud' as hud;
 
-// A billboard: pictures and numbers only, and a size that never depends on what is pointed at (no scrollbar to appear and jump).
-:host { display: block; }
+// Pictures, names and numbers; the rules' words live in the Rules screen. Its size changes only on a click
+// (a move's squares opening under it), never on a hover, so it never jumps. It never scrolls: short of room
+// (above the action button), only the squares' list gives way, scrolling inside itself.
+:host { display: flex; flex-direction: column; min-height: 0; }
 
 .panel {
     @include hud.glass;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 12px;
+    min-height: 0;
+    padding: 10px;
     overflow: hidden;
     &.quiet { background: var(--hud-quiet); }
 }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+.moves { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 
-.tile {
-    @include hud.hud-btn;
+.tile, .move, .target { @include hud.hud-btn; }
+.tile, .move {
     position: relative;
-    gap: 3px;
-    height: 58px;
-    padding: 4px;
     // The chosen move (or the staged one's), or the staged pick.
-    &.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 18%, #{hud.$base}); box-shadow: 0 0 12px color-mix(in srgb, var(--el) 32%, transparent); }
+    &.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 16%, #{hud.$base}); box-shadow: 0 0 12px color-mix(in srgb, var(--el) 28%, transparent); }
     // A move the chosen dice can't make: choosing it lets go of them.
     &.dim { opacity: 0.45; }
-    // Another move on the staged square: a dot, and a tap switches to it there.
-    &.here::before { content: ''; position: absolute; top: 5px; left: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--el); }
+}
+.tile { height: 58px; padding: 4px; }
+
+// A move: its guide, its name, and its count (squares, or a Pull's Force) in a pill.
+.move {
+    flex: none;
+    justify-content: flex-start;
+    gap: 10px;
+    height: 44px;
+    padding: 0 10px 0 5px;
+    // Another move on the staged square: a dot, and a click switches to it there.
+    &.here::before { content: ''; position: absolute; top: 50%; left: -4px; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--el); }
+}
+.name { font: 600 0.84rem var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--el); }
+.n {
+    margin-left: auto;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--el) 18%, transparent);
+    color: var(--el);
+    font: 700 0.76rem var(--font-display);
 }
 
-// A move's count (squares, or a Pull's Force), beside its guide.
-.n { min-width: 14px; font: 700 0.78rem var(--font-display); color: var(--el); }
+// The chosen move's squares, opened under it: a square each, with the dice it spends and what it does.
+.targets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+    gap: 5px;
+    flex: 0 1 auto;
+    min-height: 96px;
+    margin: 2px 0 4px 10px;
+    padding-left: 8px;
+    border-left: 2px solid color-mix(in srgb, var(--el) 45%, transparent);
+    // A Wild's sixteen squares scroll, the scrollbar's room kept so nothing shifts when one appears.
+    max-height: 220px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+}
+.target {
+    flex-direction: column;
+    gap: 1px;
+    min-height: 46px;
+    padding: 4px 6px;
+    &.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 18%, #{hud.$base}); }
+    b { font: 700 0.86rem var(--font-display); color: var(--el); }
+    small { font-weight: 400; font-size: 0.64rem; letter-spacing: 0.02em; color: hud.$dim; }
+    .faces { display: flex; gap: 2px; font-size: 14px; }
+}
 
 .face { font-size: 34px; color: var(--el); &.small { font-size: 24px; } }
-
-.track { display: grid; grid-template-columns: 1fr 28px; align-items: center; gap: 6px; }
 .delta { font: 700 0.8rem var(--font-display); color: hud.$gold; text-align: right; }
 
 .last {

@@ -1,11 +1,9 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Axis, PlayerSide } from 'axis-models';
 import { GameController, TapBy, tapBy } from '../../game.controller';
-import { MOVE_KINDS, MOVE_UI, MoveKind, pullForce } from '../../moves';
+import { diceText, distinctMoves, Move, MOVE_KINDS, MOVE_UI, MoveKind, moveResult, moveTitle, pullForce } from '../../moves';
 import { FORCE_COLOR, markColor } from '../world/mark-colors';
 import { HudFace } from './hud-face';
-import { HudForceTrack } from './hud-force-track';
 import { MoveGuide } from './move-guide';
 import { faceColor, ICON, summarize } from './hud-text';
 
@@ -17,23 +15,26 @@ function kindsOf(o: Axis.Options): MoveKind[] {
         if (kind === 'seed') return Axis.seeds({ options: o }) || !o.energy;
         if (kind === 'warp') return !o.energy;
         if (kind === 'spar') return o.sparSeed;
+        if (kind === 'warpSquare') return Axis.warpsSquares({ options: o });
         return true;
     });
 }
 
 /**
- * The right-hand panel of the 3D HUD, as a billboard: pictures and numbers,
- * no words (the rules' words live in the Rules screen). In the pick, the
- * dice on offer (pointing at one lights its squares on the board); in
- * the act phase a tile for each of your moves (its guide, and the squares it
- * reaches, or the Force a Pull gains), and the Force track with the hovered
- * move's change; while you can't act, the last move. Its size never depends
- * on what is pointed at, so it never scrolls or jumps.
+ * The right-hand panel of the 3D HUD, mostly a billboard: pictures and
+ * numbers (the rules' words live in the Rules screen). In the pick, the
+ * dice on offer (pointing at one lights its squares on the board); in the
+ * act phase a tile for each of your moves (its guide, and the squares it
+ * reaches, or the Force a Pull gains), and once one is chosen its squares to
+ * pick from; while you can't act, the last move.
+ * The Force a hovered move would win shows on the board's own track (its
+ * ghost marble and status label), not here. Its size never depends on what
+ * is pointed at, so it never scrolls or jumps.
  */
 @Component({
     selector: 'app-hud-context-panel',
     standalone: true,
-    imports: [NgTemplateOutlet, HudFace, HudForceTrack, MoveGuide],
+    imports: [HudFace, MoveGuide],
     templateUrl: './hud-context-panel.html',
     styleUrl: './hud-context-panel.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -78,7 +79,7 @@ export class HudContextPanel {
             const open = kind === 'pull' ? !!pull : !!entry?.total;
             return {
                 kind,
-                badge: kind === 'pull' ? (pull ? `+${count}` : '') : String(entry ? entry.count || entry.total : 0),
+                badge: kind === 'pull' ? (pull ? `+${count}` : '') : entry ? String(entry.count || entry.total) : '',
                 open,
                 dim: !open || (kind !== 'pull' && !entry?.count),
                 on: chosen === kind || staged?.kind === kind,
@@ -90,14 +91,30 @@ export class HudContextPanel {
         });
     });
 
-    /** The Force track: where it stands, and where the previewed move would take it, with the change for the side acting. */
-    readonly force = computed(() => {
+    /** The chosen move's squares for the chosen dice, each with the dice it spends and what it does there. */
+    readonly targets = computed(() => {
         const s = this.game.state();
-        if (!s) return null;
-        const to = this.game.previewForce();
-        const sign = s.turn === 'light' ? 1 : -1;
-        const delta = to === null ? 0 : (to - s.force) * sign;
-        return { slots: this.game.forceSlots(), value: to ?? s.force, current: s.force, delta: delta ? `${delta > 0 ? '+' : '−'}${Math.abs(delta)}` : '' };
+        const kind = this.game.moveKind();
+        if (!s || !kind || this.mode() !== 'act') return [];
+        const staged = this.game.stagedMove()?.id;
+        const list: { move: Move; square: string; result: string; faces: Axis.Face[]; color: string; staged: boolean; aria: string }[] = [];
+        for (const moves of this.game.squareMoves().values()) {
+            // Two same-faced dice make the same move: list it once.
+            for (const move of distinctMoves(s, moves)) {
+                if (move.kind !== kind) continue;
+                list.push({
+                    move,
+                    // A v3.14 Warp says where it goes: "B4 → C4".
+                    square: move.kind === 'warp' && move.to ? `${Axis.coordName(move.target!)} → ${Axis.coordName(move.to)}` : Axis.coordName(move.target!),
+                    result: moveResult(s, move),
+                    faces: move.dice.map(id => s.dice.find(d => d.id === id)!.face),
+                    color: markColor(move.mark) ?? '#ffffff',
+                    staged: move.id === staged,
+                    aria: `${moveTitle(s, move)} with ${diceText(s, move)}`,
+                });
+            }
+        }
+        return list.sort((a, b) => a.square.localeCompare(b.square) || a.faces.length - b.faces.length);
     });
 
     /** The last move as a picture: who, which move (or the die they picked), where, and what it did to the Force. */
@@ -134,6 +151,11 @@ export class HudContextPanel {
                 case 'Atom Nuked':
                     side = e.payload.player;
                     kind = 'nuke';
+                    square = Axis.coordName(e.payload.position);
+                    break;
+                case 'Square Warped':
+                    side = e.payload.player;
+                    kind = 'warpSquare';
                     square = Axis.coordName(e.payload.position);
                     break;
                 case 'Atom Warped':

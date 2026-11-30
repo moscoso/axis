@@ -24,11 +24,11 @@
     }
     @case ('act') {
         <section class="panel" aria-label="Your moves">
-            <div class="grid" role="group" aria-label="Your moves">
+            <div class="moves" role="group" aria-label="Your moves">
                 @for (t of tiles(); track t.kind) {
                     <button
                         type="button"
-                        class="tile move"
+                        class="move"
                         [class.on]="t.on"
                         [class.dim]="t.dim"
                         [class.here]="t.here"
@@ -36,18 +36,48 @@
                         [disabled]="!t.open"
                         [attr.aria-pressed]="t.on"
                         [attr.aria-label]="t.aria"
-                        [attr.title]="t.title"
                         (click)="onTile(t.kind, by($event))"
                         (mouseenter)="peek(t.kind)"
                         (focus)="peek(t.kind)"
                         (mouseleave)="peek(null)"
                         (blur)="peek(null)">
-                        <app-move-guide [kind]="t.kind" [size]="44"></app-move-guide>
-                        <span class="n" aria-hidden="true">{{ t.badge }}</span>
+                        <app-move-guide [kind]="t.kind" [size]="34"></app-move-guide>
+                        <span class="name">{{ t.title }}</span>
+                        @if (t.badge) {
+                            <span class="n" aria-hidden="true">{{ t.badge }}</span>
+                        }
                     </button>
+                    @if (t.kind === game.moveKind() && targets().length) {
+                        <!-- The chosen move's squares, under it: a click changes this list, a hover never does. -->
+                        <div class="targets" role="group" [style.--el]="t.color" [attr.aria-label]="t.title + ' squares'">
+                            @for (x of targets(); track x.move.id) {
+                                <button
+                                    type="button"
+                                    class="target"
+                                    [class.on]="x.staged"
+                                    [style.--el]="x.color"
+                                    [attr.aria-pressed]="x.staged"
+                                    [attr.aria-label]="x.aria"
+                                    (mouseenter)="game.hoveredMove.set(x.move.action)"
+                                    (focus)="game.hoveredMove.set(x.move.action)"
+                                    (mouseleave)="game.hoveredMove.set(null)"
+                                    (blur)="game.hoveredMove.set(null)"
+                                    (click)="game.play(x.move.action, by($event))">
+                                    <span class="faces">
+                                        @for (f of x.faces; track $index) {
+                                            <app-hud-face [face]="f" [style.color]="faceColor(f)"></app-hud-face>
+                                        }
+                                    </span>
+                                    <b>{{ x.square }}</b>
+                                    @if (x.result) {
+                                        <small>{{ x.result }}</small>
+                                    }
+                                </button>
+                            }
+                        </div>
+                    }
                 }
             </div>
-            <ng-container *ngTemplateOutlet="track"></ng-container>
         </section>
     }
     @case ('last') {
@@ -69,17 +99,7 @@
                         <b class="delta">{{ l.force }}</b>
                     }
                 </div>
-                <ng-container *ngTemplateOutlet="track"></ng-container>
             </section>
         }
     }
 }
-
-<ng-template #track>
-    @if (force(); as f) {
-        <div class="track" aria-hidden="true">
-            <app-hud-force-track [slots]="f.slots" [value]="f.value" [current]="f.current"></app-hud-force-track>
-            <b class="delta">{{ f.delta }}</b>
-        </div>
-    }
-</ng-template>
