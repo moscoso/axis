@@ -138,8 +138,8 @@ export class RuneKit {
     /** The Spar's shard; morph target 0 draws its points in. */
     readonly shardGeometry = gemShardGeometry();
     /** The Core's heart, and the wire cage round it (an icosahedron's edges). */
-    readonly coreHeartGeometry = new THREE.SphereGeometry(0.1, 32, 20);
-    readonly coreCageGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.22, 0));
+    readonly coreHeartGeometry = new THREE.SphereGeometry(0.135, 32, 20);
+    readonly coreCageGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.3, 0));
     private readonly maps: SurfaceMaps[] = [];
     private environment: THREE.Texture | null = null;
     private readonly gems = new Set<THREE.MeshPhysicalMaterial>();
@@ -656,10 +656,12 @@ export class RuneToken {
             const lifted = this.shardSize >= this.discSize ? this.shard.position.y : this.coin.position.y;
             const hover = Math.max(0, this.body.position.y - REST[this.owner] + lifted);
             this.contact.scale.setScalar((this.owner === 'light' ? 0.92 : 0.98) * (0.6 + 0.4 * near) * Math.max(0.55, 1 - 2.5 * hover));
-            const spill = this.glow * breathe + 0.6 * (this.flare + this.pulse);
+            // Every piece lights its cell: a Rune softly, a Spar fully, a Core more than that.
+            const presence = (0.55 + 0.45 * this.glow) * (1 + 0.35 * this.coreSize);
+            const spill = presence * breathe + 0.6 * (this.flare + this.pulse);
             this.pool.material.opacity = POOL_OPACITY[this.owner] * near * Math.min(2.5, spill);
             this.pool.visible = this.pool.material.opacity > 0.002;
-            this.halo.material.opacity = HALO_OPACITY[this.owner] * near * Math.min(2, this.glow * breathe + 0.5 * (this.flare + this.pulse));
+            this.halo.material.opacity = HALO_OPACITY[this.owner] * near * Math.min(2, presence * breathe + 0.5 * (this.flare + this.pulse));
             this.halo.visible = this.halo.material.opacity > 0.002;
         }
     }

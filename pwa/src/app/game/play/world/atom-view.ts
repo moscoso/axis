@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { cellKey } from '../../moves';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Axis, PlayerSide, Position } from 'axis-models';
-import { darkMetalMaterial, lightMetalMaterial } from './board-kit';
-import { cellX, cellZ, TILE_TOP } from './layout';
+import { CELL, cellX, cellZ, TILE_TOP } from './layout';
 import { RUNE_GLOW } from './piece-textures';
 import type { RuneKit } from './rune-view';
 import { Animator, ease } from './tween';
@@ -30,8 +29,6 @@ import { Animator, ease } from './tween';
 const MAX = 16;
 const ORBITS = 3;
 const SIDES: readonly PlayerSide[] = ['light', 'dark'];
-/** The ring's height above the tile. */
-const SOCKET_H = 0.022;
 
 /** The atom's proportions. */
 const ATOM = {
@@ -117,7 +114,8 @@ interface SideParts {
     nucleus: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
     orbits: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     electrons: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    socket: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    /** The broken circle round its cell, as under a Spar. */
+    halo: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     contact: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     pool: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     /** Invisible: what the pointer hits. */
@@ -206,23 +204,6 @@ function orbitGeometry(segments = 112, sides = 6): THREE.BufferGeometry {
     geometry.setAttribute('aArc', new THREE.Float32BufferAttribute(arc, 1));
     geometry.setIndex(index);
     return geometry;
-}
-
-/** A beveled metal ring set into the tile under the atom: round for Light, hexagonal for Dark. */
-function socketGeometry(side: PlayerSide): THREE.BufferGeometry {
-    const h = SOCKET_H;
-    // Up the outside, in across the top, down the inside: the lathe's faces point out of the ring.
-    const profile = [
-        [0.33, 0],
-        [0.33, h * 0.6],
-        [0.315, h],
-        [0.265, h],
-        [0.25, h * 0.6],
-        [0.25, 0],
-    ].map(([r, y]) => new THREE.Vector2(r, y));
-    const g = new THREE.LatheGeometry(profile, side === 'light' ? 48 : 6);
-    if (side === 'dark') g.rotateY(Math.PI / 6);
-    return g;
 }
 
 // ─── Materials ──────────────────────────────────────────────────────────────
@@ -377,10 +358,6 @@ export class AtomView {
             electrons.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * ORBITS * 3), 3);
             electrons.instanceColor.setUsage(THREE.DynamicDrawUsage);
 
-            const socketGeo = socketGeometry(side);
-            const socket = new THREE.InstancedMesh(socketGeo, side === 'light' ? lightMetalMaterial() : darkMetalMaterial(), MAX);
-            socket.castShadow = true;
-            socket.receiveShadow = true;
             const contact = new THREE.InstancedMesh(this.kit.decal, this.kit.contactMaterial, MAX);
             contact.renderOrder = 1;
             const poolMaterial = new THREE.MeshBasicMaterial({
@@ -397,11 +374,25 @@ export class AtomView {
             pool.renderOrder = 2;
             pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
             pool.instanceColor.setUsage(THREE.DynamicDrawUsage);
+            const haloMaterial = new THREE.MeshBasicMaterial({
+                map: this.kit.haloTexture,
+                color: RUNE_GLOW[side],
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+                polygonOffset: true,
+                polygonOffsetFactor: -4,
+                polygonOffsetUnits: -4,
+            });
+            const halo = new THREE.InstancedMesh(this.kit.decal, haloMaterial, MAX);
+            halo.renderOrder = 3;
+            halo.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+            halo.instanceColor.setUsage(THREE.DynamicDrawUsage);
             const proxy = new THREE.InstancedMesh(proxyGeo, proxyMaterial, MAX);
             // Never drawn; the raycaster still finds it.
             proxy.visible = false;
 
-            const perAtom: THREE.InstancedMesh[] = [nucleus, socket, contact, pool, proxy];
+            const perAtom: THREE.InstancedMesh[] = [nucleus, contact, pool, halo, proxy];
             const perOrbit: THREE.InstancedMesh[] = [orbits, electrons];
             for (const mesh of [...perAtom, ...perOrbit]) {
                 mesh.count = 0;
@@ -410,8 +401,8 @@ export class AtomView {
                 mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
                 this.group.add(mesh);
             }
-            this.owned.push(coreGeo, coreMaterial, ringGeo, ringMaterial, electronMaterial, socketGeo, poolMaterial);
-            return { nucleus, orbits, electrons, socket, contact, pool, proxy, glow, orbitData, perAtom, perOrbit, count: 0, keys: new Int8Array(MAX) };
+            this.owned.push(coreGeo, coreMaterial, ringGeo, ringMaterial, electronMaterial, poolMaterial, haloMaterial);
+            return { nucleus, orbits, electrons, halo, contact, pool, proxy, glow, orbitData, perAtom, perOrbit, count: 0, keys: new Int8Array(MAX) };
         };
         this.parts = { light: build('light'), dark: build('dark') };
     }
@@ -480,19 +471,26 @@ export class AtomView {
         return slot;
     }
 
-    /** Slides Atoms one square each (a Shift, or both sides of a swap), rekeyed at once. */
+    /** Slides Atoms one square each (a Warp), rekeyed at once. */
     async slide(pairs: [number, number][], animator: Animator, reducedMotion: boolean): Promise<boolean> {
         const moving = pairs.map(([from, to]) => ({ slot: this.slots.get(from), to })).filter((m): m is { slot: Slot; to: number } => !!m.slot);
         for (const { slot } of moving) this.slots.delete(slot.key);
         const paths = moving.map(({ slot, to }) => {
             slot.key = to;
             this.slots.set(to, slot);
-            return { slot, x0: slot.x, z0: slot.z, x1: cellX(to % 4), z1: cellZ(Math.floor(to / 4)) };
+            const x1 = cellX(to % 4);
+            const z1 = cellZ(Math.floor(to / 4));
+            // Round an edge (a Warp that wraps): out past one edge and in from the other, one cell's stride in all.
+            const wrapX = Math.abs(x1 - slot.x) > CELL * 1.5 ? -Math.sign(x1 - slot.x) : 0;
+            const wrapZ = Math.abs(z1 - slot.z) > CELL * 1.5 ? -Math.sign(z1 - slot.z) : 0;
+            return { slot, x0: slot.x, z0: slot.z, x1, z1, wrapX, wrapZ };
         });
+        const along = (from: number, to: number, wrap: number, k: number) =>
+            wrap ? (k < 0.5 ? from + wrap * CELL * k : to - wrap * CELL * (1 - k)) : from + (to - from) * k;
         const place = (k: number) => {
             for (const p of paths) {
-                p.slot.x = p.x0 + (p.x1 - p.x0) * k;
-                p.slot.z = p.z0 + (p.z1 - p.z0) * k;
+                p.slot.x = along(p.x0, p.x1, p.wrapX, k);
+                p.slot.z = along(p.z0, p.z1, p.wrapZ, k);
             }
         };
         if (reducedMotion || !paths.length) {
@@ -593,7 +591,7 @@ export class AtomView {
     }
 
     /**
-     * The atom forms over the socket: the nucleus rises and swells, flaring,
+     * The atom forms over its cell: the nucleus rises and swells, flaring,
      * and the orbits open out round it, electrons racing, then slow to their
      * pace. Resolves false if cancelled (it is left at rest).
      */
@@ -743,14 +741,9 @@ export class AtomView {
                 parts.electrons.setColorAt(j, this.c.copy(this.electronColor[slot.owner]).multiplyScalar(bright));
             }
 
-            // The socket rises with the atom and sinks back into the tile as it comes apart.
-            this.p.set(slot.x, TILE_TOP, slot.z);
-            this.s.setScalar(Math.max(0.0001, Math.min(1, g * 1.4) * (1 - slot.burst * slot.burst)));
-            this.q.setFromAxisAngle(AtomView.UP, slot.yaw);
-            parts.socket.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
-
-            // Decals on the tile: a soft contact shadow under the socket, and a
-            // pool of the atom's light that swells as it dips toward it.
+            // Decals on the tile: a soft contact shadow, a pool of the atom's light
+            // that swells as it dips toward it, and the broken circle round its
+            // cell (as every piece marks its cell), each fading as it comes apart.
             this.q.identity();
             this.p.set(slot.x, TILE_TOP + 0.004, slot.z);
             this.s.set(0.56 * Math.min(1, g), 1, 0.56 * Math.min(1, g));
@@ -759,7 +752,11 @@ export class AtomView {
             const near = 1 - bob / (BOB * 4);
             this.s.set(1.2 * near, 1, 1.2 * near);
             parts.pool.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
-            parts.pool.setColorAt(i, this.c.setScalar(Math.min(1.2, 0.26 * Math.min(1, g) * glow * near * (1 - slot.burst))));
+            parts.pool.setColorAt(i, this.c.setScalar(Math.min(1.4, 0.62 * Math.min(1, g) * glow * near * (1 - slot.burst))));
+            this.p.y = TILE_TOP + 0.006;
+            this.s.set(1.12, 1, 1.12);
+            parts.halo.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
+            parts.halo.setColorAt(i, this.c.setScalar(Math.min(1.2, 0.7 * Math.min(1, g) * (1 - slot.burst))));
         }
         for (const side of SIDES) {
             const parts = this.parts[side];
@@ -775,6 +772,7 @@ export class AtomView {
             parts.glow.needsUpdate = true;
             parts.orbitData.needsUpdate = true;
             if (parts.pool.instanceColor) parts.pool.instanceColor.needsUpdate = true;
+            if (parts.halo.instanceColor) parts.halo.instanceColor.needsUpdate = true;
             if (parts.electrons.instanceColor) parts.electrons.instanceColor.needsUpdate = true;
         }
     }
