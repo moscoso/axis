@@ -26,7 +26,7 @@ CommonJS in `models/dist` for Node (the server, the tests) and ES modules in
 
 ## AXIS
 
-AXIS is a 4×4 game of Runes, Gems and Atoms; the current rules draft is [v3.12](./docs/AXIS_Rulebook_v3.12.md): [v3.11, Formation & Dominion](./docs/AXIS_Rulebook_v3.11.md), with the Nuke instead of Warp. Its rules engine and bot live
+AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.13, Four Tiers](./docs/AXIS_Rulebook_v3.13.md): [v3.12](./docs/AXIS_Rulebook_v3.12.md) (the Nuke, Pulse and Shift) with four tiers and no cracks. Its rules engine and bot live
 in `models/src/Axis/`. To play it locally against the bot or
 pass-and-play, with no server or login needed:
 

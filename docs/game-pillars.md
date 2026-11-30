@@ -6,7 +6,7 @@ the experience and strategic tensions the game exists to create. Use it to judge
 new mechanics, spaces, and balance changes — if an idea doesn't serve a pillar
 (or actively fights one), that's the conversation to have.
 
-**Source of truth:** the rules are now the 4×4 game's; the current draft is [`AXIS_Rulebook_v3.12.md`](./AXIS_Rulebook_v3.12.md) (v3.11 with the Nuke). This file was
+**Source of truth:** the rules are now the 4×4 game's; the current draft is [`AXIS_Rulebook_v3.13.md`](./AXIS_Rulebook_v3.13.md) (four tiers, no cracks). This file was
 written for v18 (dice & chains, 6×6), which was removed after the git tag
 `v18-final`, and for the card game before it. Read its pillars as the durable
 themes; its mechanics and the 30-second model below are v18's. Where this file

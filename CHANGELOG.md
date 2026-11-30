@@ -11,6 +11,32 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules draft v3.13: Four Tiers
+
+The new default rules, in the [v3.13 rulebook](./docs/AXIS_Rulebook_v3.13.md):
+v3.12 with four tiers and no cracks. v3.12, v3.11 and v3.10 are still presets.
+
+- **Four tiers:** Rune, Spar, Core, Atom. The Gem is now the Spar (a floating
+  octahedron on the board), and the Core is new: a glowing heart in a turning
+  wire icosahedron. Evolve and + rays lift a piece one tier; Attacks and ×
+  rays knock it down one, and a Rune knocked down is gone (`tiers`).
+- **No cracks:** every hit knocks a piece down a tier at once, and nothing
+  heals (`cracks`). The corrupted look stays for presets with cracks.
+- **The supply is gone from the game**, in every preset: no option, no count
+  on the player cards, no coin stacks by the racks, and no "a supply ran
+  out" ending (v3.11 and v3.10 played with 9 Runes each; that is in git
+  history). Casts are limited only by the dice and the empty squares.
+- **× rays reach the pulser's tier or lower** (`pulseReach: equal`): a
+  Rune's × hits only Runes, an Atom's everything.
+- **+ rays still lift any of your pieces** (`plusReach`). Lifting only lower
+  tiers was the first proposal; the bots drew half their games with it.
+- **The most even draft yet** in 300 bot games: 148–140, 4% draws, Forcebreak
+  42%, Atommate 27%, the most Atoms 31% (`simulate.cjs --rows tiers`).
+  Nukes nearly vanish with four tiers, which playtests should watch.
+- On the board: the Core and the Spar's new cut, their climbs and falls,
+  "Spar" wherever "Gem" was, Cores and Spars on the player cards, the setup's
+  Tiers group, and the codex's examples rewritten for four tiers.
+
 ### Rules draft v3.12: Nuke, Pulse and Shift
 
 The new default rules, in the [v3.12 rulebook](./docs/AXIS_Rulebook_v3.12.md):
