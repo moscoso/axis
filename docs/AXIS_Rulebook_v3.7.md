@@ -1,13 +1,13 @@
 # AXIS — Rules Draft v3.7
 
-> **Superseded.** [v3.8](./AXIS_Rulebook_v3.8.md) supersedes this draft and is now the engine's default: every piece pulses + and ×, attacks only reach a lower tier, a pair Casts a Gem, and only attacks move the Force (the Rift, renamed). The engine no longer plays v3.7: it is in git history (tag `meridian-all-presets`).
+> **Superseded.** [v3.8](./AXIS_Rulebook_v3.8.md) supersedes this draft and is now the engine's default: every piece pulses + and ×, attacks only reach a lower tier, a pair Seeds a Gem, and only attacks move the Force (the Rift, renamed). The engine no longer plays v3.7: it is in git history (tag `meridian-all-presets`).
 
 > **Build note.** This is the rules source for the engine's `v3.7` preset, the
 > engine's default for new games on `/meridian` and `/meridian-3d`. It is
 > [v3.6](./AXIS_Rulebook_v3.6.md) on a **tier ladder**: three pieces, Rune →
 > Gem → Atom. A charge lifts a piece one tier; an attack knocks an enemy piece
 > down one tier, and every knock-down moves the Rift one step toward the
-> attacker. Every Cast pulses, Connect is off, the Rift to win is 8, each player has 9 Runes, and Light leads the first cycle. A third way to win, **Alignment**, is new: four of your Atoms in a line. v3.6
+> attacker. Every Seed pulses, Connect is off, the Rift to win is 8, each player has 9 Runes, and Light leads the first cycle. A third way to win, **Alignment**, is new: four of your Atoms in a line. v3.6
 > stays available as a preset. Every rule below that is in question is a setup
 > option. See section 15 for the options and the bot results.
 
@@ -45,7 +45,7 @@ v3.7 renames the pieces and folds three v3.6 attacks into one. The rules engine 
 | Rift per knock-down (every Strike, by a die or a ray) | Rift per Spike Break (a pulse's Break only) | `strikeRift` |
 | Cycle | Cycle (v3.5: Round) | round |
 
-Unchanged: Cast, Charge, Build, Warp, the Wild push, Resonance, Wild, Rift, Rift Break and Connect (now off). The game log uses these words; for a Strike it says a Gem is *struck*, a Rune *broken* and an Atom *cracked*.
+Unchanged: Seed, Charge, Build, Warp, the Wild push, Resonance, Wild, Rift, Rift Break and Connect (now off). The game log uses these words; for a Strike it says a Gem is *struck*, a Rune *broken* and an Atom *cracked*.
 
 ## 2. Components and setup
 
@@ -74,14 +74,14 @@ Each die has the following six faces:
 
 ### Elemental dice
 
-An elemental die can Cast on any empty square. It resonates only on a square of its own element. It can be used on a piece only if the piece's square matches the die's element.
+An elemental die can Seed on any empty square. It resonates only on a square of its own element. It can be used on a piece only if the piece's square matches the die's element.
 
 ### Wild dice
 
 **A Wild counts as any element** (option "Wilds count as any element", On).
 
 - A Wild can be used on any piece, whatever its square's element or its faction.
-- A Wild Cast resonates on any empty square: it places a Gem. (Option off: it places a Rune.)
+- A Wild Seed resonates on any empty square: it places a Gem. (Option off: it places a Rune.)
 - Instead of acting on the board, a Wild can push the Rift one step toward the player who spends it (section 5).
 - A Wild can stand in for one die of a Build or Warp pair, and two Wilds are a pair for any square. (Option off: two Wilds are no pair.)
 
@@ -104,8 +104,8 @@ The square you choose decides the action. The Wild push is the one action that u
 
 | Target | Action | Result | Pulse | Rift |
 | --- | --- | --- | --- | --- |
-| Empty square, a die of its element or a Wild | Cast (Resonance) | Place your Gem | Gem pulse | — |
-| Empty square, another element | Cast | Place your Rune | Rune pulse (option off: none) | — |
+| Empty square, a die of its element or a Wild | Seed (Resonance) | Place your Gem | Gem pulse | — |
+| Empty square, another element | Seed | Place your Rune | Rune pulse (option off: none) | — |
 | Your Rune | Charge | It becomes a Gem | Gem pulse | — |
 | Your Gem | Evolve | It becomes your Atom | Atom pulse | — |
 | Your Atom | None | Top tier: a single die can't use it (Warp it with a pair) | — | — |
@@ -114,11 +114,11 @@ The square you choose decides the action. The Wild push is the one action that u
 | Enemy Atom | Strike | It becomes their Gem | No | 1 step toward you |
 | No square (Wild only) | Wild push | — | No | 1 step toward you |
 
-A die on a piece needs the square's element or a Wild. Casting needs a Rune in your supply. A piece's element is its square's, not the die's that placed it.
+A die on a piece needs the square's element or a Wild. Seeding needs a Rune in your supply. A piece's element is its square's, not the die's that placed it.
 
-### Cast
+### Seed
 
-Spend one die and take one Rune from your supply. Place it on an empty square. If the die resonates (its own element, or a Wild), the piece enters as a **Gem** and fires a Gem pulse. Otherwise it enters as a **Rune** and fires a Rune pulse (option "Runes pulse when Cast", On; with it off, the Rune is silent, as in v3.6).
+Spend one die and take one Rune from your supply. Place it on an empty square. If the die resonates (its own element, or a Wild), the piece enters as a **Gem** and fires a Gem pulse. Otherwise it enters as a **Rune** and fires a Rune pulse (option "Runes pulse when Seeded", On; with it off, the Rune is silent, as in v3.6).
 
 ### Charge and Evolve
 
@@ -134,12 +134,12 @@ Instead of using a Wild on the board, spend it to move the Rift one step toward 
 
 ## 6. Pulses
 
-Every resonant Cast, Charge, Evolve with a die and Build fires a pulse from its square, and so does every other Cast while "Runes pulse when Cast" is on. The tier of the piece on that square after the action decides the pulse:
+Every resonant Seed, Charge, Evolve with a die and Build fires a pulse from its square, and so does every other Seed while "Runes pulse when Seeded" is on. The tier of the piece on that square after the action decides the pulse:
 
 | Pulse | Fired by | + rays (orthogonal) | × rays (diagonal) |
 | --- | --- | --- | --- |
-| Rune pulse | A Cast that doesn't resonate | Charge | None |
-| Gem pulse | A resonant Cast, or a Charge | Charge | Attack |
+| Rune pulse | A Seed that doesn't resonate | Charge | None |
+| Gem pulse | A resonant Seed, or a Charge | Charge | Attack |
 | Atom pulse | An Evolve with a die, or a Build | Charge and attack | Charge and attack |
 
 ```text
@@ -267,7 +267,7 @@ The Rift is a single shared tug-of-war track, starting at 0. Light moves it towa
 | Wild push | 1 step toward the player spending the Wild | A Wild pushes the Rift (0–2; 0 is off) |
 | Warp | 2 steps toward the player Warping | Rift per Warp (1–4) |
 | Connect | None (off) | Connect: Rift per Atom reached (0–2) |
-| Cast, Charge, Evolve, Build themselves | None (their pulses still count) | — |
+| Seed, Charge, Evolve, Build themselves | None (their pulses still count) | — |
 
 Every Rift step during an action goes toward the player acting, so only the acting player can Rift Break.
 
@@ -303,7 +303,7 @@ The faction with the most Atoms on the board wins. Equal Atom counts are a draw,
 - Check only at the end of the cycle, after all actions and pulses. (With the return option, a supply refilled by an Evolve before the check lets the game continue.)
 - Rift victory takes precedence at all times.
 
-Casting and Building take a Rune from supply. Evolving keeps it on the board as an Atom. A destroyed Rune is lost for good. An Atom knocked down becomes a Gem, and no Rune moves.
+Seeding and Building take a Rune from supply. Evolving keeps it on the board as an Atom. A destroyed Rune is lost for good. An Atom knocked down becomes a Gem, and no Rune moves.
 
 ### Permanent deadlock (fallback)
 
@@ -313,8 +313,8 @@ If neither faction could ever act again with any die or pair, end the match by A
 
 | Operation | Board result | Rune supply | Rift | Pulse |
 | --- | --- | --- | --- | --- |
-| Cast, resonant | Empty → your Gem | −1 | — | Gem pulse |
-| Cast, not resonant | Empty → your Rune | −1 | — | Rune pulse (option) |
+| Seed, resonant | Empty → your Gem | −1 | — | Gem pulse |
+| Seed, not resonant | Empty → your Rune | −1 | — | Rune pulse (option) |
 | Charge (a die) | Your Rune → Gem | — | — | Gem pulse |
 | Evolve (a die) | Your Gem → your Atom | — (option: +1) | — | Atom pulse |
 | Lift (a charging ray) | Your Rune → Gem, or Gem → Atom | — (option: +1 for an Atom) | — | None |
@@ -333,7 +333,7 @@ Points: one per Atom on the board.
 - **Three tiers and new names:** Rune, Gem and Atom replace the Drained Rune, Charged Rune and Crystal (see Terms in section 1).
 - **Every knock-down moves the Rift** one step toward the attacker, by a die or by a ray: Gem to Rune, Rune destroyed, Atom to Gem. In v3.6 only a Spike's Break moved it; Drains, Breaks with a die and cracks moved nothing.
 - **An Atom falls one tier, to a Gem** (v3.6: a crack turned a Crystal into a Drained Rune), and a die can now Strike an enemy Atom (v3.6: a single die couldn't use a Crystal).
-- **Every Cast pulses.** A Cast that doesn't resonate places a Rune that fires a Rune pulse: four + rays that only charge. In v3.6 it was a silent Drained Rune.
+- **Every Seed pulses.** A Seed that doesn't resonate places a Rune that fires a Rune pulse: four + rays that only charge. In v3.6 it was a silent Drained Rune.
 - **Pulses by tier:** the Gem pulse is v3.6's Rune pulse and the Atom pulse is its Crystal pulse; the Rune pulse is new.
 - **A die on your Gem always Evolves it.** Burst is not part of the ladder.
 - **Connect is off** (v3.6: one step per Crystal reached). It remains an option.
@@ -364,7 +364,7 @@ All numbers are experimental: Light leads cycle 1, 9 Runes per player, a 12-cycl
 
 At minimum, verify:
 
-- A Cast that doesn't resonate places a Rune that fires a Rune pulse: four + rays that lift your Runes to Gems and your Gems to Atoms, and never attack. With "Runes pulse when Cast" off, it is silent. A resonant Cast (a matching element, or a Wild) places a Gem that fires a Gem pulse.
+- A Seed that doesn't resonate places a Rune that fires a Rune pulse: four + rays that lift your Runes to Gems and your Gems to Atoms, and never attack. With "Runes pulse when Seeded" off, it is silent. A resonant Seed (a matching element, or a Wild) places a Gem that fires a Gem pulse.
 - A die Charges your Rune (Gem pulse) and Evolves your Gem (Atom pulse), and can't be used on your own Atom.
 - A die Strikes an enemy Gem to a Rune, destroys an enemy Rune (only with "Break with a die" on), and knocks an enemy Atom to their Gem. Each moves the Rift one step toward the striker, and none pulses.
 - A Gem pulse charges along + and attacks along ×; an Atom pulse charges and attacks on all eight rays. Each knock-down by a ray moves the Rift one step toward the pulser.
@@ -374,7 +374,7 @@ At minimum, verify:
 - The Rift is clamped at ±8, and reaching your end wins after the action resolves. At the end of a cycle, an empty supply, a full board or the last cycle ends the game by Atom count; equal counts are draws.
 - Destroyed Runes never return; Evolved Runes return only with that option; a Build's Rune never returns; an Atom knocked down changes no supply.
 
-Track Rift-vs-Atom wins, knock-down Rift steps per game, Atoms formed and Atoms knocked down (and whether the Gems left behind are Evolved again or struck again), resonant against plain Casts, Rune pulses that lift a piece, Builds against Warps, Wild pushes, first-lead advantage, and match length.
+Track Rift-vs-Atom wins, knock-down Rift steps per game, Atoms formed and Atoms knocked down (and whether the Gems left behind are Evolved again or struck again), resonant against plain Seeds, Rune pulses that lift a piece, Builds against Warps, Wild pushes, first-lead advantage, and match length.
 
 ### Defaults requiring confirmation
 
@@ -396,9 +396,9 @@ Labels are in v3.7 words; the engine's option is in the last column.
 | Rift to win | 8 (v3.6: 4) | 2–8 | `riftTarget` |
 | Four Atoms in a line win (Alignment) | On (v3.6: none) | On, Off | `alignmentWin` |
 | Rift per knock-down (new) | 1 | 0 (none) or more | `strikeRift` |
-| Runes pulse when Cast (new) | On | On, Off (a Cast that doesn't resonate places a silent Rune) | `runePulse` |
+| Runes pulse when Seeded (new) | On | On, Off (a Seed that doesn't resonate places a silent Rune) | `runePulse` |
 | A Wild pushes the Rift | 1 | Off (0), 1–2 | `wildPush` |
-| Wilds count as any element | On | On, Off (a Wild Cast places a Rune, and two Wilds are no pair) | `wildAny` |
+| Wilds count as any element | On | On, Off (a Wild Seed places a Rune, and two Wilds are no pair) | `wildAny` |
 | A pair builds an Atom | On | On, Off | `build` |
 | Connect: Rift per Atom reached | Off (0) (v3.6: 1) | Off (0), 1–2 | `crystalRift` |
 | Connect: most Rift per pulse | No limit | No limit (0), 1–4 (while Connect is on) | `crystalRiftCap` |
@@ -461,7 +461,7 @@ With Alignment on (the default; 300 bot games, with the bot valuing three-Atom l
 
 - **Tug-of-war or coin flip:** the Rift swings hard, with dozens of knock-down steps a game against a 6-step target. Watch whether players feel they are pulling the Rift on purpose, or whether the last knock-down just decides it like a coin flip.
 - **Are Atoms worth it:** one die or one attacking ray knocks an Atom back to a Gem, and moves the Rift while it does. Watch whether Building and Evolving still feel worth it, or whether players only strike.
-- **Rune pulses:** a plain Cast now charges its four orthogonal neighbours, so a Cast beside your own Gem Evolves it. Watch whether Casting next to your own pieces becomes the obvious play every time.
+- **Rune pulses:** a plain Seed now charges its four orthogonal neighbours, so a Seed beside your own Gem Evolves it. Watch whether Seeding next to your own pieces becomes the obvious play every time.
 - **Longer games:** try Rift to win 8: about 8.4 cycles for the bots, and the first real share of games decided by Atoms (28 of 150).
 
 ---

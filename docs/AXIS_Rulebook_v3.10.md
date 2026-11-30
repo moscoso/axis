@@ -45,8 +45,8 @@ The engine uses the same words as this rulebook (`models/src/Axis`).
 | v3.10 | v3.9 | Engine |
 | --- | --- | --- |
 | Rune, Gem, Atom (tiers 1 to 3) | the same | a `piece` of tier `rune`, `gem` or `atom` |
-| Cast a Rune (one die, on its element) | the same | `cast-rune`; `Piece Cast` |
-| Cast a Gem (a pair, on its element) | the same | `cast-gem`; `Piece Cast` |
+| Seed a Rune (one die, on its element) | the same | `seed`; `Piece Seeded` |
+| Seed a Gem (a pair, on its element) | the same | `seed-gem`; `Piece Seeded` |
 | Evolve (one tier up, by a die or a + ray) | the same | `evolve`; `Piece Evolved` |
 | Attack (one tier down, by a die or a × ray) | the same | `attack`; `Piece Attacked` |
 | Warp (one die sacrifices your Atom for Force) | the same | `warp`, `warpForce`; `Atom Warped` |
@@ -69,7 +69,7 @@ As in v3.8 and v3.9:
 
 ## 3. Dice
 
-- **An elemental die plays only on its own element's squares.** A Water die Casts on an empty Water square, and Evolves, Attacks or Warps a piece standing on a Water square.
+- **An elemental die plays only on its own element's squares.** A Water die Seeds on an empty Water square, and Evolves, Attacks or Warps a piece standing on a Water square.
 - **A Wild** counts as any element: it plays on any square.
 - **A pair** is two dice of one element, an element and a Wild, or two Wilds. A pair is only for a Gem, on an empty square of the pair's element (two Wilds: anywhere).
 - **Any die can Pull**, wherever the board stands, and so can both your dice together, whatever their faces.
@@ -88,21 +88,21 @@ On your action, do one of the following. With one die, the square (or the Force 
 
 | One die on | Does |
 | --- | --- |
-| an empty square | Cast a Rune |
+| an empty square | Seed a Rune |
 | your Rune or Gem | Evolve it |
 | your Atom | Warp it |
 | an enemy piece | Attack it |
 | the Force track | Pull (choose both dice to Pull with both) |
 
-### Cast a Rune (one die)
+### Seed a Rune (one die)
 
 Place a Rune from your supply on an empty square of the die's element (a Wild: any empty square). It pulses as a Rune: its + rays Evolve your pieces, and its × rays do nothing, since nothing is below a Rune.
 
-### Cast a Gem (both dice, as a pair)
+### Seed a Gem (both dice, as a pair)
 
 Place a Gem from your supply on an empty square of the pair's element (two Wilds: any empty square), using one Rune of supply. It pulses as a Gem: + Evolves your pieces, and × attacks enemy **Runes**.
 
-You can't Cast an Atom. Atoms only come by evolving.
+You can't Seed an Atom. Atoms only come by evolving.
 
 ### Evolve (one die, on your Rune or Gem)
 
@@ -153,7 +153,7 @@ A pulse sends eight rays from the piece that fires it. Each ray reaches **one sq
 | Atom | Evolve | Gems and Runes |
 
 When pulses fire:
-- **A Cast:** the new Rune or Gem pulses.
+- **A Seed:** the new Rune or Gem pulses.
 - **An Evolve by a die:** the piece pulses as its new tier. This is how an Atom gets to pulse.
 - **Never:** a direct Attack, a Warp, a Pull, or a piece a pulse changed.
 
@@ -182,8 +182,8 @@ The Force stops at its ends, ±8. The side it favors leads the next cycle.
 
 | You use | On | It does |
 | --- | --- | --- |
-| One die (its element, or a Wild) | an empty square | Cast a Rune. It pulses: + Evolves. |
-| A pair (its element, or two Wilds) | an empty square | Cast a Gem. It pulses: + Evolves, × attacks Runes. |
+| One die (its element, or a Wild) | an empty square | Seed a Rune. It pulses: + Evolves. |
+| A pair (its element, or two Wilds) | an empty square | Seed a Gem. It pulses: + Evolves, × attacks Runes. |
 | One die (its element, or a Wild) | your Rune or Gem | Evolve it one tier, then it pulses as that tier. |
 | One die (its element, or a Wild) | your Atom | Warp: the Atom is sacrificed; the Force is pulled 3. |
 | One die (its element, or a Wild) | any enemy piece | Attack it one tier down; the Force is pulled 1. |
@@ -203,7 +203,7 @@ The engine plays only v3.10 (`PRESETS['v3.10']`, also `DEFAULT_OPTIONS`). The se
 | Force to win | `forceTarget` | 8 |
 | Force per knock-down | `attackForce` | 1 |
 | Four Atoms in a line win (Atommate) | `atommate` | on |
-| Dice play only on their element's squares | `castOnElement` | on |
+| Dice play only on their element's squares | `seedOnElement` | on |
 | Force per Pull, for each die | `pullForce` | 1 |
 | Force per Warp (0: no Warp) | `warpForce` | 3 |
 | Pulses pass your Atoms | `conduction` | on |
@@ -231,7 +231,7 @@ These are one-move bots playing themselves, 300 games per row (seeded, so the ru
 
 Per game:
 
-| Rules | Rune Casts | Gem Casts | Evolves (die) | Attacks (die) | Attacks (pulse) | Warps | Dice pulled (Pulls with both) | Force steps |
+| Rules | Rune Seeds | Gem Seeds | Evolves (die) | Attacks (die) | Attacks (pulse) | Warps | Dice pulled (Pulls with both) | Force steps |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **v3.10 defaults** | 3.2 | 1.6 | 4.9 | 11.5 | 2.1 | 0.3 | 10.9 (3.9) | 25.4 |
 | v3.10, pulses don't wrap | 2.8 | 1.4 | 5.1 | 11.7 | 1.4 | 0.3 | 13.0 (4.8) | 27.0 |
@@ -252,4 +252,4 @@ What the numbers say:
 - **The Wild's value.** A Wild is now a die like any other for a Pull, but still plays anywhere on the board. Watch whether players now keep Wilds for the board.
 - **Wrapping and readability.** Wrapped rays are drawn leaving one edge and coming back in at the other. Watch whether players see a wrapped threat coming: a corner square has five of its eight neighbours across an edge.
 - **Warp at 3** is still a strong finisher. Watch whether players keep an Atom on a Wild-friendly square just to Warp it.
-- **Gem Casts are rare** for the bot (under 2 a game). A pair is a whole turn, while a Rune plus an Evolve gives the same Gem with two pulses.
+- **Gem Seeds are rare** for the bot (under 2 a game). A pair is a whole turn, while a Rune plus an Evolve gives the same Gem with two pulses.

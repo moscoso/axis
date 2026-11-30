@@ -37,7 +37,7 @@ this piece cost?**
 ### Rule examples (built)
 
 `models/src/Axis/examples.ts` holds the rules by example: 17 entries in
-seven topics (Cast, Evolve, Attack, Pulses, Warp, Pass, Winning). Each is one
+seven topics (Seed, Evolve, Attack, Pulses, Warp, Pass, Winning). Each is one
 rule sentence, a small position, Light's dice, one move, and what must be true
 afterwards (every piece on the board, the Force, and the win if it ends the
 game). Squares are named as players read them.
@@ -149,13 +149,13 @@ redone against the rules that hold:
 
 | # | Lesson | The player does | Teaches |
 | --- | --- | --- | --- |
-| 1 | Cast | Taps a glowing Fire square with a Fire die | Dice play on their element |
+| 1 | Seed | Taps a glowing Fire square with a Fire die | Dice play on their element |
 | 2 | Evolve | Uses dice on their Rune, twice | Rune → Gem → Atom; Atoms are points |
-| 3 | + rays | Casts beside their own Rune | What you Cast pulses and lifts your pieces |
+| 3 | + rays | Seeds beside their own Rune | What you Seed pulses and lifts your pieces |
 | 4 | × rays | Evolves a piece diagonal to an enemy Rune | Attacks, and the Force |
 | 5 | Tiers | Evolves a Gem to an Atom to reach an enemy Gem | Attacks only reach a lower tier |
 | 6 | Attack | Uses a die on an enemy Atom | The only way to hit an Atom |
-| 7 | Wilds and pairs | Casts a Gem with a pair | Wilds go anywhere |
+| 7 | Wilds and pairs | Seeds a Gem with a pair | Wilds go anywhere |
 | 8 | A full cycle | Drafts and plays four dice | Draft and lead, worded per level |
 | 9 | Win now | Finds a Forcebreak, then an Atommate | The two instant wins |
 | 10 | First game | Plays Beginner rules against an easy bot | Everything, with tips |

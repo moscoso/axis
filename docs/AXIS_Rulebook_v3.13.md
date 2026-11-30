@@ -25,7 +25,7 @@
 | 3 | **Core** | a glowing heart inside a turning wire icosahedron |
 | 4 | **Atom** | a luminous nucleus with three orbits |
 
-Every piece starts as a Rune (a Cast). Each climb is one tier; each hit is
+Every piece starts as a Rune (a Seed). Each climb is one tier; each hit is
 one tier down. Atoms are your points.
 
 ## Up: Evolve and the + rays
@@ -34,7 +34,7 @@ one tier down. Atoms are your points.
   Wild), lifts it one tier: Rune → Spar → Core → Atom. Then it pulses as its
   new tier.
 - **A pulse's + rays** lift each of your pieces they reach one tier, up to an
-  Atom, whatever the pulser's tier (a Cast's Rune lifts a Core beside it into
+  Atom, whatever the pulser's tier (a Seed's Rune lifts a Core beside it into
   an Atom). Rays pass through your own Atoms and wrap round the edges, as in
   v3.12.
 
@@ -65,7 +65,7 @@ Unchanged from v3.12, without the word "healthy" (every piece is whole):
   Atommate (four Atoms in a line), or the most Atoms when cycle 16 ends.
 
 **There is no supply** in any preset now (v3.11 and v3.10 had 9 Runes
-each): Casts are limited only by the dice and the empty squares.
+each): Seeds are limited only by the dice and the empty squares.
 
 ## Options
 
@@ -86,7 +86,7 @@ Atom knocked down is a Spar. The crack options (`cracksPersist`,
 - **The Gem is the Spar.** In the code its tier is still `gem` (the
   terminology pass renames it); players read "Spar" in every preset.
 - **+ rays lift any piece, not only lower tiers.** The first proposal had a
-  pulse lift only tiers below its own, so a Cast lifted nothing. The bots
+  pulse lift only tiers below its own, so a Seed lifted nothing. The bots
   drew half their games with it: pieces were knocked down faster than they
   climbed, no one made four Atoms in a line, and games ran to the limit (see
   below). It stays an option (`plusReach: lower`).

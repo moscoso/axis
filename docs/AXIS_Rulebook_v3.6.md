@@ -35,7 +35,7 @@ v3.6 renames the player-facing terms. For readers coming from v3.5, or from earl
 
 | v3.6 | v3.5 |
 | --- | --- |
-| Cast | Inscribe |
+| Seed | Inscribe |
 | Charge (a die on your Drained Rune) | Activate |
 | Evolve (a die on your Charged Rune) | new; replaces Detonate as the default (earlier v3.6 drafts: Forge) |
 | Evolve (a charging ray on your Charged Rune) | Crystallize (by a pulse) (earlier v3.6 drafts: Fuse) |
@@ -82,14 +82,14 @@ Each die has the following six faces:
 
 ### Elemental dice
 
-An elemental die can Cast on any empty square. It resonates only on a square of its own element. It can target an existing Rune only if the Rune's square matches the die's element.
+An elemental die can Seed on any empty square. It resonates only on a square of its own element. It can target an existing Rune only if the Rune's square matches the die's element.
 
 ### Wild dice
 
 **A Wild counts as any element** (option "Wilds count as any element", on by default; in v3.5 a Wild matched every element but resonated with none). It is as good as any elemental die and simply gives you the most choice.
 
 - A Wild can target any existing Rune, regardless of its square's element or its faction.
-- A Wild can Cast on any empty square, and it resonates there: the new Rune enters Charged and pulses. (Option off: the Rune is always Drained and emits no pulse.)
+- A Wild can Seed on any empty square, and it resonates there: the new Rune enters Charged and pulses. (Option off: the Rune is always Drained and emits no pulse.)
 - Instead of being used on the board, a Wild can push the Rift one step toward the player who spends it (the Wild push, section 5).
 - A Wild can substitute for one elemental die in a Build or Warp pair.
 - Two Wilds are a pair for any square: they can Build on any empty square or Warp any of your Crystals. (Option off: two Wilds cannot Build or Warp.)
@@ -119,9 +119,9 @@ The chosen square's contents, ownership, and state automatically determine the a
 
 | Target | Action | Result | Pulse? |
 | --- | --- | --- | --- |
-| Empty square, matching elemental die | Cast (Resonance) | Place a Charged Rune | Yes (a Rune pulse) |
-| Empty square, Wild | Cast (Resonance) | Place a Charged Rune (option off: Drained, no pulse) | Yes |
-| Empty square, different elemental die | Cast | Place a Drained Rune | No |
+| Empty square, matching elemental die | Seed (Resonance) | Place a Charged Rune | Yes (a Rune pulse) |
+| Empty square, Wild | Seed (Resonance) | Place a Charged Rune (option off: Drained, no pulse) | Yes |
+| Empty square, different elemental die | Seed | Place a Drained Rune | No |
 | Friendly Drained Rune | Charge | Turn it Charged | Yes (a Rune pulse) |
 | Friendly Charged Rune | Evolve | Turn it into your Crystal on the same square | Yes (a Crystal pulse) |
 | Enemy Charged Rune | Drain | Turn it Drained | No |
@@ -129,9 +129,9 @@ The chosen square's contents, ownership, and state automatically determine the a
 | Any Crystal | None | Cannot target with a single die | No |
 | No square (Wild only) | Wild push | Move the Rift one step toward you | No |
 
-Existing Rune targets require a matching elemental die or a Wild. Casting requires a Rune in the acting player's supply. A Rune's element is determined by its square, not by the die that originally placed it.
+Existing Rune targets require a matching elemental die or a Wild. Seeding requires a Rune in the acting player's supply. A Rune's element is determined by its square, not by the die that originally placed it.
 
-### Cast
+### Seed
 
 Spend one die and take one Rune from your supply. Place it on an empty square. If an elemental die matches the square, or the die is a Wild, the placement resonates: the Rune enters Charged and pulses. Otherwise, it enters Drained and does not pulse. (With "Wilds count as any element" off, Wild placements never resonate.)
 
@@ -161,11 +161,11 @@ Only a Wild can push. Elemental dice cannot.
 
 ## 6. Pulse rules
 
-A resonant Cast, a Charge, an Evolve with a die, and a Build (or, with that option, a Burst) emit pulses. Every pulse can Evolve allies, Break enemies and crack enemy Crystals; a Crystal pulse (from an Evolve with a die or a Build) also moves the Rift through your other Crystals (Connect).
+A resonant Seed, a Charge, an Evolve with a die, and a Build (or, with that option, a Burst) emit pulses. Every pulse can Evolve allies, Break enemies and crack enemy Crystals; a Crystal pulse (from an Evolve with a die or a Build) also moves the Rift through your other Crystals (Connect).
 
 A pulse travels outward in eight directions: four orthogonal rays (+) and four diagonal rays (×). What a ray does depends on where the pulse fires from:
 
-- **Rune pulse** (a resonant Cast, a Charge, or a Burst): orthogonal rays are **Charges** and only charge your Runes; diagonal rays are **Spikes** and only attack enemies.
+- **Rune pulse** (a resonant Seed, a Charge, or a Burst): orthogonal rays are **Charges** and only charge your Runes; diagonal rays are **Spikes** and only attack enemies.
 - **Crystal pulse** (fired from your Crystal: a Build, or a Rune Evolved by a die): every ray, + and × alike, charges your Runes and attacks enemies (option "Crystal pulses charge and attack on every ray"; with it off, a Crystal's pulse works like a Rune's).
 
 ```text
@@ -210,7 +210,7 @@ These are intentionally different operations:
 
 ### Resolution
 
-- Evaluate all eight rays against a single snapshot of the board before applying the pulse's effects. The pulse origin is the source square: the Rune's square for a Cast or a Charge, the new Crystal for an Evolve with a die or a Build, and the former (now empty) square of a Burst Rune. A pulse whose source is the pulser's own Crystal is a Crystal pulse; any other is a Rune pulse.
+- Evaluate all eight rays against a single snapshot of the board before applying the pulse's effects. The pulse origin is the source square: the Rune's square for a Seed or a Charge, the new Crystal for an Evolve with a die or a Build, and the former (now empty) square of a Burst Rune. A pulse whose source is the pulser's own Crystal is a Crystal pulse; any other is a Rune pulse.
 - Each ray passes through consecutive friendly Crystals, then stops at the first other square (including an enemy Crystal) or board edge. Apply at most one interaction (a Rune effect or a crack) per ray.
 - Apply all resulting effects simultaneously.
 - Each Spike Break moves the Rift one step toward the pulser (option "Rift per Spike Break"). Cracks do not move it.
@@ -328,7 +328,7 @@ The Rift is a single shared tug-of-war track, starting at 0. In the suggested nu
 | Connect: a pulse reaches the pulser's own Crystals | 1 step toward the pulser per own Crystal reached, no limit per pulse | Connect: Rift per Crystal reached (0–2; 0 is off); Connect: most Rift per pulse (no limit, 1–4) |
 | Warp | 2 steps toward the acting faction | Rift per Warp (1–4) |
 | Crack (an attacking ray cracks an enemy Crystal) | None | — |
-| Cast, Charge, Drain, Evolve, Build, Burst themselves | None (their pulses still count) | — |
+| Seed, Charge, Drain, Evolve, Build, Burst themselves | None (their pulses still count) | — |
 
 ### Connect
 
@@ -337,7 +337,7 @@ After a **Crystal pulse**'s other effects resolve (a pulse fired from a Crystal:
 - **Reached** means every own Crystal a ray passes through (conduction), including Crystals on a ray that then runs off the board edge, stops at an enemy Crystal, or cracks one. With conduction off, it is an own Crystal a ray stops on. Every ray of the Crystal pulse counts.
 - Enemy Crystals never move the Rift, whether a ray is blocked by one or cracks it.
 - Crystals created by the same pulse (Evolved by its rays) do not count. The square an Evolve with a die or a Build pulses from does not count either: its rays start next to it.
-- Only Crystal pulses count: an Evolve with a die and a Build. A resonant Cast, a Charge and a Burst fire Rune pulses, which Connect only with "Rune pulses Connect too" on.
+- Only Crystal pulses count: an Evolve with a die and a Build. A resonant Seed, a Charge and a Burst fire Rune pulses, which Connect only with "Rune pulses Connect too" on.
 - The optional cap "Connect: most Rift per pulse" (default: no limit) limits how far one pulse's Connect can move the Rift; for example, 1 means at most one step per pulse. The cap does not apply to Spike Breaks.
 
 Example: a Light Crystal pulse whose east ray passes through two Light Crystals and whose south ray passes through one moves the Rift three steps toward Light. A Dark Crystal on a diagonal never adds to that: the Spike cracks it (or, with cracking off, is blocked by it). With the cap at 1, the same pulse moves the Rift one step.
@@ -356,7 +356,7 @@ Light wins when the Rift reaches +4. Dark wins when it reaches −4. End the gam
 
 ### Crystal victory — Rune-supply exhaustion
 
-Each player begins with 12 Runes. Casting and Building take a Rune from supply; Evolving turns a Rune into a Crystal (it does not return to supply unless that option is on); Breaking and Bursting permanently remove Runes from the game. Cracking takes no Rune and returns none: the cracked Crystal becomes a Drained Rune on the board.
+Each player begins with 12 Runes. Seeding and Building take a Rune from supply; Evolving turns a Rune into a Crystal (it does not return to supply unless that option is on); Breaking and Bursting permanently remove Runes from the game. Cracking takes no Rune and returns none: the cracked Crystal becomes a Drained Rune on the board.
 
 At the end of each cycle, if either player has zero Runes remaining in their unplaced supply, the match ends. The faction owning the most Crystals on the board wins. Equal Crystal counts result in a draw, regardless of Rift position.
 
@@ -375,7 +375,7 @@ With the return option on, returning Runes through Evolve can extend play; the c
 
 | Operation | Board result | Rune supply | Reward |
 | --- | --- | --- | --- |
-| Cast | New Rune | −1 | Rune pulse if resonant |
+| Seed | New Rune | −1 | Rune pulse if resonant |
 | Charge (with a die) | Drained → Charged | Unchanged | Rune pulse |
 | Charge (a ray) | Drained → Charged | Unchanged | None |
 | Evolve (a ray) | Own Charged Rune → owned Crystal | Unchanged (option: +1 to owner) | 1 retained Crystal point |
@@ -400,7 +400,7 @@ With the return option on, returning Runes through Evolve can extend play; the c
 - **Connect:** pulses into your Crystals move the Rift, one step toward the pulser per own Crystal a pulse reaches, after its other effects, with an optional cap per pulse.
 - **Only a Spike's Break moves the Rift** by default. A Break with a die is still allowed but moves nothing (v3.5: one step). Either way the Rune is lost for good.
 - **Wild push:** a Wild die can move the Rift one step toward its user instead of acting on the board. Because a Wild always has this use, permanent deadlock no longer occurs with the default options.
-- **Wilds count as any element:** a Wild Cast resonates on any square (Charged, and it pulses), and two Wilds pair for any square in a Build or Warp. In v3.5 a Wild Cast was Drained with no pulse, and two Wilds were no pair.
+- **Wilds count as any element:** a Wild Seed resonates on any square (Charged, and it pulses), and two Wilds pair for any square in a Build or Warp. In v3.5 a Wild Seed was Drained with no pulse, and two Wilds were no pair.
 - Unchanged: setup, dice faces (including two Wilds), Snake draft, Resonance, conduction through your own Crystals, lead by the Rift, Warp, the endings (supply, full board, cycle limit, deadlock), Crystal-count victory, and draws.
 
 For the changes from v2.0, see section 13 of the [v3.5 rulebook](./AXIS_Rulebook_v3.5.md).
@@ -432,7 +432,7 @@ At minimum, verify:
 - A die on a Charged friendly Rune Evolves it: it becomes its owner's Crystal on that square at once (no Rune lost; the supply changes only with the return option) and a Crystal pulse fires from that square. With the Burst option, the Rune is lost for good and a Rune pulse fires from the empty square.
 - A charging ray on a Charged friendly Rune Evolves it, with no pulse (returning the Rune to supply only with that option).
 - Build needs a matching pair (two of an element, or an element and a Wild; two Wilds fit any square with Wilds as any element, and are no pair without it), both dice unspent, an empty square of the pair's element, a Rune in supply, and the option. It takes one Rune, places the Crystal at once, fires a Crystal pulse from it, and forfeits the second action slot. The same pair on an owned Crystal of that element Warps instead.
-- A Crystal pulse (from a Build or an Evolve with a die) charges own Runes and attacks enemy Runes on all eight rays; a Rune pulse (a resonant Cast, a Charge, or a Burst) charges only along + and attacks only along ×. With the option off, every pulse acts like a Rune pulse.
+- A Crystal pulse (from a Build or an Evolve with a die) charges own Runes and attacks enemy Runes on all eight rays; a Rune pulse (a resonant Seed, a Charge, or a Burst) charges only along + and attacks only along ×. With the option off, every pulse acts like a Rune pulse.
 - An attacking ray (a Rune's Spike, or any ray of a Crystal pulse) that reaches an enemy Crystal cracks it into a Drained Rune of its owner and stops there; the Rift does not move, no Rune is lost, and neither supply changes. A Rune's Charge is blocked. With the option off, enemy Crystals block every ray and stay unchanged.
 - Pulse rays drain or Break. A Spike Break (by any pulse ray) moves the Rift by "Rift per Spike Break"; a Break with a die removes the Rune just the same but moves the Rift only by "Rift per Break with a die" (0 by default). Both lose the Rune for good, and "Break with a die" off removes the direct Break.
 - The Wild push works only with a Wild and only with the option on, spends the die without using a Rune, moves the Rift toward its user, and wins on reaching the endpoint.
@@ -464,7 +464,7 @@ Every setting is an option on the setup screen:
 | Rift per Spike Break | 1 | 1–3 |
 | Rift per Break with a die | None (0) | None (0), 1–3 |
 | A Wild pushes the Rift | 1 | Off (0), 1–2 |
-| Wilds count as any element | On (Off in v3.5) | On, Off (a Wild Cast is Drained, and two Wilds are no pair) |
+| Wilds count as any element | On (Off in v3.5) | On, Off (a Wild Seed is Drained, and two Wilds are no pair) |
 | A die on your Charged Rune | Evolve | Evolve, Burst |
 | A pair builds a Crystal | On (Off in v3.5) | On, Off |
 | Crystal pulses charge and attack on every ray | On (Off in v3.5) | On, Off (a Crystal's pulse works like a Rune's) |

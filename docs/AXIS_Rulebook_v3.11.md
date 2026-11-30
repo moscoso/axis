@@ -13,7 +13,7 @@
 > - **Pulses reach every tier.** A Rune's × rays crack enemy pieces, Atoms too.
 > - **Only + rays heal.** A die can't be used on your own cracked Rune or Gem,
 >   and a cracked piece never pulses. Healing never pulses either.
-> - **Every piece starts as a Rune.** No Gem Cast with a pair (an option).
+> - **Every piece starts as a Rune.** No Gem Seed with a pair (an option).
 > - **Pull counts territory.** One die Pulls by your pieces on its element
 >   less theirs, once a cycle; a Wild uses your best element. No Pull with
 >   both dice.
@@ -79,7 +79,7 @@ at 0; Light leads the first cycle. The game lasts **16 cycles** at most.
 
 - **An elemental die plays only on its own element's squares.** A Wild plays anywhere.
 - **Doubles** (two dice of one element) have no special effect. Their value is
-  two actions on the same element in one cycle: Cast then Evolve, Evolve
+  two actions on the same element in one cycle: Seed then Evolve, Evolve
   twice, crack then break, Evolve then Warp.
 - **A die can Pull** when you have territory on its element (section 8).
 
@@ -92,7 +92,7 @@ Then act in the order lead, other, lead, other, one die each action.
 v3.10, or the side it is against).
 
 **Passing.** There is no Discard. A player holding dice but with no move for
-any of them (nothing to Cast on, Evolve, hit or Warp, and no Pull) is passed
+any of them (nothing to Seed on, Evolve, hit or Warp, and no Pull) is passed
 over for that action and keeps the dice: a move may open later in the cycle.
 Dice left unused at the end of the cycle are lost.
 
@@ -102,7 +102,7 @@ On your action, use one die:
 
 | One die on | Does |
 | --- | --- |
-| an empty square | Cast a Rune (it pulses) |
+| an empty square | Seed a Rune (it pulses) |
 | your healthy Rune or Gem | Evolve it (it pulses as its new tier) |
 | your cracked Rune or Gem | nothing: only a + ray heals it |
 | your Atom, healthy or cracked | Warp it for 3 Force |
@@ -138,7 +138,7 @@ A pulse sends eight rays from the piece that fires it, each to the next square:
 | + (orthogonal) | heals it if cracked; otherwise evolves it a tier (an Atom stays) | nothing |
 | × (diagonal) | nothing | hits it (section 6) |
 
-- **When pulses fire:** a Rune is Cast, or a die Evolves a healthy piece (it
+- **When pulses fire:** a Rune is Seeded, or a die Evolves a healthy piece (it
   pulses as its new tier). **Never:** a heal, a direct hit, a Pull, a Warp, or
   a piece a pulse changed. A cracked piece never pulses (no die can Evolve it).
 - **Conduction:** a ray passes through your own **healthy** Atoms, up to two in
@@ -184,7 +184,7 @@ The track runs to 8 on each side. Three things move it toward a player:
 
 | You use | On | It does |
 | --- | --- | --- |
-| One die (its element, or a Wild) | an empty square | Cast a Rune. It pulses: + evolves and heals, × hits. |
+| One die (its element, or a Wild) | an empty square | Seed a Rune. It pulses: + evolves and heals, × hits. |
 | One die | your healthy Rune or Gem | Evolve it a tier; it pulses as that tier. |
 | One die | your Atom (cracked or not) | Warp: sacrificed for 3 Force. |
 | One die | an enemy piece | Crack it, or break a cracked one (1 Force). |
@@ -205,8 +205,8 @@ The plan left these open; each is what the engine does, and most are options.
   passed over (`Turn Passed`) and keeps the dice for a later slot.
 - **The cycle limit is 16** (the board's squares), between 12 and 99; "no
   limit" is gone, since nothing else ends a game.
-- **Gem Cast with a pair** stays as an option (off): it makes a Gem in one
-  action, safe from a crack between the Cast and the Evolve, for one pulse
+- **Gem Seed with a pair** stays as an option (off): it makes a Gem in one
+  action, safe from a crack between the Seed and the Evolve, for one pulse
   instead of two.
 - **Pulls with both dice** exist only in v3.10 (`pullBoth`).
 - **Wild Pulls** count your best element; with "elemental dice only" a Wild
@@ -244,7 +244,7 @@ Every rule in question is a setup option, grouped as in the setup dialog
 | Pull | A Pull counts; strongest; healthy only | `pull`, `pullCap`, `pullHealthyOnly` | advantage, 4, off |
 | Pull | Dice that Pull; how often | `pullDice`, `pullLimit` | any, once a cycle |
 | Warp | Force per Atom Warp; any piece | `warpForce`, `warpAnyTier` | 3, off |
-| Pieces | Element squares; Gem Cast; conduction; wrapping; starting Atoms | `castOnElement`, `gemCast`, `conduction`, `wrapPulses`, `startAtoms` | on, off, on, on, random |
+| Pieces | Element squares; Gem Seed; conduction; wrapping; starting Atoms | `seedOnElement`, `gemSeed`, `conduction`, `wrapPulses`, `startAtoms` | on, off, on, on, random |
 | Lead | Each cycle; first lead | `leadRule`, `firstLead` | alternate, Light |
 | v3.10 | Pull with both; early endings | `pullBoth`, `earlyEndings` | off, off |
 
@@ -273,7 +273,7 @@ move, so they say more about the rules' incentives than about good play.
 | v3.11 G · Readable | 120 | 175 | 5 | 68% | 20% | 12% | 9.9 | 40% | 37% |
 | v3.11 H · Peaceful | 145 | 142 | 13 | 39% | 50% | 11% | 9.9 | 48% | 41% |
 | v3.11, population Pull | 127 | 166 | 7 | 57% | 31% | 12% | 9.5 | 42% | 39% |
-| v3.11, Gem Cast on | 134 | 150 | 16 | 62% | 26% | 12% | 9.5 | 45% | 35% |
+| v3.11, Gem Seed on | 134 | 150 | 16 | 62% | 26% | 12% | 9.5 | 45% | 35% |
 
 The Force, per game:
 
@@ -339,9 +339,9 @@ What the numbers say:
   drown out territory? If A feels like a brawl, H is the territory game.
 - **Pull feel.** Do players understand why a Pull is closed, and do they draft
   for their strongest element? If Pulls feel out of reach, try population.
-- **Cheap Runes.** A Cast is now an attack that cracks up to four pieces and
+- **Cheap Runes.** A Seed is now an attack that cracks up to four pieces and
   counts as much territory as an Atom.
-- **Healing.** Is positioning a Cast or an Evolve to heal worth it, or do
+- **Healing.** Is positioning a Seed or an Evolve to heal worth it, or do
   players just Warp cracked Atoms?
 - **Stuck turns.** Note every pass: if they feel bad, Discard comes back.
 - **Dark's edge.** Track who led cycle 1 and who won.

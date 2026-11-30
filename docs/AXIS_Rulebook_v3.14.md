@@ -25,7 +25,7 @@ Every core action is one syllable and four letters.
 | Word | Meaning | Before |
 | --- | --- | --- |
 | **PICK** | take a die from the pool | Draft |
-| **CAST** | place a Rune on an empty square | Cast |
+| **SEED** | place a Rune on an empty square | Seed |
 | **GROW** | lift a piece a tier | Evolve |
 | **HACK** | knock an enemy piece down a tier | Attack, Break |
 | **VOID** | a Rune hacked is gone, out of the game | (a Rune breaks) |
@@ -49,7 +49,7 @@ other, lead), then act one die at a time (lead, other, lead, other).
 
 | Move | Dice | What it does |
 | --- | --- | --- |
-| Cast | one die, on an empty square of its element | a Rune there; it waves |
+| Seed | one die, on an empty square of its element | a Rune there; it waves |
 | Grow | one die, on your piece below an Atom, on its element | up a tier; it waves |
 | Hack | one die, on their piece on its element | down a tier (a Rune is Void) |
 | **Warp** | one die, on your Atom on its element | to an empty square beside it; it waves |

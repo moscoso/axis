@@ -63,7 +63,7 @@ new games, cuts the game to four actions. v3.14 stays as a second rule set.
 - **The square decides:** a die on an empty square or your piece **Grows**
   (a Rune, or a tier up; an Atom just sends its rays) and sends + rays; a die
   on their piece **Hacks** it a tier and sends × rays from its square.
-  There is no Cast and no Warp.
+  There is no Seed and no Warp.
 - **Any die, any move:** Grow, Hack or Pull with each die, the same twice
   if you like. A Pull counts your pieces on the die's element, 4 at most.
 - **Nuke** takes any piece of yours, for Force by its tier (a Rune 1 … an
@@ -122,14 +122,14 @@ Every core action renamed, in the rules and in the code, in the
 [v3.14 rulebook](./docs/AXIS_Rulebook_v3.14.md)'s table: **PICK** (was
 Draft), **GROW** (Evolve), **HACK** (Attack: a piece down a tier),
 **VOID** (a Rune hacked, gone), **CHIP** (Crack), **WAVE** (Pulse), with
-CAST, HEAL, WARP, NUKE, PULL and PASS as they were; the Gem is the
+SEED, HEAL, WARP, NUKE, PULL and PASS as they were; the Gem is the
 **Spar** everywhere, its code name too.
 
 - The engine's names follow: the actions (`grow`, `hack`, `pick`,
-  `cast-spar`), events (Piece Grown, Piece Hacked, Piece Chipped, Wave
+  `seed-spar`), events (Piece Grown, Piece Hacked, Piece Chipped, Wave
   Fired, Die Picked), options (`hackForce`, `dieHack`, `waveReach`,
-  `wrapWaves`, `pickOrder`, `sparCast`, `chips`…), the server's
-  commands (Pick, Grow, Hack, CastSpar) and the app's marks, colors and
+  `wrapWaves`, `pickOrder`, `sparSeed`, `chips`…), the server's
+  commands (Pick, Grow, Hack, SeedSpar) and the app's marks, colors and
   views.
 - Setups and playtests saved under the old names still load.
 
@@ -172,7 +172,7 @@ v3.12 with four tiers and no cracks. v3.12, v3.11 and v3.10 are still presets.
 - **The supply is gone from the game**, in every preset: no option, no count
   on the player cards, no coin stacks by the racks, and no "a supply ran
   out" ending (v3.11 and v3.10 played with 9 Runes each; that is in git
-  history). Casts are limited only by the dice and the empty squares.
+  history). Seeds are limited only by the dice and the empty squares.
 - **× rays reach the pulser's tier or lower** (`pulseReach: equal`): a
   Rune's × hits only Runes, an Atom's everything.
 - **+ rays still lift any of your pieces** (`plusReach`). Lifting only lower
@@ -195,7 +195,7 @@ v3.11 (Warp) and v3.10 are still presets.
   and **Pulse** is new: one die of its element (or a Wild) on your healthy
   Atom fires its pulse, and the Atom stays (`atomPulse`; a Pulse command on
   the server). Pulse is violet on the board.
-- **No supply:** Casts never run out (`supply: 0`; v3.11 and v3.10 keep 9).
+- **No supply:** Seeds never run out (`supply: 0`; v3.11 and v3.10 keep 9).
   The coin stacks and the Supply count are gone from the table.
 - **A Wild Pulls a flat 1** (`wildPull`): elementals are the strong Pull
   where you hold territory, Wilds mildly good anywhere.
@@ -266,12 +266,12 @@ its games replay and the two can be compared.
   healthy piece; any hit on a cracked piece breaks it a tier down, and it stays
   cracked. A higher tier's pulse breaks a healthy lower piece at once. A crack
   moves no Force; every Break moves it 1, as before.
-- **Pulses reach every tier.** A Cast Rune's × rays crack enemy pieces, Atoms
+- **Pulses reach every tier.** A Seeded Rune's × rays crack enemy pieces, Atoms
   too, and break cracked ones. Enemy Atoms are no longer walls.
 - **Only + rays heal.** A die can't Evolve your cracked Rune or Gem; a + ray
   heals it instead of evolving it, and healing never pulses. A cracked Atom
   stops a ray instead of passing it on. A die on your cracked Atom still Warps it.
-- **Every piece starts as a Rune.** Gem Cast with a pair is an option, off.
+- **Every piece starts as a Rune.** Gem Seed with a pair is an option, off.
 - **Pull counts territory:** one die moves the Force by your pieces on its
   element less theirs, once a cycle; a Wild uses your best element. Nothing
   when that's 0 or less. No more Pull with both dice.
@@ -336,11 +336,11 @@ its games replay and the two can be compared.
 
 ### Code: one command per move
 
-- Online, every kind of move is a command of its own: `Draft`, `CastRune`,
-  `CastGem`, `Evolve`, `Attack`, `Strike`, `Warp` and `Pull` (with
+- Online, every kind of move is a command of its own: `Draft`, `Seed`,
+  `SeedGem`, `Evolve`, `Attack`, `Strike`, `Warp` and `Pull` (with
   `StartGame` for the deal). Before, one `Act` command carried them all in
   its params, so the Dealer, the wire and the logs only ever saw "Act".
-- A move travels as `{ name: 'CastRune', params: { dieId, target } }`. The
+- A move travels as `{ name: 'Seed', params: { dieId, target } }`. The
   server reads only the move's own fields and takes the player from their
   seat; a move with missing or mistyped fields is refused before it reaches
   the game.
@@ -526,7 +526,7 @@ its games replay and the two can be compared.
 - **Elsewhere,** previews mark cracks ("× Crack"), and the action button and
   move summary say "Crack 1 of 2".
 - **Bot playtests** (300 games): Toughness had the most board play of
-  anything tested. Rune Casts more than doubled, pulses knocked down about 11
+  anything tested. Rune Seeds more than doubled, pulses knocked down about 11
   pieces a game, fewer dice went to Pulls (4.5 against 10.9), and games
   ran 7.1 cycles against 8.9, with a win mix close to v3.10's. Dice
   Attacks nearly disappeared. With dice hitting for 2 they came back, but
@@ -541,7 +541,7 @@ its games replay and the two can be compared.
   could play are only a faint hint, since it goes to the rack first.
 - **A spent die goes into its move.** The die flies from its rack, or from
   wherever a drag let it go, and is absorbed:
-  - a Cast's die (or pair) turns into the Rune or Gem on its square, and
+  - a Seed's die (or pair) turns into the Rune or Gem on its square, and
     the supply gives up one piece in place;
   - an Evolve's or an Attack's die sinks into the piece;
   - a Warp's die into the Atom, and a Pull's dice into the Force's marble.
@@ -595,7 +595,7 @@ its games replay and the two can be compared.
 - **One place to commit.** A large action button on the right of the screen
   holds whatever you are about to do. It sits about halfway down, between
   the side panel and the log, and stays in the same place all game.
-  - It names the move with its main consequence: "CAST RUNE · B3 · Air",
+  - It names the move with its main consequence: "SEED RUNE · B3 · Air",
     "ATTACK · C2 · +1 Force", "WARP · A4 · +3 Force", "PULL · +2 Force ·
     both dice", "DRAFT DIE · Water".
   - Its numbers come from the engine's preview of the move.
@@ -605,7 +605,7 @@ its games replay and the two can be compared.
 - **It feels like a mechanism.** The housing is obsidian in a beveled gold
   trim.
   - When a move is ready, its inner edge and a slow crystalline energy light
-    in the move's color: the element for a Cast or a draft.
+    in the move's color: the element for a Seed or a draft.
   - Pointing at it builds the energy; pressing it sinks it.
   - Committing releases a ring of light and plays a new activation sound
     (`commit.wav`), brighter for a winning move.
@@ -656,7 +656,7 @@ results.
   - Tapping your other die now always adds it, whatever the two show; tap a
     die again to let it go.
   - With both chosen, the context button reads "Pull +2 · Fire + Water", and
-    matching dice can still Cast a Gem.
+    matching dice can still Seed a Gem.
   - Dropping either of the two chosen dice on the Force track Pulls with
     both.
 - With no die chosen, the Pull button offers one die, keeping a Wild in hand.
@@ -777,7 +777,7 @@ results. Every die is now a choice between the board and the Force.
   and Warp in every type, option and event.
 - **Fewer events and moves to read.** Every climb is one `Piece Evolved` and
   every knock-down one `Piece Attacked`, each carrying its tiers, in place of
-  five events. The moves are `cast-rune`, `cast-gem`, `evolve`, `attack`,
+  five events. The moves are `seed`, `seed-gem`, `evolve`, `attack`,
   `warp` and `pass` (`pull` since v3.9).
 - **No rule changed.** 360 seeded games (bots and random play, three sets of
   options) play out identically before and after, event by event.
@@ -787,7 +787,7 @@ results. Every die is now a choice between the board and the Force.
   `force`, the counts (`runeEvolvesByDie`, `gemEvolvesByDie`,
   `gemEvolvesByRay`, `gemAttacksByDie`, `runeBreaksByDie`,
   `runeBreaksByRay`, `atomAttacks`) and the options.
-- **Sound files are named for what they play.** `cast.wav`, `evolve.wav`,
+- **Sound files are named for what they play.** `seed.wav`, `evolve.wav`,
   `atom.wav`, `attack.wav`, `break.wav`, `warp.wav`, `force-gain.wav`,
   `force-move.wav` and `cycle-start.wav` replace `rune-place`, `charge`,
   `overflow`, `exhaust`, `shatter`, `crux-charge`, `rift-push`,
@@ -800,7 +800,7 @@ results. Every die is now a choice between the board and the Force.
   switches back to Passing only with no move at all, which still happens by
   itself.
 - **Watch the balance.** In 300 bot games, bots Pass about 8.5 times a game
-  and build far less: 2.8 Rune Casts a game instead of 7.3. Atommate drops
+  and build far less: 2.8 Rune Seeds a game instead of 7.3. Atommate drops
   from 21% of games to 4%, and Forcebreak rises from 49% to 63%. The
   [v3.8 rulebook](./docs/AXIS_Rulebook_v3.8.md) has the full table and ideas
   for toning it down.
@@ -854,8 +854,8 @@ results. Every die is now a choice between the board and the Force.
   move locked in it confirms it, in that move's color, with an × beside it to
   cancel.
 - **More than one move on a square.** A click picks the likeliest move: an
-  Evolve or Attack before a Cast, a Rune before a Gem, and an element die
-  before the Wild. The side panel offers the others, such as "Cast a Gem with
+  Evolve or Attack before a Seed, a Rune before a Gem, and an element die
+  before the Wild. The side panel offers the others, such as "Seed a Gem with
   the Wild and Fire dice".
 - **The side panel** lists your moves with a line on each. Once you choose a
   move, it lists that move's squares with the dice each would spend.
@@ -902,8 +902,8 @@ results. Every die is now a choice between the board and the Force.
   open. Evidence: `pwa/screenshots/evidence/quick-wins/`.
 - **The side panel counts squares, as the chips do.** A move two dice can make
   on one square counts once ("Attack · 2", not 3).
-- **A Gem Cast previews its Gem.** Locking in (or pointing at) a Gem Cast now
-  ghosts the Gem on its square, as a Rune Cast ghosts its Rune. Before, the
+- **A Gem Seed previews its Gem.** Locking in (or pointing at) a Gem Seed now
+  ghosts the Gem on its square, as a Rune Seed ghosts its Rune. Before, the
   square only lit up. Evidence: `pwa/screenshots/evidence/gem-ghost/` (made by
   the screenshot tool, below).
 
@@ -943,7 +943,7 @@ results. Every die is now a choice between the board and the Force.
 
 - **The tiers.** Every piece pulses: + Evolves your pieces, × Attacks enemy
   pieces of a lower tier only.
-- **Casting and dice.** One die Casts a Rune and a pair Casts a Gem; Atoms come
+- **Seeding and dice.** One die Seeds a Rune and a pair Seeds a Gem; Atoms come
   only by Evolving. A die on your own piece Evolves it, and a die on an enemy
   piece knocks it down a tier.
 - **The element rule.** Dice play only on their element's squares; a Wild plays

@@ -10,7 +10,7 @@
 >
 > - **The square decides.** A die on an empty square or your own piece
 >   **Grows**, and sends **+** rays; a die on their piece **Hacks**, and
->   sends **×** rays. Cast is gone: a Grow on an empty square makes the Rune.
+>   sends **×** rays. Seed is gone: a Grow on an empty square makes the Rune.
 > - **Any die, any move:** Grow, Hack or Pull with each die, the same twice
 >   if you like.
 > - **Pull** by your pieces on the die's element, 4 at most.
@@ -19,7 +19,7 @@
 >   and lift or drop any tier.
 > - **8** on your side wins (Forcebreak), and each element holds one of the
 >   board's quadrants.
-> - **Gone:** Cast, Warp, the Atom-only Nuke and its drain, and rays that run
+> - **Gone:** Seed, Warp, the Atom-only Nuke and its drain, and rays that run
 >   along their lines through your Atoms.
 >
 > This default is the playtest setup that was most fun at the table. v3.15
@@ -113,7 +113,7 @@ is), **B · Readable** (rays stay on the board), **C · Controlled** (Grow,
 Hack and Pull once a cycle each: v3.15's first form, with the regions and
 Forcebreak of this default), **D · Advantage** (a Pull counts your pieces
 less theirs), **E · Long** (Forcebreak at 9). The setup's **Actions** option switches between v3.15's Grow +
-and Hack × and v3.14's Cast and Warp; **Rays reach** between beside and
+and Hack × and v3.14's Seed and Warp; **Rays reach** between beside and
 along lines.
 
 ## The study

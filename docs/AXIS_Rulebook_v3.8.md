@@ -9,8 +9,8 @@
 >
 > - Every piece pulses the same way: **+ evolves, × attacks**.
 > - An attack only reaches a **lower tier**.
-> - One die Casts a Rune and a **pair Casts a Gem**. Atoms only come by evolving.
-> - **Every die plays on its own element's squares**: a Water die Casts, Evolves and Attacks only on Water. A Wild goes anywhere.
+> - One die Seeds a Rune and a **pair Seeds a Gem**. Atoms only come by evolving.
+> - **Every die plays on its own element's squares**: a Water die Seeds, Evolves and Attacks only on Water. A Wild goes anywhere.
 > - A die can **Attack** any enemy piece, Atoms included.
 > - **Only attacks move the Force**, the tug-of-war track (formerly the Rift).
 > - Instead of a move, a player may **Pass**: every die they hold is spent for 1 Force each, toward them. A player with no move at all Passes by themselves.
@@ -51,8 +51,8 @@ The engine uses the same words as this rulebook (`models/src/Meridian`).
 | Rune (tier 1) | Rune | a `piece` of tier `rune` |
 | Gem (tier 2) | Gem | a `piece` of tier `gem` |
 | Atom (tier 3) | Atom | a `piece` of tier `atom` |
-| Cast a Rune (one die, on its element) | Cast (no resonance) | `cast-rune`; `Piece Cast` |
-| Cast a Gem (a pair, on its element) | Cast on a matching square (resonance) | `cast-gem`; `Piece Cast` |
+| Seed a Rune (one die, on its element) | Seed (no resonance) | `seed`; `Piece Seeded` |
+| Seed a Gem (a pair, on its element) | Seed on a matching square (resonance) | `seed-gem`; `Piece Seeded` |
 | Warp (a pair sacrifices your Atom for Force) | Warp | `warp`, `warpForce`; `Atom Warped` |
 | Pass (every die held for Force, on any turn) | new | `pass`, `passForce`, `passAnytime`; `Dice Passed` |
 | Evolve (one tier up, by a die or a + ray) | Charge (Rune → Gem) and Evolve (Gem → Atom) | `evolve`; `Piece Evolved` |
@@ -75,11 +75,11 @@ As in v3.7:
 
 ## 3. Dice
 
-- **An elemental die plays only on its own element's squares.** A Water die Casts on an empty Water square, and Evolves or Attacks a piece standing on a Water square.
+- **An elemental die plays only on its own element's squares.** A Water die Seeds on an empty Water square, and Evolves or Attacks a piece standing on a Water square.
 - **A Wild** counts as any element: it plays on any square.
-- **A pair** is two dice of one element, an element and a Wild, or two Wilds. Only a pair can Cast a Gem, on an empty square of the pair's element. Two Wilds can Cast it anywhere.
+- **A pair** is two dice of one element, an element and a Wild, or two Wilds. Only a pair can Seed a Gem, on an empty square of the pair's element. Two Wilds can Seed it anywhere.
 
-Resonance is gone: what a Cast makes depends only on how many dice it uses.
+Resonance is gone: what a Seed makes depends only on how many dice it uses.
 
 ## 4. Cycle structure and initiative
 
@@ -99,15 +99,15 @@ The setup option **Pass on any turn** can be turned off, so that a player Passes
 
 On your action, do one of the following.
 
-### Cast a Rune (one die)
+### Seed a Rune (one die)
 
 Place a Rune from your supply on an empty square of the die's element (a Wild: any empty square). It pulses as a Rune: its + rays Evolve your pieces, and its × rays do nothing, since nothing is below a Rune.
 
-### Cast a Gem (both dice, as a pair)
+### Seed a Gem (both dice, as a pair)
 
 Place a Gem from your supply on an empty square of the pair's element (two Wilds: any empty square), using one Rune of supply. It pulses as a Gem: + Evolves your pieces, and × attacks enemy **Runes**.
 
-You can't Cast an Atom. Atoms only come by evolving.
+You can't Seed an Atom. Atoms only come by evolving.
 
 ### Evolve (one die, on your piece)
 
@@ -151,7 +151,7 @@ A pulse sends eight rays from the piece that fires it. Each ray reaches **one sq
 | Atom | Evolve | Gems and Runes |
 
 When pulses fire:
-- **A Cast:** the new Rune or Gem pulses.
+- **A Seed:** the new Rune or Gem pulses.
 - **An Evolve by a die:** the piece pulses as its new tier. This is how an Atom gets to pulse.
 - **Never:** a direct Attack, or a piece a pulse changed.
 
@@ -177,8 +177,8 @@ The Force stops at its ends, ±8. The side it favors leads the next cycle.
 
 | You use | On | It does |
 | --- | --- | --- |
-| One die (its element, or a Wild) | an empty square | Cast a Rune. It pulses: + Evolves. |
-| A pair (its element, or two Wilds) | an empty square | Cast a Gem. It pulses: + Evolves, × attacks Runes. |
+| One die (its element, or a Wild) | an empty square | Seed a Rune. It pulses: + Evolves. |
+| A pair (its element, or two Wilds) | an empty square | Seed a Gem. It pulses: + Evolves, × attacks Runes. |
 | A pair (its element, or two Wilds) | your Atom | Warp: the Atom is sacrificed for 2 Force. |
 | Every die you hold, instead of a move | | Pass: 1 Force a die toward you. |
 | One die (its element, or a Wild) | your Rune or Gem | Evolve it one tier, then it pulses as that tier. |
@@ -195,7 +195,7 @@ The engine plays only v3.8 (`PRESETS['v3.8']`, also `DEFAULT_OPTIONS`). The setu
 | Force to win | `forceTarget` | 8 |
 | Force per knock-down | `attackForce` | 1 |
 | Four Atoms in a line win (Atommate) | `atommate` | on |
-| Dice play only on their element's squares | `castOnElement` | on |
+| Dice play only on their element's squares | `seedOnElement` | on |
 | Force per die when you Pass | `passForce` | 1 |
 | Pass on any turn (off: only with no move) | `passAnytime` | on |
 | Force per Warp (0: no Warp) | `warpForce` | 2 |
@@ -219,9 +219,9 @@ These are one-move bots playing themselves, 300 games per row (seeded, so the ru
 | **Defaults (Force 8, Warp 2, Pass on any turn)** | 138 | 147 | 15 | 63% | 4% | 33% | 9.3 |
 | Pass only with no move | 142 | 140 | 18 | 49% | 21% | 30% | 10.0 |
 
-**Pass on any turn changes the bots' game a lot.** They Pass about 8.5 times a game (13.7 dice), and spend those dice on Force instead of pieces: Rune Casts fall from 7.3 to 2.8 a game, Evolves from 9.0 to 5.0 and Attacks from 18.5 to 11.6. Fewer pieces means fewer Atoms (2.9 on the board at the end, down from 4.5), so Atommate almost disappears (4% of games, down from 21%) and Forcebreak takes most games (63%).
+**Pass on any turn changes the bots' game a lot.** They Pass about 8.5 times a game (13.7 dice), and spend those dice on Force instead of pieces: Rune Seeds fall from 7.3 to 2.8 a game, Evolves from 9.0 to 5.0 and Attacks from 18.5 to 11.6. Fewer pieces means fewer Atoms (2.9 on the board at the end, down from 4.5), so Atommate almost disappears (4% of games, down from 21%) and Forcebreak takes most games (63%).
 
-With Pass only on no move, an average game takes 7.3 Rune Casts, 1.8 Gem Casts, 9.0 Evolves by a die and 18.5 Attacks by a die, and makes 21.5 Force steps. The bots never needed to Pass. Either way they Warp rarely (under once in 12 games): an Atom is worth more to them than 2 Force, except at the edge of a Forcebreak.
+With Pass only on no move, an average game takes 7.3 Rune Seeds, 1.8 Gem Seeds, 9.0 Evolves by a die and 18.5 Attacks by a die, and makes 21.5 Force steps. The bots never needed to Pass. Either way they Warp rarely (under once in 12 games): an Atom is worth more to them than 2 Force, except at the edge of a Forcebreak.
 
 The element rule keeps Atoms scarce, so Forcebreak is the most common ending.
 
@@ -234,5 +234,5 @@ The element rule keeps Atoms scarce, so Forcebreak is the most common ending.
 - **Dark wins slightly more** (about 52 to 48 of decided games at the default), as in v3.7 with Alignment on. Light leading cycle 1 doesn't offset it.
 - **Warp is a finisher.** Watch whether players hold a pair for the last 2 Force, and whether that makes the end of a close game feel decided by the draft.
 - **Pass on any turn may be too strong.** 1 Force a die, with no piece at risk, is as much Force as a direct Attack and safer. The bots Pass most cycles. If it crowds out building, try Passing for 1 Force in all (not per die), Passing only one die, or Passing only with no move.
-- **Gem Casts are rare** for the bot (about 2 a game). A pair is a whole turn, while a Rune plus an Evolve (on a matching square) gives the same Gem with two pulses.
+- **Gem Seeds are rare** for the bot (about 2 a game). A pair is a whole turn, while a Rune plus an Evolve (on a matching square) gives the same Gem with two pulses.
 - **Atommate needs Atoms on a line**, and Atoms only come by Evolve. Watch whether players race to line them up, and whether an Atom on a line draws an Attack every cycle.

@@ -12,7 +12,7 @@
 > - **Shift:** an element and a Wild (or two Wilds) move your healthy piece
 >   one square, onto an empty square.
 > - **Forcebreak is at 9** (8 in v3.11), a prime.
-> - **No supply:** Casts never run out.
+> - **No supply:** Seeds never run out.
 > - **A Wild Pulls a flat 1**; an elemental die Pulls by your territory.
 > - **The draft skips picks with no choice:** dice left all alike are handed
 >   out in draft order.
@@ -28,7 +28,7 @@
 
 **Target:** your own **healthy** Atom (a cracked piece never pulses).
 
-**Effect:** the Atom fires its pulse, as a Cast or an Evolve would: its +
+**Effect:** the Atom fires its pulse, as a Seed or an Evolve would: its +
 rays evolve and heal your pieces, its × rays hit theirs, and what they break
 moves Force as any pulse's does. The Atom stays, whole. It is what one die
 does on your Atom; the Nuke takes two.
@@ -98,7 +98,7 @@ wins by Atommate.
   shows the same face, they are handed out in draft order: four of a kind at
   the roll skips the draft, and three alike after the first pick are dealt
   out. The log says "takes Fire: no choice left".
-- **No supply.** Each side Casts as many Runes as its dice allow. (v3.11's 9
+- **No supply.** Each side Seeds as many Runes as its dice allow. (v3.11's 9
   Runes each is the `supply` option; 0 is none.)
 - **A Wild Pulls a flat 1**, wherever the board stands, so an elemental die
   is the strong Pull where you hold territory and a Wild a modest one
@@ -176,7 +176,7 @@ Variants (one tap in the setup, on top of v3.12): A to H as in v3.11, with
   it. The single-die Nuke and the rest of the study are a setup choice away.
 - **Why a Wild Pulls 1:** elementals are the strong Pull where you hold
   territory; a Wild is mildly good anywhere.
-- **Why no supply:** with cycles capped and Casts limited by the dice, the
+- **Why no supply:** with cycles capped and Seeds limited by the dice, the
   supply only ever ended games early in v3.10; it was clutter on the table.
 - **The Nuke's cost and collateral are the study's recommendation**, C + E:
   one die, and drained pieces left whole (see below). The plan's first Nuke
@@ -219,8 +219,8 @@ opponent's) is worth that Nuke. A "strong" chance is a Nuke worth +3 or more.
 | v3.11 (Warp) | 63% | 26% | 12% | 16 | 9.2 |
 
 **Why the bots pass Nukes up.** When a Nuke is legal and the bot does
-something else, it chose an Evolve about 40% of the time, a Cast 30% and an
-Attack 20% (with A, rarer: a Pull, an Attack or a Cast). Most of those
+something else, it chose an Evolve about 40% of the time, a Seed 30% and an
+Attack 20% (with A, rarer: a Pull, an Attack or a Seed). Most of those
 chances are a lone Atom's +1 or +2, which no one should take: an Atom is worth
 more than 2 Force to the bot, as a point at the cycle limit and a step to
 Atommate. A +3 Nuke is close to even with keeping the Atom, and a +4 or +5
@@ -278,12 +278,12 @@ What the numbers say:
 
 - **A pair makes the Nuke special again:** about four chances a game, one of
   them worth +3, and these one-move bots take one in thirty games (they pass
-  it for an Evolve, a Pulse or a Cast). People who build a reactor and draft
+  it for an Evolve, a Pulse or a Seed). People who build a reactor and draft
   for it will Nuke more; draft denial is back (about 3 picks a game keep a
   Nuke from the opponent).
 - **Pulse is a real move:** about 5 a game, and a third of the passed-up
   Nukes became a Pulse instead.
-- **Atommate is the main way to win** (about 62%) now that Casts never run
+- **Atommate is the main way to win** (about 62%) now that Seeds never run
   out; Forcebreak about a quarter.
 - **Dark still has the edge** (about 45–55%), as in every v3.12 row.
 

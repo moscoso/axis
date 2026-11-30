@@ -35,7 +35,7 @@ from `@moscoso/models`, which hosts it through `AXIS_ARBITER` (the game) and
   the engine's `applyEvent`.
 - Commands: `StartGame` deals a game from the seats (the Dealer runs it
   when both seats fill), and each kind of move has a command of its own:
-  `Draft`, `CastRune`, `CastGem`, `Evolve`, `Attack`, `Strike`, `Warp` and
+  `Pick`, `Seed`, `SeedSpar`, `Grow`, `Hack`, `Warp`, `Nuke` and
   `Pull`. Their params are the move's own fields (its dice, and its square
   for most) and the player making it. Each one checks the turn, has the
   engine validate the action and returns its events, so the rules stay in
@@ -105,7 +105,7 @@ the state's `rngSeed` and Game Started's `seed` are 0.
 | `createRoom { options, side }` | A new table; answered `RoomJoined`. |
 | `joinRoom { roomID }` | Watch (and catch up with) a table; answered `RoomJoined`. |
 | `tableAction { roomID, command }` | `JoinTable`, `SelectSide`, `LeaveTable`, `SetOptions`, `VacateTable`, `CleanTable`. |
-| `gameAction { roomID, command }` | A move as its own command, e.g. `{ name: 'CastRune', params: { dieId, target } }` or `{ name: 'Pull', params: { dieIds } }`. |
+| `gameAction { roomID, command }` | A move as its own command, e.g. `{ name: 'Seed', params: { dieId, target } }` or `{ name: 'Pull', params: { dieIds } }`. |
 | `addBot { roomID }` | A server bot takes the empty seat. |
 | `restartGame { roomID }` | A new game with the same players. |
 
