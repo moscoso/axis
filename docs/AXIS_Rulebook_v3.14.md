@@ -18,25 +18,46 @@
 
 > An Atom has two moves: go, or go out with a bang.
 
+## The words
+
+Every core action is one syllable and four letters.
+
+| Word | Meaning | Before |
+| --- | --- | --- |
+| **PICK** | take a die from the pool | Draft |
+| **CAST** | place a Rune on an empty square | Cast |
+| **GROW** | lift a piece a tier | Evolve |
+| **HACK** | knock an enemy piece down a tier | Attack, Break |
+| **VOID** | a Rune hacked is gone, out of the game | (a Rune breaks) |
+| **CHIP** | minor damage, with the chips option only | Crack |
+| **HEAL** | a + ray restores a chipped piece (chips only) | Heal |
+| **WAVE** | the eight rays a piece sends out | Pulse |
+| **WARP** | move your Atom a square | Shift, Swap |
+| **NUKE** | sacrifice an Atom for Force | Nuke |
+| **PULL** | draw the Force toward you | Pull |
+| **PASS** | no move with your dice | Discard |
+
+The tiers are **Rune, Spar, Core, Atom** (the Spar was the Gem).
+
 ## The game in brief
 
 Four tiers, **Rune → Spar → Core → Atom**, on a 4×4 board of four elements.
-Each cycle the lead and the other side pick four dice (lead, other, other,
-lead), then act one die at a time (lead, other, lead, other).
+Each cycle the lead and the other side PICK the four dice (lead, other,
+other, lead), then act one die at a time (lead, other, lead, other).
 
 | Move | Dice | What it does |
 | --- | --- | --- |
 | Cast | one die, on an empty square of its element | a Rune there; it waves |
-| Evolve | one die, on your piece below an Atom, on its element | up a tier; it waves |
-| Attack | one die, on their piece on its element | down a tier (a Rune is gone), 1 Force |
+| Grow | one die, on your piece below an Atom, on its element | up a tier; it waves |
+| Hack | one die, on their piece on its element | down a tier (a Rune is Void), 1 Force |
 | **Warp** | one die, on your Atom on its element | to an empty square beside it; it waves |
 | **Nuke** | a pair of the Atom's element | your Atom is gone, for Force; its diagonals blast |
 | Pull | one die, once a cycle | the Force moves by your pieces on its element, less theirs (a Wild: 1) |
 
-A **wave** (a pulse) goes out from the piece in eight rays, one square each
-(passing through your own Atoms, round the edges): its + rays lift each of
-your pieces a tier, its × rays knock each enemy piece of its tier or lower
-down a tier, for 1 Force each.
+A **wave** goes out from the piece in eight rays, one square each (passing
+through your own Atoms, round the edges): its + rays Grow each of your
+pieces a tier, its × rays Hack each enemy piece of its tier or lower down a
+tier, for 1 Force each.
 
 Win by **Forcebreak** (the Force at 9 on your side), **Atommate** (four of
 your Atoms in a row, a column or a long diagonal), or the **most Atoms** when
@@ -50,8 +71,8 @@ cycle 16 ends.
 square of any element. Off an edge, it comes in on the far edge (as rays
 do; without wrapping, it stays on the board).
 
-**Wave:** where it lands, it waves as an Atom: + rays lift your pieces beside
-it, × rays knock theirs down a tier (every tier: an Atom's reach is all of
+**Wave:** where it lands, it waves as an Atom: + rays Grow your pieces beside
+it, × rays Hack theirs down a tier (every tier: an Atom's reach is all of
 them), for 1 Force each.
 
 A Warp can complete an Atommate, carry an Atom away from a threat, or bring
@@ -65,19 +86,19 @@ one of it and a Wild, or two Wilds (two Wilds Nuke any of your Atoms).
 **Force:** 1, and 1 more for each of your pieces on the four squares beside it
 (round the edges), any tier: 1 to 5. They stay as they are.
 
-**Blast:** the Atom's × rays, as its wave, knock down every enemy piece they
-reach, for **no** Force. Everything reads the board as it stood before. A
+**Blast:** the Atom's × rays, as its wave, Hack every enemy piece they reach,
+for **no** Force. Everything reads the board as it stood before. A
 Nuke can win by Forcebreak.
 
 ## Options
 
 Every rule the Atom's moves had is fixed now. The options that remain change
-the rest of the game, for experiments: the tiers (3 or 4), cracks, the rays'
+the rest of the game, for experiments: the tiers (3 or 4), chips, the rays'
 reach, the Pull, wrapping, conduction, the lead, the Force target and the
 cycle limit. The setup's variants are the draft with one change:
 **A · Dominion** (as it is), **B · Aggressive** (one Force a wave that
-breaks), **C · Controlled** (Pulls capped at 2), **D · Readable** (no
-wrapping), **E · Peaceful** (no Force for knock-downs).
+Hacks), **C · Controlled** (Pulls capped at 2), **D · Readable** (no
+wrapping), **E · Peaceful** (no Force for Hacks).
 
 ## On the board
 
@@ -112,6 +133,6 @@ What the numbers say:
   onto another element's square (territory for Pulls); 6 games in 300 ended
   in an Atommate made by a Warp.
 - **The bots still almost never Nuke** (four chances a game, one of them +3,
-  taken once in a hundred games): they would rather Evolve, Warp or Attack.
+  taken once in a hundred games): they would rather Grow, Warp or Hack.
   One-move bots undervalue it; watch it in playtests.
 - **Wrapping matters:** without it Warps halve and Atommates fall to 12%.

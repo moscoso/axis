@@ -25,7 +25,7 @@ export type CellMark = 'target' | Exclude<Mark, 'pull'>;
  */
 export const MARK_COLOR: Partial<Record<CellMark, string>> = Object.fromEntries(
     Object.entries(MARKS)
-        .filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-gem' && mark !== 'pull')
+        .filter(([mark]) => mark !== 'cast-rune' && mark !== 'cast-spar' && mark !== 'pull')
         .map(([mark, look]) => [mark, look.color])
 );
 
@@ -92,7 +92,7 @@ export class BoardView {
     private marks = new Map<number, CellMark>();
     private hovered: number | null = null;
     private armed: Axis.Element | null = null;
-    /** The draft's faint hint (see `setHint`). */
+    /** The pick's faint hint (see `setHint`). */
     private hint = false;
     private readonly markColor = new THREE.Color('#ffffff');
     private readonly white = new THREE.Color('#ffffff');
@@ -334,7 +334,7 @@ export class BoardView {
     }
 
     /**
-     * In the draft the marks are only a hint (the die goes to its rack
+     * In the pick the marks are only a hint (the die goes to its rack
      * first): the squares and the armed territory light faintly.
      */
     setHint(hint: boolean): void {
@@ -393,7 +393,7 @@ export class BoardView {
 
             const mark = this.marks.get(k);
             const hovered = this.hovered === k;
-            // An action with its own color (Evolve, Attack, Warp) keeps it; a Cast wears the selection's color.
+            // An action with its own color (Grow, Hack, Warp) keeps it; a Cast wears the selection's color.
             const kind = mark ? this.kindColor[mark] : undefined;
             let markGoal = 0;
             let hoverGoal = hovered ? 0.3 : 0;

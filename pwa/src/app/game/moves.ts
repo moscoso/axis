@@ -26,19 +26,19 @@ export interface MoveUi {
 /**
  * The moves the HUD offers, each with everything it says and shows, in the
  * order it offers them and prefers them on a square (a tap on your Rune
- * Evolves it before it Warps). A draft pick isn't here: it has a place of its own.
+ * Grows it before it Warps). A pick pick isn't here: it has a place of its own.
  */
 const MOVE_TABLE = {
-    evolve: {
-        action: 'evolve',
-        name: 'Evolve',
-        short: 'Evolve',
-        verb: 'Evolve',
+    grow: {
+        action: 'grow',
+        name: 'Grow',
+        short: 'Grow',
+        verb: 'Grow',
         icon: 'keyboard_double_arrow_up',
-        mark: 'evolve-rune',
+        mark: 'grow-rune',
         pick: 'pick your lit piece.',
         brief: o =>
-            `One die on its element: your ${o.cracks ? 'healthy ' : ''}piece up a tier (${tierLadder(o)}). Then it pulses.${o.cracks ? ' (Only a + ray heals a crack.)' : ''}`,
+            `One die on its element: your ${o.chips ? 'healthy ' : ''}piece up a tier (${tierLadder(o)}). Then it waves.${o.chips ? ' (Only a + ray heals a chip.)' : ''}`,
     },
     warp: {
         action: 'warp',
@@ -50,38 +50,38 @@ const MOVE_TABLE = {
         pick: 'pick your lit Atom, then where it goes.',
         brief: o => warpText(o),
     },
-    attack: {
-        action: 'attack',
-        name: 'Attack',
-        short: 'Attack',
-        verb: 'Attack',
+    hack: {
+        action: 'hack',
+        name: 'Hack',
+        short: 'Hack',
+        verb: 'Hack',
         icon: 'swords',
-        mark: 'attack-gem',
+        mark: 'hack-gem',
         pick: 'pick their lit piece.',
         brief: o =>
-            o.cracks && o.dieAttack === 'crack'
-                ? `One die on its element: cracks their healthy piece, or breaks a cracked one a tier down (${knockText(o)}).`
-                : `One die: their piece one tier down, on its element (a Rune breaks; ${knockText(o)}).`,
+            o.chips && o.dieHack === 'chip'
+                ? `One die on its element: chips their healthy piece, or hacks a chipped one down a tier (${knockText(o)}).`
+                : `One die on its element: their piece down a tier (a Rune is voided; ${knockText(o)}).`,
     },
     rune: {
         action: 'cast-rune',
         name: 'Cast a Rune',
-        short: 'Rune',
-        verb: 'Cast Rune',
+        short: 'Cast',
+        verb: 'Cast',
         icon: 'radio_button_unchecked',
         mark: 'cast-rune',
         pick: 'pick a lit empty square.',
-        brief: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It pulses.`,
+        brief: o => `One die: a Rune on an empty square${o.castOnElement ? ' of its element' : ''}. It waves.`,
     },
-    gem: {
-        action: 'cast-gem',
+    spar: {
+        action: 'cast-spar',
         name: 'Cast a Spar',
         short: 'Spar',
         verb: 'Cast Spar',
         icon: 'hexagon',
-        mark: 'cast-gem',
+        mark: 'cast-spar',
         pick: 'pick a lit empty square (both dice).',
-        brief: o => `Both dice as a pair: a Spar on an empty square${o.castOnElement ? ' of their element' : ''}. It pulses.`,
+        brief: o => `Both dice as a pair: a Spar on an empty square${o.castOnElement ? ' of their element' : ''}. It waves.`,
     },
     nuke: {
         action: 'nuke',
@@ -114,7 +114,7 @@ export const MOVE_UI: Record<MoveKind, MoveUi> = MOVE_TABLE;
 /** The order moves are offered in, and the order a square's moves are preferred in. */
 export const MOVE_KINDS = Object.keys(MOVE_UI) as MoveKind[];
 
-/** The kind of move each engine action is (a draft pick is none). */
+/** The kind of move each engine action is (a pick pick is none). */
 const KIND_OF = Object.fromEntries(Object.entries(MOVE_UI).map(([kind, ui]) => [ui.action, kind])) as Partial<Record<Axis.Action['type'], MoveKind>>;
 
 /** One legal move in the act phase, with what the HUD needs to offer it. */
@@ -135,7 +135,7 @@ export interface Move {
 
 export const moveId = (a: Axis.Action): string => JSON.stringify(a);
 
-/** `action` as a `Move` (with what the HUD needs to offer it), or null for a draft pick. */
+/** `action` as a `Move` (with what the HUD needs to offer it), or null for a pick pick. */
 export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     const kind = KIND_OF[action.type];
     if (!kind) return null;
@@ -143,13 +143,13 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     const target = 'target' in action ? action.target : null;
     const to = action.type === 'warp' ? action.to : null;
     let mark: Mark = MOVE_UI[kind].mark;
-    // A die on a piece is marked by the piece's tier: an Evolve from a Rune, an Attack on an Atom (a Crack when it only cracks it).
-    if (action.type === 'evolve' || action.type === 'attack') {
+    // A die on a piece is marked by the piece's tier: an Grow from a Rune, an Hack on an Atom (a Chip when it only chips it).
+    if (action.type === 'grow' || action.type === 'hack') {
         const piece = s.board[action.target.row][action.target.col].piece;
         if (!piece) return null;
         // A climb that makes an Atom wears the ◆ (from a Core, or a Spar with three tiers).
-        const makesAtom = action.type === 'evolve' && Axis.tierUp(s.options, piece.tier) === 'atom';
-        mark = action.type === 'attack' && Axis.hitOutcome(s.options, null, piece) === 'crack' ? 'crack' : makesAtom ? 'evolve-core' : useMark(action.type, piece.tier);
+        const makesAtom = action.type === 'grow' && Axis.tierUp(s.options, piece.tier) === 'atom';
+        mark = action.type === 'hack' && Axis.hitOutcome(s.options, null, piece) === 'chip' ? 'chip' : makesAtom ? 'grow-core' : useMark(action.type, piece.tier);
     }
     return { action, kind, mark, dice, target, to, id: moveId(action) };
 }
@@ -203,11 +203,11 @@ export function pullOfMove(s: Axis.State, move: Move): { force: number; element?
 /** How far a Pull with this move's dice moves the Force. */
 export const pullForce = (s: Axis.State, move: Move): number => pullOfMove(s, move).force;
 
-/** How the Force moves for knock-downs under `o`: "1 Force a Break", or "no Force". */
+/** How the Force moves for Hacks under `o`: "1 Force a Hack", or "no Force". */
 export function knockText(o: Axis.Options): string {
-    if (o.attackForce <= 0) return 'no Force';
-    if (o.knockForce === 'per-pulse') return `${o.attackForce} Force a pulse that breaks, none for a die`;
-    return `${o.attackForce} Force a Break${o.knockForce === 'pulses' ? ' by a pulse' : ''}`;
+    if (o.hackForce <= 0) return 'no Force';
+    if (o.knockForce === 'per-wave') return `${o.hackForce} Force a wave that hacks, none for a die`;
+    return `${o.hackForce} Force a Hack${o.knockForce === 'waves' ? ' by a wave' : ''}`;
 }
 
 /** The square a move is made on: its target, or where a Warp lands. */
@@ -215,12 +215,12 @@ export const moveSquare = (move: Move): Position | null => (move.kind === 'warp'
 
 /** What a Warp does under `o`, in a line. */
 export function warpText(o: Axis.Options): string {
-    return `One die of its element (or a Wild): your Atom moves to an empty square beside it${o.wrapPulses ? ', round the edges' : ''}, and waves there.`;
+    return `One die of its element (or a Wild): your Atom moves to an empty square beside it${o.wrapWaves ? ', round the edges' : ''}, and waves there.`;
 }
 
 /** What a Nuke does under `o`, in a line. */
 export function nukeText(o: Axis.Options): string {
-    const yours = `${o.cracks ? 'healthy ' : ''}piece of yours`;
+    const yours = `${o.chips ? 'healthy ' : ''}piece of yours`;
     return `A pair of its element (a Wild stands in for either die): sacrifice your Atom for 1 Force, and 1 more for each ${yours} beside it. Its × rays blast theirs, for no Force.`;
 }
 
@@ -242,7 +242,7 @@ export function pullText(o: Axis.Options): string {
     return `${dice}: the Force moves by ${count}${healthy}${cap}. None when that is 0.${once}`;
 }
 
-/** What a move does in a few words: "Evolve B2 · Rune → Spar", "Cast a Spar on C1", "Pull · +2 Force". */
+/** What a move does in a few words: "Grow B2 · Rune → Spar", "Cast a Spar on C1", "Pull · +2 Force". */
 export function moveTitle(s: Axis.State, move: Move): string {
     const at = move.target ? Axis.coordName(move.target) : '';
     switch (move.kind) {
@@ -253,7 +253,7 @@ export function moveTitle(s: Axis.State, move: Move): string {
         }
         case 'rune':
             return `Cast a Rune on ${at}`;
-        case 'gem':
+        case 'spar':
             return `Cast a Spar on ${at}`;
         case 'nuke':
             return `Nuke ${at} · +${move.target ? Axis.nukeForceOf(s, s.turn, move.target) : 0} Force`;
@@ -265,26 +265,26 @@ export function moveTitle(s: Axis.State, move: Move): string {
 }
 
 /**
- * What an Evolve or Attack does to its piece: "Rune → Spar", "Rune breaks",
- * "Spar cracks", or a cracked Atom's "Atom → Spar, still cracked". Empty for
+ * What an Grow or Hack does to its piece: "Rune → Spar", "Rune breaks",
+ * "Spar chips", or a chipped Atom's "Atom → Spar, still chipped". Empty for
  * any other move.
  */
 export function moveResult(s: Axis.State, move: Move): string {
     const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
-    if (!piece || (move.kind !== 'attack' && move.kind !== 'evolve')) return '';
-    if (move.mark === 'crack') return `${TIER_NAME[piece.tier]} cracks`;
+    if (!piece || (move.kind !== 'hack' && move.kind !== 'grow')) return '';
+    if (move.mark === 'chip') return `${TIER_NAME[piece.tier]} chips`;
     const change = tierChange(s.options, move.kind, piece.tier);
-    const stays = move.kind === 'attack' && piece.cracked && piece.tier !== 'rune' && s.options.cracksPersist;
-    return `${change}${stays ? ', still cracked' : ''}`;
+    const stays = move.kind === 'hack' && piece.chipped && piece.tier !== 'rune' && s.options.chipsPersist;
+    return `${change}${stays ? ', still chipped' : ''}`;
 }
 
 /** The tiers a piece climbs under `o`: "Rune → Spar → Core → Atom". */
 export const tierLadder = (o: Axis.Options): string => (o.tiers === 4 ? 'Rune → Spar → Core → Atom' : 'Rune → Spar → Atom');
 
-/** A piece of `tier` Evolved or Attacked (knocked down) under `options`: "Spar → Core", "Atom → Core", "Rune breaks". */
-export function tierChange(options: Axis.Options, use: 'evolve' | 'attack', tier: Axis.Tier): string {
-    const to = use === 'evolve' ? Axis.tierUp(options, tier) : Axis.tierDown(options, tier);
-    if (!to) return use === 'attack' ? `${TIER_NAME[tier]} breaks` : '';
+/** A piece of `tier` Grew or Hacked (down a tier) under `options`: "Spar → Core", "Atom → Core", "Rune voided". */
+export function tierChange(options: Axis.Options, use: 'grow' | 'hack', tier: Axis.Tier): string {
+    const to = use === 'grow' ? Axis.tierUp(options, tier) : Axis.tierDown(options, tier);
+    if (!to) return use === 'hack' ? `${TIER_NAME[tier]} voided` : '';
     return `${TIER_NAME[tier]} → ${TIER_NAME[to]}`;
 }
 

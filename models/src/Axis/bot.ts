@@ -8,7 +8,7 @@ const WIN = 1000;
 
 /**
  * How good `state` looks for `me`. Higher is better. Atoms win at the end, the
- * Force can win at once, Gems are next turn's Atoms and pulses, and a Rune
+ * Force can win at once, Spars are next turn's Atoms and waves, and a Rune
  * left where the opponent can reach it is a Force step for them.
  */
 export function evaluate(state: State, me: PlayerSide): number {
@@ -26,14 +26,14 @@ export function evaluate(state: State, me: PlayerSide): number {
 		(force === target - 1 ? 8 : 0) -
 		(force === 1 - target ? 8 : 0) +
 		5.5 * (pieces[me].core - pieces[them].core) +
-		2.5 * (pieces[me].gem - pieces[them].gem) +
+		2.5 * (pieces[me].spar - pieces[them].spar) +
 		(pieces[me].rune - pieces[them].rune) +
 		-		exposure(state, me) +
 		exposure(state, them) +
-		1.5 * (gemSetups(state, me) - gemSetups(state, them)) +
+		1.5 * (sparSetups(state, me) - sparSetups(state, them)) +
 		(state.options.atommate ? lineThreat(state, me) - 1.3 * lineThreat(state, them) : 0) -
-		crackLoss(state, me) +
-		crackLoss(state, them) +
+		chipLoss(state, me) +
+		chipLoss(state, them) +
 		(state.options.pull === 'flat' ? 0 : dominion(state, me) - dominion(state, them)) +
 		nukeOutlook(state, me) -
 		1.2 * nukeOutlook(state, them)
@@ -67,14 +67,14 @@ function nukeOutlook(state: State, side: PlayerSide): number {
 }
 
 /** What the next knock-down of a tier costs, in `evaluate`'s terms. */
-const DROP_VALUE: Record<Tier, number> = { atom: 9.5, core: 3, gem: 1.5, rune: 1 };
+const DROP_VALUE: Record<Tier, number> = { atom: 9.5, core: 3, spar: 1.5, rune: 1 };
 
-/** What `side`'s cracked pieces stand to lose: half their next knock-down each, since any hit now breaks them. */
-function crackLoss(state: State, side: PlayerSide): number {
+/** What `side`'s chipped pieces stand to lose: half their next knock-down each, since any hit now breaks them. */
+function chipLoss(state: State, side: PlayerSide): number {
 	let total = 0;
 	for (const cell of state.board.flat()) {
 		const p = cell.piece;
-		if (p?.owner === side && p.cracked) total += 0.5 * DROP_VALUE[p.tier];
+		if (p?.owner === side && p.chipped) total += 0.5 * DROP_VALUE[p.tier];
 	}
 	return total;
 }
@@ -94,7 +94,7 @@ function dominion(state: State, side: PlayerSide): number {
 /**
  * Atommate: how close `side` is to four Atoms in a line. A line counts only
  * while no enemy piece sits in it; three Atoms with the fourth square open
- * (empty, or `side`'s own Rune or Gem to evolve) is a real threat.
+ * (empty, or `side`'s own Rune or Spar to evolve) is a real threat.
  */
 function lineThreat(state: State, side: PlayerSide): number {
 	let total = 0;
@@ -113,7 +113,7 @@ function lineThreat(state: State, side: PlayerSide): number {
 }
 
 /**
- * How exposed `side`'s Runes are to an Attack that breaks them: heavily if the
+ * How exposed `side`'s Runes are to an Hack that breaks them: heavily if the
  * opponent holds a die that can reach one right now, a little otherwise.
  */
 function exposure(state: State, side: PlayerSide): number {
@@ -122,33 +122,33 @@ function exposure(state: State, side: PlayerSide): number {
 	let total = 0;
 	for (const cell of state.board.flat()) {
 		if (!holds(cell, side, 'rune')) continue;
-		const reachable = dice.some(d => dieUse(them, d.face, cell) === 'attack');
+		const reachable = dice.some(d => dieUse(them, d.face, cell) === 'hack');
 		total += reachable ? 3 : 0.6;
 	}
 	return total;
 }
 
 /**
- * Pairs of `side`'s Gems side by side, each one evolve away from an Atom.
- * With wrapping pulses the board's edges meet, so squares across an edge are
+ * Pairs of `side`'s Spars side by side, each one evolve away from an Atom.
+ * With wrapping waves the board's edges meet, so squares across an edge are
  * side by side too.
  */
-function gemSetups(state: State, side: PlayerSide): number {
-	const wrap = state.options.wrapPulses;
+function sparSetups(state: State, side: PlayerSide): number {
+	const wrap = state.options.wrapWaves;
 	let pairs = 0;
 	for (const cell of state.board.flat()) {
-		if (!holds(cell, side, 'gem')) continue;
+		if (!holds(cell, side, 'spar')) continue;
 		const { row, col } = cell.position;
 		for (const p of [{ row, col: col + 1 }, { row: row + 1, col }]) {
 			const q = wrap ? { row: p.row % 4, col: p.col % 4 } : p;
-			if (inBounds(q) && holds(state.board[q.row][q.col], side, 'gem')) pairs++;
+			if (inBounds(q) && holds(state.board[q.row][q.col], side, 'spar')) pairs++;
 		}
 	}
 	return pairs;
 }
 
-/** Whether `cell` holds `side`'s Rune (or Gem). */
-const holds = (cell: Cell, side: PlayerSide, tier: 'rune' | 'gem'): boolean => cell.piece?.owner === side && cell.piece.tier === tier;
+/** Whether `cell` holds `side`'s Rune (or Spar). */
+const holds = (cell: Cell, side: PlayerSide, tier: 'rune' | 'spar'): boolean => cell.piece?.owner === side && cell.piece.tier === tier;
 
 /** A one-move-deep greedy bot. `random` only breaks ties. */
 export function chooseBotAction(state: State, random: () => number = Math.random): Action {
@@ -156,7 +156,7 @@ export function chooseBotAction(state: State, random: () => number = Math.random
 	if (actions.length === 0) throw new Error('No legal actions.');
 	if (actions.length === 1) return actions[0];
 	const me = state.turn;
-	const score = (a: Action): number => (state.phase === 'draft' ? draftValue(state, me, a) : evaluate(applyAction(state, a), me));
+	const score = (a: Action): number => (state.phase === 'pick' ? pickValue(state, me, a) : evaluate(applyAction(state, a), me));
 
 	let best = actions[0];
 	let bestScore = -Infinity;
@@ -171,11 +171,11 @@ export function chooseBotAction(state: State, random: () => number = Math.random
 }
 
 /** A die is worth what it does for me now, plus part of what it would do for my opponent. */
-function draftValue(state: State, me: PlayerSide, action: Action): number {
-	if (action.type !== 'draft') return 0;
+function pickValue(state: State, me: PlayerSide, action: Action): number {
+	if (action.type !== 'pick') return 0;
 	const die = state.dice.find(d => d.id === action.dieId)!;
 	const pairs = heldDice(state, me).some(d => d.face === die.face && isElement(d.face));
-	const doubles = nukeDraft(state, me, die);
+	const doubles = nukePick(state, me, die);
 	return bestUse(state, me, die) + 0.6 * bestUse(state, opponent(me), die) + (pairs ? 1 : 0) + doubles;
 }
 
@@ -184,7 +184,7 @@ function draftValue(state: State, me: PlayerSide, action: Action): number {
  * kept from the opponent, with theirs (denial). Worth the Force past the
  * Atom it costs, and much more when it would win.
  */
-function nukeDraft(state: State, me: PlayerSide, die: Die): number {
+function nukePick(state: State, me: PlayerSide, die: Die): number {
 	const gain = (side: PlayerSide): number => {
 		const held = heldDice(state, side)[0];
 		if (!held) return 0;
@@ -199,7 +199,7 @@ function nukeDraft(state: State, me: PlayerSide, die: Die): number {
 	return gain(me) + 0.8 * gain(opponent(me));
 }
 
-/** Whether drafting `die` keeps from the opponent a Nuke worth `least` or more that they could make with a die they hold (for the simulations' counts). */
+/** Whether picking `die` keeps from the opponent a Nuke worth `least` or more that they could make with a die they hold (for the simulations' counts). */
 export function deniesNuke(state: State, picker: PlayerSide, die: Die, least = 3): boolean {
 	const them = opponent(picker);
 	const held = heldDice(state, them)[0];

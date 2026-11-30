@@ -20,7 +20,7 @@ export interface RingOptions {
     /** Heavy clamps around the ring. */
     nodes: number;
     segments: number;
-    /** Offsets this ring's ambient pulse in time. */
+    /** Offsets this ring's ambient wave in time. */
     phase: number;
 }
 
@@ -67,16 +67,16 @@ void main() {
     // Angle from the front of the ring (toward the camera, +z): 0 at the front, PI at the back.
     float a = vUv.x * 2.0 * PI - uRot - 0.5 * PI;
     float fromFront = abs(mod(a + PI, 2.0 * PI) - PI);
-    // Now and then a pulse runs from the monument (back) round to the front.
+    // Now and then a wave runs from the monument (back) round to the front.
     float cyc = mod(uTime + uPhase, 19.0);
     float head = cyc / 5.0 * PI;
-    float pulse = exp(-pow((PI - fromFront - head) / 0.4, 2.0)) * (1.0 - smoothstep(4.0, 5.5, cyc)) * uMotion;
+    float wave = exp(-pow((PI - fromFront - head) / 0.4, 2.0)) * (1.0 - smoothstep(4.0, 5.5, cyc)) * uMotion;
     // A surge runs the other way: from the board out to the back.
     float w = uSurgeAge * 2.6;
     float surgeHead = exp(-pow((fromFront - w) / 0.5, 2.0));
     float trail = step(fromFront, w) * 0.45 * exp(-(w - fromFront) * 0.5);
     float surge = uSurge * mix(0.7, surgeHead + trail, uMotion);
-    vec3 col = uGold * (uBase * (1.0 + pulse * 1.3) * dash + 0.05 * (1.0 + pulse));
+    vec3 col = uGold * (uBase * (1.0 + wave * 1.3) * dash + 0.05 * (1.0 + wave));
     col += mix(uGold, uSurgeCol, 0.8) * surge * (dash * 1.7 + 0.15);
     // Calmer where the ring sweeps close past the camera.
 #ifdef USE_FOG

@@ -18,9 +18,9 @@ export interface RuleSet {
 
 /** How often each kind of move and effect happened in a game. The names are the CSV's columns. */
 export interface PlaytestCounts {
-    /** Healthy pieces cracked (by a die or a pulse). */
-    cracks?: number;
-    /** Cracked pieces healed by a + ray. */
+    /** Healthy pieces chipped (by a die or a wave). */
+    chips?: number;
+    /** Chipped pieces healed by a + ray. */
     heals?: number;
     /** Actions passed over: a player with dice but no move. */
     passes?: number;
@@ -28,28 +28,28 @@ export interface PlaytestCounts {
     pullForce?: number;
     nukes?: number;
     shifts?: number;
-    /** Atoms Pulsed with a die. */
-    pulses?: number;
+    /** Atoms Waved with a die. */
+    waves?: number;
     /** The Force Nukes gave, in all. */
     nukeForce?: number;
-    /** Every Cast, a Rune or a Gem. */
+    /** Every Cast, a Rune or a Spar. */
     casts: number;
-    /** Gems Cast with a pair (also counted in `casts`). */
-    gemCasts: number;
-    /** Runes Evolved to Gems by a die. */
-    runeEvolvesByDie: number;
-    /** Gems Evolved to Atoms by a die. */
-    gemEvolvesByDie: number;
-    /** Gems Evolved to Atoms by a pulse. */
-    gemEvolvesByRay: number;
-    /** Gems Attacked down to Runes by a die. */
-    gemAttacksByDie: number;
+    /** Spars Cast with a pair (also counted in `casts`). */
+    sparCasts: number;
+    /** Runes Grew to Spars by a die. */
+    runeGrowsByDie: number;
+    /** Spars Grew to Atoms by a die. */
+    sparGrowsByDie: number;
+    /** Spars Grew to Atoms by a wave. */
+    sparGrowsByRay: number;
+    /** Spars Hacked down to Runes by a die. */
+    sparHacksByDie: number;
     /** Runes broken by a die. */
     runeBreaksByDie: number;
-    /** Runes broken by a pulse. */
+    /** Runes broken by a wave. */
     runeBreaksByRay: number;
-    /** Atoms Attacked down to Gems. */
-    atomAttacks: number;
+    /** Atoms Hacked down to Spars. */
+    atomHacks: number;
     warps: number;
     /** Dice spent on a Pull. */
     pulls: number;
@@ -124,12 +124,17 @@ export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.O
     const defaults = Axis.DEFAULT_OPTIONS;
     const old = renamed((options ?? {}) as Record<string, unknown>, OLD_OPTIONS);
     if (old['leadRule'] === 'rift') old['leadRule'] = 'force';
+    // Values saved before the verb pass (cracks are chips, a break is a Hack, a pulse a wave).
+    if (old['dieHack'] === 'crack') old['dieHack'] = 'chip';
+    if (old['dieHack'] === 'break') old['dieHack'] = 'hack';
+    if (old['knockForce'] === 'pulses') old['knockForce'] = 'waves';
+    if (old['knockForce'] === 'per-pulse') old['knockForce'] = 'per-wave';
     // A setup from before v3.9 (it has Pass options) with v3.8's two-dice Warp of 2 takes v3.9's one-die Warp of 3.
     if (('passForce' in old || 'passAnytime' in old) && old['warpForce'] === 2) delete old['warpForce'];
     const keys = (Object.keys(defaults) as (keyof Axis.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);
     const saved = Object.fromEntries(keys.map(k => [k, old[k]])) as Partial<Axis.Options>;
-    // Options saved as a preset (whatever its layout and draft order) stay that preset, with any rule it has gained since.
-    const rules = keys.filter(k => k !== 'layout' && k !== 'draftOrder');
+    // Options saved as a preset (whatever its layout and pick order) stay that preset, with any rule it has gained since.
+    const rules = keys.filter(k => k !== 'layout' && k !== 'pickOrder');
     const preset = Object.values(Axis.PRESETS).find(p => rules.every(k => p[k] === saved[k]));
     return Axis.normalizeOptions({ ...(preset ?? defaults), ...saved });
 }
@@ -142,25 +147,37 @@ export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
 
 const OLD_OPTIONS: Record<string, string> = {
     riftTarget: 'forceTarget',
-    strikeRift: 'attackForce',
+    strikeRift: 'hackForce',
     alignmentWin: 'atommate',
     transmuteRift: 'warpForce',
     startCrystals: 'startAtoms',
     roundCap: 'cycleCap',
+    // The verb pass (v3.14): Attack is HACK, a crack a CHIP, a pulse a WAVE, the draft a PICK, the Gem the Spar.
+    attackForce: 'hackForce',
+    dieAttack: 'dieHack',
+    pulseReach: 'waveReach',
+    wrapPulses: 'wrapWaves',
+    draftOrder: 'pickOrder',
+    gemCast: 'sparCast',
+    cracks: 'chips',
+    cracksPersist: 'chipsPersist',
+    crackedConduct: 'chippedConduct',
 };
+/** Action types from before the verb pass. */
+const RENAMED_ACTIONS: Record<string, string> = { evolve: 'grow', attack: 'hack', draft: 'pick', 'cast-gem': 'cast-spar' };
 const OLD_FIELDS: Record<string, string> = { rounds: 'cycles', crystals: 'atoms', rift: 'force' };
 const OLD_COUNTS: Record<string, string> = {
-    charges: 'runeEvolvesByDie',
-    evolvesByDie: 'gemEvolvesByDie',
-    evolvesByRay: 'gemEvolvesByRay',
-    drains: 'gemAttacksByDie',
+    charges: 'runeGrowsByDie',
+    growsByDie: 'sparGrowsByDie',
+    growsByRay: 'sparGrowsByRay',
+    drains: 'sparHacksByDie',
     breaksByDie: 'runeBreaksByDie',
     breaksBySpike: 'runeBreaksByRay',
-    cracks: 'atomAttacks',
+    chips: 'atomHacks',
     passedDice: 'pulls',
 };
 const OLD_REASONS: Record<string, Axis.WinReason> = { 'rift-break': 'forcebreak', alignment: 'atommate', crystals: 'atoms' };
-const OLD_ACTIONS: Record<string, string> = { place: 'cast-rune', build: 'cast-gem', transmute: 'warp' };
+const OLD_ACTIONS: Record<string, string> = { place: 'cast-rune', build: 'cast-spar', transmute: 'warp' };
 
 /** `source` with its old keys renamed; a key already under its new name wins. */
 function renamed(source: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
@@ -172,7 +189,7 @@ function renamed(source: Record<string, unknown>, names: Record<string, string>)
 
 /**
  * A record from an earlier build, in today's names. Its old "a die on a
- * piece" actions did not say Evolve or Attack, so the game is replayed to
+ * piece" actions did not say Grow or Hack, so the game is replayed to
  * find out; actions past a move that no longer replays are left as they were.
  */
 function upgradeRecord(saved: Record<string, unknown>): PlaytestRecord {
@@ -184,7 +201,7 @@ function upgradeRecord(saved: Record<string, unknown>): PlaytestRecord {
         let s = Axis.createGame(r['seed'] as number, options);
         for (const a of old) {
             const owner = a.target ? s.board[a.target.row]?.[a.target.col]?.piece?.owner : undefined;
-            const type = a.type === 'target' ? (owner === s.turn ? 'evolve' : 'attack') : (OLD_ACTIONS[a.type] ?? a.type);
+            const type = a.type === 'target' ? (owner === s.turn ? 'grow' : 'hack') : (OLD_ACTIONS[a.type] ?? a.type);
             const action = { ...a, type } as Axis.Action;
             s = Axis.applyAction(s, action);
             actions.push(action);
@@ -209,13 +226,24 @@ const withPullDice = (r: PlaytestRecord): PlaytestRecord => ({
     actions: r.actions.map(a => (isOldPull(a) ? ({ type: 'pull', dieIds: [(a as unknown as { dieId: number }).dieId] } as Axis.Action) : a)),
 });
 
+/** A record's actions in today's names (Grow, Hack, Pick, a Spar Cast). */
+const withNewNames = (r: PlaytestRecord): PlaytestRecord => ({
+    ...r,
+    actions: r.actions.map(a => {
+        const type = RENAMED_ACTIONS[a.type as string];
+        return type ? ({ ...a, type } as Axis.Action) : a;
+    }),
+});
+
 /** Every saved game, oldest first. Records from earlier builds are brought up to date once and saved back. */
 export function readPlaytests(): PlaytestRecord[] {
     const saved = readJson<Record<string, unknown>[]>(STORAGE.playtests, []);
     const isOld = (r: Record<string, unknown>) => 'rounds' in r || 'rift' in r || 'crystals' in r;
     const hasOldPull = (r: Record<string, unknown>) => Array.isArray(r['actions']) && (r['actions'] as unknown[]).some(isOldPull);
-    if (!saved.some(r => isOld(r) || hasOldPull(r))) return saved as unknown as PlaytestRecord[];
-    const records = saved.map(r => withPullDice(isOld(r) ? upgradeRecord(r) : (r as unknown as PlaytestRecord)));
+    const hasOldNames = (r: Record<string, unknown>) =>
+        Array.isArray(r['actions']) && (r['actions'] as { type?: string }[]).some(a => !!a && typeof a.type === 'string' && a.type in RENAMED_ACTIONS);
+    if (!saved.some(r => isOld(r) || hasOldPull(r) || hasOldNames(r))) return saved as unknown as PlaytestRecord[];
+    const records = saved.map(r => withNewNames(withPullDice(isOld(r) ? upgradeRecord(r) : (r as unknown as PlaytestRecord))));
     writeJson(STORAGE.playtests, records);
     return records;
 }
@@ -224,42 +252,42 @@ export function readPlaytests(): PlaytestRecord[] {
 export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
     const c: PlaytestCounts = {
         casts: 0,
-        gemCasts: 0,
-        runeEvolvesByDie: 0,
-        gemEvolvesByDie: 0,
-        gemEvolvesByRay: 0,
-        gemAttacksByDie: 0,
+        sparCasts: 0,
+        runeGrowsByDie: 0,
+        sparGrowsByDie: 0,
+        sparGrowsByRay: 0,
+        sparHacksByDie: 0,
         runeBreaksByDie: 0,
         runeBreaksByRay: 0,
-        atomAttacks: 0,
+        atomHacks: 0,
         warps: 0,
         pulls: 0,
-        cracks: 0,
+        chips: 0,
         heals: 0,
         passes: 0,
         pullForce: 0,
         nukes: 0,
         nukeForce: 0,
         shifts: 0,
-        pulses: 0,
+        waves: 0,
     };
     for (const e of events) {
         switch (e.type) {
             case 'Piece Cast':
                 c.casts++;
-                if (e.payload.tier === 'gem') c.gemCasts++;
+                if (e.payload.tier === 'spar') c.sparCasts++;
                 break;
-            case 'Piece Evolved': {
+            case 'Piece Grown': {
                 const { to, cause } = e.payload;
-                if (to === 'atom') c[cause === 'direct' ? 'gemEvolvesByDie' : 'gemEvolvesByRay']++;
-                else if (cause === 'direct') c.runeEvolvesByDie++;
+                if (to === 'atom') c[cause === 'direct' ? 'sparGrowsByDie' : 'sparGrowsByRay']++;
+                else if (cause === 'direct') c.runeGrowsByDie++;
                 break;
             }
-            case 'Piece Attacked': {
+            case 'Piece Hacked': {
                 const { from, cause } = e.payload;
-                if (from === 'atom') c.atomAttacks++;
+                if (from === 'atom') c.atomHacks++;
                 else if (from === 'rune') c[cause === 'direct' ? 'runeBreaksByDie' : 'runeBreaksByRay']++;
-                else if (cause === 'direct') c.gemAttacksByDie++;
+                else if (cause === 'direct') c.sparHacksByDie++;
                 break;
             }
             case 'Atom Warped':
@@ -269,8 +297,8 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
                 c.pulls += e.payload.dieIds.length;
                 c.pullForce! += e.payload.force;
                 break;
-            case 'Piece Cracked':
-                c.cracks!++;
+            case 'Piece Chipped':
+                c.chips!++;
                 break;
             case 'Piece Healed':
                 c.heals!++;

@@ -4,7 +4,7 @@ import { Move, MOVE_UI, MoveKind, moveResult } from './moves';
 
 /**
  * What the primary action button says and does, from the game's live
- * interaction state: the staged move or draft pick (ready to commit), what
+ * interaction state: the staged move or pick pick (ready to commit), what
  * the player is in the middle of choosing (not ready), or whose turn it is.
  * Consequences come from the engine's own preview of the staged move (the
  * Force it moves, a win), never from fixed text. No presentation here: the
@@ -13,15 +13,15 @@ import { Move, MOVE_UI, MoveKind, moveResult } from './moves';
 export interface PrimaryAction {
     /** `ready`: pressing commits `action`. `idle`: nothing to commit yet. `waiting`: not this player's moment. */
     mode: 'ready' | 'idle' | 'waiting';
-    /** Its color family: a move's, the draft's, a win's, a side's, or plain. */
-    tone: MoveKind | 'draft' | 'victory' | 'idle' | PlayerSide;
+    /** Its color family: a move's, the pick's, a win's, a side's, or plain. */
+    tone: MoveKind | 'pick' | 'victory' | 'idle' | PlayerSide;
     /** A Material Symbol, or a die face (drawn as the HUD draws faces). */
     icon: { symbol: string } | { face: Axis.Face };
     /** The action as one big word or two ("CAST RUNE"). */
     verb: string;
     /** Its most important consequence ("B3 · Air", "C2 · +1 Force"). */
     detail: string;
-    /** The element a Cast or a draft is made in: the button takes its color. */
+    /** The element a Cast or a pick is made in: the button takes its color. */
     element: Axis.Face | null;
     /** The staged move wins the game. */
     win: boolean;
@@ -55,13 +55,13 @@ export function primaryActionOf(game: GameController): PrimaryAction | null {
         return make({ mode: 'waiting', tone: side, icon: { symbol: 'hourglass_top' }, verb: 'Resolving', detail: 'The move plays out…', element: null, win: false, action: null });
     }
 
-    if (s.phase === 'draft') {
-        const pick = game.stagedDraft();
+    if (s.phase === 'pick') {
+        const pick = game.stagedPick();
         const die = pick && s.dice.find(d => d.id === pick.dieId);
         if (pick && die) {
-            return make({ mode: 'ready', tone: 'draft', icon: { face: die.face }, verb: 'Draft die', detail: Axis.faceName(die.face), element: die.face, win: false, action: pick });
+            return make({ mode: 'ready', tone: 'pick', icon: { face: die.face }, verb: 'Pick die', detail: Axis.faceName(die.face), element: die.face, win: false, action: pick });
         }
-        return make({ mode: 'idle', tone: 'idle', icon: { symbol: 'casino' }, verb: 'Draft a die', detail: 'Pick one from the pool', element: null, win: false, action: null });
+        return make({ mode: 'idle', tone: 'idle', icon: { symbol: 'casino' }, verb: 'Pick a die', detail: 'Pick one from the pool', element: null, win: false, action: null });
     }
 
     const staged = game.stagedMove();
@@ -91,23 +91,23 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
     let element: Axis.Face | null = null;
     switch (move.kind) {
         case 'rune':
-        case 'gem': {
-            element = move.kind === 'gem' && faces.length === 2 ? pairFace(faces) : faces[0];
+        case 'spar': {
+            element = move.kind === 'spar' && faces.length === 2 ? pairFace(faces) : faces[0];
             detail = join(at, Axis.faceName(element), force);
             break;
         }
-        case 'evolve':
+        case 'grow':
             detail = join(at, result, force);
             break;
-        case 'attack':
-            // A die on a healthy piece only cracks it: `moveResult` says so.
+        case 'hack':
+            // A die on a healthy piece only chips it: `moveResult` says so.
             detail = join(at, force || result);
             break;
         case 'warp': {
             // Where it lands, then what its wave lifts and hits, from the engine's preview.
             const events = after?.lastEvents ?? [];
-            const lifts = events.filter(e => e.type === 'Piece Evolved' || e.type === 'Piece Healed').length;
-            const hits = events.filter(e => e.type === 'Piece Attacked' || e.type === 'Piece Cracked').length;
+            const lifts = events.filter(e => e.type === 'Piece Grown' || e.type === 'Piece Healed').length;
+            const hits = events.filter(e => e.type === 'Piece Hacked' || e.type === 'Piece Chipped').length;
             detail = join(`${at} → ${move.to ? Axis.coordName(move.to) : ''}`, lifts ? `${lifts} up` : '', hits ? `${hits} ${hits === 1 ? 'hit' : 'hits'}` : '', force);
             break;
         }
@@ -115,7 +115,7 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
             // What it drains and what its blast hits, from the engine's preview.
             const events = after?.lastEvents ?? [];
             const drained = events.filter(e => e.type === 'Energy Drained').length;
-            const hits = events.filter(e => e.type === 'Piece Attacked' || e.type === 'Piece Cracked').length;
+            const hits = events.filter(e => e.type === 'Piece Hacked' || e.type === 'Piece Chipped').length;
             detail = join(at, drained ? `drains ${drained}` : '', hits ? `${hits} ${hits === 1 ? 'hit' : 'hits'}` : '');
             break;
         }

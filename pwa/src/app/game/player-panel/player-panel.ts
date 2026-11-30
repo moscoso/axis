@@ -40,9 +40,9 @@ import { GameController } from '../game.controller';
                             @if (s.options.tiers === 4) {
                                 <div title="Cores: tier 3"><dt>Cores</dt><dd>{{ c[side()].core }}</dd></div>
                             }
-                            <div title="Spars: tier 2"><dt>Spars</dt><dd>{{ c[side()].gem }}</dd></div>
+                            <div title="Spars: tier 2"><dt>Spars</dt><dd>{{ c[side()].spar }}</dd></div>
                             <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].rune }}</dd></div>
-                            <div title="Runes broken: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
+                            <div title="Runes voided: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
                         </dl>
                     }
                     @if (showDice() && game.diceOf(side()).length) {

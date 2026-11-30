@@ -86,12 +86,12 @@ function decide<N extends MoveCommandName>(name: N, { game, player, ...move }: M
 	return okEvents(applyAction(game, action).lastEvents);
 }
 
-/** Drafts a die from the pool. */
-export class Draft implements GameCommand<MoveCommandParams<'Draft'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Draft'>) {}
+/** Picks a die from the pool. */
+export class Pick implements GameCommand<MoveCommandParams<'Pick'>> {
+	constructor(public name: string, public params: MoveCommandParams<'Pick'>) {}
 
 	execute(): GameCommandResult {
-		return decide('Draft', this.params);
+		return decide('Pick', this.params);
 	}
 }
 
@@ -104,30 +104,30 @@ export class CastRune implements GameCommand<MoveCommandParams<'CastRune'>> {
 	}
 }
 
-/** Casts a Gem with a pair of dice on an empty square (with the Gem Cast option). */
-export class CastGem implements GameCommand<MoveCommandParams<'CastGem'>> {
-	constructor(public name: string, public params: MoveCommandParams<'CastGem'>) {}
+/** Casts a Spar with a pair of dice on an empty square (with the Spar Cast option). */
+export class CastSpar implements GameCommand<MoveCommandParams<'CastSpar'>> {
+	constructor(public name: string, public params: MoveCommandParams<'CastSpar'>) {}
 
 	execute(): GameCommandResult {
-		return decide('CastGem', this.params);
+		return decide('CastSpar', this.params);
 	}
 }
 
-/** Evolves your healthy Rune or Gem a tier with one die; it pulses. */
-export class Evolve implements GameCommand<MoveCommandParams<'Evolve'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Evolve'>) {}
+/** Grows your healthy Rune or Spar a tier with one die; it waves. */
+export class Grow implements GameCommand<MoveCommandParams<'Grow'>> {
+	constructor(public name: string, public params: MoveCommandParams<'Grow'>) {}
 
 	execute(): GameCommandResult {
-		return decide('Evolve', this.params);
+		return decide('Grow', this.params);
 	}
 }
 
 /** Hits an enemy piece with one die. */
-export class Attack implements GameCommand<MoveCommandParams<'Attack'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Attack'>) {}
+export class Hack implements GameCommand<MoveCommandParams<'Hack'>> {
+	constructor(public name: string, public params: MoveCommandParams<'Hack'>) {}
 
 	execute(): GameCommandResult {
-		return decide('Attack', this.params);
+		return decide('Hack', this.params);
 	}
 }
 
@@ -161,7 +161,7 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Draft, CastRune, CastGem, Evolve, Attack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Pick, CastRune, CastSpar, Grow, Hack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };

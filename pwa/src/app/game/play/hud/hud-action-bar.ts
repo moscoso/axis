@@ -9,10 +9,10 @@ import { faceColor, ICON } from './hud-text';
 
 /**
  * The one thing to do next, in the acting side's color: who acts, the prompt
- * (or what the scene is animating), then the moves open now. In the draft,
+ * (or what the scene is animating), then the moves open now. In the pick,
  * a chip per die in the pool: pointing at one shows its squares on the board,
  * and a tap stages it as the pick. In the act phase, a chip per move by name
- * (Evolve, Attack, Rune, Gem, Warp) that narrows the board to its targets;
+ * (Grow, Hack, Rune, Spar, Warp) that narrows the board to its targets;
  * pointing at one previews its first target, as pointing at a square does.
  * Then the Pull button; pointing at it previews its Force move. Moves are
  * committed with the primary action button, on the right on wide screens;
@@ -36,15 +36,15 @@ import { faceColor, ICON } from './hud-text';
             </div>
             @if (hasControls()) {
                 <div class="controls">
-                    @if (draftChips().length && !(narrow() && context()?.mode === 'confirm')) {
-                        <div class="moves" role="group" aria-label="Dice to draft">
-                            @for (d of draftChips(); track d.id) {
+                    @if (pickChips().length && !(narrow() && context()?.mode === 'confirm')) {
+                        <div class="moves" role="group" aria-label="Dice to pick">
+                            @for (d of pickChips(); track d.id) {
                                 <button
                                     type="button"
                                     class="btn chip"
                                     [style.--el]="faceColor(d.face)"
-                                    [attr.aria-pressed]="game.stagedDraft()?.dieId === d.id"
-                                    [attr.aria-label]="'Draft the ' + faceName(d.face) + ' die'"
+                                    [attr.aria-pressed]="game.stagedPick()?.dieId === d.id"
+                                    [attr.aria-label]="'Pick the ' + faceName(d.face) + ' die'"
                                     (click)="game.onPoolDie(d)"
                                     (mouseenter)="game.peekDie.set(d.id)"
                                     (focus)="game.peekDie.set(d.id)"
@@ -127,7 +127,7 @@ export class HudActionBar {
     /** While the scene animates, say what is happening; otherwise what to do next. */
     readonly prompt = computed(() => (this.game.busy() && this.narration() ? this.narration() : this.game.prompt()));
 
-    readonly draftChips = computed(() => (this.game.state()?.phase === 'draft' && this.game.canAct() ? this.game.pool() : []));
+    readonly pickChips = computed(() => (this.game.state()?.phase === 'pick' && this.game.canAct() ? this.game.pool() : []));
 
     /** The side whose decision it is, which colors the bar. Null while animating or once the game ends. */
     readonly barSide = computed<PlayerSide | null>(() => {
@@ -174,7 +174,7 @@ export class HudActionBar {
 
     /**
      * The context button: Confirm the staged move (in its action's color) or
-     * draft pick (in its die's color), or a Pull (in the Force's gold).
+     * pick pick (in its die's color), or a Pull (in the Force's gold).
      */
     readonly context = computed(() => {
         const c = this.game.contextAction();
@@ -200,5 +200,5 @@ export class HudActionBar {
         else if (!on && this.game.hoveredMove()?.type === 'pull') this.game.hoveredMove.set(null);
     }
 
-    readonly hasControls = computed(() => this.draftChips().length > 0 || this.menu().length > 0 || !!this.context());
+    readonly hasControls = computed(() => this.pickChips().length > 0 || this.menu().length > 0 || !!this.context());
 }

@@ -118,7 +118,7 @@ export class PlayPage {
 
     /**
      * Esc steps back (the staged move, then the move named, then the dice);
-     * Enter confirms the staged move or draft pick when no button has the
+     * Enter confirms the staged move or pick pick when no button has the
      * focus (a focused button takes Enter itself); \` opens the debug panel
      * unless you are typing.
      */
@@ -128,7 +128,7 @@ export class PlayPage {
         const typing = field || (e.target instanceof HTMLElement && e.target.closest('button'));
         if (e.key === '`' && !field) this.debugOpen.update(open => !open);
         else if (e.key === 'Escape') this.game.back();
-        else if (e.key === 'Enter' && !typing && (this.game.stagedMove() || this.game.stagedDraft())) {
+        else if (e.key === 'Enter' && !typing && (this.game.stagedMove() || this.game.stagedPick())) {
             e.preventDefault();
             this.game.confirm();
         }

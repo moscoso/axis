@@ -21,26 +21,26 @@ import { Action, Ending, Die, Face, FACES, isElement, normalizeOptions, Options,
 
 export { cellAt, coordName, faceName, heldDice, opponent, forceSign, sideName } from './core';
 
-/** Any action except drafting: what a player does with the dice they hold. */
-export type Play = Exclude<Action, { type: 'draft' }>;
+/** Any action except picking: what a player does with the dice they hold. */
+export type Play = Exclude<Action, { type: 'pick' }>;
 
 const DICE_PER_CYCLE = 4;
 
-export function draftOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
+export function pickOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
-	return state.options.draftOrder === 'snake' ? [lead, other, other, lead] : [lead, other, lead, other];
+	return state.options.pickOrder === 'snake' ? [lead, other, other, lead] : [lead, other, lead, other];
 }
 
 /**
- * The order of play for acting. After an alternate draft it is the draft
- * reversed, so the lead picks first but acts second. After a snake draft
+ * The order of play for acting. After an alternate pick it is the pick
+ * reversed, so the lead picks first but acts second. After a snake pick
  * (lead, other, other, lead) whoever picked first also acts first, alternating.
  */
 export function actOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
-	return state.options.draftOrder === 'snake' ? [lead, other, lead, other] : [other, lead, other, lead];
+	return state.options.pickOrder === 'snake' ? [lead, other, lead, other] : [other, lead, other, lead];
 }
 
 /** Deals a new game. `players` names who plays each side when the game is hosted at a table. */
@@ -67,8 +67,8 @@ export function createGame(seed: number, options: Partial<Options> = {}, players
 
 /** Every action available to `state.turn` right now. */
 export function legalActions(state: State): Action[] {
-	if (state.phase === 'draft') {
-		return state.dice.filter(d => d.owner === null).map(d => ({ type: 'draft', dieId: d.id }));
+	if (state.phase === 'pick') {
+		return state.dice.filter(d => d.owner === null).map(d => ({ type: 'pick', dieId: d.id }));
 	}
 	if (state.phase !== 'act') return [];
 	return playsFor(state, state.turn, heldDice(state, state.turn));
@@ -102,8 +102,8 @@ export function whyNoPull(state: State, player: PlayerSide, face: Face): string 
 export function validateAction(state: State, action: Action): string | null {
 	if (state.phase === 'game-over') return 'The game is over.';
 	if (state.phase === 'setup') return 'The game has not started.';
-	if (action.type === 'draft') {
-		if (state.phase !== 'draft') return 'It is not the draft.';
+	if (action.type === 'pick') {
+		if (state.phase !== 'pick') return 'It is not the pick.';
 		const die = state.dice.find(d => d.id === action.dieId);
 		return die && die.owner === null ? null : 'That die is not in the pool.';
 	}
@@ -135,8 +135,8 @@ export function applyAction(state: State, action: Action): State {
 	if (error) throw new Error(error);
 	const s = cloneState(state);
 	const player = s.turn;
-	if (action.type === 'draft') {
-		draft(s, player, action.dieId);
+	if (action.type === 'pick') {
+		pick(s, player, action.dieId);
 	} else {
 		resolvePlay(s, player, action);
 		if (!checkForcebreak(s, player) && !checkAtommate(s, player)) advanceAct(s, s.step + 1);
@@ -147,7 +147,7 @@ export function applyAction(state: State, action: Action): State {
 
 /**
  * The state after `player` uses `die` for `action` right now, ignoring turn
- * order and cycle flow. For bots weighing a die before drafting it.
+ * order and cycle flow. For bots weighing a die before picking it.
  */
 export function simulatePlay(state: State, player: PlayerSide, die: Die, action: Play): State {
 	const s = cloneState(state);
@@ -164,28 +164,28 @@ function startCycle(s: State, cycle: number, lead: PlayerSide): void {
 	const faces = draws(s.rngSeed, s.rngCursor, DICE_PER_CYCLE).map(x => FACES[Math.floor(x * FACES.length)]);
 	emit(s, 'Cycle Started', { cycle, lead });
 	emit(s, 'Dice Rolled', { cycle, faces, rngCursor: s.rngCursor + DICE_PER_CYCLE });
-	draftFrom(s, 0);
+	pickFrom(s, 0);
 }
 
-function draft(s: State, player: PlayerSide, dieId: number): void {
-	emit(s, 'Die Drafted', { player, dieId, face: dieById(s, dieId).face, forced: false });
-	draftFrom(s, s.step + 1);
+function pick(s: State, player: PlayerSide, dieId: number): void {
+	emit(s, 'Die Picked', { player, dieId, face: dieById(s, dieId).face, forced: false });
+	pickFrom(s, s.step + 1);
 }
 
 /**
- * Hands the draft to whoever picks at `step`, unless there is no choice left:
+ * Hands the pick to whoever picks at `step`, unless there is no choice left:
  * when every die in the pool shows the same face (four of a kind at the roll,
- * three alike after a pick, the last die), they are handed out in draft order,
+ * three alike after a pick, the last die), they are handed out in pick order,
  * each a forced pick, and the acting starts.
  */
-function draftFrom(s: State, step: number): void {
-	const order = draftOrder(s);
+function pickFrom(s: State, step: number): void {
+	const order = pickOrder(s);
 	const pool = s.dice.filter(d => d.owner === null);
 	if (pool.some(d => d.face !== pool[0].face)) {
-		emit(s, 'Turn Started', { player: order[step], phase: 'draft', step });
+		emit(s, 'Turn Started', { player: order[step], phase: 'pick', step });
 		return;
 	}
-	for (const die of pool) emit(s, 'Die Drafted', { player: order[step++], dieId: die.id, face: die.face, forced: true });
+	for (const die of pool) emit(s, 'Die Picked', { player: order[step++], dieId: die.id, face: die.face, forced: true });
 	advanceAct(s, 0);
 }
 

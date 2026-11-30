@@ -363,9 +363,9 @@ export const RUNE_GLOW: Record<PlayerSide, string> = { light: '#cdd5e3', dark: '
  * violet crescent in a lit violet frame; Exhausted a new moon (an empty dark
  * disc) in a dull grey frame.
  */
-export function runeFaceMaps(side: PlayerSide, tier: 'rune' | 'gem'): SurfaceMaps {
+export function runeFaceMaps(side: PlayerSide, tier: 'rune' | 'spar'): SurfaceMaps {
     const S = 384;
-    const active = tier === 'gem';
+    const active = tier === 'spar';
     if (side === 'light') {
         const sheet = new Sheet(S, S, {
             albedo: radial(
@@ -597,8 +597,8 @@ export function poolTexture(): THREE.Texture {
 
 /**
  * A glowing ring broken into eight arcs, with a fainter hairline inside it
- * (white, on transparent): the charge around a Gem. The gaps fall on the
- * texture's axes and diagonals, the eight ways a Gem's pulse runs. The arcs
+ * (white, on transparent): the charge around a Spar. The gaps fall on the
+ * texture's axes and diagonals, the eight ways a Spar's wave runs. The arcs
  * sit at 0.43 of the texture's width from its centre.
  */
 export function haloTexture(): THREE.Texture {

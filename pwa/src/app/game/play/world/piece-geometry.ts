@@ -232,10 +232,10 @@ export function darkRuneGeometry(yaw = 0): THREE.BufferGeometry {
  * The Spar's cut: an octahedron, a four-sided crystal pointed at both ends.
  * The radius of its girdle and the heights of its points.
  */
-export const GEM_SHARD = { sides: 4, radius: 0.2, top: 0.3, bottom: 0.34 };
+export const SPAR_SHARD = { sides: 4, radius: 0.2, top: 0.3, bottom: 0.34 };
 
 /**
- * The Gem: a double-pointed crystal centred on its girdle, a pyramid of
+ * The Spar: a double-pointed crystal centred on its girdle, a pyramid of
  * `sides` faces up to one point and a longer one down to the other.
  * Non-indexed and flat-shaded, so every face catches the light on its own;
  * `aFacet` gives each face a fixed shade, alternating light and dark round
@@ -243,7 +243,7 @@ export const GEM_SHARD = { sides: 4, radius: 0.2, top: 0.3, bottom: 0.34 };
  * draws both points in to a squat nugget, so a mesh can grow the crystal out
  * of it with `morphTargetInfluences[0]` 1 → 0.
  */
-export function gemShardGeometry(cut = GEM_SHARD): THREE.BufferGeometry {
+export function sparShardGeometry(cut = SPAR_SHARD): THREE.BufferGeometry {
     const { sides: n, radius, top, bottom } = cut;
     const faces = (length: number, girth: number): [V3, V3, V3][] => {
         const girdle: V3[] = Array.from({ length: n }, (_, i) => {

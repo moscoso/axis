@@ -21,11 +21,11 @@ interface MoveSpec {
  * needs nothing but the engine's types.
  */
 export const MOVES = {
-	Draft: { action: 'draft', fields: ['dieId'] },
+	Pick: { action: 'pick', fields: ['dieId'] },
 	CastRune: { action: 'cast-rune', fields: ['dieId', 'target'] },
-	CastGem: { action: 'cast-gem', fields: ['dieIds', 'target'], dice: [2, 2] },
-	Evolve: { action: 'evolve', fields: ['dieId', 'target'] },
-	Attack: { action: 'attack', fields: ['dieId', 'target'] },
+	CastSpar: { action: 'cast-spar', fields: ['dieIds', 'target'], dice: [2, 2] },
+	Grow: { action: 'grow', fields: ['dieId', 'target'] },
+	Hack: { action: 'hack', fields: ['dieId', 'target'] },
 	Warp: { action: 'warp', fields: ['dieId', 'target', 'to'] },
 	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [2, 2] },
 	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 2] },

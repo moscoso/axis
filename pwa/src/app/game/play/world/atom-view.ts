@@ -8,7 +8,7 @@ import type { RuneKit } from './rune-view';
 import { Animator, ease } from './tween';
 
 /**
- * The Atoms: owned pieces that stay on the board until Attacked or Warped.
+ * The Atoms: owned pieces that stay on the board until Hacked or Warped.
  *
  * Each is an atom floating over a metal ring set into its tile: a glowing
  * nucleus (a cluster of particles) inside three elliptical orbits, their
@@ -22,7 +22,7 @@ import { Animator, ease } from './tween';
  * contact shadow, pool of light, and an invisible sphere for picking),
  * rebuilt each frame from at most 16 slots with no allocations. Per-instance
  * attributes drive each atom's light (`aGlow` on the nucleus, `aOrbit` on the
- * orbits: light, electron position, break-up and a seed), so a pulse passing
+ * orbits: light, electron position, break-up and a seed), so a wave passing
  * through one can light it up on its own.
  */
 
@@ -63,7 +63,7 @@ const NUCLEUS_LIGHT: Record<PlayerSide, number> = { light: 1.25, dark: 1.4 };
 const ORBIT_LIGHT: Record<PlayerSide, number> = { light: 0.8, dark: 1.0 };
 const ELECTRON_LIGHT: Record<PlayerSide, number> = { light: 2.0, dark: 2.4 };
 const ELECTRON_COLOR: Record<PlayerSide, string> = { light: '#e2e7f0', dark: '#b9a2ff' };
-/** Above this, light (flares, pulses) rises at under half the rate in the atom's own parts. */
+/** Above this, light (flares, waves) rises at under half the rate in the atom's own parts. */
 const KNEE = 1.6;
 
 /** Each orbit's turn in the atom's frame: leaned about its long axis, then a third of a turn round from the last. */
@@ -97,7 +97,7 @@ interface Slot {
     /** Transient light, decaying in `tick`. */
     flare: number;
     /** Light driven by a running tween. */
-    pulse: number;
+    wave: number;
     /** A tremble, 0…1, driven by a tween. */
     shake: number;
     /** True while a tween owns `grow`, `burst` and `lift`; snaps leave it alone. */
@@ -306,7 +306,7 @@ export class AtomView {
     /** Your Atoms a Warp could take (they breathe), and the one it would take (it flickers). */
     private highlight: ReadonlySet<number> = new Set();
     private consumed: number | null = null;
-    /** Atoms a previewed pulse would pass through (they glow steadily). */
+    /** Atoms a previewed wave would pass through (they glow steadily). */
     private conduct: ReadonlySet<number> = new Set();
     /** Counts `appear` calls, so a cancelled intro leaves a newer one alone. */
     private intro = 0;
@@ -408,7 +408,7 @@ export class AtomView {
     }
 
     /**
-     * Gives the atoms (and, through the shared kit, the Gems) their own
+     * Gives the atoms (and, through the shared kit, the Spars) their own
      * reflections of `environment` (the scene's is dimmed for everything
      * else), which is most of what makes them shine.
      */
@@ -460,7 +460,7 @@ export class AtomView {
             orbit: (key * 0.618) % 1,
             whirl: 0,
             flare: 0,
-            pulse: 0,
+            wave: 0,
             shake: 0,
             animating: false,
             anim: 0,
@@ -535,7 +535,7 @@ export class AtomView {
         return this.list.filter(s => s.owner === side).map(s => s.key);
     }
 
-    /** A burst of the Atom's own light (a pulse passing through it, a hit, the win). */
+    /** A burst of the Atom's own light (a wave passing through it, a hit, the win). */
     energize(key: number, amount = 1.6): void {
         const slot = this.slots.get(key);
         if (!slot) return;
@@ -559,7 +559,7 @@ export class AtomView {
         this.consumed = consumed;
     }
 
-    /** Atoms the hovered move's pulse would pass through. */
+    /** Atoms the hovered move's wave would pass through. */
     setConduct(keys: ReadonlySet<number>): void {
         this.conduct = keys;
     }
@@ -629,7 +629,7 @@ export class AtomView {
         const gathered = await animator.tween(
             0.42,
             (_k, t) => {
-                slot.pulse = 3 * t * t;
+                slot.wave = 3 * t * t;
                 slot.shake = reducedMotion ? 0 : t;
                 slot.lift = reducedMotion ? 0 : 0.06 * t;
                 slot.whirl = reducedMotion ? 0 : 14 * t * t;
@@ -647,7 +647,7 @@ export class AtomView {
             (k, t) => {
                 slot.burst = k;
                 slot.lift = reducedMotion ? 0 : 0.06 + 0.25 * k;
-                slot.pulse = 3 * (1 - t);
+                slot.wave = 3 * (1 - t);
             },
             ease.outCubic
         );
@@ -663,7 +663,7 @@ export class AtomView {
         slot.burst = 0;
         slot.lift = 0;
         slot.shake = 0;
-        slot.pulse = 0;
+        slot.wave = 0;
     }
 
     // ─── Frame ──────────────────────────────────────────────────────────────
@@ -681,7 +681,7 @@ export class AtomView {
 
             // Light: a slow breath at rest, plus whatever is happening to it.
             const breathe = reducedMotion ? 1 : 1 + 0.1 * Math.sin(t * 1.3 + slot.phase);
-            let glow = breathe + slot.flare + slot.pulse;
+            let glow = breathe + slot.flare + slot.wave;
             if (this.conduct.has(slot.key)) glow += 0.55 + (reducedMotion ? 0 : 0.15 * Math.sin(t * 5 + slot.phase));
             if (this.highlight.has(slot.key)) glow += 0.5 + (reducedMotion ? 0.3 : 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2)));
             if (this.consumed === slot.key) glow += reducedMotion ? 1.2 : 1 + 0.8 * Math.abs(Math.sin(t * 9));

@@ -262,7 +262,7 @@ export interface JellySpec {
 }
 
 /**
- * Jellyfish: glowing bells that pulse, trailing tentacles that sway. All of
+ * Jellyfish: glowing bells that wave, trailing tentacles that sway. All of
  * them in two draw calls; each moves on its own phase.
  */
 export class Jellies {
@@ -328,11 +328,11 @@ export class Jellies {
             ${WATER_GLSL}
             attribute vec4 aJellyA;
             attribute vec4 aJellyB;
-            vec3 jellyCentre(out float pulse) {
+            vec3 jellyCentre(out float wave) {
                 float t = uTime + aJellyB.x;
-                pulse = pow(0.5 + 0.5 * sin(t * 2.1), 2.0);
+                wave = pow(0.5 + 0.5 * sin(t * 2.1), 2.0);
                 vec3 drift = vec3(sin(t * 0.13), sin(t * 0.21 + 1.3), cos(t * 0.11)) * aJellyB.yzw;
-                // Each pulse lifts it a little.
+                // Each wave lifts it a little.
                 drift.y += sin(t * 2.1 - 1.2) * 0.06 * aJellyA.w;
                 return aJellyA.xyz + drift;
             }
@@ -348,12 +348,12 @@ export class Jellies {
                     varying vec3 vColor;
                     varying float vY;
                     void main() {
-                        float pulse;
-                        vec3 c = jellyCentre(pulse);
+                        float wave;
+                        vec3 c = jellyCentre(wave);
                         vec3 p = position;
                         float rim = 1.0 - p.y;
-                        p.xz *= 1.0 - 0.2 * pulse * rim;
-                        p.y *= 0.8 + 0.15 * pulse;
+                        p.xz *= 1.0 - 0.2 * wave * rim;
+                        p.y *= 0.8 + 0.15 * wave;
                         vec3 w = c + p * aJellyA.w;
                         vWorld = w;
                         vNormal = normal;
@@ -396,11 +396,11 @@ export class Jellies {
                     varying vec3 vColor;
                     varying float vFade;
                     void main() {
-                        float pulse;
-                        vec3 c = jellyCentre(pulse);
+                        float wave;
+                        vec3 c = jellyCentre(wave);
                         float t = aStrand.x;
                         vec3 p = position;
-                        p.xz *= 1.0 - 0.2 * pulse;
+                        p.xz *= 1.0 - 0.2 * wave;
                         float tt = uTime + aJellyB.x;
                         p.y -= t * aStrand.y;
                         p.x += sin(tt * 1.3 - t * 4.0 + aStrand.z * 3.0) * 0.3 * t;

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 /**
  * The button for the one action a dialog is there for (starting a game): a
- * dark stone cut like the game's Gem, long and pointed at both ends, in a gold
+ * dark stone cut like the game's Spar, long and pointed at both ends, in a gold
  * hairline with a lit line inside it. A light runs along that line. Pointing
  * at the button lengthens and sharpens the stone and lights it from below;
  * pressing it pulls the stone in and flashes it. It is a plain `<button>` in

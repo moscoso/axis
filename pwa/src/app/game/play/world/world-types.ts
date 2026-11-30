@@ -55,17 +55,17 @@ export interface Preview {
     ghost: { position: Position; owner: PlayerSide; tier: StoneTier } | null;
     effects: Axis.CellEffect[];
     force: number | null;
-    /** The pulse the move would fire, ray by ray. */
-    pulse?: PulseShape | null;
+    /** The wave the move would fire, ray by ray. */
+    wave?: WaveShape | null;
     /** The Atom a Warp or a Nuke would sacrifice. */
     consumed?: Position | null;
 }
 
-/** A pulse: who fired it, from where, and each ray's path and end. */
-export interface PulseShape {
+/** A wave: who fired it, from where, and each ray's path and end. */
+export interface WaveShape {
     player: PlayerSide;
     position: Position;
-    rays: Axis.PulseRay[];
+    rays: Axis.WaveRay[];
 }
 
 export interface Interaction {
@@ -82,10 +82,10 @@ export interface Interaction {
     /** Chips over squares before anything is pointed at: each Atom a Nuke could take, with its Force ("☢ +4"). */
     labels?: { position: Position; mark: Mark; text: string }[];
     /**
-     * In the draft, the pool die in focus and the side drafting it. Its rack
+     * In the pick, the pool die in focus and the side picking it. Its rack
      * is the bright guide; the squares it could play are only a faint hint.
      */
-    draft?: { side: PlayerSide; dieId: number } | null;
+    pick?: { side: PlayerSide; dieId: number } | null;
     /** While a die that can Pull is dragged: the side pulling. The Force track is a drop target. */
     pullDrop?: PlayerSide | null;
 }

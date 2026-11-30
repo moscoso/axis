@@ -38,15 +38,15 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			case 'Dice Rolled':
 				if (out.length) out[out.length - 1].text += ` Rolled ${e.payload.faces.map(faceName).join(', ')}.`;
 				break;
-			case 'Die Drafted': {
+			case 'Die Picked': {
 				const { player, face, forced } = e.payload;
-				line(player, forced ? `${sideName(player)} takes ${faceName(face)}: no choice left.` : `${sideName(player)} drafts ${faceName(face)}.`);
+				line(player, forced ? `${sideName(player)} takes ${faceName(face)}: no choice left.` : `${sideName(player)} picks ${faceName(face)}.`);
 				break;
 			}
 			case 'Piece Cast': {
 				const { player, position, element, wild, tier, pairDieId } = e.payload;
 				const dice = pairDieId === undefined ? (wild ? 'Wild' : faceName(element)) : wild ? 'two Wilds' : `${/^[aeiou]/i.test(element) ? 'an' : 'a'} ${faceName(element)} pair`;
-				line(player, `${sideName(player)} casts a ${tier === 'gem' ? 'Gem' : 'Rune'} on ${coordName(position)} with ${dice}.`, true);
+				line(player, `${sideName(player)} casts a ${tier === 'spar' ? 'Spar' : 'Rune'} on ${coordName(position)} with ${dice}.`, true);
 				break;
 			}
 			case 'Die Used': {
@@ -78,18 +78,18 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			case 'Turn Passed':
 				line(e.payload.player, `${sideName(e.payload.player)} has no move and passes.`);
 				break;
-			case 'Piece Attacked':
-				effect(`${e.payload.to ? 'Devolved' : 'Broke'} ${coordName(e.payload.position)}`);
+			case 'Piece Hacked':
+				effect(`${e.payload.to ? 'Hacked' : 'Voided'} ${coordName(e.payload.position)}`);
 				break;
-			case 'Piece Cracked':
-				effect(`Cracked ${coordName(e.payload.position)}`);
+			case 'Piece Chipped':
+				effect(`Chipped ${coordName(e.payload.position)}`);
 				break;
 			case 'Piece Healed':
 				effect(`Healed ${coordName(e.payload.position)}`);
 				break;
-			case 'Piece Evolved':
-				// A die's Evolve already names its square.
-				if (e.payload.cause !== 'direct') effect(`Evolved ${coordName(e.payload.position)}`);
+			case 'Piece Grown':
+				// A die's Grow already names its square.
+				if (e.payload.cause !== 'direct') effect(`Grew ${coordName(e.payload.position)}`);
 				break;
 			case 'Force Moved':
 				effect(`Force ${forceText(e.payload.to)}`);
@@ -102,7 +102,7 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				break;
 			case 'Game Started':
 			case 'Turn Started':
-			case 'Pulse Fired':
+			case 'Wave Fired':
 				break;
 		}
 	}
@@ -110,14 +110,14 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 	return out;
 }
 
-/** What a die does to the piece it is used on, as a verb: "Light evolves B2". */
+/** What a die does to the piece it is used on, as a verb: "Light grows B2". */
 export const DIE_USE_VERB: Record<DieUse, string> = {
-	evolve: 'evolves',
-	attack: 'attacks',
+	grow: 'grows',
+	hack: 'hacks',
 };
 
 /** Each tier's name as players read it: the second tier is the Spar (the Gem before v3.13). */
-export const TIER_NAME: Record<Tier, string> = { rune: 'Rune', gem: 'Spar', core: 'Core', atom: 'Atom' };
+export const TIER_NAME: Record<Tier, string> = { rune: 'Rune', spar: 'Spar', core: 'Core', atom: 'Atom' };
 
 const ENDING_TEXT: Record<Ending, string> = {
 	'full-board': 'the board is full',

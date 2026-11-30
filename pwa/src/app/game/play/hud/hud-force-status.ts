@@ -70,7 +70,7 @@ const NAME: Record<PlayerSide, string> = { light: 'Light', dark: 'Dark' };
         .dim { opacity: 0.62; }
         .preview { margin-top: 4px; padding-top: 4px; border-top: 1px dashed color-mix(in srgb, var(--c) 50%, transparent); color: #fff; }
         .preview b { display: block; color: var(--c); }
-        .preview b.win { animation: pulse 0.9s ease-in-out infinite alternate; }
+        .preview b.win { animation: wave 0.9s ease-in-out infinite alternate; }
         .notice {
             position: absolute; inset: 0; display: grid; place-items: center; padding: 0 10px; border-radius: 8px;
             font: 800 calc(11.5px * var(--s, 1)) / 1.2 Orbitron, sans-serif; color: #fff;
@@ -79,7 +79,7 @@ const NAME: Record<PlayerSide, string> = { light: 'Light', dark: 'Dark' };
             animation: notice 2.4s ease forwards;
         }
         @keyframes notice { 0% { opacity: 0; transform: scale(1.1); } 10%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-        @keyframes pulse { to { opacity: 0.55; } }
+        @keyframes wave { to { opacity: 0.55; } }
         @media (prefers-reduced-motion: reduce) { .notice, .preview b.win { animation: none; } }
     `,
     changeDetection: ChangeDetectionStrategy.OnPush,

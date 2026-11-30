@@ -10,7 +10,7 @@ import { actOrder, applyAction, coordName, createGame, legalActions, validateAct
 import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
 /**
- * v3.14, the rules the engine plays: four tiers and no cracks, Warp and the
+ * v3.14, the rules the engine plays: four tiers and no chips, Warp and the
  * Nuke as the Atom's moves. The codex's examples (examples.spec.ts) show each
  * rule on a board; this suite checks the moves' edges, the cycle, and whole
  * games. Squares go by internal test names: "B2" is { row: 1, col: 1 }, rows
@@ -63,11 +63,11 @@ const names = (list: Position[]) => list.map(p => 'ABCD'[p.col] + (p.row + 1)).s
 
 describe('AXIS v3.14', () => {
 	describe('setup', () => {
-		it('is the only rule set: four tiers, no cracks, and the default for every new game', () => {
+		it('is the only rule set: four tiers, no chips, and the default for every new game', () => {
 			expect(Object.keys(PRESETS)).to.deep.equal(['v3.14']);
 			const s = createGame(1);
 			expect(s.options).to.deep.equal(PRESETS['v3.14']);
-			expect(s.options).to.include({ tiers: 4, cracks: false, pulseReach: 'equal', plusReach: 'any', forceTarget: 9, cycleCap: 16 });
+			expect(s.options).to.include({ tiers: 4, chips: false, waveReach: 'equal', plusReach: 'any', forceTarget: 9, cycleCap: 16 });
 			for (const element of ELEMENTS) expect(s.board.flat().filter(c => c.element === element)).to.have.length(4);
 			expect(s.board.flat().filter(c => c.piece).map(c => c.piece!.owner).sort()).to.deep.equal(['dark', 'light']);
 		});
@@ -77,14 +77,14 @@ describe('AXIS v3.14', () => {
 			const three = { ...four, tiers: 3 as const };
 			const climb = (o: Options, from: Tier | null): Tier[] => (from ? [from, ...climb(o, tierUp(o, from))] : []);
 			expect(climb(four, 'rune')).to.deep.equal(TIERS);
-			expect(climb(three, 'rune')).to.deep.equal(['rune', 'gem', 'atom']);
+			expect(climb(three, 'rune')).to.deep.equal(['rune', 'spar', 'atom']);
 			expect(tierDown(four, 'atom')).to.equal('core');
-			expect(tierDown(three, 'atom')).to.equal('gem');
+			expect(tierDown(three, 'atom')).to.equal('spar');
 			expect(tierDown(four, 'rune')).to.equal(null);
 		});
 	});
 
-	describe('the draft', () => {
+	describe('the pick', () => {
 		/** Four different faces, so every pick is a choice. */
 		const distinct = (s: State): State => ({ ...s, dice: s.dice.map((d, i) => ({ ...d, face: (['fire', 'water', 'air', 'earth'] as const)[i] })) });
 
@@ -92,7 +92,7 @@ describe('AXIS v3.14', () => {
 			let s = distinct(createGame(1));
 			const lead = s.lead;
 			const other = lead === 'light' ? 'dark' : 'light';
-			for (const id of [0, 1, 2]) s = applyAction(s, { type: 'draft', dieId: id });
+			for (const id of [0, 1, 2]) s = applyAction(s, { type: 'pick', dieId: id });
 			expect(s.dice.map(d => d.owner)).to.deep.equal([lead, other, other, lead]);
 			expect(s.phase).to.equal('act');
 			expect(actOrder(s)).to.deep.equal([lead, other, lead, other]);
@@ -102,14 +102,14 @@ describe('AXIS v3.14', () => {
 			const s = createGame(7);
 			const faces: Face[] = ['fire', 'water', 'water', 'water'];
 			s.dice = s.dice.map((d, i) => ({ ...d, face: faces[i], owner: null, used: false }));
-			const after = applyAction(s, { type: 'draft', dieId: 0 });
-			expect(only(after, 'Die Drafted').map(d => d.forced)).to.deep.equal([false, true, true, true]);
+			const after = applyAction(s, { type: 'pick', dieId: 0 });
+			expect(only(after, 'Die Picked').map(d => d.forced)).to.deep.equal([false, true, true, true]);
 			expect(after.phase).to.equal('act');
 		});
 
-		it('rejects a die that was already drafted', () => {
-			const s = applyAction(distinct(createGame(1)), { type: 'draft', dieId: 0 });
-			expect(validateAction(s, { type: 'draft', dieId: 0 })).to.match(/not in the pool/);
+		it('rejects a die that was already picked', () => {
+			const s = applyAction(distinct(createGame(1)), { type: 'pick', dieId: 0 });
+			expect(validateAction(s, { type: 'pick', dieId: 0 })).to.match(/not in the pool/);
 		});
 	});
 
@@ -124,7 +124,7 @@ describe('AXIS v3.14', () => {
 			expect(validateAction(lightWith('water', [['B2', 'light', 'atom']]), warp('B2', 'C2'))).to.match(/Water die can only Warp/);
 			const edge = lightWith('fire', [['A1', 'light', 'atom']]);
 			expect(names(warpDestinations(edge, at('A1')))).to.deep.equal(['A2', 'A4', 'B1', 'D1']);
-			expect(names(warpDestinations(lightWith('fire', [['A1', 'light', 'atom']], { wrapPulses: false }), at('A1')))).to.deep.equal(['A2', 'B1']);
+			expect(names(warpDestinations(lightWith('fire', [['A1', 'light', 'atom']], { wrapWaves: false }), at('A1')))).to.deep.equal(['A2', 'B1']);
 		});
 
 		it('moves only your own Atoms', () => {
@@ -134,13 +134,13 @@ describe('AXIS v3.14', () => {
 
 		it('waves where it lands: + rays lift yours, × rays knock theirs down, for Force', () => {
 			const s = applyAction(lightWith('fire', [['B2', 'light', 'atom'], ['C1', 'light', 'rune'], ['D1', 'dark', 'core']]), warp('B2', 'C2'));
-			expect(types(s).slice(0, 2)).to.deep.equal(['Atom Warped', 'Pulse Fired']);
+			expect(types(s).slice(0, 2)).to.deep.equal(['Atom Warped', 'Wave Fired']);
 			expect(only(s, 'Atom Warped')[0]).to.deep.include({ from: at('B2'), to: at('C2') });
-			expect(only(s, 'Pulse Fired')[0]).to.deep.include({ position: at('C2'), tier: 'atom' });
+			expect(only(s, 'Wave Fired')[0]).to.deep.include({ position: at('C2'), tier: 'atom' });
 			expect(piece(s, 'B2')).to.equal(null);
 			expect(piece(s, 'C2')).to.deep.equal({ owner: 'light', tier: 'atom' });
-			expect(piece(s, 'C1')).to.deep.equal({ owner: 'light', tier: 'gem' });
-			expect(piece(s, 'D1')).to.deep.equal({ owner: 'dark', tier: 'gem' });
+			expect(piece(s, 'C1')).to.deep.equal({ owner: 'light', tier: 'spar' });
+			expect(piece(s, 'D1')).to.deep.equal({ owner: 'dark', tier: 'spar' });
 			expect(s.force).to.equal(1);
 		});
 
@@ -151,7 +151,7 @@ describe('AXIS v3.14', () => {
 	});
 
 	describe('Nuke', () => {
-		const reactor: Piece[] = [['B2', 'light', 'atom'], ['B1', 'light', 'rune'], ['C2', 'light', 'gem'], ['B3', 'light', 'atom'], ['A2', 'light', 'core']];
+		const reactor: Piece[] = [['B2', 'light', 'atom'], ['B1', 'light', 'rune'], ['C2', 'light', 'spar'], ['B3', 'light', 'atom'], ['A2', 'light', 'core']];
 
 		it('takes a pair of the Atom\'s element: two of it, it and a Wild, or two Wilds', () => {
 			const atom: Piece[] = [['B2', 'light', 'atom']];
@@ -167,7 +167,7 @@ describe('AXIS v3.14', () => {
 			const s = applyAction(lightPair('fire', 'fire', reactor), nuke('B2'));
 			expect(s.force).to.equal(5);
 			expect(piece(s, 'B2')).to.equal(null);
-			expect(piece(s, 'C2')).to.deep.equal({ owner: 'light', tier: 'gem' });
+			expect(piece(s, 'C2')).to.deep.equal({ owner: 'light', tier: 'spar' });
 			expect(only(s, 'Energy Drained')).to.have.length(4);
 		});
 
@@ -186,7 +186,7 @@ describe('AXIS v3.14', () => {
 
 	describe('Pull', () => {
 		it('pulls by your pieces on the die\'s element less theirs, a Wild a flat 1, once a cycle', () => {
-			const board: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'gem'], ['A2', 'dark', 'rune']];
+			const board: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'spar'], ['A2', 'dark', 'rune']];
 			expect(applyAction(lightWith('fire', board), { type: 'pull', dieIds: [0] }).force).to.equal(1);
 			expect(applyAction(lightWith('wild', board), { type: 'pull', dieIds: [0] }).force).to.equal(1);
 			const twice = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, { face: 'fire', owner: 'dark' }, { face: 'wild', owner: 'light' }, SPENT], pieces: board });
@@ -211,7 +211,7 @@ describe('AXIS v3.14', () => {
 				pieces: [['A1', 'light', 'rune'], ['B2', 'dark', 'rune']],
 			});
 			const lines = logOf(applyAction(s, castOn('A2', 1)).lastEvents).map(l => l.text);
-			expect(lines[0]).to.equal(`Dark casts a Rune on ${sq('A2')} with Fire. Evolved ${sq('B2')}.`);
+			expect(lines[0]).to.equal(`Dark casts a Rune on ${sq('A2')} with Fire. Grew ${sq('B2')}.`);
 		});
 	});
 
@@ -243,7 +243,7 @@ describe('AXIS v3.14', () => {
 		it('leaves the state it folds onto untouched', () => {
 			const s = createGame(3);
 			const before = JSON.stringify(s);
-			evolve(s, { type: 'Force Moved', payload: { player: 'light', from: 0, to: 1, cause: 'attack' } });
+			evolve(s, { type: 'Force Moved', payload: { player: 'light', from: 0, to: 1, cause: 'hack' } });
 			expect(JSON.stringify(s)).to.equal(before);
 		});
 	});
@@ -254,11 +254,11 @@ describe('AXIS v3.14', () => {
 			{ conduction: false },
 			{ startAtoms: 'mirrored', leadRule: 'force' },
 			{ tiers: 3 },
-			{ cracks: true, dieAttack: 'crack', pulseReach: 'any' },
-			{ castOnElement: false, gemCast: true },
-			{ wrapPulses: false },
+			{ chips: true, dieHack: 'chip', waveReach: 'any' },
+			{ castOnElement: false, sparCast: true },
+			{ wrapWaves: false },
 			{ atommate: false, forceTarget: 4 },
-			{ layout: 'quadrants', draftOrder: 'alternate' },
+			{ layout: 'quadrants', pickOrder: 'alternate' },
 			{ pull: 'flat', pullLimit: 'die', earlyEndings: true },
 		];
 		const play = (seed: number, pick: (s: State, rng: () => number) => Action, options: Partial<Options>): State => {
@@ -278,7 +278,7 @@ describe('AXIS v3.14', () => {
 			}
 		});
 
-		it('finishes bot-versus-bot games under each option, with no crack or heal unless cracks are on', () => {
+		it('finishes bot-versus-bot games under each option, with no chip or heal unless chips are on', () => {
 			for (let seed = 0; seed < 20; seed++) {
 				const options = variants[seed % variants.length];
 				const rng = mulberry32(seed);
@@ -289,7 +289,7 @@ describe('AXIS v3.14', () => {
 					for (const e of s.lastEvents) seen.add(e.type);
 				}
 				expect(s.phase, `seed ${seed}`).to.equal('game-over');
-				if (!options.cracks) expect(seen.has('Piece Cracked') || seen.has('Piece Healed'), `seed ${seed}`).to.equal(false);
+				if (!options.chips) expect(seen.has('Piece Chipped') || seen.has('Piece Healed'), `seed ${seed}`).to.equal(false);
 			}
 		});
 	});

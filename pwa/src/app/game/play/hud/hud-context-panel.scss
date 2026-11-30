@@ -28,7 +28,7 @@ h3 {
 .list { display: flex; flex-direction: column; gap: 6px; }
 // One expansion of the button mixin for every button here (it is large, and the stylesheet has a size budget).
 .choice, .swap, .target { @include hud.hud-btn; }
-// The staged draft pick, or the locked-in move's target.
+// The staged pick pick, or the locked-in move's target.
 .choice.on, .target.on { border-color: var(--el); background: color-mix(in srgb, var(--el) 18%, #{hud.$base}); box-shadow: 0 0 12px color-mix(in srgb, var(--el) 32%, transparent); }
 .choice {
     justify-content: flex-start;

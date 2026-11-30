@@ -14,7 +14,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Game Started': {
 			const { seed, options, elements, atoms, rngCursor, players } = e.payload;
 			Object.assign(s, emptyState(), { lastEvents: s.lastEvents, lastEffects: s.lastEffects });
-			s.phase = 'draft';
+			s.phase = 'pick';
 			s.players = players ? { ...players } : null;
 			s.options = { ...options };
 			s.board = buildBoard(elements);
@@ -36,7 +36,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.phase = e.payload.phase;
 			s.step = e.payload.step;
 			return;
-		case 'Die Drafted':
+		case 'Die Picked':
 			die(s, e.payload.dieId).owner = e.payload.player;
 			return;
 		case 'Piece Cast': {
@@ -52,25 +52,25 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Dice Pulled':
 			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, pulled: true });
 			return;
-		case 'Piece Evolved': {
+		case 'Piece Grown': {
 			// A new tier, whole again.
 			const p = piece(s, e.payload.position);
 			p.tier = e.payload.to;
-			delete p.cracked;
+			delete p.chipped;
 			return;
 		}
 		case 'Piece Healed':
-			delete piece(s, e.payload.position).cracked;
+			delete piece(s, e.payload.position).chipped;
 			return;
-		case 'Piece Cracked':
-			piece(s, e.payload.position).cracked = true;
+		case 'Piece Chipped':
+			piece(s, e.payload.position).chipped = true;
 			return;
-		case 'Piece Attacked':
+		case 'Piece Hacked':
 			if (e.payload.to) {
 				const p = piece(s, e.payload.position);
 				p.tier = e.payload.to;
-				if (e.payload.cracked) p.cracked = true;
-				else delete p.cracked;
+				if (e.payload.chipped) p.chipped = true;
+				else delete p.chipped;
 			} else {
 				// A Rune has no tier below it: it breaks and is out of the game.
 				s.board[e.payload.position.row][e.payload.position.col].piece = null;
@@ -90,7 +90,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
 		case 'Energy Drained':
-			if (e.payload.cracked) piece(s, e.payload.position).cracked = true;
+			if (e.payload.chipped) piece(s, e.payload.position).chipped = true;
 			return;
 		case 'Force Moved':
 			s.force = e.payload.to;
@@ -100,7 +100,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.winner = e.payload.winner;
 			s.winReason = e.payload.reason;
 			return;
-		case 'Pulse Fired':
+		case 'Wave Fired':
 		case 'Turn Passed':
 		case 'Cycle Ended':
 			return;

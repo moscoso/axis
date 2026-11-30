@@ -12,13 +12,13 @@ export interface RayLine {
     wall: boolean;
 }
 
-/** A pulse has eight rays; each is a line and maybe a wall bar. */
+/** A wave has eight rays; each is a line and maybe a wall bar. */
 const MAX = 16;
 const Y = TILE_TOP + 0.22;
 
 /**
- * The hovered move's pulse, drawn as fine straight paths at the height the
- * live rays travel: through the pulser's own Atoms and up to the square each
+ * The hovered move's wave, drawn as fine straight paths at the height the
+ * live rays travel: through the source's own Atoms and up to the square each
  * ray stops on, with a bar where an enemy Atom blocks one.
  * One instanced mesh; rebuilt only when the preview changes.
  */

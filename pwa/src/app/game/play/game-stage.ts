@@ -22,7 +22,7 @@ import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
 import { forceTuning } from './world/force-tuning';
 import { CAST_COLOR, MARKS, Mark } from './world/mark-colors';
 import { setWorldTheme, ThemeId } from './world/theme';
-import { ForceAnchor, Interaction, GameWorld, PulseShape, WorldChange } from './world/world';
+import { ForceAnchor, Interaction, GameWorld, WaveShape, WorldChange } from './world/world';
 
 export interface Banner {
     title: string;
@@ -119,7 +119,7 @@ export class GameStage {
         const warps = new Set<number>();
         for (const [k, list] of g.squareMoves()) if ((all || focus.has(k)) && list.some(m => m.kind === 'warp' || m.kind === 'nuke')) warps.add(k);
         // Aiming a Nuke (its move chosen or pointed at, or one staged), each Atom it could take says its Force. Otherwise,
-        // in the draft or another move, those Atoms only glow.
+        // in the pick or another move, those Atoms only glow.
         const aimingNuke =
             g.moveKind() === 'nuke' || g.peekKind() === 'nuke' || g.stagedMove()?.kind === 'nuke' || g.peekMove()?.kind === 'nuke';
         const labels: { position: Position; mark: Mark; text: string }[] = [];
@@ -137,11 +137,11 @@ export class GameStage {
 
         const action = g.previewAction();
         const preview = g.preview();
-        // The pulse the hovered move fires, ray by ray, straight from the engine's result.
-        let pulse: PulseShape | null = null;
+        // The wave the hovered move fires, ray by ray, straight from the engine's result.
+        let wave: WaveShape | null = null;
         for (const e of preview?.lastEvents ?? []) {
-            if (e.type === 'Pulse Fired') {
-                pulse = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays };
+            if (e.type === 'Wave Fired') {
+                wave = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays };
                 break;
             }
         }
@@ -155,23 +155,23 @@ export class GameStage {
             armed: g.armedElement(),
             clickableDice,
             litDice: [...g.litDice()],
-            draft: s?.phase === 'draft' && g.draftDie() ? { side: s.turn, dieId: g.draftDie()!.id } : null,
+            pick: s?.phase === 'pick' && g.pickDie() ? { side: s.turn, dieId: g.pickDie()!.id } : null,
             pullDrop: s && g.dragPull() ? s.turn : null,
             preview:
                 s && action && preview
                     ? {
                           // A Cast's piece, ghosted on its square: a Rune from one die, a Spar from a pair.
                           ghost:
-                              action.type === 'cast-rune' || action.type === 'cast-gem'
+                              action.type === 'cast-rune' || action.type === 'cast-spar'
                                   ? {
                                         position: action.target,
                                         owner: s.turn,
-                                        tier: action.type === 'cast-gem' ? 'gem' : 'rune',
+                                        tier: action.type === 'cast-spar' ? 'spar' : 'rune',
                                     }
                                   : null,
                           effects: preview.lastEffects,
                           force: g.previewForce(),
-                          pulse,
+                          wave,
                           consumed: action.type === 'warp' || action.type === 'nuke' ? action.target : null,
                       }
                     : null,
@@ -334,7 +334,7 @@ export class GameStage {
         this.noticeTimer = setTimeout(() => this.notice.set(null), 2500);
     }
 
-    /** Pointing at a pool die in the draft shows its squares on the board. */
+    /** Pointing at a pool die in the pick shows its squares on the board. */
     private onHoverDie(id: number | null): void {
         const die = id === null ? null : this.game.state()?.dice.find(d => d.id === id);
         this.game.peekDie.set(die && die.owner === null ? die.id : null);

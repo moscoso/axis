@@ -3,12 +3,12 @@ import { Axis, Position } from 'axis-models';
 import { CELL, cellCenter } from './layout';
 import { FX_COLOR } from './textures';
 
-/* Where a pulse's rays run on the board, for the live rays and the hovered move's preview. */
+/* Where a wave's rays run on the board, for the live rays and the hovered move's preview. */
 
-/** The ray's color: the orthogonal (+) rays Evolve, the diagonal (×) rays Attack. */
-export const rayColor = (ray: Axis.PulseRay): string => (ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.evolve : FX_COLOR.attack);
+/** The ray's color: the orthogonal (+) rays Grow, the diagonal (×) rays Hack. */
+export const rayColor = (ray: Axis.WaveRay): string => (ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.grow : FX_COLOR.hack);
 
-/** How many of the pulser's Atoms a ray passed through. */
+/** How many of the source's Atoms a ray passed through. */
 export const conducted = Axis.atomsPassed;
 
 /**
@@ -17,7 +17,7 @@ export const conducted = Axis.atomsPassed;
  * that wraps is measured as if the board went on past its edges (see
  * `rayLegs`), so its end may lie off the board.
  */
-export function rayEnd(source: Position, ray: Axis.PulseRay, out = new THREE.Vector3()): THREE.Vector3 {
+export function rayEnd(source: Position, ray: Axis.WaveRay, out = new THREE.Vector3()): THREE.Vector3 {
     const n = ray.path.length;
     const last = { row: source.row + ray.direction.row * n, col: source.col + ray.direction.col * n };
     out.copy(cellCenter(last));
@@ -49,7 +49,7 @@ export interface RayLeg {
  * past its edges, it is cut where it leaves the board and carried in from the
  * opposite edge, a board's width over (on a corner, on both axes at once).
  */
-export function rayLegs(source: Position, ray: Axis.PulseRay): RayLeg[] {
+export function rayLegs(source: Position, ray: Axis.WaveRay): RayLeg[] {
     const legs: RayLeg[] = [];
     let from = cellCenter(source);
     let to = rayEnd(source, ray);

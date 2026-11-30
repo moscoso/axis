@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
-import { ATTACK_COLOR, EVOLVE_COLOR, Mark, MARKS } from './mark-colors';
+import { HACK_COLOR, GROW_COLOR, Mark, MARKS } from './mark-colors';
 
 /** The 2D palette from `styles.scss`, as numbers for three.js. */
 export const PALETTE = {
@@ -18,13 +18,13 @@ export const PALETTE = {
 } as const;
 
 /**
- * Effect colors shared by the preview markers and the live effects. An Evolve
- * (+ rays) and an Attack (× rays, every knock-down) wear their actions' colors
+ * Effect colors shared by the preview markers and the live effects. An Grow
+ * (+ rays) and an Hack (× rays, every knock-down) wear their actions' colors
  * from `mark-colors.ts`.
  */
 export const FX_COLOR = {
-    evolve: EVOLVE_COLOR,
-    attack: ATTACK_COLOR,
+    grow: GROW_COLOR,
+    hack: HACK_COLOR,
 } as const;
 
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -218,7 +218,7 @@ export function glowTexture(): THREE.Texture {
     return toTexture(c);
 }
 
-/** A thin bright ring, for pulses and target markers. */
+/** A thin bright ring, for waves and target markers. */
 export function ringTexture(): THREE.Texture {
     const S = 256;
     const [c, ctx] = canvas(S);

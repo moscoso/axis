@@ -19,51 +19,51 @@ export const FACES: Face[] = ['fire', 'water', 'earth', 'air', 'wild', 'wild'];
 export const isElement = (face: Face): face is Element => (ELEMENTS as Face[]).includes(face);
 
 /**
- * A piece's tier, lowest to highest: Rune, Spar (`gem`, the Gem before
- * v3.13), Core and Atom. With three tiers (`tiers: 3`, before v3.13) there
+ * A piece's tier, lowest to highest: Rune, Spar (the Gem before v3.13),
+ * Core and Atom. With three tiers (`tiers: 3`, before v3.13) there
  * is no Core: a Spar grows straight into an Atom.
  */
-export type Tier = 'rune' | 'gem' | 'core' | 'atom';
+export type Tier = 'rune' | 'spar' | 'core' | 'atom';
 /** The tiers from lowest to highest. */
-export const TIERS: Tier[] = ['rune', 'gem', 'core', 'atom'];
+export const TIERS: Tier[] = ['rune', 'spar', 'core', 'atom'];
 
 export interface Piece {
 	owner: PlayerSide;
 	tier: Tier;
 	/**
-	 * Cracked: the next hit breaks it, whatever hits it. Only a + ray heals it,
-	 * and a cracked piece never pulses (dice can't evolve it). Absent: healthy.
+	 * Chipped: the next hit breaks it, whatever hits it. Only a + ray heals it,
+	 * and a chipped piece never waves (dice can't evolve it). Absent: healthy.
 	 */
-	cracked?: boolean;
+	chipped?: boolean;
 }
 
 export interface Cell {
 	position: Position;
 	/** The square's element. */
 	element: Element;
-	/** The Rune, Gem or Atom on the square, if any. */
+	/** The Rune, Spar or Atom on the square, if any. */
 	piece: Piece | null;
 }
 
 export interface Die {
 	id: number;
 	face: Face;
-	/** Who drafted it this cycle; null while it is still in the pool. */
+	/** Who picked it this cycle; null while it is still in the pool. */
 	owner: PlayerSide | null;
 	used: boolean;
 	/** It was used for a Pull (with `pullLimit: 'cycle'`, one Pull a cycle). */
 	pulled?: boolean;
 }
 
-/** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they drafted. */
-export type Phase = 'setup' | 'draft' | 'act' | 'game-over';
+/** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they picked. */
+export type Phase = 'setup' | 'pick' | 'act' | 'game-over';
 /**
  * The shape of the four regions. Elements are shuffled onto the quadrants or
  * the pinwheel arms (and the arms spin either way); `random` scatters each
  * element's four squares anywhere.
  */
 export type Layout = 'pinwheel' | 'random' | 'quadrants';
-export type DraftOrder = 'alternate' | 'snake';
+export type PickOrder = 'alternate' | 'snake';
 /**
  * `forcebreak`: the Force at its end. `atommate`: four Atoms in a line.
  * `atoms`: the most Atoms when the game ends.
@@ -78,26 +78,26 @@ export interface Options {
 	forceTarget: number;
 	layout: Layout;
 	/**
-	 * alternate: draft lead, other, lead, other, then act in the reverse order.
-	 * snake: draft lead, other, other, lead, then act lead, other, lead, other.
+	 * alternate: pick lead, other, lead, other, then act in the reverse order.
+	 * snake: pick lead, other, other, lead, then act lead, other, lead, other.
 	 */
-	draftOrder: DraftOrder;
-	/** Force steps toward the attacker per knock-down (a Break; 0: none). A crack alone never moves the Force. */
-	attackForce: number;
+	pickOrder: PickOrder;
+	/** Force steps toward the hacker per knock-down (a Break; 0: none). A chip alone never moves the Force. */
+	hackForce: number;
 	/**
-	 * Which knock-downs move the Force: `all` (by a die or a ray), `pulses`
-	 * (a ray's only), or `per-pulse` (one `attackForce` for each pulse that
+	 * Which knock-downs move the Force: `all` (by a die or a ray), `waves`
+	 * (a ray's only), or `per-wave` (one `hackForce` for each wave that
 	 * knocks anything down, however many).
 	 */
-	knockForce: 'all' | 'pulses' | 'per-pulse';
+	knockForce: 'all' | 'waves' | 'per-wave';
 	/** Atommate: four of your Atoms in a full row, column or long diagonal win at once. */
 	atommate: boolean;
-	/** Atommate takes four healthy Atoms: a cracked Atom breaks the line. */
+	/** Atommate takes four healthy Atoms: a chipped Atom breaks the line. */
 	atommateHealthy: boolean;
-	/** A die plays only on its own element's squares (a Wild anywhere), a pair's Gem only on its element's (two Wilds anywhere). */
+	/** A die plays only on its own element's squares (a Wild anywhere), a pair's Spar only on its element's (two Wilds anywhere). */
 	castOnElement: boolean;
-	/** A pair (two of an element, an element and a Wild, or two Wilds) can Cast a Gem, with both dice in one action. */
-	gemCast: boolean;
+	/** A pair (two of an element, an element and a Wild, or two Wilds) can Cast a Spar, with both dice in one action. */
+	sparCast: boolean;
 	/**
 	 * How far a Pull moves the Force. `flat`: `pullForce` for each die.
 	 * `population`: your pieces on the die's element's squares. `advantage`:
@@ -122,38 +122,38 @@ export interface Options {
 	/** How many tiers a piece climbs: 4 (Rune, Spar, Core, Atom) or 3 (no Core). */
 	tiers: 3 | 4;
 	/**
-	 * A hit on a healthy piece can crack it (v3.11, v3.12: the next hit
+	 * A hit on a healthy piece can chip it (v3.11, v3.12: the next hit
 	 * breaks it, and a + ray heals it). Off, every hit knocks a piece down a
 	 * tier at once (v3.10, v3.13).
 	 */
-	cracks: boolean;
+	chips: boolean;
 	/**
-	 * Which enemy pieces a pulse's × rays reach: `any` tier (with cracks, an
-	 * equal or higher tier is cracked and a lower one breaks), the pulser's
+	 * Which enemy pieces a wave's × rays reach: `any` tier (with chips, an
+	 * equal or higher tier is chipped and a lower one breaks), the source's
 	 * tier or lower (`equal`, v3.13), or only `lower` tiers than the
-	 * pulser's (v3.10: a Rune's × reaches nothing, and enemy Atoms are walls).
+	 * source's (v3.10: a Rune's × reaches nothing, and enemy Atoms are walls).
 	 */
-	pulseReach: 'any' | 'equal' | 'lower';
-	/** Which of your pieces a pulse's + rays lift a tier: `any` below an Atom, or only those `lower` than the pulser. */
+	waveReach: 'any' | 'equal' | 'lower';
+	/** Which of your pieces a wave's + rays lift a tier: `any` below an Atom, or only those `lower` than the source. */
 	plusReach: 'any' | 'lower';
-	/** A die on an enemy piece: `crack` cracks a healthy piece and breaks a cracked one; `break` breaks it at once (v3.10). */
-	dieAttack: 'crack' | 'break';
-	/** A cracked piece that breaks stays cracked on its new tier (a cracked Rune that breaks is gone). */
-	cracksPersist: boolean;
-	/** A + ray heals a cracked piece instead of evolving it (otherwise it evolves it, whole again). */
+	/** A die on an enemy piece, with chips: `chip` chips a healthy piece and Hacks a chipped one; `hack` Hacks it at once. */
+	dieHack: 'chip' | 'hack';
+	/** A chipped piece that breaks stays chipped on its new tier (a chipped Rune that breaks is gone). */
+	chipsPersist: boolean;
+	/** A + ray heals a chipped piece instead of growing it (otherwise it grows it, whole again). */
 	healFirst: boolean;
-	/** Rays pass through your cracked Atoms too. Otherwise a cracked Atom stops a ray, and a + ray heals it. */
-	crackedConduct: boolean;
+	/** Rays pass through your chipped Atoms too. Otherwise a chipped Atom stops a ray, and a + ray heals it. */
+	chippedConduct: boolean;
 	/** Each side's starting Atom: two random squares, a random square and its mirror, or none. */
 	startAtoms: 'random' | 'mirrored' | 'none';
-	/** Pulses pass through their own side's Atoms (otherwise every Atom stops a ray). */
+	/** Waves pass through their own side's Atoms (otherwise every Atom stops a ray). */
 	conduction: boolean;
 	/**
-	 * Pulse rays wrap around the board's edges, as on a torus: a ray leaving one
+	 * Wave rays wrap around the board's edges, as on a torus: a ray leaving one
 	 * edge comes back in at the other, for at most three steps. Atommate's lines
 	 * do not wrap.
 	 */
-	wrapPulses: boolean;
+	wrapWaves: boolean;
 	/** The game ends after this many cycles, `CYCLE_CAP.min` to `CYCLE_CAP.max`. */
 	cycleCap: number;
 	/** v3.10: the game also ends at the end of a cycle when the board is full, or nobody could ever use a die on the board again. */
@@ -169,12 +169,12 @@ export const CYCLE_CAP = { min: 12, max: 99 } as const;
 
 /**
  * The rules. `v3.14` is the current draft, and the only one the engine
- * plays: four tiers (Rune, Spar, Core, Atom) with no cracks, and two Atom
+ * plays: four tiers (Rune, Spar, Core, Atom) with no chips, and two Atom
  * moves. Warp: one die of the Atom's element (or a Wild) moves your Atom to
  * an empty square beside it (round the edges), where it waves. Nuke: a pair
  * of its element (a Wild stands in for either die) sacrifices it for 1 Force
  * and 1 more for each of your pieces beside it, and blasts its diagonals.
- * The drafts before it (v3.10 to v3.13: the old Warp, Shift, the Atom Pulse,
+ * The drafts before it (v3.10 to v3.13: the old Warp, Shift, the Atom Wave,
  * the Nuke's variants) are in git history, tag `axis-presets-v3.10-v3.13`,
  * and their rulebooks in docs/.
  */
@@ -182,13 +182,13 @@ export const PRESETS: Record<'v3.14', Options> = {
 	'v3.14': {
 		forceTarget: 9,
 		layout: 'random',
-		draftOrder: 'snake',
-		attackForce: 1,
+		pickOrder: 'snake',
+		hackForce: 1,
 		knockForce: 'all',
 		atommate: true,
 		atommateHealthy: false,
 		castOnElement: true,
-		gemCast: false,
+		sparCast: false,
 		pull: 'advantage',
 		pullForce: 1,
 		pullCap: 4,
@@ -198,16 +198,16 @@ export const PRESETS: Record<'v3.14', Options> = {
 		pullLimit: 'cycle',
 		pullBoth: false,
 		tiers: 4,
-		cracks: false,
-		pulseReach: 'equal',
+		chips: false,
+		waveReach: 'equal',
 		plusReach: 'any',
-		dieAttack: 'break',
-		cracksPersist: true,
+		dieHack: 'hack',
+		chipsPersist: true,
 		healFirst: true,
-		crackedConduct: false,
+		chippedConduct: false,
 		startAtoms: 'random',
 		conduction: true,
-		wrapPulses: true,
+		wrapWaves: true,
 		cycleCap: 16,
 		earlyEndings: false,
 		leadRule: 'alternate',
@@ -227,10 +227,10 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  */
 export const VARIANTS = {
 	'A · Dominion': {},
-	'B · Aggressive': { knockForce: 'per-pulse' },
+	'B · Aggressive': { knockForce: 'per-wave' },
 	'C · Controlled': { pullCap: 2 },
-	'D · Readable': { wrapPulses: false },
-	'E · Peaceful': { attackForce: 0 },
+	'D · Readable': { wrapWaves: false },
+	'E · Peaceful': { hackForce: 0 },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -238,16 +238,16 @@ export type VariantName = keyof typeof VARIANTS;
 /** The values each option with a fixed set of choices may take. */
 export const OPTION_CHOICES = {
 	layout: ['pinwheel', 'random', 'quadrants'],
-	draftOrder: ['alternate', 'snake'],
-	knockForce: ['all', 'pulses', 'per-pulse'],
+	pickOrder: ['alternate', 'snake'],
+	knockForce: ['all', 'waves', 'per-wave'],
 	pull: ['flat', 'population', 'advantage'],
 	pullDice: ['any', 'elemental', 'wild'],
 	wildPull: ['one', 'best'],
 	pullLimit: ['cycle', 'die'],
 	tiers: [3, 4],
-	pulseReach: ['any', 'equal', 'lower'],
+	waveReach: ['any', 'equal', 'lower'],
 	plusReach: ['any', 'lower'],
-	dieAttack: ['crack', 'break'],
+	dieHack: ['chip', 'hack'],
 	startAtoms: ['random', 'mirrored', 'none'],
 	leadRule: ['force', 'alternate', 'trailing'],
 	firstLead: ['random', 'light'],
@@ -278,12 +278,12 @@ export function normalizeOptions(options: Partial<Options> = {}): Options {
 }
 
 /**
- * What happened to a square, for highlights: a piece was `cast`, `evolved` a
- * tier, `healed`, `cracked`, `attacked` down a tier, `broken` (a Rune knocked
+ * What happened to a square, for highlights: a piece was `cast`, `grown` a
+ * tier, `healed`, `chipped`, `hacked` down a tier, `broken` (a Rune knocked
  * down), `warped` there (an Atom, from `from`), `nuked` (an Atom
  * sacrificed in a Nuke), or `drained` by a Nuke beside it.
  */
-export type EffectKind = 'cast' | 'evolved' | 'healed' | 'attacked' | 'broken' | 'warped' | 'cracked' | 'nuked' | 'drained';
+export type EffectKind = 'cast' | 'grown' | 'healed' | 'hacked' | 'voided' | 'warped' | 'chipped' | 'nuked' | 'drained';
 
 /** One thing that happened to one square during the latest action (for UI highlights). */
 export interface CellEffect {
@@ -291,8 +291,8 @@ export interface CellEffect {
 	kind: EffectKind;
 	/** The piece's tier afterwards, when one is left on the square. */
 	tier?: Tier;
-	/** The piece is cracked afterwards. */
-	cracked?: boolean;
+	/** The piece is chipped afterwards. */
+	chipped?: boolean;
 	/** `nuked`: the Force the Nuke gives. */
 	force?: number;
 	/** `shifted`: the square the piece came from. */
@@ -310,12 +310,12 @@ export interface State {
 	board: Cell[][];
 	/** The cycle. */
 	cycle: number;
-	/** The cycle's lead: drafts first. */
+	/** The cycle's lead: picks first. */
 	lead: PlayerSide;
 	phase: Phase;
 	/** This cycle's four dice. */
 	dice: Die[];
-	/** The side whose decision it is (a draft pick or an action). */
+	/** The side whose decision it is (a pick pick or an action). */
 	turn: PlayerSide;
 	/** Index into the current phase's order of play. */
 	step: number;
@@ -342,15 +342,15 @@ export interface State {
 
 /** Actions are always taken by `state.turn`. */
 export type Action =
-	| { type: 'draft'; dieId: number }
+	| { type: 'pick'; dieId: number }
 	/** Cast a Rune with one die on the empty square `target`. */
 	| { type: 'cast-rune'; dieId: number; target: Position }
-	/** Both dice, as a pair, Cast a Gem on the empty square `target`. */
-	| { type: 'cast-gem'; dieIds: [number, number]; target: Position }
-	/** Evolve your Rune or Gem on `target` one tier with one die. */
-	| { type: 'evolve'; dieId: number; target: Position }
-	/** Attack the enemy piece on `target` one tier down with one die. */
-	| { type: 'attack'; dieId: number; target: Position }
+	/** Both dice, as a pair, Cast a Spar on the empty square `target`. */
+	| { type: 'cast-spar'; dieIds: [number, number]; target: Position }
+	/** Grow your Rune or Spar on `target` one tier with one die. */
+	| { type: 'grow'; dieId: number; target: Position }
+	/** Hack the enemy piece on `target` one tier down with one die. */
+	| { type: 'hack'; dieId: number; target: Position }
 	/** Warp: one die of its element moves your Atom on `target` to `to`, an empty square beside it (round the edges), where it waves. */
 	| { type: 'warp'; dieId: number; target: Position; to: Position }
 	/** Nuke: a pair of its element sacrifices your Atom on `target` for Force, blasting its diagonals. */

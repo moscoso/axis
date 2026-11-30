@@ -66,7 +66,7 @@ class DiceKit {
 
     /**
      * A die's ghost: a hollow of light in its shape, brightest along its
-     * chamfered edges. A spent die leaves one in its socket; the draft shows
+     * chamfered edges. A spent die leaves one in its socket; the pick shows
      * one where the die in focus would go. Each ghost has its own tint and
      * opacity.
      */
@@ -191,7 +191,7 @@ class DieMesh {
     offer = 0;
     /** Seconds before it rises into the offering, so the dice rise one after another. */
     offerWait = 0;
-    /** Its place in the offering, eased as the others are drafted. */
+    /** Its place in the offering, eased as the others are picked. */
     readonly offerAt = new THREE.Vector3();
     /** True after a drag until it is back where it rests. */
     returning = false;
@@ -274,7 +274,7 @@ class DieMesh {
 
 /**
  * The four dice: a recessed tray where they are thrown each round, and a rack
- * on each player's edge where drafted dice wait. The engine decides every
+ * on each player's edge where picked dice wait. The engine decides every
  * face; physics only decides how the dice tumble (see `dice-physics.ts`).
  *
  * The dice are black stone with gold chamfers; each face's engraved glyph is
@@ -283,7 +283,7 @@ class DieMesh {
  * breathes, a hovered one rises, a lit one (chosen, or spent by the move
  * previewed) rises further over a turning sigil, and a spent one flies to
  * what it is spent on and is absorbed, leaving a ghost in its socket. A lit die, alone or one of a pair, also turns slowly
- * on its top face, sways, and glows through every face with a slow pulse.
+ * on its top face, sways, and glows through every face with a slow wave.
  */
 export class DiceView {
     readonly group = new THREE.Group();
@@ -308,11 +308,11 @@ export class DiceView {
     sound: SoundBank | null = null;
     private activeSide: PlayerSide | null = null;
     private readonly rackFlare: Record<PlayerSide, number> = { light: 0, dark: 0 };
-    /** While a pool die is dragged in the draft: the side whose rack takes it, and whether the die is held over that rack. */
+    /** While a pool die is dragged in the pick: the side whose rack takes it, and whether the die is held over that rack. */
     private dropSide: PlayerSide | null = null;
     private dropHot = false;
     private readonly dropGlow: Record<PlayerSide, number> = { light: 0, dark: 0 };
-    /** In the draft, the pool die in focus and the side drafting: its rack lights, and a ghost of it waits in the socket it would take. */
+    /** In the pick, the pool die in focus and the side picking: its rack lights, and a ghost of it waits in the socket it would take. */
     private guide: { side: PlayerSide; dieId: number } | null = null;
     private guideGhost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
     private guideLevel = 0;
@@ -348,7 +348,7 @@ export class DiceView {
     private readonly docks = new THREE.Group();
     /** Whether Pulls are once a cycle, so the docks stand. */
     private dockOn = false;
-    /** Each rack socket's outline, lit while a drafted die could go there (one material per socket, for its own brightness). */
+    /** Each rack socket's outline, lit while a picked die could go there (one material per socket, for its own brightness). */
     private readonly socketMarks: Record<PlayerSide, THREE.MeshBasicMaterial[]> = {
         light: [0, 1].map(() => this.markMaterial(RUNE_GLOW.light)),
         dark: [0, 1].map(() => this.markMaterial(RUNE_GLOW.dark)),
@@ -524,7 +524,7 @@ export class DiceView {
                 );
             }
             add(this.furniture, new THREE.Mesh(flatOutline(2.08, 0.8, 0.1, 0.018), this.rackInlay[side]), base.x, RACK_TOP + 0.0015, base.z, 'none');
-            // An outline round each socket, lit while a die dragged in the draft could go there.
+            // An outline round each socket, lit while a die dragged in the pick could go there.
             for (const slot of [0, 1]) {
                 const at = rackSlot(layout, side, slot);
                 const mark = add(this.furniture, new THREE.Mesh(flatOutline(0.9, 0.9, 0.09, 0.045), this.socketMarks[side][slot]), at.x, RACK_TOP + 0.06, at.z, 'none');
@@ -718,10 +718,10 @@ export class DiceView {
     }
 
     /**
-     * The drafted die is plucked from the tray, arcs to its owner's rack while
+     * The picked die is plucked from the tray, arcs to its owner's rack while
      * turning its face upright, and seats in its socket with a small settle.
      */
-    async draft(dieId: number, side: PlayerSide, animator: Animator, reducedMotion = false): Promise<void> {
+    async pick(dieId: number, side: PlayerSide, animator: Animator, reducedMotion = false): Promise<void> {
         const die = this.dice.get(dieId);
         if (!die) return;
         die.slot = this.freeSlot(side, die);
@@ -852,7 +852,7 @@ export class DiceView {
      * The end of a cycle: what is left in the racks, the ghosts of the spent
      * dice (and any die still held), is drawn down into the sockets, turning
      * as it goes, and each rack flares as it takes them in. The racks are
-     * then empty for the next draft.
+     * then empty for the next pick.
      */
     async gather(animator: Animator, reducedMotion: boolean): Promise<void> {
         const dice = [...this.dice.values()];
@@ -902,11 +902,11 @@ export class DiceView {
     }
 
     /**
-     * In the draft, the pool die in focus (pointed at, picked or dragged) and
-     * the side drafting it: that side's rack becomes the bright guide, with
+     * In the pick, the pool die in focus (pointed at, picked or dragged) and
+     * the side picking it: that side's rack becomes the bright guide, with
      * a ghost of the die waiting in the socket it would take. Null clears it.
      */
-    setDraftGuide(guide: { side: PlayerSide; dieId: number } | null): void {
+    setPickGuide(guide: { side: PlayerSide; dieId: number } | null): void {
         if (guide?.side === this.guide?.side && guide?.dieId === this.guide?.dieId) return;
         this.guide = guide;
         const die = guide && this.dice.get(guide.dieId);
@@ -927,7 +927,7 @@ export class DiceView {
     }
 
     /**
-     * While a pool die is dragged in the draft, lights `side`'s rack, where
+     * While a pool die is dragged in the pick, lights `side`'s rack, where
      * the die will go: its inlay and pool, and the outline of each empty
      * socket, brighter while the die is held over the rack (`hot`). Null
      * when the drag ends.
@@ -974,16 +974,16 @@ export class DiceView {
             const goal = this.activeSide === side ? 1 : 0;
             this.turnGlow[side] += (goal - this.turnGlow[side]) * Math.min(1, dt * 5);
             this.rackFlare[side] = Math.max(0, this.rackFlare[side] - dt * 1.4);
-            // The rack a drafted die would go to lights up: the guide in the draft.
+            // The rack a picked die would go to lights up: the guide in the pick.
             const guided = this.dropSide === side || this.guide?.side === side;
             this.dropGlow[side] += ((guided ? 1 : 0) - this.dropGlow[side]) * Math.min(1, dt * 8);
             const drop = this.dropGlow[side];
             const glow = this.turnGlow[side] + this.rackFlare[side] + drop * (this.dropHot ? 1.8 : 1.2);
-            // The empty sockets pulse while a drafted die could go there, and hold bright with it over the rack.
-            const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6);
+            // The empty sockets wave while a picked die could go there, and hold bright with it over the rack.
+            const wave = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6);
             for (const slot of [0, 1]) {
                 const taken = this.list.some(d => d.place === 'rack' && d.owner === side && d.slot === slot);
-                this.socketMarks[side][slot].opacity = taken ? 0 : drop * (this.dropHot ? 1 : 0.55 + 0.45 * pulse);
+                this.socketMarks[side][slot].opacity = taken ? 0 : drop * (this.dropHot ? 1 : 0.55 + 0.45 * wave);
             }
             this.rackInlay[side].emissiveIntensity = glow * (side === 'dark' ? 1.5 : 1.1) * (0.85 + 0.15 * breathe);
             // The dock: gold while its side may still Pull (brighter on its turn), dark once its die is in it.
@@ -1001,7 +1001,7 @@ export class DiceView {
 
         // The offering: once the throw settles, the dice in the tray rise and
         // turn their faces toward the player, spaced evenly in the order they
-        // lie; as dice are drafted the rest close up.
+        // lie; as dice are picked the rest close up.
         const offered = this.rolling ? [] : this.list.filter(d => d.place === 'tray' && !d.animating);
         if (offered.length) {
             const { center, halfX, halfZ } = this.layout.tray;
@@ -1129,7 +1129,7 @@ export class DiceView {
             die.pool.visible = die.pool.material.opacity > 0.003 && die.mesh.visible;
         }
 
-        // The draft guide's ghost in its socket, breathing.
+        // The pick guide's ghost in its socket, breathing.
         const g = this.guideGhost;
         if (g) {
             const want = this.guide && this.dice.get(this.guide.dieId)?.place === 'tray' ? 1 : 0;

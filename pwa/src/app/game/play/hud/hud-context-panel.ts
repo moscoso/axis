@@ -9,10 +9,10 @@ import { HudForceTrack } from './hud-force-track';
 import { HudMoveSummary } from './hud-move-summary';
 import { dieBrief, dieDetail, faceColor, summarize } from './hud-text';
 
-type Mode = 'draft' | 'act' | 'last';
+type Mode = 'pick' | 'act' | 'last';
 
 
-/** A pool die's moves in a few words, by kind, counting squares: "Evolve 1 · Attack 2 · Rune 3". */
+/** A pool die's moves in a few words, by kind, counting squares: "Grow 1 · Hack 2 · Rune 3". */
 function opens(moves: Move[]): string {
     const parts = MOVE_KINDS.filter(k => k !== 'pull')
         .map(kind => ({ kind, n: new Set(moves.filter(m => m.kind === kind).map(m => (m.target ? cellKey(m.target) : -1))).size }))
@@ -22,7 +22,7 @@ function opens(moves: Move[]): string {
 }
 
 /**
- * The right-hand panel of the 3D HUD: the dice on offer in the draft; in the
+ * The right-hand panel of the 3D HUD: the dice on offer in the pick; in the
  * act phase your moves by name, then the chosen move's targets, and the
  * preview of the move pointed at or staged, with the other moves on its
  * square to switch to. While the human can't act it shrinks to the last move.
@@ -49,42 +49,42 @@ export class HudContextPanel {
     readonly mode = computed<Mode | null>(() => {
         const s = this.game.state();
         if (!s) return null;
-        if (this.game.canAct() && s.phase === 'draft') return 'draft';
+        if (this.game.canAct() && s.phase === 'pick') return 'pick';
         if (this.game.canAct() && s.phase === 'act') return 'act';
         return this.last() ? 'last' : null;
     });
 
     /**
-     * The pool in the draft, each die with what it would open on the board now:
+     * The pool in the pick, each die with what it would open on the board now:
      * for you (with the die you may already hold, so its pairs count), and for
      * the other side, since taking a die also keeps it from them.
      */
     readonly choices = computed(() => {
         const s = this.game.state();
-        if (!s || this.mode() !== 'draft') return [];
+        if (!s || this.mode() !== 'pick') return [];
         const me = s.turn;
         const them = me === 'light' ? 'dark' : 'light';
-        const staged = this.game.stagedDraft()?.dieId;
+        const staged = this.game.stagedPick()?.dieId;
         return this.game.pool().map(die => ({
             die,
             name: Axis.faceName(die.face),
-            mine: opens(this.game.draftMovesFor(die, me)),
-            theirs: opens(this.game.draftMovesFor(die, them)),
+            mine: opens(this.game.pickMovesFor(die, me)),
+            theirs: opens(this.game.pickMovesFor(die, them)),
             them: Axis.sideName(them),
             staged: die.id === staged,
             brief: dieBrief(s, die.face),
         }));
     });
 
-    /** Draft: how to pick, with a mouse or a finger. */
-    readonly draftHint = computed(() => {
-        if (this.game.stagedDraft()) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
+    /** Pick: how to pick, with a mouse or a finger. */
+    readonly pickHint = computed(() => {
+        if (this.game.stagedPick()) return this.canHover ? 'Click it again, or Confirm below. Esc puts it down.' : 'Tap it again, or Confirm below.';
         return this.canHover
             ? 'Point at a die to light its squares; click it to choose it, or drag it out of the tray.'
-            : 'Tap a die to light its squares, tap it again to draft it, or drag it out of the tray.';
+            : 'Tap a die to light its squares, tap it again to pick it, or drag it out of the tray.';
     });
 
-    /** Draft: the order the dice will then be used in. */
+    /** Pick: the order the dice will then be used in. */
     readonly actOrder = computed(() => {
         const s = this.game.state();
         return s ? Axis.actOrder(s).map(Axis.sideName).join(' · ') : '';

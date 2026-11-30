@@ -86,21 +86,21 @@ export class HudTopBar {
 
     readonly icon = ICON;
 
-    /** The phase as the rules name it: a cycle is Roll, Draft and Act. */
+    /** The phase as the rules name it: a cycle is Roll, Pick and Act. */
     readonly phase = computed(() => {
         const phase = this.game.state()?.phase;
-        return phase === 'draft' ? 'Draft' : phase === 'act' ? 'Act' : phase === 'game-over' ? 'Game over' : '';
+        return phase === 'pick' ? 'Pick' : phase === 'act' ? 'Act' : phase === 'game-over' ? 'Game over' : '';
     });
 
-    /** The phase's turns in order (the draft's picks, then the act's), each done, now, or to come. */
+    /** The phase's turns in order (the pick's picks, then the act's), each done, now, or to come. */
     readonly order = computed(() => {
         const s = this.game.state();
-        if (!s || (s.phase !== 'draft' && s.phase !== 'act')) return null;
-        const draft = s.phase === 'draft';
-        const sides = draft ? Axis.draftOrder(s) : Axis.actOrder(s);
-        const what = draft ? 'pick' : 'turn';
+        if (!s || (s.phase !== 'pick' && s.phase !== 'act')) return null;
+        const pick = s.phase === 'pick';
+        const sides = pick ? Axis.pickOrder(s) : Axis.actOrder(s);
+        const what = pick ? 'pick' : 'turn';
         return {
-            label: `${draft ? 'Draft' : 'Act'} order: ${sides.map(side => this.game.sideName(side)).join(', ')}`,
+            label: `${pick ? 'Pick' : 'Act'} order: ${sides.map(side => this.game.sideName(side)).join(', ')}`,
             turns: sides.map((side, i) => ({
                 side,
                 done: i < s.step,

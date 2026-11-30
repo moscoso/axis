@@ -9,7 +9,7 @@ import { toEngineEvent } from '../Axis/events';
 import { replay } from '../Axis/evolve';
 import { applyAction } from '../Axis/rules';
 import { Action, State } from '../Axis/types';
-import { AXIS_ARBITER, Draft, gameCommand, moveCommand, tableOptions } from './AxisArbiter';
+import { AXIS_ARBITER, Pick, gameCommand, moveCommand, tableOptions } from './AxisArbiter';
 
 /** Lets the Dealer's deferred broadcasts and triggers run. */
 const settle = async () => {
@@ -35,7 +35,7 @@ describe('AXIS on the Dealer', () => {
 	it('deals a game with sides from the seats once both are filled', async () => {
 		const dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
 		const s = dealer.gameState;
-		expect(s.phase).to.equal('draft');
+		expect(s.phase).to.equal('pick');
 		expect(s.players).to.deep.equal({ light: 'ana', dark: 'bo' });
 		expect(dealer.gameEvents.map(e => e.type).slice(0, 4)).to.deep.equal([
 			'Game Started',
@@ -65,32 +65,32 @@ describe('AXIS on the Dealer', () => {
 		const s = dealer.gameState;
 		const count = dealer.gameEvents.length;
 		const other = s.turn === 'light' ? 'dark' : 'light';
-		expect(dealer.executeGameCommand(act(other, { type: 'draft', dieId: 0 })).isFailure).to.equal(true);
-		expect(dealer.executeGameCommand(act(s.turn, { type: 'draft', dieId: 99 })).isFailure).to.equal(true);
+		expect(dealer.executeGameCommand(act(other, { type: 'pick', dieId: 0 })).isFailure).to.equal(true);
+		expect(dealer.executeGameCommand(act(s.turn, { type: 'pick', dieId: 99 })).isFailure).to.equal(true);
 		expect(dealer.gameEvents.length).to.equal(count);
 	});
 
 	it('rebuilds commands from their wire form', async () => {
 		let dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
 		// The deal is random, and a roll of four alike deals itself out (no pick to make): deal again until there is one.
-		for (let i = 0; i < 10 && dealer.gameState.phase !== 'draft'; i++) dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
+		for (let i = 0; i < 10 && dealer.gameState.phase !== 'pick'; i++) dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
 		const s = dealer.gameState;
 		const die = s.dice.find(d => d.owner === null)!;
-		const wire = JSON.parse(JSON.stringify({ name: 'Draft', params: { player: s.turn, dieId: die.id } }));
+		const wire = JSON.parse(JSON.stringify({ name: 'Pick', params: { player: s.turn, dieId: die.id } }));
 		const command = gameCommand(wire.name, wire.params);
-		expect(command).to.be.instanceOf(Draft);
-		expect(command.name).to.equal('Draft');
+		expect(command).to.be.instanceOf(Pick);
+		expect(command.name).to.equal('Pick');
 		expect(dealer.executeGameCommand(command).isSuccess).to.equal(true);
 	});
 
 	it('names one command per kind of action, and reads each back from the wire', () => {
 		const at = { row: 1, col: 2 };
 		const actions: Action[] = [
-			{ type: 'draft', dieId: 0 },
+			{ type: 'pick', dieId: 0 },
 			{ type: 'cast-rune', dieId: 1, target: at },
-			{ type: 'cast-gem', dieIds: [0, 2], target: at },
-			{ type: 'evolve', dieId: 1, target: at },
-			{ type: 'attack', dieId: 1, target: at },
+			{ type: 'cast-spar', dieIds: [0, 2], target: at },
+			{ type: 'grow', dieId: 1, target: at },
+			{ type: 'hack', dieId: 1, target: at },
 			{ type: 'warp', dieId: 1, target: at, to: at },
 			{ type: 'nuke', dieIds: [0, 2], target: at },
 			{ type: 'pull', dieIds: [3] },
@@ -110,11 +110,11 @@ describe('AXIS on the Dealer', () => {
 		for (const name of ['Act', 'StartGame', 'toString', 'castRune', 42]) expect(actionOf(name, { dieId: 0 }), String(name)).to.equal(null);
 		expect(actionOf('CastRune', { dieId: 0 })).to.equal(null);
 		expect(actionOf('CastRune', { dieId: '0', target: { row: 0, col: 0 } })).to.equal(null);
-		expect(actionOf('CastGem', { dieIds: [0, 1, 2], target: { row: 0, col: 0 } })).to.equal(null);
+		expect(actionOf('CastSpar', { dieIds: [0, 1, 2], target: { row: 0, col: 0 } })).to.equal(null);
 		expect(actionOf('Pull', { dieIds: [] })).to.equal(null);
-		expect(actionOf('Draft', null)).to.equal(null);
+		expect(actionOf('Pick', null)).to.equal(null);
 		// Only the action's own fields come through: a sent player or game is dropped.
-		expect(actionOf('Evolve', { dieId: 1, target: { row: 0, col: 3, x: 1 }, player: 'dark', game: {} })).to.deep.equal({ type: 'evolve', dieId: 1, target: { row: 0, col: 3 } });
+		expect(actionOf('Grow', { dieId: 1, target: { row: 0, col: 3, x: 1 }, player: 'dark', game: {} })).to.deep.equal({ type: 'grow', dieId: 1, target: { row: 0, col: 3 } });
 	});
 
 	it('records the result at the table when the game ends, and deals again on restart', async () => {
@@ -134,7 +134,7 @@ describe('AXIS on the Dealer', () => {
 		});
 
 		dealer.restartGame();
-		expect(dealer.gameState.phase).to.equal('draft');
+		expect(dealer.gameState.phase).to.equal('pick');
 		expect(dealer.gameState.cycle).to.equal(1);
 	});
 	it("shows clients the game without its seed, and deals with the table's rules", async () => {
@@ -142,20 +142,20 @@ describe('AXIS on the Dealer', () => {
 		const broadcaster = { to: () => ({ emit: (event: string, payload: any) => sent.push({ event, payload }) }) };
 		const dealer = new Dealer('room', broadcaster, AXIS_ARBITER, AXIS_TABLE);
 		dealer.executeTableCommand(clientTableCommand('JoinTable', { user: { id: 'ana', name: 'Ana', photoURL: '' } }));
-		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, gemCast: true } }));
+		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, sparCast: true } }));
 		await seat(dealer);
 		const update = sent.find(s => s.event === 'GameUpdate')!.payload;
 		expect(update.game.rngSeed).to.equal(0);
 		expect(update.events[0].type).to.equal('Game Started');
 		expect(update.events[0].payload.seed).to.equal(0);
 		expect(dealer.clientEvents[0].payload).to.include({ seed: 0 });
-		expect(dealer.clientState.options).to.include({ forceTarget: 5, gemCast: true });
+		expect(dealer.clientState.options).to.include({ forceTarget: 5, sparCast: true });
 		// The server keeps the seed: the game still rolls from it.
 		expect(dealer.gameEvents[0].payload).to.have.property('seed', dealer.gameState.rngSeed);
 	});
 
 	it('keeps a table to real options with values of the right type', () => {
-		expect(tableOptions({ forceTarget: 6, gemCast: true, bogus: 1, supply: '9', pull: 'population', leadRule: 'chaos' })).to.deep.equal({ forceTarget: 6, gemCast: true, pull: 'population' });
+		expect(tableOptions({ forceTarget: 6, sparCast: true, bogus: 1, supply: '9', pull: 'population', leadRule: 'chaos' })).to.deep.equal({ forceTarget: 6, sparCast: true, pull: 'population' });
 		expect(tableOptions(null)).to.deep.equal({});
 		expect(tableOptions('forceTarget')).to.deep.equal({});
 	});

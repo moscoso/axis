@@ -11,6 +11,23 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### The words: one syllable, four letters
+
+Every core action renamed, in the rules and in the code, in the
+[v3.14 rulebook](./docs/AXIS_Rulebook_v3.14.md)'s table: **PICK** (was
+Draft), **GROW** (Evolve), **HACK** (Attack: a piece down a tier),
+**VOID** (a Rune hacked, gone), **CHIP** (Crack), **WAVE** (Pulse), with
+CAST, HEAL, WARP, NUKE, PULL and PASS as they were; the Gem is the
+**Spar** everywhere, its code name too.
+
+- The engine's names follow: the actions (`grow`, `hack`, `pick`,
+  `cast-spar`), events (Piece Grown, Piece Hacked, Piece Chipped, Wave
+  Fired, Die Picked), options (`hackForce`, `dieHack`, `waveReach`,
+  `wrapWaves`, `pickOrder`, `sparCast`, `chips`…), the server's
+  commands (Pick, Grow, Hack, CastSpar) and the app's marks, colors and
+  views.
+- Setups and playtests saved under the old names still load.
+
 ### Rules draft v3.14: Warp and Nuke
 
 The rules the engine plays, in the [v3.14 rulebook](./docs/AXIS_Rulebook_v3.14.md):

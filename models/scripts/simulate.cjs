@@ -9,24 +9,24 @@ const flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : null)
 const jsonOut = flag('--json');
 const only = flag('--rows') ?? 'all';
 
-const draft = Axis.CURRENT_DRAFT;
-const current = Axis.PRESETS[draft];
+const pick = Axis.CURRENT_DRAFT;
+const current = Axis.PRESETS[pick];
 /** The current draft, and each of its rules changed on its own. */
 const RULE_ROWS = [
-	[draft, current],
-	[`${draft} + rays lift lower tiers only`, { ...current, plusReach: 'lower' }],
-	[`${draft} × rays reach any tier`, { ...current, pulseReach: 'any' }],
-	[`${draft} three tiers`, { ...current, tiers: 3 }],
-	[`${draft} cycle limit 20`, { ...current, cycleCap: 20 }],
-	[`${draft} no wrapping`, { ...current, wrapPulses: false }],
+	[pick, current],
+	[`${pick} + rays lift lower tiers only`, { ...current, plusReach: 'lower' }],
+	[`${pick} × rays reach any tier`, { ...current, waveReach: 'any' }],
+	[`${pick} three tiers`, { ...current, tiers: 3 }],
+	[`${pick} cycle limit 20`, { ...current, cycleCap: 20 }],
+	[`${pick} no wrapping`, { ...current, wrapWaves: false }],
 ];
 const ROWS =
 	only === 'rules'
 		? RULE_ROWS
 		: [
-				...Object.entries(Axis.VARIANTS).map(([name, change]) => [`${draft} ${name}`, { ...current, ...change }]),
-				[`${draft} Force to win 8`, { ...current, forceTarget: 8 }],
-				[`${draft} Force to win 10`, { ...current, forceTarget: 10 }],
+				...Object.entries(Axis.VARIANTS).map(([name, change]) => [`${pick} ${name}`, { ...current, ...change }]),
+				[`${pick} Force to win 8`, { ...current, forceTarget: 8 }],
+				[`${pick} Force to win 10`, { ...current, forceTarget: 10 }],
 				...RULE_ROWS.slice(1),
 			];
 
@@ -42,7 +42,7 @@ function mulberry32(a) {
 }
 
 const sign = side => (side === 'light' ? 1 : -1);
-const LABEL = { 'cast-rune': 'Cast', 'cast-gem': 'Spar Cast', evolve: 'Evolve', attack: 'Attack', warp: 'Warp', nuke: 'another Nuke', pull: 'Pull' };
+const LABEL = { 'cast-rune': 'Cast', 'cast-spar': 'Spar Cast', grow: 'Grow', hack: 'Hack', warp: 'Warp', nuke: 'another Nuke', pull: 'Pull' };
 
 function playOne(seed, options, t) {
 	const rng = mulberry32(seed * 7919 + 13);
@@ -66,7 +66,7 @@ function playOne(seed, options, t) {
 			if (legal.some(a => a.type === 'warp')) t.warpChances++;
 		}
 		const pick = Axis.chooseBotAction(s, rng);
-		if (s.phase === 'draft' && pick.type === 'draft') {
+		if (s.phase === 'pick' && pick.type === 'pick') {
 			const die = s.dice.find(d => d.id === pick.dieId);
 			if (Axis.deniesNuke(s, me, die)) t.nukeDenials++;
 		}
@@ -95,8 +95,8 @@ function tally(name, options) {
 	const t = {
 		rules: name, games: GAMES, light: 0, dark: 0, draw: 0, forcebreak: 0, atommate: 0, atoms: 0, cycles: 0,
 		pulls: 0, pullForce: 0, maxPull: 0, blockedPulls: 0, forceByPull: 0, forceByNuke: 0, forceByCombat: 0,
-		dieAttacks: 0, pulseCracks: 0, pulseBreaks: 0, dieCracks: 0, dieBreaks: 0, heals: 0, evolvesByDie: 0, evolvesByRay: 0,
-		atomsMade: 0, atomsDowngraded: 0, runesLost: 0, multiPulses: 0, largestPulse: 0, conducted: 0, passes: 0, warps: 0,
+		dieHacks: 0, waveChips: 0, waveBreaks: 0, dieChips: 0, dieBreaks: 0, heals: 0, growsByDie: 0, growsByRay: 0,
+		atomsMade: 0, atomsDowngraded: 0, runesLost: 0, multiWaves: 0, largestWave: 0, conducted: 0, passes: 0, warps: 0,
 		comebacks: 0, firstLeadWins: 0, atomsAtEnd: 0,
 		nukes: 0, nukeForce: 0, maxNuke: 0, nukeChances: 0, nukeDenials: 0, finishers: 0, midgame: 0,
 		rejected: 0, rejectGap: 0, rejections: {}, coresMade: 0, warpMates: 0, warpsAcross: 0, strongChances: 0, strongNukes: 0, warpChances: 0,
@@ -113,57 +113,57 @@ function tally(name, options) {
 		// A comeback: the winner was 3 or more behind on the Force at some point.
 		if (s.winner !== 'draw' && m.worstForce[s.winner] <= -3) t.comebacks++;
 		const elementAt = p => s.board[p.row][p.col].element;
-		let pulse = null;
-		const closePulse = () => {
-			if (!pulse) return;
-			if (pulse.enemy >= 2) t.multiPulses++;
-			t.largestPulse = Math.max(t.largestPulse, pulse.enemy);
-			pulse = null;
+		let wave = null;
+		const closeWave = () => {
+			if (!wave) return;
+			if (wave.enemy >= 2) t.multiWaves++;
+			t.largestWave = Math.max(t.largestWave, wave.enemy);
+			wave = null;
 		};
 		for (const e of events) {
 			const p = e.payload;
 			switch (e.type) {
-				case 'Pulse Fired':
-					closePulse();
-					pulse = { enemy: 0 };
+				case 'Wave Fired':
+					closeWave();
+					wave = { enemy: 0 };
 					t.conducted += p.rays.filter(r => Axis.atomsPassed(r) > 0).length;
 					break;
 				case 'Dice Pulled':
-					closePulse();
+					closeWave();
 					t.pulls++;
 					t.pullForce += p.force;
 					t.maxPull = Math.max(t.maxPull, p.force);
 					break;
 				case 'Atom Nuked':
-					closePulse();
+					closeWave();
 					t.nukes++;
 					t.nukeForce += p.force;
 					t.maxNuke = Math.max(t.maxNuke, p.force);
 					break;
 				case 'Atom Warped':
-					closePulse();
+					closeWave();
 					t.warps++;
 					if (elementAt(p.from) !== elementAt(p.to)) t.warpsAcross++;
 					break;
 				case 'Die Used':
 				case 'Piece Cast':
-				case 'Die Drafted':
-					closePulse();
-					if (e.type === 'Die Used' && p.use === 'attack') t.dieAttacks++;
+				case 'Die Picked':
+					closeWave();
+					if (e.type === 'Die Used' && p.use === 'hack') t.dieHacks++;
 					break;
-				case 'Piece Cracked':
-					if (p.cause === 'pulse') { t.pulseCracks++; if (pulse) pulse.enemy++; } else t.dieCracks++;
+				case 'Piece Chipped':
+					if (p.cause === 'wave') { t.waveChips++; if (wave) wave.enemy++; } else t.dieChips++;
 					break;
-				case 'Piece Attacked':
-					if (p.cause === 'pulse') { t.pulseBreaks++; if (pulse) pulse.enemy++; } else t.dieBreaks++;
+				case 'Piece Hacked':
+					if (p.cause === 'wave') { t.waveBreaks++; if (wave) wave.enemy++; } else t.dieBreaks++;
 					if (p.from === 'atom') t.atomsDowngraded++;
 					if (!p.to) t.runesLost++;
 					break;
 				case 'Piece Healed':
 					t.heals++;
 					break;
-				case 'Piece Evolved':
-					t[p.cause === 'direct' ? 'evolvesByDie' : 'evolvesByRay']++;
+				case 'Piece Grown':
+					t[p.cause === 'direct' ? 'growsByDie' : 'growsByRay']++;
 					if (p.to === 'atom') t.atomsMade++;
 					if (p.to === 'core') t.coresMade++;
 					break;
@@ -179,7 +179,7 @@ function tally(name, options) {
 				}
 			}
 		}
-		closePulse();
+		closeWave();
 	}
 	return t;
 }
@@ -205,7 +205,7 @@ table(
 	results.map(t => [t.rules, t.light, t.dark, t.draw, pct(t.forcebreak, t.games), pct(t.atommate, t.games), pct(t.atoms, t.games), per(t.cycles, t.games), pct(t.firstLeadWins, t.games), pct(t.comebacks, t.games)])
 );
 table(
-	['Rules', 'Nuke chances (+3 or more)', 'Nukes (+3 or more)', 'Taken (of +3 chances)', 'Avg Nuke', 'Max', 'Finishers / midgame', 'Denied in draft (+3)', 'Instead of a Nuke (share, avg preference)', 'Warp chances', 'Warps (across elements)', 'Warp Atommates'],
+	['Rules', 'Nuke chances (+3 or more)', 'Nukes (+3 or more)', 'Taken (of +3 chances)', 'Avg Nuke', 'Max', 'Finishers / midgame', 'Denied in pick (+3)', 'Instead of a Nuke (share, avg preference)', 'Warp chances', 'Warps (across elements)', 'Warp Atommates'],
 	results.map(t => {
 		const reasons = Object.entries(t.rejections)
 			.sort((a, b) => b[1] - a[1])
@@ -233,7 +233,7 @@ table(
 	results.map(t => [t.rules, per(t.pulls, t.games), t.pulls ? (t.pullForce / t.pulls).toFixed(2) : '–', per(t.blockedPulls, t.games), `${per(t.forceByPull, t.games)} / ${per(t.forceByNuke, t.games)} / ${per(t.forceByCombat, t.games)}`, per(t.passes, t.games)])
 );
 table(
-	['Rules', 'Die attacks', 'Cracks (die / pulse)', 'Breaks (die / pulse)', 'Heals', 'Evolves (die / ray)', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target pulses', 'Largest pulse', 'Rays conducted', 'Atoms at end'],
-	results.map(t => [t.rules, per(t.dieAttacks, t.games), `${per(t.dieCracks, t.games)} / ${per(t.pulseCracks, t.games)}`, `${per(t.dieBreaks, t.games)} / ${per(t.pulseBreaks, t.games)}`, per(t.heals, t.games), `${per(t.evolvesByDie, t.games)} / ${per(t.evolvesByRay, t.games)}`, per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiPulses, t.games), t.largestPulse, per(t.conducted, t.games), per(t.atomsAtEnd, t.games)])
+	['Rules', 'Die hacks', 'Chips (die / wave)', 'Breaks (die / wave)', 'Heals', 'Grows (die / ray)', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target waves', 'Largest wave', 'Rays conducted', 'Atoms at end'],
+	results.map(t => [t.rules, per(t.dieHacks, t.games), `${per(t.dieChips, t.games)} / ${per(t.waveChips, t.games)}`, `${per(t.dieBreaks, t.games)} / ${per(t.waveBreaks, t.games)}`, per(t.heals, t.games), `${per(t.growsByDie, t.games)} / ${per(t.growsByRay, t.games)}`, per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiWaves, t.games), t.largestWave, per(t.conducted, t.games), per(t.atomsAtEnd, t.games)])
 );
 if (jsonOut) require('fs').writeFileSync(jsonOut, JSON.stringify(results, null, 2));

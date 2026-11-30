@@ -8,30 +8,30 @@ import type { Axis } from 'axis-models';
  * | Action | Color                                             |
  * | ------ | ------------------------------------------------- |
  * | Cast   | pearl `#eef0fb` (a Rune; a Spar with both dice)   |
- * | Evolve | mint `#7dffb0` (the + rays that evolve)           |
- * | Heal   | pale mint `#c6ffe8` (a + ray seals a crack)       |
- * | Attack | crimson `#ff3d5a` (the × attack rays)             |
- * | Crack  | white-hot `#fff1cf`                               |
+ * | Grow | mint `#7dffb0` (the + rays that evolve)           |
+ * | Heal   | pale mint `#c6ffe8` (a + ray seals a chip)       |
+ * | Hack | crimson `#ff3d5a` (the × hack rays)             |
+ * | Chip  | white-hot `#fff1cf`                               |
  * | Warp   | ice blue `#8fe3ff` (an Atom moves, then waves)     |
  * | Nuke   | reactor magenta `#ff4fd8` (and what it drains)    |
  * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
  *
- * Evolve is one mint for every climb (Rune → Spar → Core → Atom). Attack is one
+ * Grow is one mint for every climb (Rune → Spar → Core → Atom). Hack is one
  * crimson for every knock-down (Atom → Core → Spar → Rune, a Rune broken), kept
  * redder than Fire's orange so the two never read alike. The Force's moves
  * (and a Pull) share the Force track's own gold.
  */
 export const CAST_COLOR = '#eef0fb';
-export const EVOLVE_COLOR = '#7dffb0';
-/** A heal: the + rays' mint, paler, as light sealing a crack. */
+export const GROW_COLOR = '#7dffb0';
+/** A heal: the + rays' mint, paler, as light sealing a chip. */
 export const HEAL_COLOR = '#c6ffe8';
-export const ATTACK_COLOR = '#ff3d5a';
+export const HACK_COLOR = '#ff3d5a';
 export const WARP_COLOR = '#8fe3ff';
-/** A Nuke, and the energy it drains: reactor magenta, apart from every element's color and the Attack's crimson. */
+/** A Nuke, and the energy it drains: reactor magenta, apart from every element's color and the Hack's crimson. */
 export const NUKE_COLOR = '#ff4fd8';
 export const FORCE_COLOR = '#ffd25a';
-/** A crack: white-hot, apart from every element's color. */
-export const CRACK_COLOR = '#fff1cf';
+/** A chip: white-hot, apart from every element's color. */
+export const CHIP_COLOR = '#fff1cf';
 
 /** How one mark looks and reads, wherever it shows. */
 export interface MarkLook {
@@ -48,25 +48,25 @@ export interface MarkLook {
 /**
  * A mark: what a move does to its square. The Casts are named for the piece
  * they make, and a die on a piece for the piece it is used on: `evolve-rune`
- * lifts a Rune to a Gem, and `attack-atom` knocks an Atom down to a Gem.
+ * lifts a Rune to a Spar, and `hack-atom` knocks an Atom down to a Spar.
  * Every mark with its color and its words: the one table the board, the
- * preview's chips, the codex and the HUD read. A climb is an Evolve (◆ when
- * it makes an Atom), a sealed crack a Heal, a hit on a healthy piece a Crack,
- * and every knock-down an Attack (a Rune it breaks says so).
+ * preview's chips, the codex and the HUD read. A climb is an Grow (◆ when
+ * it makes an Atom), a sealed chip a Heal, a hit on a healthy piece a Chip,
+ * and every knock-down an Hack (a Rune it breaks says so).
  */
 const MARK_TABLE = {
     'cast-rune': { color: CAST_COLOR, chip: '', badge: 'Cast' },
-    'cast-gem': { color: CAST_COLOR, chip: '', badge: 'Cast' },
-    'evolve-rune': { color: EVOLVE_COLOR, chip: '+ Evolve', badge: 'Evolve', result: 'Rune → Spar' },
-    'evolve-gem': { color: EVOLVE_COLOR, chip: '+ Evolve', badge: 'Evolve', result: 'Spar → Core' },
+    'cast-spar': { color: CAST_COLOR, chip: '', badge: 'Cast' },
+    'grow-rune': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Rune → Spar' },
+    'grow-gem': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Spar → Core' },
     /** A climb that makes an Atom (from a Core; with three tiers, from a Spar). */
-    'evolve-core': { color: EVOLVE_COLOR, chip: '◆ Evolve', badge: 'Evolve', result: 'Core → Atom' },
-    'attack-atom': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Atom → Core' },
-    'attack-core': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Core → Spar' },
-    'attack-gem': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Spar → Rune' },
-    'attack-rune': { color: ATTACK_COLOR, chip: '× Breaks', badge: 'Breaks', result: 'Rune breaks' },
+    'grow-core': { color: GROW_COLOR, chip: '◆ Grow', badge: 'Grow', result: 'Core → Atom' },
+    'hack-atom': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Atom → Core' },
+    'hack-core': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Core → Spar' },
+    'hack-gem': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Spar → Rune' },
+    'hack-rune': { color: HACK_COLOR, chip: '∅ Void', badge: 'Void', result: 'Rune voided' },
     heal: { color: HEAL_COLOR, chip: '+ Heal', badge: 'Heal', result: 'healed' },
-    crack: { color: CRACK_COLOR, chip: '× Crack', badge: 'Crack', result: 'cracks' },
+    chip: { color: CHIP_COLOR, chip: '× Chip', badge: 'Chip', result: 'chips' },
     warp: { color: WARP_COLOR, chip: '⇢ Warp', badge: 'Warp' },
     nuke: { color: NUKE_COLOR, chip: '☢ Nuke', badge: 'Nuke' },
     drain: { color: NUKE_COLOR, chip: '− Drained', badge: 'Drained', result: 'drained' },
@@ -77,35 +77,35 @@ export type Mark = keyof typeof MARK_TABLE;
 
 export const MARKS: Record<Mark, MarkLook> = MARK_TABLE;
 
-/** A mark's look, or undefined for a name that is not a mark (a draft). */
+/** A mark's look, or undefined for a name that is not a mark (a pick). */
 export const markLook = (mark: string): MarkLook | undefined => (MARKS as Record<string, MarkLook>)[mark];
 
-/** A mark's color, or undefined for a name that is not a mark (a draft). */
+/** A mark's color, or undefined for a name that is not a mark (a pick). */
 export const markColor = (mark: string): string | undefined => markLook(mark)?.color;
 
-/** The mark of a die used on a piece of `tier` (an Attack that only cracks is a `crack`; see `toMove`). */
+/** The mark of a die used on a piece of `tier` (an Hack that only chips is a `chip`; see `toMove`). */
 export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => `${use}-${tier}` as Mark;
 
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */
 export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark {
     switch (effect.kind) {
         case 'cast':
-            return effect.tier === 'gem' ? 'cast-gem' : 'cast-rune';
-        case 'evolved':
-            return effect.tier === 'atom' ? 'evolve-core' : effect.tier === 'core' ? 'evolve-gem' : 'evolve-rune';
+            return effect.tier === 'spar' ? 'cast-spar' : 'cast-rune';
+        case 'grown':
+            return effect.tier === 'atom' ? 'grow-core' : effect.tier === 'core' ? 'grow-gem' : 'grow-rune';
         case 'healed':
             return 'heal';
-        case 'attacked':
-            return effect.tier === 'core' ? 'attack-atom' : effect.tier === 'gem' ? 'attack-core' : 'attack-gem';
-        case 'broken':
-            return 'attack-rune';
+        case 'hacked':
+            return effect.tier === 'core' ? 'hack-atom' : effect.tier === 'spar' ? 'hack-core' : 'hack-gem';
+        case 'voided':
+            return 'hack-rune';
         case 'warped':
             return 'warp';
         case 'nuked':
             return 'nuke';
         case 'drained':
             return 'drain';
-        case 'cracked':
-            return 'crack';
+        case 'chipped':
+            return 'chip';
     }
 }

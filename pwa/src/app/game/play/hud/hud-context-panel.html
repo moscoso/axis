@@ -1,5 +1,5 @@
 @switch (mode()) {
-    @case ('draft') {
+    @case ('pick') {
         <section class="panel" aria-label="Dice pool">
             <h3>Dice pool</h3>
             <div class="list">
@@ -10,7 +10,7 @@
                         [class.on]="c.staged"
                         [style.--el]="faceColor(c.die.face)"
                         [attr.aria-pressed]="c.staged"
-                        [attr.aria-label]="'Draft the ' + c.name + ' die. For you: ' + c.mine + '. For ' + c.them + ': ' + c.theirs + '.'"
+                        [attr.aria-label]="'Pick the ' + c.name + ' die. For you: ' + c.mine + '. For ' + c.them + ': ' + c.theirs + '.'"
                         (click)="pick(c.die)"
                         (mouseenter)="game.peekDie.set(c.die.id)"
                         (focus)="game.peekDie.set(c.die.id)"
@@ -25,7 +25,7 @@
                     </button>
                 }
             </div>
-            <p class="note">{{ draftHint() }}</p>
+            <p class="note">{{ pickHint() }}</p>
             <p class="note">Then act in this order: {{ actOrder() }}</p>
         </section>
     }

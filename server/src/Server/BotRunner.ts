@@ -44,7 +44,7 @@ export class BotRunner {
 	private drive(): void {
 		if (this.disposed) return;
 		const state = this.dealer.gameState;
-		if (state.phase !== 'draft' && state.phase !== 'act') return;
+		if (state.phase !== 'pick' && state.phase !== 'act') return;
 		if (!isBotUser(state.players?.[state.turn])) return;
 
 		const action = Axis.chooseBotAction(state, this.random);

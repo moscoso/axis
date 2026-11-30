@@ -10,7 +10,7 @@ import { effectMark, Mark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment, WorldEnvironment } from './environment';
-import { CrackView } from './crack-view';
+import { ChipView } from './chip-view';
 import { AbyssEnvironment } from './environment-abyss';
 import { worldTheme } from './theme';
 import { Fx } from './fx';
@@ -25,9 +25,9 @@ import { Animator, ease } from './tween';
 import { cellKey as key } from '../../moves';
 import { EventPlayer, sideColor, Stage } from './event-player';
 import { conducted, rayColor, rayLegs } from './ray-geometry';
-import type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
+import type { ForceAnchor, Interaction, Preview, WaveShape, WorldCallbacks, WorldChange } from './world-types';
 
-export type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
+export type { ForceAnchor, Interaction, Preview, WaveShape, WorldCallbacks, WorldChange } from './world-types';
 
 /** How high a dragged die is held over the table: above every piece. */
 const DRAG_Y = TILE_TOP + 1.0;
@@ -83,10 +83,10 @@ export class GameWorld {
     private readonly kit = new RuneKit();
     /** The Atoms on the board. */
     private readonly atoms = new AtomView(this.kit);
-    /** The hovered move's pulse, as faint paths. */
+    /** The hovered move's wave, as faint paths. */
     private readonly rayPreview = new RayPreview();
-    /** Cracks on the pieces (the damage models with toughness). */
-    private readonly cracks = new CrackView();
+    /** Chips on the pieces (the damage models with toughness). */
+    private readonly chips = new ChipView();
     private readonly sound = new SoundBank();
     /** The human's side against the bot (for win/lose sounds); null in pass and play. */
     private humanSide: PlayerSide | null = null;
@@ -223,12 +223,12 @@ export class GameWorld {
             this.runes,
             this.atoms.group,
             this.rayPreview.group,
-            this.cracks.group,
+            this.chips.group,
             this.fx.group,
             this.environment.group
         );
 
-        // Enough chips for a pulse that touches all eight neighbors, plus the square acted on.
+        // Enough chips for a wave that touches all eight neighbors, plus the square acted on.
         for (let i = 0; i < 10; i++) {
             const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
             sprite.visible = false;
@@ -459,7 +459,7 @@ export class GameWorld {
 
         const still = this.reducedMotion;
         this.board.tick(dt, still);
-        this.cracks.tick(dt, still);
+        this.chips.tick(dt, still);
         this.dice.tick(dt, still);
         this.force.tick(dt, still);
         this.atoms.tick(dt, still);
@@ -591,13 +591,13 @@ export class GameWorld {
 
     /**
      * Moves the dragged die to the pointer, held over the table, and previews
-     * the square under it. In the draft, the drafting side's rack lights up as
+     * the square under it. In the pick, the picking side's rack lights up as
      * where the die goes, brighter with the die held over it.
      */
     private dragTo(e: PointerEvent): void {
         this.raycaster.setFromCamera(this.ndc(e), this.camera);
         if (this.raycaster.ray.intersectPlane(this.dragPlane, this.dragPoint)) this.dice.setDrag(this.dragging, this.dragPoint);
-        if (this.shown?.phase === 'draft') {
+        if (this.shown?.phase === 'pick') {
             const side = this.shown.turn;
             const rack = this.layout.rack[side];
             const ground = this.raycaster.ray.intersectPlane(this.groundPlane, this.groundPoint);
@@ -745,8 +745,8 @@ export class GameWorld {
         const hovered = interaction.hovered ? key(interaction.hovered) : null;
         this.board.setMarks(interaction.marks, hovered, new THREE.Color(interaction.markColor));
         this.board.setArmed(interaction.armed);
-        this.board.setHint(!!interaction.draft);
-        this.dice.setDraftGuide(interaction.draft ?? null);
+        this.board.setHint(!!interaction.pick);
+        this.dice.setPickGuide(interaction.pick ?? null);
         this.showPullDrop();
         const consumed = interaction.preview?.consumed;
         this.atoms.setWarps(interaction.warps ?? NO_KEYS, consumed ? key(consumed) : null);
@@ -768,7 +768,7 @@ export class GameWorld {
         for (const ghost of this.ghosts.values()) ghost.group.visible = false;
         for (const m of this.markers) m.visible = false;
         this.force.setPreview(preview?.force ?? null, this.shown?.turn ?? null);
-        this.showPulsePreview(preview?.pulse ?? null);
+        this.showWavePreview(preview?.wave ?? null);
         // Chips that stand before anything is pointed at (a Nuke's Force over each Atom it could take), except where the preview speaks.
         const spoken = new Set((preview?.effects ?? []).map(e => key(e.position)));
         let used = 0;
@@ -827,20 +827,20 @@ export class GameWorld {
     }
 
     /**
-     * The hovered move's pulse as faint paths. Rays that act, pass through
+     * The hovered move's wave as faint paths. Rays that act, pass through
      * Atoms or are blocked are drawn; the rest would only add noise. The Atoms
      * a ray would pass through glow.
      */
-    private showPulsePreview(pulse: PulseShape | null): void {
+    private showWavePreview(wave: WaveShape | null): void {
         const lines: RayLine[] = [];
         const conduct = new Set<number>();
-        if (pulse) {
-            for (const ray of pulse.rays) {
+        if (wave) {
+            for (const ray of wave.rays) {
                 const through = conducted(ray);
                 for (let i = 0; i < through; i++) conduct.add(key(ray.path[i]));
                 if (ray.end !== 'effect' && ray.end !== 'blocked' && through === 0) continue;
                 // A ray that wraps is drawn in stretches, coming back in at the opposite edge.
-                const legs = rayLegs(pulse.position, ray);
+                const legs = rayLegs(wave.position, ray);
                 legs.forEach((leg, i) =>
                     lines.push({
                         from: leg.from,
@@ -915,7 +915,7 @@ export class GameWorld {
             this.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 1.6, 0.5);
             this.fx.sparks(cellCenter(p, ATOM_CORE_Y), color, 12, 1.6, 0.6);
             void this.fx.ringWave(cellCenter(p), color, 0.8, a, 0.5);
-            this.sound.play('evolve', { rate: 0.8, volume: 0.6 });
+            this.sound.play('grow', { rate: 0.8, volume: 0.6 });
         });
     }
 
@@ -928,7 +928,7 @@ export class GameWorld {
             get atoms() { return w.atoms; },
             get board() { return w.board; },
             get callbacks() { return w.callbacks; },
-            get cracks() { return w.cracks; },
+            get chips() { return w.chips; },
             get dice() { return w.dice; },
             get environment() { return w.environment; },
             get force() { return w.force; },
@@ -974,13 +974,13 @@ export class GameWorld {
             this.callbacks.forceShown?.(state.force);
         }
         this.atoms.setBoard(state.board);
-        this.cracks.sync(state.board);
+        this.chips.sync(state.board);
 
         for (const row of state.board) {
             for (const cell of row) {
                 const k = key(cell.position);
                 const token = this.tokens.get(k);
-                // A Rune or a Gem is a stone; an Atom is drawn by the Atom view.
+                // A Rune or a Spar is a stone; an Atom is drawn by the Atom view.
                 const stone = cell.piece && cell.piece.tier !== 'atom' ? { owner: cell.piece.owner, tier: cell.piece.tier } : null;
                 if (token && (!stone || stone.owner !== token.owner)) {
                     token.group.removeFromParent();
@@ -1006,7 +1006,7 @@ export class GameWorld {
         this.dice.showDocks(state.options);
         if (withoutDice) this.dice.clear();
         else if (!sunk) this.dice.snap(state);
-        this.focusGoal = state.phase !== 'draft' && this.dice.trayCount === 0 ? 1 : 0;
+        this.focusGoal = state.phase !== 'pick' && this.dice.trayCount === 0 ? 1 : 0;
         this.shown = state;
         this.environment.setProgress(matchProgress(state));
         if (this.layoutPending && !this.running) this.applyLayout();
@@ -1029,7 +1029,7 @@ export class GameWorld {
         this.unDemo();
         this.force.dispose();
         this.rayPreview.dispose();
-        this.cracks.dispose();
+        this.chips.dispose();
         this.scene.traverse(o => {
             if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
                 o.geometry?.dispose();

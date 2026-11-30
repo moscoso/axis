@@ -48,22 +48,22 @@ describe('AXIS rule examples', () => {
 	});
 
 	it('tells when another setup changes a rule: the example no longer holds there', () => {
-		expect(under('pulse-conduction', { conduction: false }).holds).to.equal(false);
-		expect(under('attack-tier', { attackForce: 2 }).holds).to.equal(false);
-		expect(under('attack-tier', { cracks: true, dieAttack: 'crack' }).holds).to.equal(false);
-		expect(under('evolve-spar', { tiers: 3 }).holds).to.equal(false);
-		expect(under('attack-atom', { tiers: 3 }).holds).to.equal(false);
-		expect(under('pulse-rune-cross', { pulseReach: 'lower' }).holds).to.equal(false);
-		expect(under('pulse-cross', { pulseReach: 'any' }).holds).to.equal(false);
-		expect(under('pulse-plus-cast', { plusReach: 'lower' }).holds).to.equal(false);
+		expect(under('wave-conduction', { conduction: false }).holds).to.equal(false);
+		expect(under('hack-tier', { hackForce: 2 }).holds).to.equal(false);
+		expect(under('hack-tier', { chips: true, dieHack: 'chip' }).holds).to.equal(false);
+		expect(under('grow-spar', { tiers: 3 }).holds).to.equal(false);
+		expect(under('hack-atom', { tiers: 3 }).holds).to.equal(false);
+		expect(under('wave-rune-cross', { waveReach: 'lower' }).holds).to.equal(false);
+		expect(under('wave-cross', { waveReach: 'any' }).holds).to.equal(false);
+		expect(under('wave-plus-cast', { plusReach: 'lower' }).holds).to.equal(false);
 		expect(under('pull', { pull: 'population' }).holds).to.equal(false);
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		// A move the setup takes away is not legal at all.
-		expect(under('warp-wrap', { wrapPulses: false }).after).to.equal(null);
-		expect(under('warp', { attackForce: 0 }).holds).to.equal(false);
+		expect(under('warp-wrap', { wrapWaves: false }).after).to.equal(null);
+		expect(under('warp', { hackForce: 0 }).holds).to.equal(false);
 		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
-		expect(under('pulse-wrap', { wrapPulses: false }).holds).to.equal(false);
+		expect(under('wave-wrap', { wrapWaves: false }).holds).to.equal(false);
 		// Rules the setup leaves alone still hold.
-		expect(under('cast-rune', { conduction: false, attackForce: 2, warpForce: 0 }).holds).to.equal(true);
+		expect(under('cast-rune', { conduction: false, hackForce: 2, warpForce: 0 }).holds).to.equal(true);
 	});
 });

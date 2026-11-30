@@ -406,7 +406,7 @@ export class ForceView {
     // ─── Moving ─────────────────────────────────────────────────────────────
 
     /**
-     * Moves the marble to `to`, notch by notch: it pulses, speeds up, crosses
+     * Moves the marble to `to`, notch by notch: it waves, speeds up, crosses
      * each notch (lighting it, and calling `cross`), overshoots a little and
      * settles (calling `land`). Resolves false if cancelled.
      */
@@ -586,8 +586,8 @@ export class ForceView {
             const gz = this.zFor(this.preview);
             const mover = this.previewSide ?? (this.preview > this.value ? 'light' : 'dark');
             const wins = Math.abs(this.preview) >= this.target;
-            const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time.value * 4.5);
-            this.ghost.scale.setScalar(r * (wins ? 1.08 + pulse * 0.06 : 1));
+            const wave = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time.value * 4.5);
+            this.ghost.scale.setScalar(r * (wins ? 1.08 + wave * 0.06 : 1));
             this.ghost.position.set(FORCE_X, this.restY(gz), gz);
             const g = this.ghostMat.uniforms;
             g.uTime.value = this.time.value;
@@ -595,9 +595,9 @@ export class ForceView {
             g.uVeinA.value.copy(this.palettes[mover].veinA);
             g.uVeinB.value.copy(this.palettes[mover].veinB);
             g.uCoreColor.value.copy(this.palettes[mover].core);
-            g.uOpacity.value = 0.75 + pulse * 0.25;
+            g.uOpacity.value = 0.75 + wave * 0.25;
             // Its seat glows, so the landing notch reads even under the label.
-            this.lightSeat(this.preview, 0.5 + pulse * 0.5);
+            this.lightSeat(this.preview, 0.5 + wave * 0.5);
         }
 
         // The emblems: the leading side's glows, more as it nears its end.

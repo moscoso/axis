@@ -36,8 +36,8 @@ export { cellKey } from './moves';
 export type PresetName = keyof typeof Axis.PRESETS;
 export type VariantName = Axis.VariantName;
 
-/** Options compared as rules: layout and draft order don't make a different rule set. */
-const rulesKey = (o: Axis.Options): string => JSON.stringify({ ...o, layout: null, draftOrder: null });
+/** Options compared as rules: layout and pick order don't make a different rule set. */
+const rulesKey = (o: Axis.Options): string => JSON.stringify({ ...o, layout: null, pickOrder: null });
 
 const WIN_REASON: Record<Axis.WinReason, string> = {
     forcebreak: 'Forcebreak',
@@ -50,7 +50,7 @@ const BOT_DELAY_MS = 700;
 
 /**
  * The setup remembered from the last visit, or the defaults. A setup saved
- * before v3.11 starts on v3.11, keeping only its board's regions and draft
+ * before v3.11 starts on v3.11, keeping only its board's regions and pick
  * order (its rules are v3.10's, still a preset).
  */
 function storedSetup(): Setup {
@@ -59,7 +59,7 @@ function storedSetup(): Setup {
     return {
         mode: saved?.mode === 'local' || saved?.mode === 'online' ? saved.mode : 'bot',
         humanSide: saved?.humanSide === 'dark' ? 'dark' : 'light',
-        options: old ? withDefaults({ ...Axis.DEFAULT_OPTIONS, layout: saved.options!.layout, draftOrder: saved.options!.draftOrder }) : withDefaults(saved?.options),
+        options: old ? withDefaults({ ...Axis.DEFAULT_OPTIONS, layout: saved.options!.layout, pickOrder: saved.options!.pickOrder }) : withDefaults(saved?.options),
     };
 }
 
@@ -104,7 +104,7 @@ export class GameController {
 
     /**
      * The name the current setup's rules go by: a saved rule set with exactly
-     * these options, else a preset they match (layout and draft order aside),
+     * these options, else a preset they match (layout and pick order aside),
      * else 'custom'.
      */
     readonly activeRules = computed(() => this.activeRuleSet()?.name ?? this.preset());
@@ -127,7 +127,7 @@ export class GameController {
 
     /** The dice chosen to act with, by id: none, one die, or both (a pair). Each tap on a die toggles it. */
     readonly chosenDice = signal<number[]>([]);
-    /** The move named first (Evolve, Attack, …): the board narrows to its targets. */
+    /** The move named first (Grow, Hack, …): the board narrows to its targets. */
     readonly moveKind = signal<MoveKind | null>(null);
     /** A move name pointed at in the HUD: the board shows its targets until the pointer leaves. */
     readonly peekKind = signal<MoveKind | null>(null);
@@ -140,9 +140,9 @@ export class GameController {
     readonly hovered = signal<Position | null>(null);
     /** A move pointed at outside the board (a button), previewed like a hovered square. */
     readonly hoveredMove = signal<Axis.Action | null>(null);
-    /** In the draft: the pool die pointed at (in the tray or the HUD). The board shows what it would open. */
+    /** In the pick: the pool die pointed at (in the tray or the HUD). The board shows what it would open. */
     readonly peekDie = signal<number | null>(null);
-    /** The die being dragged: a pool die in the draft, a die in hand when acting. */
+    /** The die being dragged: a pool die in the pick, a die in hand when acting. */
     readonly dragDie = signal<number | null>(null);
     /** While a die is dragged: the pointer is over the Force track, where letting go Pulls. */
     readonly dragOverForce = signal(false);
@@ -150,7 +150,7 @@ export class GameController {
     readonly warpFrom = signal<Position | null>(null);
 
     /**
-     * Counts the player's commits of a staged move or draft pick, whichever
+     * Counts the player's commits of a staged move or pick pick, whichever
      * way they confirmed it (the action button, Enter, a second tap), with
      * whether it won the game: the action button and the scene answer it.
      */
@@ -254,9 +254,9 @@ export class GameController {
         return chosen.length === 1 ? chosen[0] : null;
     });
 
-    /** The dice that rise and glow: the ones chosen, the ones the previewed move would spend, and a staged draft pick. */
+    /** The dice that rise and glow: the ones chosen, the ones the previewed move would spend, and a staged pick pick. */
     readonly litDice = computed<ReadonlySet<number>>(
-        () => new Set([...this.chosenHeld().map(d => d.id), ...(this.previewMove()?.dice ?? []), ...(this.stagedDraft() ? [this.stagedDraft()!.dieId] : [])])
+        () => new Set([...this.chosenHeld().map(d => d.id), ...(this.previewMove()?.dice ?? []), ...(this.stagedPick() ? [this.stagedPick()!.dieId] : [])])
     );
 
     /** Whether `die` is lit: chosen, or spent by the previewed move. */
@@ -267,8 +267,8 @@ export class GameController {
     /** The element whose squares the chosen die (or pair, or the pool die in focus) plays on, which the board brings forward. */
     readonly armedElement = computed(() => {
         const s = this.state();
-        const draft = this.draftDie();
-        if (draft) return Axis.isElement(draft.face) ? draft.face : null;
+        const pick = this.pickDie();
+        if (pick) return Axis.isElement(pick.face) ? pick.face : null;
         // A die dragged on its own (not as half of the chosen pair) brings its element forward.
         const dragged = this.heldNow().find(d => d.id === this.dragDie());
         if (dragged && !this.selectedPair()?.some(d => d.id === dragged.id)) return Axis.isElement(dragged.face) ? dragged.face : null;
@@ -293,19 +293,19 @@ export class GameController {
         return s && s.phase !== 'game-over' ? Axis.nextLead(s) : null;
     });
 
-    // ─── Draft ──────────────────────────────────────────────────────────────
+    // ─── Pick ──────────────────────────────────────────────────────────────
 
-    /** The draft pick waiting for its confirmation, while it is still open. */
-    readonly stagedDraft = computed<{ type: 'draft'; dieId: number } | null>(() => {
+    /** The pick pick waiting for its confirmation, while it is still open. */
+    readonly stagedPick = computed<{ type: 'pick'; dieId: number } | null>(() => {
         const a = this.staged();
-        return a?.type === 'draft' && this.legal().some(x => x.type === 'draft' && x.dieId === a.dieId) ? a : null;
+        return a?.type === 'pick' && this.legal().some(x => x.type === 'pick' && x.dieId === a.dieId) ? a : null;
     });
 
-    /** The pool die the board shows in the draft: the one dragged, else the staged pick, else the one pointed at. */
-    readonly draftDie = computed<Axis.Die | null>(() => {
+    /** The pool die the board shows in the pick: the one dragged, else the staged pick, else the one pointed at. */
+    readonly pickDie = computed<Axis.Die | null>(() => {
         const s = this.state();
-        if (!s || s.phase !== 'draft' || !this.canAct()) return null;
-        const id = this.dragDie() ?? this.stagedDraft()?.dieId ?? this.peekDie();
+        if (!s || s.phase !== 'pick' || !this.canAct()) return null;
+        const id = this.dragDie() ?? this.stagedPick()?.dieId ?? this.peekDie();
         return s.dice.find(d => d.id === id && d.owner === null) ?? null;
     });
 
@@ -313,7 +313,7 @@ export class GameController {
      * What a pool die would let `side` do on the board now: its own moves, and
      * the pairs it would make with the dice `side` already holds.
      */
-    draftMovesFor(die: Axis.Die, side: PlayerSide): Move[] {
+    pickMovesFor(die: Axis.Die, side: PlayerSide): Move[] {
         const s = this.state();
         if (!s) return [];
         const held = s.dice.filter(d => d.owner === side && !d.used);
@@ -323,11 +323,11 @@ export class GameController {
             .filter((m): m is Move => !!m);
     }
 
-    /** The moves of the pool die in focus, for the side drafting: the board marks their squares. */
-    readonly draftMoves = computed<Move[]>(() => {
+    /** The moves of the pool die in focus, for the side picking: the board marks their squares. */
+    readonly pickMoves = computed<Move[]>(() => {
         const s = this.state();
-        const die = this.draftDie();
-        return s && die ? this.draftMovesFor(die, s.turn) : [];
+        const die = this.pickDie();
+        return s && die ? this.pickMovesFor(die, s.turn) : [];
     });
 
     // ─── Moves ──────────────────────────────────────────────────────────────
@@ -395,13 +395,13 @@ export class GameController {
 
     /**
      * Each target square's moves, the one a tap makes first (see
-     * `compareMoves`). In the draft, the squares of the pool die in focus.
+     * `compareMoves`). In the pick, the squares of the pool die in focus.
      */
     readonly squareMoves = computed<ReadonlyMap<number, Move[]>>(() => {
         const s = this.state();
         const map = new Map<number, Move[]>();
         if (!s) return map;
-        for (const m of s.phase === 'draft' ? this.draftMoves() : this.candidates()) {
+        for (const m of s.phase === 'pick' ? this.pickMoves() : this.candidates()) {
             // A Pull has no square (a pool die's moves include its Pulls). A Warp sits on its Atom until that is chosen, then on where it lands.
             const square = m.kind === 'warp' && this.warpFrom() ? m.to : m.target;
             if (!square) continue;
@@ -422,7 +422,7 @@ export class GameController {
 
     /**
      * Whether the board marks every target. Only once something narrows them:
-     * a move chosen or pointed at, a die chosen or dragged, or (in the draft) a
+     * a move chosen or pointed at, a die chosen or dragged, or (in the pick) a
      * pool die in focus. With nothing chosen almost every square has a move,
      * so marking them all would say nothing: the board stays clean, and only
      * the square pointed at or staged is marked. Every square still works.
@@ -430,7 +430,7 @@ export class GameController {
     readonly marksAll = computed(() => {
         const s = this.state();
         if (!s) return false;
-        if (s.phase === 'draft') return true;
+        if (s.phase === 'pick') return true;
         return !!(this.moveKind() || this.peekKind() || this.chosenDice().length || this.dragDie() !== null || this.warpFrom());
     });
 
@@ -509,17 +509,17 @@ export class GameController {
     });
 
     /**
-     * The context button: it confirms the staged move or draft pick, or else
+     * The context button: it confirms the staged move or pick pick, or else
      * offers a Pull. `mark` is the action's color key (`mark-colors.ts`);
      * `short` is the phone label.
      */
     readonly contextAction = computed<{ mode: 'confirm' | 'pull'; action: Axis.Action; label: string; short: string; mark: string; face?: Axis.Face } | null>(() => {
         const s = this.state();
         if (!s) return null;
-        const draft = this.stagedDraft();
-        if (draft) {
-            const face = s.dice.find(d => d.id === draft.dieId)!.face;
-            return { mode: 'confirm', action: draft, label: `Confirm · Draft the ${Axis.faceName(face)} die`, short: 'Confirm', mark: 'draft', face };
+        const pick = this.stagedPick();
+        if (pick) {
+            const face = s.dice.find(d => d.id === pick.dieId)!.face;
+            return { mode: 'confirm', action: pick, label: `Confirm · Pick the ${Axis.faceName(face)} die`, short: 'Confirm', mark: 'pick', face };
         }
         const staged = this.stagedMove();
         if (staged?.kind === 'nuke' && staged.target) {
@@ -578,19 +578,19 @@ export class GameController {
         if (this.isBotTurn()) return `${Axis.sideName(s.turn)} (bot) is thinking…`;
         if (this.pending()) return 'Sending your move…';
         if (this.waiting()) return `Waiting for ${this.playerLabel(s.turn) || Axis.sideName(s.turn)} (${Axis.sideName(s.turn)})…`;
-        if (s.phase === 'draft') return this.draftPrompt(s, who);
+        if (s.phase === 'pick') return this.pickPrompt(s, who);
         return this.actPrompt(s, who);
     });
 
-    /** The prompt for the draft: drop the dragged die, confirm the staged pick, or pick one. */
-    private draftPrompt(s: Axis.State, who: string): string {
-        if (this.dragDie() !== null) return `${who}: drop it away from the tray to draft it.`;
-        const staged = this.stagedDraft();
+    /** The prompt for the pick: drop the dragged die, confirm the staged pick, or pick one. */
+    private pickPrompt(s: Axis.State, who: string): string {
+        if (this.dragDie() !== null) return `${who}: drop it away from the tray to pick it.`;
+        const staged = this.stagedPick();
         if (staged) {
             const face = s.dice.find(d => d.id === staged.dieId)!.face;
-            return `${who}: draft the ${Axis.faceName(face)} die? Its squares are lit. Confirm it, or pick another.`;
+            return `${who}: pick the ${Axis.faceName(face)} die? Its squares are lit. Confirm it, or pick another.`;
         }
-        return `${who}: draft a die from the pool. Point at one, or tap it, to see its squares.`;
+        return `${who}: pick a die from the pool. Point at one, or tap it, to see its squares.`;
     }
 
     /**
@@ -626,7 +626,7 @@ export class GameController {
             const strongest = Math.max(0, ...nukes.map(m => Axis.nukeForceOf(s, s.turn, m.target!)));
             const moves = [
                 nukes.length ? `Nuke a lit Atom (up to +${strongest})` : '',
-                fits && s.options.gemCast ? 'Cast a Spar on a lit square' : '',
+                fits && s.options.sparCast ? 'Cast a Spar on a lit square' : '',
                 both ? `Pull +${pullForce(s, both)} with both` : '',
             ].filter(Boolean);
             const name = fits ? `${fits === 'any' ? 'Wild' : Axis.faceName(fits)} pair` : pair.map(d => Axis.faceName(d.face)).join(' and ');
@@ -634,10 +634,10 @@ export class GameController {
         }
         if (die) {
             const pull = this.pullHint(s, die);
-            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Evolve yours or Attack theirs, anywhere.${pull} Tap it again to let it go.`;
+            if (die.face === 'wild') return `${who}: Wild: Cast a Rune, Grow yours or Hack theirs, anywhere.${pull} Tap it again to let it go.`;
             const name = Axis.faceName(die.face);
-            if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Evolve yours or Attack theirs on ${name}.${pull}`;
-            return `${who}: ${name}: Cast a Rune, Evolve yours or Attack theirs, on ${name} squares.${pull}`;
+            if (!s.options.castOnElement) return `${who}: ${name}: Cast a Rune on any empty square, or Grow yours or Hack theirs on ${name}.${pull}`;
+            return `${who}: ${name}: Cast a Rune, Grow yours or Hack theirs, on ${name} squares.${pull}`;
         }
         return `${who}: pick a move or a die to light its squares, or try any square.`;
     }
@@ -684,14 +684,14 @@ export class GameController {
 
     // ─── Interaction ────────────────────────────────────────────────────────
 
-    /** A tap on a pool die stages it as the pick, lighting its squares; a second tap on it drafts it. */
+    /** A tap on a pool die stages it as the pick, lighting its squares; a second tap on it picks it. */
     onPoolDie(die: Axis.Die): void {
         if (!this.isPoolDieClickable(die)) return;
-        if (this.stagedDraft()?.dieId === die.id) this.commit({ type: 'draft', dieId: die.id });
-        else this.stage({ type: 'draft', dieId: die.id });
+        if (this.stagedPick()?.dieId === die.id) this.commit({ type: 'pick', dieId: die.id });
+        else this.stage({ type: 'pick', dieId: die.id });
     }
 
-    /** Starts dragging a die: a pool die in the draft, a die in hand when acting. False when it can't be dragged now. */
+    /** Starts dragging a die: a pool die in the pick, a die in hand when acting. False when it can't be dragged now. */
     startDrag(dieId: number): boolean {
         const s = this.state();
         const die = s?.dice.find(d => d.id === dieId);
@@ -705,8 +705,8 @@ export class GameController {
     }
 
     /**
-     * Drops the dragged die over `pos` (null: off the board). In the draft,
-     * anywhere off the tray drafts it. When acting, a lit square makes that
+     * Drops the dragged die over `pos` (null: off the board). In the pick,
+     * anywhere off the tray picks it. When acting, a lit square makes that
      * square's move for the die, as a second tap would: the drag itself was
      * the preview. Anywhere else it goes back.
      */
@@ -720,8 +720,8 @@ export class GameController {
         this.dragOverForce.set(false);
         this.dragDie.set(null);
         this.hovered.set(null);
-        if (s.phase === 'draft') {
-            if (!onTray && this.legal().some(a => a.type === 'draft' && a.dieId === id)) this.commit({ type: 'draft', dieId: id });
+        if (s.phase === 'pick') {
+            if (!onTray && this.legal().some(a => a.type === 'pick' && a.dieId === id)) this.commit({ type: 'pick', dieId: id });
             return;
         }
         if (move) this.commit(move.action);
@@ -737,7 +737,7 @@ export class GameController {
         const s = this.state();
         if (!s || !this.heldNow().some(d => d.id === die.id)) return;
         const chosen = this.chosenHeld();
-        // Two dice go together only when a move takes both (a Gem Cast, or v3.10's Pull with both); otherwise the tap switches dice.
+        // Two dice go together only when a move takes both (a Spar Cast, or v3.10's Pull with both); otherwise the tap switches dice.
         const together = (a: number, b: number) => this.moves().some(m => m.dice.length === 2 && m.dice.includes(a) && m.dice.includes(b));
         let next: number[];
         if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);
@@ -784,10 +784,10 @@ export class GameController {
         this.hoveredMove.set(null);
     }
 
-    /** Makes the staged move or draft pick. */
+    /** Makes the staged move or pick pick. */
     confirm(): void {
         const s = this.state();
-        const a = this.stagedMove()?.action ?? this.stagedDraft();
+        const a = this.stagedMove()?.action ?? this.stagedPick();
         if (!s || !a) return;
         const after = this.preview();
         const win = !!after && after.phase === 'game-over' && after.winner === s.turn;
@@ -827,7 +827,7 @@ export class GameController {
     }
 
     isPoolDieClickable(die: Axis.Die): boolean {
-        return this.canAct() && this.state()?.phase === 'draft' && die.owner === null;
+        return this.canAct() && this.state()?.phase === 'pick' && die.owner === null;
     }
 
     /**
@@ -894,25 +894,25 @@ export class GameController {
         this.setOption(key, value);
     }
 
-    /** The rule drafts and v3.11's playtest variants, for the setup's buttons. */
+    /** The rule picks and v3.11's playtest variants, for the setup's buttons. */
     readonly presetNames = Object.keys(Axis.PRESETS) as PresetName[];
     readonly variantNames = Object.keys(Axis.VARIANTS) as VariantName[];
 
-    /** Loads a named rule set, keeping the layout and draft order already chosen. */
+    /** Loads a named rule set, keeping the layout and pick order already chosen. */
     applyPreset(name: PresetName): void {
-        const { layout, draftOrder } = this.setup().options;
-        this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS[name], layout, draftOrder } }));
+        const { layout, pickOrder } = this.setup().options;
+        this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS[name], layout, pickOrder } }));
     }
 
-    /** Loads one of the current draft's playtest variants (the draft with one change), keeping the layout and draft order. */
+    /** Loads one of the current draft's playtest variants (the pick with one change), keeping the layout and pick order. */
     applyVariant(name: VariantName): void {
-        const { layout, draftOrder } = this.setup().options;
-        this.setup.update(s => ({ ...s, options: { ...Axis.DEFAULT_OPTIONS, ...Axis.VARIANTS[name], layout, draftOrder } }));
+        const { layout, pickOrder } = this.setup().options;
+        this.setup.update(s => ({ ...s, options: { ...Axis.DEFAULT_OPTIONS, ...Axis.VARIANTS[name], layout, pickOrder } }));
     }
 
     /**
-     * The rule set the current options match, ignoring layout and draft order:
-     * the draft ("v3.14"), a variant ("v3.14 B · Aggressive"), or "custom".
+     * The rule set the current options match, ignoring layout and pick order:
+     * the pick ("v3.14"), a variant ("v3.14 B · Aggressive"), or "custom".
      */
     readonly preset = computed<string>(() => {
         const key = rulesKey(this.setup().options);
@@ -1021,7 +1021,7 @@ export class GameController {
         this.records.saveRuleSet(name, this.setup().options);
     }
 
-    /** Loads a saved rule set exactly (layout and draft order included). */
+    /** Loads a saved rule set exactly (layout and pick order included). */
     loadRuleSet(set: RuleSet): void {
         this.setup.update(s => ({ ...s, options: withDefaults(set.options) }));
     }
@@ -1036,8 +1036,8 @@ export class GameController {
         const states = [s];
         try {
             for (const action of record.actions) {
-                // The draft now hands out dice left with no choice: an older game's pick of one is already made.
-                if (action.type === 'draft' && s.dice.find(d => d.id === action.dieId)?.owner) continue;
+                // The pick now hands out dice left with no choice: an older game's pick of one is already made.
+                if (action.type === 'pick' && s.dice.find(d => d.id === action.dieId)?.owner) continue;
                 s = Axis.applyAction(s, action);
                 states.push(s);
             }

@@ -103,27 +103,27 @@ const BAKES: Record<Axis.Element, () => Bake<SurfaceMaps>> = {
                 const wy = grid(wy0, G, u, v);
                 plates.sample(u + wx, v + wy, a);
                 const branchy = grid(br0, G, u, v);
-                // The finer cracks only branch off in places; skip the second diagram elsewhere.
+                // The finer chips only branch off in places; skip the second diagram elsewhere.
                 if (branchy > 0) fine.sample(u + wx * 1.6, v + wy * 1.6, b);
                 const n = grid(n0, G, u, v) * 0.85 + detail.sample(u, v) * 0.15;
                 const hot = grid(hot0, G, u, v);
                 const open = grid(se0, G, u, v);
                 const crack1 = (1 - smoothstep(0.004, 0.024, a.edge)) * open;
                 const crack2 = branchy > 0 ? (1 - smoothstep(0.003, 0.02, b.edge)) * branchy : 0;
-                const crack = Math.max(crack1, crack2 * 0.7);
+                const chip = Math.max(crack1, crack2 * 0.7);
                 const halo = (1 - smoothstep(0, 0.14, a.edge)) * open;
                 paint(buf, i, base0, base1, smoothstep(0.3, 0.75, n));
                 tint(buf, i, glass, smoothstep(0.6, 0.85, n) * 0.45);
                 tint(buf, i, scorch, halo * 0.5);
-                tint(buf, i, fissure, crack);
+                tint(buf, i, fissure, chip);
                 buf.glow[i] = Math.min(1, crack1 * (0.35 + 0.65 * hot) + crack2 * 0.5 * hot + halo * 0.1 * hot);
-                buf.rough[i] = 0.2 + 0.14 * n + crack * 0.6;
+                buf.rough[i] = 0.2 + 0.14 * n + chip * 0.6;
                 buf.metal[i] = 0.06;
                 // Each plate tilts a little on its own, so it catches the light differently.
                 const tx = hash3(a.id, 0, 131) - 0.5;
                 const ty = hash3(a.id, 1, 131) - 0.5;
                 const plane = ((u + wx) * 4 - a.px) * tx + ((v + wy) * 4 - a.py) * ty;
-                buf.height[i] = plane * 0.012 + n * 0.012 - crack * 0.018 - halo * 0.003;
+                buf.height[i] = plane * 0.012 + n * 0.012 - chip * 0.018 - halo * 0.003;
             }
             if ((y & 15) === 15) yield;
         }

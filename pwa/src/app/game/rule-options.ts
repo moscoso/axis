@@ -53,13 +53,13 @@ export const OPTION_GROUPS = [
         title: 'Tiers',
         fields: [
             { key: 'tiers', label: 'Tiers', range: { min: 3, max: 4 } },
-            { key: 'cracks', label: 'Hits crack before they break', choices: ON_OFF },
+            { key: 'chips', label: 'Hits chip before they hack', choices: ON_OFF },
             {
                 key: 'plusReach',
                 label: '+ rays lift',
                 choices: [
                     { value: 'any', label: 'Any piece', title: 'Any of your pieces below an Atom, a tier' },
-                    { value: 'lower', label: 'Lower tiers', title: "Only your pieces below the pulser's tier" },
+                    { value: 'lower', label: 'Lower tiers', title: "Only your pieces below the source's tier" },
                 ],
             },
         ],
@@ -68,36 +68,36 @@ export const OPTION_GROUPS = [
         title: 'Combat',
         fields: [
             {
-                key: 'dieAttack',
+                key: 'dieHack',
                 label: 'A die on their piece',
-                when: o => o.cracks,
+                when: o => o.chips,
                 choices: [
-                    { value: 'crack', label: 'Cracks, then breaks', title: 'A healthy piece cracks; a cracked one breaks a tier down' },
-                    { value: 'break', label: 'Breaks at once', title: 'v3.10: it drops a tier at once' },
+                    { value: 'chip', label: 'Chips, then hacks', title: 'A healthy piece chips; a chipped one is hacked down a tier' },
+                    { value: 'hack', label: 'Hacks at once', title: 'It drops a tier at once' },
                 ],
             },
             {
-                key: 'pulseReach',
+                key: 'waveReach',
                 label: '× rays reach',
                 choices: [
                     { value: 'equal', label: 'Its tier or lower', title: 'v3.13: enemy pieces of its tier or lower drop a tier; a higher one stands' },
-                    { value: 'any', label: 'Any tier', title: 'A higher tier breaks a healthy lower one; anything else cracks it' },
-                    { value: 'lower', label: 'Lower tiers', title: "v3.10: only lower tiers, which break; a Rune's × does nothing" },
+                    { value: 'any', label: 'Any tier', title: 'A higher tier hacks a healthy lower one; anything else chips it' },
+                    { value: 'lower', label: 'Lower tiers', title: "Only lower tiers, which are hacked; a Rune's × does nothing" },
                 ],
             },
-            { key: 'cracksPersist', label: 'A broken piece stays cracked', choices: ON_OFF, when: o => o.cracks },
-            { key: 'healFirst', label: '+ rays heal before they evolve', choices: ON_OFF, when: o => o.cracks },
-            { key: 'crackedConduct', label: 'Rays pass cracked Atoms', choices: ON_OFF, when: o => o.cracks && o.conduction },
-            { key: 'attackForce', label: 'Force per knock-down', range: { min: 0, max: 3, none: 'None' } },
+            { key: 'chipsPersist', label: 'A hacked piece stays chipped', choices: ON_OFF, when: o => o.chips },
+            { key: 'healFirst', label: '+ rays heal before they grow', choices: ON_OFF, when: o => o.chips },
+            { key: 'chippedConduct', label: 'Rays pass chipped Atoms', choices: ON_OFF, when: o => o.chips && o.conduction },
+            { key: 'hackForce', label: 'Force per Hack', range: { min: 0, max: 3, none: 'None' } },
             {
                 key: 'knockForce',
-                label: 'Knock-downs that move it',
+                label: 'Hacks that move it',
                 choices: [
                     { value: 'all', label: 'Every one' },
-                    { value: 'pulses', label: "Pulses' only" },
-                    { value: 'per-pulse', label: 'One a pulse', title: 'One step for each pulse that breaks anything; none for a die' },
+                    { value: 'waves', label: "Waves' only" },
+                    { value: 'per-wave', label: 'One a wave', title: 'One step for each wave that hacks anything; none for a die' },
                 ],
-                when: o => o.attackForce > 0,
+                when: o => o.hackForce > 0,
             },
         ],
     },
@@ -145,12 +145,12 @@ export const OPTION_GROUPS = [
         ],
     },
     {
-        title: 'Pieces and pulses',
+        title: 'Pieces and waves',
         fields: [
             { key: 'castOnElement', label: "Dice play only on their element's squares", choices: ON_OFF },
-            { key: 'gemCast', label: 'A pair Casts a Spar', choices: ON_OFF },
-            { key: 'conduction', label: 'Pulses pass your Atoms', choices: ON_OFF },
-            { key: 'wrapPulses', label: 'Pulses and Warps wrap round the edges', choices: ON_OFF },
+            { key: 'sparCast', label: 'A pair Casts a Spar', choices: ON_OFF },
+            { key: 'conduction', label: 'Waves pass your Atoms', choices: ON_OFF },
+            { key: 'wrapWaves', label: 'Waves and Warps wrap round the edges', choices: ON_OFF },
             {
                 key: 'startAtoms',
                 label: 'Starting Atoms',
@@ -188,8 +188,8 @@ export const OPTION_GROUPS = [
         title: 'Table',
         fields: [
             {
-                key: 'draftOrder',
-                label: 'Draft order',
+                key: 'pickOrder',
+                label: 'Pick order',
                 choices: [
                     { value: 'alternate', label: 'Alternate' },
                     { value: 'snake', label: 'Snake' },

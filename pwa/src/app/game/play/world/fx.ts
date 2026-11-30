@@ -11,7 +11,7 @@ interface Item {
 const GRAVITY = -9.5;
 
 /**
- * Short-lived effects: pulse rings, charge beams, strikes, motes that carry
+ * Short-lived effects: wave rings, charge beams, strikes, motes that carry
  * energy to the Force track, spark bursts and shatter fragments. Everything here is
  * decoration; `clear` drops it all when an animation is cancelled.
  */
@@ -107,7 +107,7 @@ export class Fx {
     }
 
     /**
-     * A pulse ray (v3.5): a bright head with a short comet tail that travels
+     * A wave ray (v3.5): a bright head with a short comet tail that travels
      * from `from` to `to` at a steady speed, then fades where it stopped.
      * Resolves when the head arrives (true) or the animation is cancelled
      * (false); `onHead` gets the head's progress, 0…1, every frame.

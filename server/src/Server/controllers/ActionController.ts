@@ -42,7 +42,7 @@ const sideOf = (state: Axis.State, userId: string): 'light' | 'dark' | null =>
  */
 export class ActionController {
 	/**
-	 * A move in the game, as its own command (`Draft`, `CastRune`, `Pull`…),
+	 * A move in the game, as its own command (`Pick`, `CastRune`, `Pull`…),
 	 * made for the side the asking player sits on. Only a move's own fields
 	 * are read; dealing (`StartGame`) is the server's job.
 	 */

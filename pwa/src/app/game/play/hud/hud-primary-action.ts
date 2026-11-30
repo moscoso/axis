@@ -20,7 +20,7 @@ const RELEASE_SECONDS = 0.75;
 
 /**
  * The primary action button: the one place to commit a decision. It names
- * the staged move (or draft pick) with its consequence, as the engine
+ * the staged move (or pick pick) with its consequence, as the engine
  * previews it, and lights in that move's color when it is ready; pressing it
  * (or Enter) commits it, and it releases its energy. Otherwise it says what
  * to do next, dimmed, or whose turn it is. What it says comes from
@@ -123,7 +123,7 @@ export class HudPrimaryAction {
         return icon && 'symbol' in icon ? icon.symbol : '';
     });
 
-    /** The color the button takes: a win's gold, a Cast's or draft's element, a move's own, a side's, or plain. */
+    /** The color the button takes: a win's gold, a Cast's or pick's element, a move's own, a side's, or plain. */
     readonly accent = computed(() => {
         const v = this.view();
         const t = this.tuning();
@@ -131,8 +131,8 @@ export class HudPrimaryAction {
         if (v.win || v.tone === 'victory') return t.victory;
         if (v.element && v.element !== 'wild') return faceColor(v.element);
         switch (v.tone) {
-            case 'evolve':
-            case 'attack':
+            case 'grow':
+            case 'hack':
             case 'warp':
             case 'pull':
                 return t[v.tone];

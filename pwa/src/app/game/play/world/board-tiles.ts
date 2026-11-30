@@ -131,7 +131,7 @@ const FRAG_EMISSIVE = /* glsl */ `
     {
         vec3 terrGlow = vec3(0.0);
         float t = uTime;
-        float pulse = 0.5 + 0.5 * sin(t * 3.6);
+        float wave = 0.5 + 0.5 * sin(t * 3.6);
         float mask = texture2D(roughnessMap, vRoughnessMapUv).r;
         float flow = 1.0;
         if (uFlow < 0.5) {
@@ -168,7 +168,7 @@ const FRAG_EMISSIVE = /* glsl */ `
         float glowRing = exp(-abs(d + 0.02) * 26.0);
         float cornerMask = smoothstep(0.42, 0.56, abs(terrLocal.x)) * smoothstep(0.42, 0.56, abs(terrLocal.y));
         float wash = smoothstep(0.1, -0.9, d);
-        float mark = uMark * ((ring * (0.22 + 0.9 * cornerMask) + glowRing * 0.16) * (0.75 + 0.25 * pulse) + wash * 0.03);
+        float mark = uMark * ((ring * (0.22 + 0.9 * cornerMask) + glowRing * 0.16) * (0.75 + 0.25 * wave) + wash * 0.03);
         float hover = uHover * (ring * 1.0 + glowRing * 0.3 + wash * 0.08);
         terrGlow += uMarkColor * (mark + hover);
         totalEmissiveRadiance += terrGlow * terrTop;

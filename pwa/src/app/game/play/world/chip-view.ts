@@ -17,7 +17,7 @@ const SHARDS = 7;
 /** Where the corruption wraps each tier: the shell's centre height and its size (x and z, then y). */
 const WRAP: Record<Axis.Tier, { y: number; r: number; h: number }> = {
     rune: { y: RUNE_Y + 0.02, r: 0.5, h: 0.17 },
-    gem: { y: RUNE_Y + 0.24, r: 0.47, h: 0.42 },
+    spar: { y: RUNE_Y + 0.24, r: 0.47, h: 0.42 },
     core: { y: RUNE_Y + 0.46, r: 0.4, h: 0.4 },
     atom: { y: ATOM_CORE_Y, r: 0.47, h: 0.47 },
 };
@@ -29,10 +29,10 @@ interface Slot {
     /** Dead pixels and tear lines over the piece, always facing the camera. */
     noise: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
     shards: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
-    cracked: boolean;
+    chipped: boolean;
     owner: PlayerSide | null;
     tier: Axis.Tier | null;
-    /** 0…1: how much of the corruption shows (it fades in on a crack and out on a heal). */
+    /** 0…1: how much of the corruption shows (it fades in on a chip and out on a heal). */
     shown: number;
     /** Extra glitch from a fresh hit, decaying. */
     spike: number;
@@ -180,14 +180,14 @@ function brokenLattice(full: THREE.BufferGeometry, seed: number): THREE.BufferGe
 }
 
 /**
- * Cracks on the board, as corruption: a cracked piece looks like a broken
+ * Chips on the board, as corruption: a chipped piece looks like a broken
  * digital signal, its next hit fatal. A damaged wireframe lattice (half its
  * edges gone) wraps the piece in two channels pulled apart (red and cyan),
  * slices of it jump sideways in bursts, scanlines roll up it, static of dead
- * pixels and tears covers the piece, and pixel shards snap around it. A fresh crack spikes the glitch; a heal fades it away. With
+ * pixels and tears covers the piece, and pixel shards snap around it. A fresh chip spikes the glitch; a heal fades it away. With
  * reduced motion the lattice holds still, and still shows.
  */
-export class CrackView {
+export class ChipView {
     readonly group = new THREE.Group();
     private readonly slots: Slot[] = [];
     private readonly lattices: THREE.BufferGeometry[] = [];
@@ -223,39 +223,39 @@ export class CrackView {
             group.add(red, cyan, noise, shards);
             group.position.set(cellX(k % 4), 0, cellZ(Math.floor(k / 4)));
             this.group.add(group);
-            this.slots.push({ group, red, cyan, noise, shards, cracked: false, owner: null, tier: null, shown: 0, spike: 0, seed });
+            this.slots.push({ group, red, cyan, noise, shards, chipped: false, owner: null, tier: null, shown: 0, spike: 0, seed });
         }
         full.dispose();
     }
 
-    /** Shows a square's piece cracked or whole, at once (no piece: nothing). */
-    set(key: number, cracked: boolean, owner: PlayerSide | null = null, tier: Axis.Tier | null = null): void {
+    /** Shows a square's piece chipped or whole, at once (no piece: nothing). */
+    set(key: number, chipped: boolean, owner: PlayerSide | null = null, tier: Axis.Tier | null = null): void {
         const slot = this.slots[key];
         if (!slot) return;
-        const was = slot.cracked;
-        slot.cracked = cracked && !!tier;
+        const was = slot.chipped;
+        slot.chipped = chipped && !!tier;
         slot.owner = owner;
         slot.tier = tier;
-        if (slot.cracked && tier) this.wrap(slot, tier);
-        // Shown at once, unless a crack or a heal animates it.
-        if (slot.cracked !== was) slot.shown = slot.cracked ? 1 : 0;
+        if (slot.chipped && tier) this.wrap(slot, tier);
+        // Shown at once, unless a chip or a heal animates it.
+        if (slot.chipped !== was) slot.shown = slot.chipped ? 1 : 0;
     }
 
-    /** A healthy piece cracks: the corruption bursts onto it. */
+    /** A healthy piece chips: the corruption bursts onto it. */
     hit(key: number, owner: PlayerSide, tier: Axis.Tier): void {
         const slot = this.slots[key];
         if (!slot) return;
-        const fresh = !slot.cracked;
+        const fresh = !slot.chipped;
         this.set(key, true, owner, tier);
         if (fresh) slot.shown = 0.35;
         slot.spike = 1;
     }
 
-    /** A square's piece is whole again (healed, evolved, or gone): the corruption fizzles out. */
+    /** A square's piece is whole again (healed, grown, or gone): the corruption fizzles out. */
     clear(key: number): void {
         const slot = this.slots[key];
         if (!slot) return;
-        slot.cracked = false;
+        slot.chipped = false;
         slot.spike = Math.max(slot.spike, 0.6);
     }
 
@@ -264,9 +264,9 @@ export class CrackView {
         const sa = this.slots[a];
         const sb = this.slots[b];
         if (!sa || !sb) return;
-        const was = { cracked: sa.cracked, owner: sa.owner, tier: sa.tier };
-        this.set(a, sb.cracked, sb.owner, sb.tier);
-        this.set(b, was.cracked, was.owner, was.tier);
+        const was = { chipped: sa.chipped, owner: sa.owner, tier: sa.tier };
+        this.set(a, sb.chipped, sb.owner, sb.tier);
+        this.set(b, was.chipped, was.owner, was.tier);
     }
 
     /** Every square from the engine's board. */
@@ -274,7 +274,7 @@ export class CrackView {
         for (const row of board) {
             for (const cell of row) {
                 const p = cell.piece;
-                this.set(cellKey(cell.position), !!p?.cracked, p?.owner ?? null, p?.tier ?? null);
+                this.set(cellKey(cell.position), !!p?.chipped, p?.owner ?? null, p?.tier ?? null);
             }
         }
     }
@@ -282,9 +282,9 @@ export class CrackView {
     tick(dt: number, reducedMotion: boolean): void {
         if (!reducedMotion) this.time += dt;
         for (const slot of this.slots) {
-            // Fade toward cracked or whole; a heal fizzles out quickly, a crack bursts on.
-            const goal = slot.cracked ? 1 : 0;
-            slot.shown += (goal - slot.shown) * Math.min(1, dt * (slot.cracked ? 6 : 9));
+            // Fade toward chipped or whole; a heal fizzles out quickly, a chip bursts on.
+            const goal = slot.chipped ? 1 : 0;
+            slot.shown += (goal - slot.shown) * Math.min(1, dt * (slot.chipped ? 6 : 9));
             slot.spike = Math.max(0, slot.spike - dt * 1.6);
             const on = slot.shown > 0.01 && !!slot.tier;
             slot.group.visible = on;
