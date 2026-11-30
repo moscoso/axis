@@ -7,7 +7,7 @@ import type { Axis } from 'axis-models';
  *
  * | Action | Color                                             |
  * | ------ | ------------------------------------------------- |
- * | Cast   | pearl `#eef0fb` (a Rune; a Gem with both dice)    |
+ * | Cast   | pearl `#eef0fb` (a Rune; a Spar with both dice)   |
  * | Evolve | mint `#7dffb0` (the + rays that evolve)           |
  * | Heal   | pale mint `#c6ffe8` (a + ray seals a crack)       |
  * | Attack | crimson `#ff3d5a` (the × attack rays)             |
@@ -18,8 +18,8 @@ import type { Axis } from 'axis-models';
  * | Pulse  | Atom violet `#9a7bff` (an Atom fires its pulse)   |
  * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
  *
- * Evolve is one mint for every climb (Rune → Gem, Gem → Atom). Attack is one
- * crimson for every knock-down (Atom → Gem, Gem → Rune, a Rune broken), kept
+ * Evolve is one mint for every climb (Rune → Spar → Core → Atom). Attack is one
+ * crimson for every knock-down (Atom → Core → Spar → Rune, a Rune broken), kept
  * redder than Fire's orange so the two never read alike. The Force's moves
  * (and a Pull) share the Force track's own gold.
  */
@@ -63,10 +63,13 @@ export interface MarkLook {
 const MARK_TABLE = {
     'cast-rune': { color: CAST_COLOR, chip: '', badge: 'Cast' },
     'cast-gem': { color: CAST_COLOR, chip: '', badge: 'Cast' },
-    'evolve-rune': { color: EVOLVE_COLOR, chip: '+ Evolve', badge: 'Evolve', result: 'Rune → Gem' },
-    'evolve-gem': { color: EVOLVE_COLOR, chip: '◆ Evolve', badge: 'Evolve', result: 'Gem → Atom' },
-    'attack-atom': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Atom → Gem' },
-    'attack-gem': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Gem → Rune' },
+    'evolve-rune': { color: EVOLVE_COLOR, chip: '+ Evolve', badge: 'Evolve', result: 'Rune → Spar' },
+    'evolve-gem': { color: EVOLVE_COLOR, chip: '+ Evolve', badge: 'Evolve', result: 'Spar → Core' },
+    /** A climb that makes an Atom (from a Core; with three tiers, from a Spar). */
+    'evolve-core': { color: EVOLVE_COLOR, chip: '◆ Evolve', badge: 'Evolve', result: 'Core → Atom' },
+    'attack-atom': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Atom → Core' },
+    'attack-core': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Core → Spar' },
+    'attack-gem': { color: ATTACK_COLOR, chip: '× Attack', badge: 'Attack', result: 'Spar → Rune' },
     'attack-rune': { color: ATTACK_COLOR, chip: '× Breaks', badge: 'Breaks', result: 'Rune breaks' },
     heal: { color: HEAL_COLOR, chip: '+ Heal', badge: 'Heal', result: 'healed' },
     crack: { color: CRACK_COLOR, chip: '× Crack', badge: 'Crack', result: 'cracks' },
@@ -97,11 +100,11 @@ export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark
         case 'cast':
             return effect.tier === 'gem' ? 'cast-gem' : 'cast-rune';
         case 'evolved':
-            return effect.tier === 'atom' ? 'evolve-gem' : 'evolve-rune';
+            return effect.tier === 'atom' ? 'evolve-core' : effect.tier === 'core' ? 'evolve-gem' : 'evolve-rune';
         case 'healed':
             return 'heal';
         case 'attacked':
-            return effect.tier === 'gem' ? 'attack-atom' : 'attack-gem';
+            return effect.tier === 'core' ? 'attack-atom' : effect.tier === 'gem' ? 'attack-core' : 'attack-gem';
         case 'broken':
             return 'attack-rune';
         case 'warped':

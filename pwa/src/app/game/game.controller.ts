@@ -242,7 +242,7 @@ export class GameController {
     /** The chosen dice still in hand. */
     private readonly chosenHeld = computed(() => this.heldNow().filter(d => this.chosenDice().includes(d.id)));
 
-    /** Both dice in hand, when both are chosen: they Pull together, and Cast a Gem when they match (two of an element, an element and a Wild, or two Wilds). */
+    /** Both dice in hand, when both are chosen: they Pull together, and Cast a Spar when they match (two of an element, an element and a Wild, or two Wilds). */
     readonly selectedPair = computed<Axis.Die[] | null>(() => {
         const chosen = this.chosenHeld();
         return chosen.length === 2 ? chosen : null;
@@ -442,7 +442,7 @@ export class GameController {
         return this.moves().find(m => m.id === id) ?? null;
     });
 
-    /** The other moves on the staged move's square (another die, a Gem instead of a Rune…), to switch to. */
+    /** The other moves on the staged move's square (another die, a Spar instead of a Rune…), to switch to. */
     readonly alternatives = computed<Move[]>(() => {
         const s = this.state();
         const m = this.stagedMove();
@@ -628,7 +628,7 @@ export class GameController {
             const moves = [
                 nukes.length ? `Nuke a lit Atom (up to +${strongest})` : '',
                 shifts ? 'Shift a piece one square' : '',
-                fits && s.options.gemCast ? 'Cast a Gem on a lit square' : '',
+                fits && s.options.gemCast ? 'Cast a Spar on a lit square' : '',
                 both ? `Pull +${pullForce(s, both)} with both` : '',
             ].filter(Boolean);
             const name = fits ? `${fits === 'any' ? 'Wild' : Axis.faceName(fits)} pair` : pair.map(d => Axis.faceName(d.face)).join(' and ');
@@ -732,7 +732,7 @@ export class GameController {
     /**
      * Each tap on a die toggles it. Tapped while your other die is chosen, it
      * joins it: any two dice Pull together, and two that match (two of an
-     * element, an element and a Wild, or two Wilds) can also Cast a Gem.
+     * element, an element and a Wild, or two Wilds) can also Cast a Spar.
      * Tapping a chosen die lets it go.
      */
     onHandDie(die: Axis.Die): void {
@@ -1075,7 +1075,6 @@ export class GameController {
             atoms: Axis.atomCount(s),
             force: s.force,
             lost: { ...s.lost },
-            supply: { ...s.supply },
             counts: countEvents(events),
             actions: this.actions(),
             note: previous?.note ?? '',

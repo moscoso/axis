@@ -170,10 +170,10 @@ export class GameStage {
                                     }
                                   : action.type === 'shift' && s.board[action.target.row][action.target.col].piece?.tier !== 'atom'
                                     ? {
-                                          // A Shift's Rune or Gem, ghosted where it would go.
+                                          // A Shift's Rune, Spar or Core, ghosted where it would go.
                                           position: action.to,
                                           owner: s.turn,
-                                          tier: s.board[action.target.row][action.target.col].piece!.tier as 'rune' | 'gem',
+                                          tier: s.board[action.target.row][action.target.col].piece!.tier as 'rune' | 'gem' | 'core',
                                       }
                                     : null,
                           effects: preview.lastEffects,

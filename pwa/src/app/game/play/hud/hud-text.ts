@@ -1,10 +1,10 @@
 import { Axis, PlayerSide } from 'axis-models';
-import { knockText, pullText } from '../../moves';
+import { knockText, pullText, tierLadder } from '../../moves';
 import { ATTACK_COLOR, CAST_COLOR, EVOLVE_COLOR, FORCE_COLOR, HEAL_COLOR, NUKE_COLOR, SHIFT_COLOR, WARP_COLOR, CRACK_COLOR } from '../world/mark-colors';
 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
- * events: the pieces are Runes, Gems and Atoms, healthy or cracked; the
+ * events: the pieces are Runes, Spars, Cores and Atoms, healthy or cracked; the
  * actions are Cast, Evolve (any climb), Attack (a crack or a knock-down), Warp
  * and Pull, each in its color from `mark-colors.ts`; the tug-of-war track is
  * the Force.
@@ -38,13 +38,13 @@ const { faceName, sideName, coordName, forceText } = Axis;
 
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
+const TIER_NAME = Axis.TIER_NAME;
 
 /** One line on what a die does, for lists of dice. */
 export function dieBrief(s: Axis.State, face: Axis.Face): string {
     const on = Axis.isElement(face) ? `on ${faceName(face)}` : 'anywhere';
-    if (!s.options.castOnElement) return `Cast a Rune anywhere · Evolve yours or Attack theirs ${on} · pair: Cast a Gem`;
-    return `Cast a Rune, Evolve yours or Attack theirs ${on} · pair: Cast a Gem`;
+    if (!s.options.castOnElement) return `Cast a Rune anywhere · Evolve yours or Attack theirs ${on} · pair: Cast a Spar`;
+    return `Cast a Rune, Evolve yours or Attack theirs ${on} · pair: Cast a Spar`;
 }
 
 /** One line of the selected die's detail: an action's name in its color, then what it does. */
@@ -76,14 +76,14 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         held.length !== 2 || !o.gemCast
             ? []
             : pair
-              ? [line(CAST_COLOR, 'Cast', `a Gem with both dice as a pair, on ${gemWhere}. It pulses.`)]
-              : [plain("Your two dice don't pair, so they can't Cast a Gem (two of an element, or one with a Wild).")];
+              ? [line(CAST_COLOR, 'Cast', `a Spar with both dice as a pair, on ${gemWhere}. It pulses.`)]
+              : [plain("Your two dice don't pair, so they can't Cast a Spar (two of an element, or one with a Wild).")];
     const runeWhere = !element || !on ? 'any empty square' : `an empty${on.replace(' on', '')} square`;
     const warp =
         o.warpForce <= 0
             ? []
             : o.warpAnyTier
-              ? [line(WARP_COLOR, 'Warp', `your piece${where}: it is sacrificed for Force (a Rune 1, a Gem 2, an Atom ${o.warpForce}).`)]
+              ? [line(WARP_COLOR, 'Warp', `your piece${where}: it is sacrificed for Force (a Rune 1, a Spar 2${o.tiers === 4 ? ', a Core 3' : ''}, an Atom ${o.warpForce}).`)]
               : [line(WARP_COLOR, 'Warp', `your Atom${where}, cracked or not: it is sacrificed for ${o.warpForce} Force.`)];
     // A Nuke: this die alone, or with a second die, by nukeDice.
     const nukeDice: Record<Axis.Options['nukeDice'], string> = {
@@ -92,38 +92,42 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         flexible: 'this and any second die',
         enhanced: 'this die (with a second of its element, the blast too)',
     };
-    const nukeForce = o.nukeStrength === 'flat' ? `${o.nukeForce} Force` : `1 Force and 1 more for each healthy piece of yours beside it${o.nukeCracks ? ' (they crack)' : ''}`;
+    const nukeForce = o.nukeStrength === 'flat' ? `${o.nukeForce} Force` : `1 Force and 1 more for each ${o.cracks ? 'healthy ' : ''}piece of yours beside it${o.nukeCracks ? ' (they crack)' : ''}`;
     const nuke =
         o.nuke && (face !== 'wild' || o.nukeWild || o.nukeDice !== 'doubles')
-            ? [line(NUKE_COLOR, 'Nuke', `${nukeDice[o.nukeDice]} on your healthy Atom${where}: it is sacrificed for ${nukeForce}.${o.nukeBlast ? ' Its × rays blast theirs.' : ''}`)]
+            ? [line(NUKE_COLOR, 'Nuke', `${nukeDice[o.nukeDice]} on your ${o.cracks ? 'healthy ' : ''}Atom${where}: it is sacrificed for ${nukeForce}.${o.nukeBlast ? ' Its × rays blast theirs.' : ''}`)]
             : [];
     // A Shift takes this die and a Wild (or two Wilds), by shiftDice.
     const shift =
         o.shift && (o.shiftDice !== 'wilds' || face === 'wild')
-            ? [line(SHIFT_COLOR, 'Shift', `${face === 'wild' ? 'with another Wild, any healthy piece of yours' : `with a Wild${o.shiftDice === 'pair' ? ` (or a second ${faceName(face)} die)` : ''}, your healthy piece${where}`} moves one square onto an empty square. No pulse, no Force.`)]
+            ? [line(SHIFT_COLOR, 'Shift', `${face === 'wild' ? `with another Wild, any ${o.cracks ? 'healthy ' : ''}piece of yours` : `with a Wild${o.shiftDice === 'pair' ? ` (or a second ${faceName(face)} die)` : ''}, your ${o.cracks ? 'healthy ' : ''}piece${where}`} moves one square onto an empty square. No pulse, no Force.`)]
             : [];
     // What this die would Pull right now, or why it can't.
     const why = Axis.whyNoPull(s, s.turn, face);
     const now = Axis.pullOf(s, s.turn, face);
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
     const attack =
-        o.dieAttack === 'crack'
+        o.cracks && o.dieAttack === 'crack'
             ? `any piece of theirs${where}: a healthy one cracks; a cracked one breaks a tier down (a Rune is gone).`
-            : `any piece of theirs${where} one tier down: Atom → Gem → Rune, and a Rune breaks.`;
+            : `any piece of theirs${where} one tier down: ${tierLadder(o).split(' → ').reverse().join(' → ')}, and a Rune breaks.`;
     const cross =
-        o.pulseReach === 'any'
-            ? '× hits theirs of any tier: a higher tier breaks a healthy lower one at once, anything else cracks it, and a cracked piece breaks'
-            : "× attacks theirs of a lower tier only (a Rune's × does nothing)";
+        o.pulseReach === 'equal'
+            ? '× knocks theirs of its tier or lower down a tier; a higher one stands'
+            : o.pulseReach === 'any'
+              ? o.cracks
+                  ? '× hits theirs of any tier: a higher tier breaks a healthy lower one at once, anything else cracks it, and a cracked piece breaks'
+                  : '× knocks theirs of any tier down a tier'
+              : "× attacks theirs of a lower tier only (a Rune's × does nothing)";
     const lines: DetailLine[] = [
         line(CAST_COLOR, 'Cast', `a Rune on ${runeWhere}. It pulses.`),
         ...gem,
-        line(EVOLVE_COLOR, 'Evolve', `your healthy Rune or Gem${where} one tier up, then it pulses as its new tier.`),
+        line(EVOLVE_COLOR, 'Evolve', `your ${o.cracks ? 'healthy ' : ''}piece${where} one tier up (${tierLadder(o)}), then it pulses as its new tier.`),
         line(ATTACK_COLOR, 'Attack', attack),
         ...warp,
         ...nuke,
         ...shift,
         plain(
-            `Pulse: + evolves your healthy pieces and heals your cracked ones; ${cross}.${o.conduction ? ` Rays pass through your ${o.crackedConduct ? '' : 'healthy '}Atoms.` : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`
+            `Pulse: + evolves your ${o.cracks ? 'healthy pieces and heals your cracked ones' : 'pieces'}; ${cross}.${o.conduction ? ` Rays pass through your ${o.crackedConduct || !o.cracks ? '' : 'healthy '}Atoms.` : ''}${o.wrapPulses ? ' Rays wrap round the edges.' : ''}`
         ),
         plain(`Force: ${forceMovers(o)} move it (${knockText(o)}). ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
@@ -169,6 +173,8 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
         action = text;
     };
     const attack = (text: string, strong = false) => chips.push({ text, color: ATTACK_COLOR, strong });
+    // The tier a die was used on, for the Evolve that follows it.
+    let usedTier: Axis.Tier | null = null;
     for (const e of events) {
         if (action && (e.type === 'Turn Started' || e.type === 'Cycle Started')) break;
         switch (e.type) {
@@ -182,7 +188,7 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 const { player: who, position, element, wild, tier } = e.payload;
                 if (tier === 'gem') {
                     // A pair Casts a Gem.
-                    decide(who, `Casts a Gem on ${coordName(position)}`);
+                    decide(who, `Casts a Spar on ${coordName(position)}`);
                     chips.push({ text: `${wild ? 'Two Wilds' : `${faceName(element)} pair`} · both dice · pulses`, color: CAST_COLOR, strong: true });
                     break;
                 }
@@ -193,14 +199,18 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
             }
             case 'Die Used': {
                 const { player: who, face, position, use } = e.payload;
+                usedTier = e.payload.tier;
                 decide(who, `${capitalize(Axis.DIE_USE_VERB[use])} ${coordName(position)} with ${faceName(face)}`);
                 break;
             }
             case 'Piece Evolved': {
                 // An Evolve with a die is the action itself, so its chip only says the result.
                 const { cause, position, to } = e.payload;
-                if (to === 'atom') chips.push({ text: cause === 'direct' ? 'Gem → Atom · pulses' : `${coordName(position)} evolves: Gem → Atom`, color: EVOLVE_COLOR, strong: true });
-                else chips.push({ text: cause === 'direct' ? 'Rune → Gem · pulses' : `Evolves ${coordName(position)} · Rune → Gem`, color: EVOLVE_COLOR });
+                if (to === 'atom') chips.push({ text: cause === 'direct' ? `${TIER_NAME[usedTier ?? 'core']} → Atom · pulses` : `${coordName(position)} evolves into an Atom`, color: EVOLVE_COLOR, strong: true });
+                else {
+                    const change = `${TIER_NAME[to === 'core' ? 'gem' : 'rune']} → ${TIER_NAME[to]}`;
+                    chips.push({ text: cause === 'direct' ? `${change} · pulses` : `Evolves ${coordName(position)} · ${change}`, color: EVOLVE_COLOR });
+                }
                 break;
             }
             case 'Piece Attacked': {

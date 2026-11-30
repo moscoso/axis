@@ -18,6 +18,7 @@ const SHARDS = 7;
 const WRAP: Record<Axis.Tier, { y: number; r: number; h: number }> = {
     rune: { y: RUNE_Y + 0.02, r: 0.5, h: 0.17 },
     gem: { y: RUNE_Y + 0.24, r: 0.47, h: 0.42 },
+    core: { y: RUNE_Y + 0.46, r: 0.4, h: 0.4 },
     atom: { y: ATOM_CORE_Y, r: 0.47, h: 0.47 },
 };
 

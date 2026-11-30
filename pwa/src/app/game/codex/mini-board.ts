@@ -3,7 +3,7 @@ import { Axis, Position } from 'axis-models';
 import { effectMark, MARKS } from '../play/world/mark-colors';
 
 
-const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
+const TIER_NAME = Axis.TIER_NAME;
 
 /**
  * A small flat drawing of a board, for the rules codex: each square in its
@@ -31,7 +31,7 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
             }
         </div>
         <p class="key" aria-hidden="true">
-            <i class="piece" data-tier="rune"></i>Rune <i class="piece" data-tier="gem"></i>Gem <i class="piece" data-tier="atom"></i>Atom
+            <i class="piece" data-tier="rune"></i>Rune <i class="piece" data-tier="gem"></i>Spar <i class="piece" data-tier="core"></i>Core <i class="piece" data-tier="atom"></i>Atom
             <i class="piece" data-tier="gem" data-side="dark"></i>Dark
             <span class="signal broken"><i class="piece" data-tier="rune"></i></span>Cracked
         </p>
@@ -53,7 +53,8 @@ const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: '
         .piece { display: block; width: 44%; aspect-ratio: 1; translate: 0 -6%; color: var(--color-light); }
         .piece[data-side='dark'] { color: var(--color-dark); }
         .piece[data-tier='rune'] { border: 3px solid currentColor; border-radius: 50%; }
-        .piece[data-tier='gem'] { background: currentColor; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
+        .piece[data-tier='gem'] { background: currentColor; clip-path: polygon(50% 0, 88% 50%, 50% 100%, 12% 50%); }
+        .piece[data-tier='core'] { border: 2px solid currentColor; border-radius: 22%; background: radial-gradient(circle, currentColor 0 30%, transparent 34%); transform: rotate(45deg) scale(0.86); }
         .piece[data-tier='atom'] { width: 26%; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px #0b0d1c, 0 0 0 6px currentColor; }
         /* Holds a piece, so a cracked one can glitch as a whole (a Gem's hexagon would clip its own shadows). */
         .signal { display: grid; place-items: center; width: 100%; height: 100%; }

@@ -15,15 +15,13 @@ import { RuneKit, RuneToken } from './rune-view';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
 import { FX_COLOR, PALETTE } from './textures';
 import { Animator, ease } from './tween';
-import { cellKey as key } from '../../moves';
+import { cellKey as key, tierChange } from '../../moves';
 import type { ForceMoved, PulseShape, WorldCallbacks } from './world-types';
 import { conducted, rayColor, rayLegs } from './ray-geometry';
-import { SupplyStack } from './supply-stack';
 
 
 /** What ended a game decided by Atoms, as the banner says it. */
 const ENDING_TEXT: Record<Axis.Ending, string> = {
-    supply: 'A supply ran out',
     'full-board': 'The board is full',
     'cycle-cap': 'The last cycle is over',
     deadlock: 'No one can act',
@@ -36,7 +34,7 @@ const isPulseEffect = (e: Axis.GameEvent): boolean =>
 /** A side's color on the board. */
 type DrainEvent = Extract<Axis.GameEvent, { type: 'Energy Drained' }>;
 
-const TIER_NAME: Record<Axis.Tier, string> = { rune: 'Rune', gem: 'Gem', atom: 'Atom' };
+const TIER_NAME = Axis.TIER_NAME;
 
 export const sideColor = (s: PlayerSide) => (s === 'light' ? '#dfe6f2' : PALETTE.dark);
 /** A side's energy on the Force track. */
@@ -56,7 +54,6 @@ export interface Stage {
     readonly kit: RuneKit;
     readonly runes: THREE.Group;
     readonly sound: SoundBank;
-    readonly supplies: Record<PlayerSide, SupplyStack>;
     readonly tokens: Map<number, RuneToken>;
     readonly layout: Layout;
     readonly reducedMotion: boolean;
@@ -426,12 +423,11 @@ export class EventPlayer {
                 const anyTier = this.w.shown?.options.pulseReach !== 'lower';
                 const tone = anyTier ? ' It pulses: + evolves and heals, × hits.' : tier === 'gem' ? ' It pulses: + evolves, × attacks Runes.' : ' It pulses: + evolves.';
                 this.w.callbacks.narrate(
-                    `${side(player)} casts a ${tier === 'gem' ? 'Gem' : 'Rune'} on ${Axis.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element)}.${tone}`
+                    `${side(player)} casts a ${tier === 'gem' ? 'Spar' : 'Rune'} on ${Axis.coordName(position)} with ${pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element)}.${tone}`
                 );
-                // The die (or the pair) flies to the square and turns into the piece; the supply gives one up.
+                // The die (or the pair) flies to the square and turns into the piece.
                 const to = cellCenter(position, RUNE_Y);
                 const at = cellCenter(position, RUNE_Y + 0.3);
-                void this.w.supplies[player].take(a, this.w.reducedMotion);
                 const token = new RuneToken(this.w.kit, player, tier);
                 token.group.position.copy(to);
                 token.group.scale.setScalar(0.001);
@@ -462,7 +458,8 @@ export class EventPlayer {
                 // A die used on a piece flies into it and is absorbed; the effect follows.
                 const { player, dieId, face, position, use, tier } = e.payload;
                 const mark = useMark(use, tier);
-                const result = MARKS[mark].result;
+                const o = this.w.shown?.options;
+                const result = use === 'pulse' ? '' : o ? tierChange(o, use, tier) : MARKS[mark].result;
                 this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]} ${Axis.coordName(position)} with ${Axis.faceName(face)}${result ? `: ${result}` : ''}.`);
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('pulse', { rate: 1.35, volume: 0.7 });
@@ -474,18 +471,19 @@ export class EventPlayer {
             case 'Piece Evolved': {
                 // A new tier, whole again.
                 this.w.cracks.clear(key(e.payload.position));
-                if (e.payload.to === 'gem') {
-                    // A Rune lights up into a Gem.
+                if (e.payload.to === 'gem' || e.payload.to === 'core') {
+                    // A Rune lights up into a Spar; a Spar charges into a Core.
                     const token = this.w.tokens.get(key(e.payload.position));
                     if (!token) return;
-                    const at = cellCenter(e.payload.position, RUNE_Y + 0.2);
-                    this.w.fx.sparks(at, FX_COLOR.evolve, 14, 1.8, 0.6);
-                    this.w.fx.flash(at, FX_COLOR.evolve, 1.4);
-                    sfx('evolve', { rate: 0.95 + Math.random() * 0.1 });
-                    await token.flipTo('gem', a);
+                    const core = e.payload.to === 'core';
+                    const at = cellCenter(e.payload.position, RUNE_Y + (core ? 0.46 : 0.2));
+                    this.w.fx.sparks(at, FX_COLOR.evolve, core ? 18 : 14, 1.8, 0.6);
+                    this.w.fx.flash(at, FX_COLOR.evolve, core ? 1.8 : 1.4);
+                    sfx('evolve', { rate: (core ? 0.85 : 0.95) + Math.random() * 0.1 });
+                    await token.flipTo(e.payload.to, a);
                     return;
                 } else {
-                    // A Gem rises into an Atom.
+                    // A Core (with three tiers, a Spar) rises into an Atom.
                     const { player: owner, position } = e.payload;
                     const forged = e.payload.cause === 'direct';
                     const k = key(position);
@@ -497,7 +495,7 @@ export class EventPlayer {
                             ? `${Axis.coordName(position)} evolves into an Atom for ${side(owner)}, and it pulses!`
                             : `${Axis.coordName(position)} evolves into an Atom for ${side(owner)}!`
                     );
-                    // Anticipation: the Gem draws its light in and rises.
+                    // Anticipation: the piece draws its light in and rises.
                     sfx('evolve', { rate: 0.72 });
                     if (token) {
                         void token.burst(a, 2.6);
@@ -514,7 +512,7 @@ export class EventPlayer {
                         token.dispose();
                         this.w.tokens.delete(k);
                     }
-                    // Impact: the Atom shoots up where the Gem stood, and the machinery answers.
+                    // Impact: the Atom shoots up where the piece stood, and the machinery answers.
                     this.w.atoms.add(k, owner, 0);
                     sfx('atom', { rate: 0.9 });
                     this.w.environment.surge(color, 0.45);
@@ -610,19 +608,20 @@ export class EventPlayer {
                 if (cracked && to) this.w.cracks.set(key(hitAt), true, owner, to);
                 else this.w.cracks.clear(key(hitAt));
                 if (e.payload.from === 'atom') {
-                    // An attack splits an enemy Atom: it falls back to the tile as a Gem.
+                    // An attack splits an enemy Atom: it falls back to the tile as a Core (with three tiers, a Spar).
                     const { player, owner, position } = e.payload;
+                    const fallen: 'gem' | 'core' = e.payload.to === 'core' ? 'core' : 'gem';
                     const k = key(position);
                     const at = cellCenter(position, ATOM_CORE_Y);
                     const to = cellCenter(position, RUNE_Y);
-                    this.w.callbacks.narrate(`${side(player)} attacks ${side(owner)}'s Atom on ${Axis.coordName(position)}: Atom → Gem.`);
+                    this.w.callbacks.narrate(`${side(player)} attacks ${side(owner)}'s Atom on ${Axis.coordName(position)}: Atom → ${TIER_NAME[fallen]}.`);
                     sfx('break', { rate: 1.18, volume: 0.8 });
                     this.w.environment.surge(FX_COLOR.attack, 0.3);
                     this.w.fx.flash(at, sideColor(owner), 2.2, 0.35);
                     this.w.fx.sparks(at, sideColor(owner), 24, 2.4, 0.7);
                     void this.w.fx.ringWave(cellCenter(position), FX_COLOR.attack, 0.9, a, 0.45);
                     this.w.atoms.remove(k);
-                    const token = new RuneToken(this.w.kit, owner, 'gem');
+                    const token = new RuneToken(this.w.kit, owner, fallen);
                     const drop = this.w.reducedMotion ? 0 : 0.55;
                     token.group.position.copy(to).setY(RUNE_Y + drop);
                     this.w.runes.add(token.group);
@@ -634,8 +633,18 @@ export class EventPlayer {
                     sfx('attack', { rate: 0.85 });
                     void this.w.fx.ringWave(to, sideColor(owner), 0.6, a, 0.35);
                     return;
+                } else if (e.payload.from === 'core') {
+                    // A Core is struck back into a Spar.
+                    const { position } = e.payload;
+                    const token = this.w.tokens.get(key(position));
+                    const at = cellCenter(position, RUNE_Y + 0.46);
+                    void this.w.fx.cross(cellCenter(position), FX_COLOR.attack, a, 0.8);
+                    this.w.fx.flash(at, FX_COLOR.attack, 1.5);
+                    sfx('attack', { rate: 0.92 });
+                    if (token) await token.flipTo('gem', a);
+                    return;
                 } else if (e.payload.from === 'gem') {
-                    // A Gem drops to a Rune.
+                    // A Spar drops to a Rune.
                     const { position } = e.payload;
                     const token = this.w.tokens.get(key(position));
                     const at = cellCenter(position, RUNE_Y + 0.2);

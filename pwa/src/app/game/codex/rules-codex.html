@@ -13,7 +13,7 @@
                     }
                     {{ o.leadRule === 'force' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
                 </p>
-                <p><b>Three tiers:</b> Rune → Gem → Atom. Runes are the lowest, Atoms the highest. Atoms are your points.</p>
+                <p><b>{{ o.tiers === 4 ? 'Four tiers' : 'Three tiers' }}:</b> {{ o.tiers === 4 ? 'Rune → Spar → Core → Atom' : 'Rune → Spar → Atom' }}. Runes are the lowest, Atoms the highest. Atoms are your points.{{ o.cracks ? '' : ' A hit knocks a piece down a tier; a Rune knocked down is gone.' }}</p>
                 @if (changed().length) {
                     <p class="setup">This game's setup changes the standard rules shown here. {{ changed().join(' · ') }}.</p>
                 }
@@ -41,7 +41,7 @@
                     }
                     @if (topic.id === 'win') {
                         <p class="more">
-                            <b>Otherwise</b> the most Atoms wins when {{ o.earlyEndings ? 'a supply runs out, the board fills, or ' : '' }}cycle {{ o.cycleCap }} ends (cracked Atoms count); equal Atoms is a draw.
+                            <b>Otherwise</b> the most Atoms wins when {{ o.earlyEndings ? 'the board fills, or ' : '' }}cycle {{ o.cycleCap }} ends (cracked Atoms count); equal Atoms is a draw.
                         </p>
                     }
                 </section>

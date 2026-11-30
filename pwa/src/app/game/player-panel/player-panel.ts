@@ -4,7 +4,7 @@ import { HudFace } from '../play/hud/hud-face';
 import { faceColor, ICON } from '../play/hud/hud-text';
 import { GameController } from '../game.controller';
 
-/** The 3D HUD's card for one side: Atoms as the headline, supply, piece counts and dice. Clicking a held die selects it. */
+/** The 3D HUD's card for one side: Atoms as the headline, piece counts and dice. Clicking a held die selects it. */
 @Component({
     selector: 'app-player-panel',
     standalone: true,
@@ -37,11 +37,11 @@ import { GameController } from '../game.controller';
                     }
                     @if (game.counts(); as c) {
                         <dl class="facts">
-                            <div title="Gems: tier 2"><dt>Gems</dt><dd>{{ c[side()].gem }}</dd></div>
-                            <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].rune }}</dd></div>
-                            @if (s.options.supply > 0) {
-                                <div><dt>Supply</dt><dd>{{ s.supply[side()] }}</dd></div>
+                            @if (s.options.tiers === 4) {
+                                <div title="Cores: tier 3"><dt>Cores</dt><dd>{{ c[side()].core }}</dd></div>
                             }
+                            <div title="Spars: tier 2"><dt>Spars</dt><dd>{{ c[side()].gem }}</dd></div>
+                            <div title="Runes: tier 1"><dt>Runes</dt><dd>{{ c[side()].rune }}</dd></div>
                             <div title="Runes broken: out of the game"><dt>Lost</dt><dd>{{ s.lost[side()] }}</dd></div>
                         </dl>
                     }

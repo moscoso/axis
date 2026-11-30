@@ -77,7 +77,6 @@ export interface PlaytestRecord {
     atoms: Record<PlayerSide, number>;
     force: number;
     lost: Record<PlayerSide, number>;
-    supply: Record<PlayerSide, number>;
     counts: PlaytestCounts;
     /** Every action in order: with `seed` and `options` it rebuilds the game. */
     actions: Axis.Action[];
@@ -331,12 +330,12 @@ export function playtestsCsv(records: PlaytestRecord[]): string {
     const countKeys = Object.keys(countEvents([])) as (keyof PlaytestCounts)[];
     const head = [
         'id', 'playedAt', 'finishedAt', 'rules', 'mode', 'humanSide', 'seed', 'winner', 'reason', 'ending', 'cycles', 'firstLead',
-        'atomsLight', 'atomsDark', 'force', 'lostLight', 'lostDark', 'supplyLight', 'supplyDark', 'actions',
+        'atomsLight', 'atomsDark', 'force', 'lostLight', 'lostDark', 'actions',
         ...countKeys, 'note', ...optionKeys.map(k => `opt.${k}`),
     ];
     const rows = records.map(r => [
         r.id, r.playedAt, r.finishedAt, r.rules, r.mode, r.humanSide, r.seed, r.winner, r.reason, r.ending, r.cycles, r.firstLead,
-        r.atoms.light, r.atoms.dark, r.force, r.lost.light, r.lost.dark, r.supply.light, r.supply.dark, r.actions.length,
+        r.atoms.light, r.atoms.dark, r.force, r.lost.light, r.lost.dark, r.actions.length,
         ...countKeys.map(k => r.counts[k]), r.note, ...optionKeys.map(k => r.options[k]),
     ]);
     return [head, ...rows].map(row => row.map(csvCell).join(',')).join('\n');

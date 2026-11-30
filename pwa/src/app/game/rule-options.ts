@@ -50,11 +50,27 @@ export const OPTION_GROUPS = [
         ],
     },
     {
+        title: 'Tiers',
+        fields: [
+            { key: 'tiers', label: 'Tiers', range: { min: 3, max: 4 } },
+            { key: 'cracks', label: 'Hits crack before they break', choices: ON_OFF },
+            {
+                key: 'plusReach',
+                label: '+ rays lift',
+                choices: [
+                    { value: 'any', label: 'Any piece', title: 'Any of your pieces below an Atom, a tier' },
+                    { value: 'lower', label: 'Lower tiers', title: "Only your pieces below the pulser's tier" },
+                ],
+            },
+        ],
+    },
+    {
         title: 'Combat',
         fields: [
             {
                 key: 'dieAttack',
                 label: 'A die on their piece',
+                when: o => o.cracks,
                 choices: [
                     { value: 'crack', label: 'Cracks, then breaks', title: 'A healthy piece cracks; a cracked one breaks a tier down' },
                     { value: 'break', label: 'Breaks at once', title: 'v3.10: it drops a tier at once' },
@@ -64,13 +80,14 @@ export const OPTION_GROUPS = [
                 key: 'pulseReach',
                 label: '× rays reach',
                 choices: [
+                    { value: 'equal', label: 'Its tier or lower', title: 'v3.13: enemy pieces of its tier or lower drop a tier; a higher one stands' },
                     { value: 'any', label: 'Any tier', title: 'A higher tier breaks a healthy lower one; anything else cracks it' },
                     { value: 'lower', label: 'Lower tiers', title: "v3.10: only lower tiers, which break; a Rune's × does nothing" },
                 ],
             },
-            { key: 'cracksPersist', label: 'A broken piece stays cracked', choices: ON_OFF },
-            { key: 'healFirst', label: '+ rays heal before they evolve', choices: ON_OFF },
-            { key: 'crackedConduct', label: 'Rays pass cracked Atoms', choices: ON_OFF, when: o => o.conduction },
+            { key: 'cracksPersist', label: 'A broken piece stays cracked', choices: ON_OFF, when: o => o.cracks },
+            { key: 'healFirst', label: '+ rays heal before they evolve', choices: ON_OFF, when: o => o.cracks },
+            { key: 'crackedConduct', label: 'Rays pass cracked Atoms', choices: ON_OFF, when: o => o.cracks && o.conduction },
             { key: 'attackForce', label: 'Force per knock-down', range: { min: 0, max: 3, none: 'None' } },
             {
                 key: 'knockForce',
@@ -243,7 +260,6 @@ export const OPTION_GROUPS = [
                     { value: 'random', label: 'Random' },
                 ],
             },
-            { key: 'supply', label: 'Rune supply each', range: { min: 0, max: 16, none: 'None' } },
         ],
     },
     {
@@ -251,7 +267,7 @@ export const OPTION_GROUPS = [
         legacy: true,
         fields: [
             { key: 'pullBoth', label: 'Pull with both dice at once', choices: ON_OFF },
-            { key: 'earlyEndings', label: 'A full board, an empty supply or a deadlock ends the game', choices: ON_OFF },
+            { key: 'earlyEndings', label: 'A full board or a deadlock ends the game', choices: ON_OFF },
         ],
     },
 ] as const satisfies readonly OptionGroup[];

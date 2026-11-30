@@ -25,7 +25,6 @@ import { Animator, ease } from './tween';
 import { cellKey as key } from '../../moves';
 import { EventPlayer, sideColor, Stage } from './event-player';
 import { conducted, rayColor, rayLegs } from './ray-geometry';
-import { SupplyStack } from './supply-stack';
 import type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
 
 export type { ForceAnchor, Interaction, Preview, PulseShape, WorldCallbacks, WorldChange } from './world-types';
@@ -38,15 +37,14 @@ const NO_KEYS: ReadonlySet<number> = new Set();
 
 /**
  * How close a match is to its end, 0…1, for the environment: the furthest of
- * how far the Force has gone, how empty the emptier supply is (if there is one), and how near the
+ * how far the Force has gone, and how near the
  * cycle cap is.
  */
 function matchProgress(state: Axis.State): number {
     if (state.phase === 'game-over') return 1;
     const o = state.options;
-    const supply = o.supply > 0 ? 1 - Math.min(state.supply.light, state.supply.dark) / o.supply : 0;
     const cycles = o.cycleCap > 0 ? state.cycle / o.cycleCap : 0;
-    return Math.min(1, Math.max(Math.abs(state.force) / Math.max(1, o.forceTarget), supply, cycles));
+    return Math.min(1, Math.max(Math.abs(state.force) / Math.max(1, o.forceTarget), cycles));
 }
 
 /** Render settings per quality level; the world steps down a level after sustained slow frames. */
@@ -95,7 +93,6 @@ export class GameWorld {
     private litDice: ReadonlySet<number> = new Set();
     private readonly runes = new THREE.Group();
     private readonly tokens = new Map<number, RuneToken>();
-    private readonly supplies: Record<PlayerSide, SupplyStack>;
     private readonly ghosts = new Map<string, RuneToken>();
     private readonly markers: THREE.Sprite[] = [];
     /** Chip textures by mark, or by mark and words (a Nuke's "☢ +4"). */
@@ -219,7 +216,6 @@ export class GameWorld {
         const glow = glowTexture();
         this.fx = new Fx(glow, ringTexture());
         this.dice.sound = this.sound;
-        this.supplies = { light: new SupplyStack(this.kit, 'light'), dark: new SupplyStack(this.kit, 'dark') };
         this.scene.add(
             this.board.group,
             this.dice.group,
@@ -229,8 +225,6 @@ export class GameWorld {
             this.rayPreview.group,
             this.cracks.group,
             this.fx.group,
-            this.supplies.light.group,
-            this.supplies.dark.group,
             this.environment.group
         );
 
@@ -355,8 +349,6 @@ export class GameWorld {
     private applyLayout(): void {
         this.layoutPending = false;
         this.dice.setLayout(this.layout, this.shown);
-        this.supplies.light.setBase(this.layout.supply.light);
-        this.supplies.dark.setBase(this.layout.supply.dark);
         this.fit();
     }
 
@@ -944,7 +936,6 @@ export class GameWorld {
             get kit() { return w.kit; },
             get runes() { return w.runes; },
             get sound() { return w.sound; },
-            get supplies() { return w.supplies; },
             get tokens() { return w.tokens; },
             get layout() { return w.layout; },
             get reducedMotion() { return w.reducedMotion; },
@@ -1009,8 +1000,6 @@ export class GameWorld {
                 t.group.scale.setScalar(1);
             }
         }
-        // Supply coins show the lit face, like every Rune on the board.
-        for (const s of ['light', 'dark'] as const) this.supplies[s].setCount(state.supply[s], 'gem');
 
         // The last cycle's dice sink away before Game Ended; leave them gone.
         const sunk = state.phase === 'game-over' && this.dice.count === 0;
