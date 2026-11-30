@@ -61,7 +61,7 @@ const SPAR_LIGHT: Record<PlayerSide, number> = { light: 0.45, dark: 0.55 };
 /** Ghost previews are see-through. */
 const GHOST_OPACITY = 0.5;
 /** The Core: its heart's light, its cage's opacity, and how fast the cage turns (radians a second). */
-const CORE_LIGHT: Record<PlayerSide, number> = { light: 1.8, dark: 2.4 };
+const CORE_LIGHT: Record<PlayerSide, number> = { light: 0.55, dark: 0.85 };
 const CAGE_OPACITY = 0.9;
 const CAGE_SPIN: Record<PlayerSide, number> = { light: 0.55, dark: -0.45 };
 
@@ -138,7 +138,7 @@ export class RuneKit {
     /** The Spar's shard; morph target 0 draws its points in. */
     readonly shardGeometry = sparShardGeometry();
     /** The Core's heart, and the wire cage round it (an icosahedron's edges). */
-    readonly coreHeartGeometry = new THREE.SphereGeometry(0.135, 32, 20);
+    readonly coreHeartGeometry = new THREE.SphereGeometry(0.115, 32, 20);
     readonly coreCageGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.3, 0));
     private readonly maps: SurfaceMaps[] = [];
     private environment: THREE.Texture | null = null;
@@ -325,7 +325,7 @@ export class RuneToken {
         this.face.emissiveIntensity = FACE_LIGHT[owner] * FACE_REST;
         this.spar = kit.sparMaterial(owner);
         this.owned.push(this.band, this.face);
-        const heartMaterial = new THREE.MeshStandardMaterial({ color: RUNE_GLOW[owner], emissive: RUNE_GLOW[owner], emissiveIntensity: CORE_LIGHT[owner], roughness: 0.35, metalness: 0 });
+        const heartMaterial = new THREE.MeshStandardMaterial({ color: RUNE_GLOW[owner], emissive: RUNE_GLOW[owner], emissiveIntensity: CORE_LIGHT[owner], roughness: 0.25, metalness: 0.35 });
         const cageMaterial = new THREE.LineBasicMaterial({ color: RUNE_GLOW[owner], transparent: true, opacity: CAGE_OPACITY, toneMapped: false });
         this.owned.push(heartMaterial, cageMaterial);
         this.heart = new THREE.Mesh(kit.coreHeartGeometry, heartMaterial);
@@ -657,7 +657,7 @@ export class RuneToken {
             const hover = Math.max(0, this.body.position.y - REST[this.owner] + lifted);
             this.contact.scale.setScalar((this.owner === 'light' ? 0.92 : 0.98) * (0.6 + 0.4 * near) * Math.max(0.55, 1 - 2.5 * hover));
             // Every piece lights its cell: a Rune softly, a Spar fully, a Core more than that.
-            const presence = (0.55 + 0.45 * this.glow) * (1 + 0.35 * this.coreSize);
+            const presence = (0.55 + 0.45 * this.glow) * (1 + 0.2 * this.coreSize);
             const spill = presence * breathe + 0.6 * (this.flare + this.wave);
             this.pool.material.opacity = POOL_OPACITY[this.owner] * near * Math.min(2.5, spill);
             this.pool.visible = this.pool.material.opacity > 0.002;
