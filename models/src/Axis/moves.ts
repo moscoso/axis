@@ -63,7 +63,7 @@ const MAX_STEPS = 3;
 /** Each tier's rank: a higher rank's × breaks a healthy lower one at once. */
 export const RANK: Record<Tier, number> = { rune: 1, spar: 2, core: 3, atom: 4 };
 
-/** The tier an Grow lifts a piece to: Rune → Spar → Core → Atom (with three tiers a Spar → Atom). None above an Atom. */
+/** The tier a Grow lifts a piece to: Rune → Spar → Core → Atom (with three tiers a Spar → Atom). None above an Atom. */
 export function tierUp(options: Pick<Options, 'tiers'>, tier: Tier): Tier | null {
 	if (tier === 'rune') return 'spar';
 	if (tier === 'spar') return options.tiers === 4 ? 'core' : 'atom';

@@ -1,6 +1,6 @@
 import { computed, effect, Injectable, signal, untracked } from '@angular/core';
 import { Axis, PlayerSide, Position } from 'axis-models';
-import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_UI, moveId, MoveKind, moveSquare, moveTitle, pullForce, pullOfMove, toMove } from './moves';
+import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_UI, moveId, MoveKind, moveSquare, moveTitle, pullForce, pullOfMove, toMove, warpWays } from './moves';
 import { countEvents, isBeforeV311, PlaytestRecord, RuleSet, STORAGE, withDefaults } from './playtests';
 import { NumberOption } from './rule-options';
 import { PlaytestRecords } from './playtest-records';
@@ -495,6 +495,11 @@ export class GameController {
         const move = this.hoveredMove();
         if (move && this.moves().some(m => m.id === moveId(move))) return move;
         const h = this.hovered();
+        // An Atom that can Warp more than one way previews none of them until it is chosen: then each lit square shows its own.
+        if (h && !this.warpFrom()) {
+            const list = this.squareMoves().get(cellKey(h));
+            if (list?.[0].kind === 'warp' && warpWays(list) > 1) return null;
+        }
         const onSquare = h ? this.targets().get(cellKey(h)) : undefined;
         return onSquare ?? this.peekMove()?.action ?? null;
     });
@@ -722,6 +727,13 @@ export class GameController {
         this.hovered.set(null);
         if (s.phase === 'pick') {
             if (!onTray && this.legal().some(a => a.type === 'pick' && a.dieId === id)) this.commit({ type: 'pick', dieId: id });
+            return;
+        }
+        // A die on your Atom that can Warp more than one way chooses the Atom and the die: the board lights where it can go.
+        if (move?.action.type === 'warp' && pos && warpWays(this.squareMoves().get(cellKey(pos))!) > 1) {
+            this.chosenDice.set([id]);
+            this.warpFrom.set(move.action.target);
+            this.staged.set(null);
             return;
         }
         if (move) this.commit(move.action);

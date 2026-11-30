@@ -50,9 +50,9 @@ export interface MarkLook {
  * they make, and a die on a piece for the piece it is used on: `evolve-rune`
  * lifts a Rune to a Spar, and `hack-atom` knocks an Atom down to a Spar.
  * Every mark with its color and its words: the one table the board, the
- * preview's chips, the codex and the HUD read. A climb is an Grow (◆ when
+ * preview's chips, the codex and the HUD read. A climb is a Grow (◆ when
  * it makes an Atom), a sealed chip a Heal, a hit on a healthy piece a Chip,
- * and every knock-down an Hack (a Rune it breaks says so).
+ * and every knock-down a Hack (a Rune it breaks says so).
  */
 const MARK_TABLE = {
     'cast-rune': { color: CAST_COLOR, chip: '', badge: 'Cast' },
@@ -83,7 +83,7 @@ export const markLook = (mark: string): MarkLook | undefined => (MARKS as Record
 /** A mark's color, or undefined for a name that is not a mark (a pick). */
 export const markColor = (mark: string): string | undefined => markLook(mark)?.color;
 
-/** The mark of a die used on a piece of `tier` (an Hack that only chips is a `chip`; see `toMove`). */
+/** The mark of a die used on a piece of `tier` (a Hack that only chips is a `chip`; see `toMove`). */
 export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => `${use}-${tier}` as Mark;
 
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */

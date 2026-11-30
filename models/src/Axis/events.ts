@@ -124,7 +124,7 @@ interface Payloads {
 	/** `player` chipped `owner`'s healthy piece of `tier`, by a die or a wave: the next hit breaks it. A chip never moves the Force. */
 	'Piece Chipped': { player: PlayerSide; owner: PlayerSide; position: Position; tier: Tier; cause: EffectCause };
 	/**
-	 * The Force moves toward `player`, for an Hack, a Warp or a Pull.
+	 * The Force moves toward `player`, for a Hack, a Warp or a Pull.
 	 * Positive `to` is toward Light. `position` is the square the energy came
 	 * from, if any.
 	 */

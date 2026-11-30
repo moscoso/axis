@@ -19,7 +19,7 @@ export const PALETTE = {
 
 /**
  * Effect colors shared by the preview markers and the live effects. An Grow
- * (+ rays) and an Hack (× rays, every knock-down) wear their actions' colors
+ * (+ rays) and a Hack (× rays, every knock-down) wear their actions' colors
  * from `mark-colors.ts`.
  */
 export const FX_COLOR = {

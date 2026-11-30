@@ -113,7 +113,7 @@ function lineThreat(state: State, side: PlayerSide): number {
 }
 
 /**
- * How exposed `side`'s Runes are to an Hack that breaks them: heavily if the
+ * How exposed `side`'s Runes are to a Hack that breaks them: heavily if the
  * opponent holds a die that can reach one right now, a little otherwise.
  */
 function exposure(state: State, side: PlayerSide): number {

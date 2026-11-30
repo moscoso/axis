@@ -125,7 +125,7 @@ export const OPTION_GROUPS = [
                 ],
             },
             { key: 'pullTiers', label: 'A Pull counts tiers (a Rune 1 … an Atom 4)', choices: ON_OFF, when: o => o.pull !== 'flat' },
-            { key: 'pullCap', label: 'Strongest Pull', range: { min: 1, max: 9 }, when: o => o.pull !== 'flat' },
+            { key: 'pullCap', label: 'Strongest Pull (16: no cap)', range: { min: 1, max: 16 }, when: o => o.pull !== 'flat' },
             { key: 'pullHealthyOnly', label: 'Only healthy pieces count', choices: ON_OFF, when: o => o.pull !== 'flat' },
             {
                 key: 'pullDice',

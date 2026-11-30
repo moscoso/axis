@@ -143,7 +143,7 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     const target = 'target' in action ? action.target : null;
     const to = action.type === 'warp' ? action.to : null;
     let mark: Mark = MOVE_UI[kind].mark;
-    // A die on a piece is marked by the piece's tier: an Grow from a Rune, an Hack on an Atom (a Chip when it only chips it).
+    // A die on a piece is marked by the piece's tier: a Grow from a Rune, a Hack on an Atom (a Chip when it only chips it).
     if (action.type === 'grow' || action.type === 'hack') {
         const piece = s.board[action.target.row][action.target.col].piece;
         if (!piece) return null;
@@ -153,6 +153,9 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     }
     return { action, kind, mark, dice, target, to, id: moveId(action) };
 }
+
+/** How many squares the Warps among `moves` land on: more than one, and the player chooses. */
+export const warpWays = (moves: readonly Move[]): number => new Set(moves.filter(m => m.kind === 'warp' && m.to).map(m => cellKey(m.to!))).size;
 
 /**
  * Which of two moves on the same square a tap makes first: the earlier kind
@@ -273,7 +276,7 @@ export function moveTitle(s: Axis.State, move: Move): string {
 }
 
 /**
- * What an Grow or Hack does to its piece: "Rune → Spar", "Rune breaks",
+ * What a Grow or Hack does to its piece: "Rune → Spar", "Rune breaks",
  * "Spar chips", or a chipped Atom's "Atom → Spar, still chipped". Empty for
  * any other move.
  */
