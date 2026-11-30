@@ -73,6 +73,13 @@ export interface Stage {
  * one. It owns no scene objects; it moves the world's (its {@link Stage}).
  */
 export class EventPlayer {
+    /**
+     * Whether the Hacks being played moved the Force: a die's Hack with a
+     * Force Moved after it, or a wave whose Hacks moved it. Off for a Nuke's
+     * blast (it moves no Force) and when the rules give no Force for a Hack.
+     */
+    private hacksFeedForce = false;
+
     constructor(private readonly w: Stage) {}
 
     async play(events: Axis.GameEvent[], generation: number): Promise<void> {
@@ -105,9 +112,11 @@ export class EventPlayer {
                     const next = events[++i];
                     (next.type === 'Force Moved' ? forceMoves : effects).push(next);
                 }
+                this.hacksFeedForce = forceMoves.length > 0;
                 await this.playWave(event.payload, effects);
+                this.hacksFeedForce = false;
                 if (generation !== this.w.animator.generation) return;
-                // Every Hack of the wave moves the Force: one move, the whole way.
+                // The wave's Hacks that move the Force: one move, the whole way.
                 if (forceMoves.length) await this.playForce(forceMoves as ForceMoved[]);
                 continue;
             }
@@ -119,7 +128,10 @@ export class EventPlayer {
                 if (generation !== this.w.animator.generation) return;
                 continue;
             }
+            // A die's Hack feeds the Force only when a Force Moved follows it.
+            this.hacksFeedForce = event.type === 'Piece Hacked' && events[i + 1]?.type === 'Force Moved';
             await this.playEvent(event);
+            this.hacksFeedForce = false;
             if (generation !== this.w.animator.generation) return;
         }
     }
@@ -181,6 +193,8 @@ export class EventPlayer {
         // ...a beat of stillness, then the shockwave.
         if (!reduced && !(await a.wait(0.07 + 0.11 * power))) return;
         void this.w.fx.ringWave(cellCenter(n.position), NUKE_COLOR, 1.3 + 1.3 * power, a, 0.6);
+        // The blast's Hacks move no Force.
+        this.hacksFeedForce = false;
         if (blast) await this.playWave(blast, hits, NUKE_COLOR);
         else for (const e of hits) await this.playEvent(e);
         if (generation !== a.generation) return;
@@ -642,8 +656,9 @@ export class EventPlayer {
                         token.dispose();
                         this.w.tokens.delete(k);
                     }
+                    // When this Hack moves the Force, the voided Rune's energy flies to it; otherwise it is simply gone.
+                    if (!this.hacksFeedForce) return;
                     if (!(await a.wait(0.2))) return;
-                    // Every Hack moves the Force: the voided Rune's energy flies to it.
                     this.w.forceFed = true;
                     await this.w.fx.mote(at.clone().setY(RUNE_Y + 0.3), this.w.force.orbPosition(), FX_COLOR.hack, a, 0.55);
                     return;
