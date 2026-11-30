@@ -1,5 +1,8 @@
 # AXIS — Rules Draft v3.11: Formation & Dominion
 
+> **Superseded by [v3.12](./AXIS_Rulebook_v3.12.md)**, which replaces Warp with
+> the Nuke and puts Forcebreak at 9. v3.11 is still a preset.
+
 > **Build note.** This is the rules source for the engine's `v3.11` preset,
 > the default for new games on `/play`. It is [v3.10](./AXIS_Rulebook_v3.10.md)
 > with these changes:

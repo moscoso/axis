@@ -11,6 +11,78 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Rules draft v3.12: Nuke, Pulse and Shift
+
+The new default rules, in the [v3.12 rulebook](./docs/AXIS_Rulebook_v3.12.md):
+v3.11 with the Nuke instead of Warp, Atom Pulse, Shift, and Forcebreak at 9.
+v3.11 (Warp) and v3.10 are still presets.
+
+- **Playtest rebalance:** the Nuke takes a pair of the Atom's element again,
+  a Wild standing in for either die (`nukeDice: doubles`, `nukeWild` on),
+  and **Pulse** is new: one die of its element (or a Wild) on your healthy
+  Atom fires its pulse, and the Atom stays (`atomPulse`; a Pulse command on
+  the server). Pulse is violet on the board.
+- **No supply:** Casts never run out (`supply: 0`; v3.11 and v3.10 keep 9).
+  The coin stacks and the Supply count are gone from the table.
+- **A Wild Pulls a flat 1** (`wildPull`): elementals are the strong Pull
+  where you hold territory, Wilds mildly good anywhere.
+- **The draft skips picks with no choice:** once every die left in the pool
+  shows the same face, they are dealt out in draft order (four of a kind
+  skips the draft). Older playtests still replay.
+- **On the board:** the turn order (the draft's picks, then the act's) in the
+  top bar; each side's Pull dock at its own end of a slightly shorter Force
+  track, where a Pulled die rests for the cycle; dice square in their
+  sockets; the helix's steps widening toward each Forcebreak, with glow pads
+  under the numbers; a Nuke's "☢ +N" badges only while aiming a Nuke (the
+  magenta glow stays); cracked pieces drawn as corrupted signal (a broken,
+  glitching lattice, static and pixel shards) instead of a badge.
+- **The simulation** has a `--rows pulse` set comparing the rebalance with
+  the one-die Nuke, and counts Atom Pulses.
+
+- **The Nuke, rebalanced:** one die of the Atom's element (or a Wild) now
+  Nukes it, and the pieces it drains are left whole. A study of five ways to
+  pay for a Nuke (doubles, any two dice, one die, one die or doubles for the
+  blast, and no cracks), 300 bot games each, found only one die without cracks
+  reaching about half a Nuke a game, two thirds of them midgame, and a +3 Nuke
+  close to even with keeping the Atom. Every way is a setup option ("Nuke
+  dice", "Drained pieces crack").
+- **Shift:** an element and a Wild (or two Wilds) move your healthy piece one
+  square, beside it and never round the edges, onto an empty square. No
+  pulse, no Force; territory follows, and it can complete an Atommate.
+  Options: two Wilds only or any pair; swapping with your piece beside it.
+  On the board: the pieces that can move light up, then their destinations;
+  the preview ghosts the piece and names the territory it changes; it glides
+  with a cyan trail.
+- **The bot** now weighs every Atom's formation, scaled by how often the dice
+  for a Nuke come, and the simulation reports Nuke chances, conversion,
+  finishers, draft denials and what the bot did instead
+  (`simulate.cjs --rows nuke`).
+
+- **Nuke:** two identical elemental dice (no Wilds) sacrifice your healthy
+  Atom on their element for 1 Force, and 1 more for each healthy piece of
+  yours beside it, which cracks (5 at most). The Atom's × rays blast the
+  enemy as it goes: healthy Gems and Runes break, an Atom cracks, cracked
+  pieces break, and none of it moves the Force. It never heals or grows
+  anything. Pulse channels energy; Nuke consumes it.
+- **Options:** Nuke on or off, formation or flat strength (3), drained pieces
+  crack, the blast, the blast through your Atoms, a Wild standing in. Variant
+  D is now "no Nuke and no Warp", and I · Flat Nuke is new.
+- **On the board:** with matching dice chosen, each Atom a Nuke could take
+  shows its Force ("☢ +4"); pointing at one previews the drained pieces, the
+  blast's cracks and Breaks and the Force; the button reads "Nuke +4". The
+  Nuke is the biggest animation in the game, scaled by its Force: energy torn
+  from the drained pieces, the Atom imploding, a beat of stillness, a magenta
+  shockwave down the diagonals, a restrained camera shake, and the surge into
+  the Force.
+- **Bots** weigh formations around their Atoms, the opponent's Nuke threats,
+  and doubles (and denying them) in the draft.
+- **Forcebreak at 9,** a prime: between 8 and 10 in the bot results.
+- **Bot results** (300 games a row): Nukes are rare, by design, about once in
+  a hundred games, because doubles rarely meet a healthy Atom on their
+  element (0.4 times a game). Without Warp and at 9, Forcebreak decides 29%
+  of games (63% in v3.11), Atommate 50% and the most Atoms 21%, and the sides
+  are the most even yet (137 to 143).
+
 ### Rules draft v3.11: Formation & Dominion
 
 The new default rules, explained in full in the
