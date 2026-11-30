@@ -11,6 +11,17 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### The move limit: free play or each once
+
+- **Moves a cycle** (`moveLimit`) has two settings: **Free play** (any move
+  with any die, the same twice if you like) and **Each once** (one Seed, one
+  Grow, one Hack and one Pull a cycle, and one Warp with Warp on; variant
+  **C · Controlled**). "One of them" (one Seed, Grow, Hack or Pull a cycle in
+  all) is gone: it left the second die with nothing to do. A setup saved
+  with it plays freely.
+- The cycle limit goes up to 256, so a game can run until a Forcebreak or an
+  Atommate ends it.
+
 ### Warp, a playtest option
 
 - **Warp** (`warpSquares`, variants **G · Warp** and **H · Warp, not

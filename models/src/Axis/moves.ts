@@ -772,14 +772,12 @@ const DONE: Record<LimitedMove, string> = { seed: 'Seeded', grow: 'Grown', hack:
 
 /**
  * Why `player` can't make `move` again this cycle, or null while they may:
- * with `moveLimit: 'one'` not after any Seed, Grow, Hack or Pull; with
- * `each` not after one of the same; and (any limit) not a second Pull with
- * `pullLimit: 'cycle'`.
+ * with `moveLimit: 'each'` not after one of the same, and not a second Pull
+ * with `pullLimit: 'cycle'`.
  */
 export function whyMoveClosed(state: State, player: PlayerSide, move: LimitedMove): string | null {
 	const done = limitedUses(state, player);
 	const limit = state.options.moveLimit;
-	if (limit === 'one' && done.length) return `You have made your ${seeds(state) ? 'Seed, Grow' : 'Grow'}, Hack or Pull this cycle.`;
 	const again = done.includes(move) && (limit === 'each' || (move === 'pull' && state.options.pullLimit === 'cycle'));
 	if (!again) return null;
 	return `You have already ${DONE[move]} this cycle.`;

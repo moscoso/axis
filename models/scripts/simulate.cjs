@@ -71,18 +71,16 @@ const START_ROWS = [
 	['An Atom each, random first lead', { ...v314, firstLead: 'random' }],
 	['An Atom and a Rune each, random first lead', { ...v314, startRune: true, firstLead: 'random' }],
 ];
-/** Grow, Hack and Pull once a cycle (`moveLimit`): each of them once, or one of the three. */
+/** Grow, Hack and Pull once a cycle (`moveLimit`): free play against each of them once. */
 const LIMIT_ROWS = [
 	['v3.14 (only the Pull once a cycle)', v314],
 	['Grow, Hack and Pull each once a cycle', { ...v314, moveLimit: 'each' }],
-	['One Grow, Hack or Pull a cycle', { ...v314, moveLimit: 'one' }],
 ];
 /** Split waves: a Seed, Grow or Warp sends + rays, a Hack × rays from your own piece; with and without the once-a-cycle limits. */
 const SPLIT_ROWS = [
 	['v3.14 (whole waves)', v314],
 	['Split waves', { ...v314, waves: 'split' }],
 	['Split waves, Grow, Hack and Pull each once a cycle', { ...v314, waves: 'split', moveLimit: 'each' }],
-	['Split waves, one Grow, Hack or Pull a cycle', { ...v314, waves: 'split', moveLimit: 'one' }],
 ];
 /** v3.15 (Grow and Hack as + and − energy, each once a cycle, a Nuke on any piece, rays beside their source) against v3.14, and its rules changed one at a time. */
 const v315 = Axis.PRESETS['v3.15'];

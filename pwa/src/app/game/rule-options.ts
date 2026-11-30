@@ -163,11 +163,10 @@ export const OPTION_GROUPS = [
             },
             {
                 key: 'moveLimit',
-                label: 'Seed, Grow, Hack, Pull once a cycle',
+                label: 'Moves a cycle',
                 choices: [
-                    { value: 'none', label: 'No limit', title: 'Seed, Grow and Hack with every die; Pull as above' },
-                    { value: 'each', label: 'Each once', title: 'One Seed, one Grow, one Hack and one Pull a cycle' },
-                    { value: 'one', label: 'One of them', title: 'One Seed, Grow, Hack or Pull a cycle (v3.14: the other die Seeds, Warps or Nukes)' },
+                    { value: 'none', label: 'Free play', title: 'Any move with any die, the same twice if you like (the Pull as above)' },
+                    { value: 'each', label: 'Each once', title: 'Each move once a cycle: one Seed, one Grow, one Hack and one Pull (and one Warp)' },
                 ],
             },
         ],

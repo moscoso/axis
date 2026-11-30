@@ -131,12 +131,12 @@ export interface Options {
 	/** v3.10: both your dice can Pull together, as one action. */
 	pullBoth: boolean;
 	/**
-	 * The moves a player makes at most once a cycle, with a die: `none`, only
-	 * the Pull (by `pullLimit`); `each`, one Grow, one Hack and one Pull a
-	 * cycle; `one`, one of the three a cycle, so the other die Seeds, Warps or
-	 * Nukes (v3.16: one Seed, Grow, Hack or Pull; Seed is held like the rest). Waves still Grow and Hack freely.
+	 * Free play (`none`): any move with any die, the same twice if you like
+	 * (only the Pull is held, by `pullLimit`). `each`: each move once a
+	 * cycle, one Seed, one Grow, one Hack, one Pull (and one Warp, with Warp
+	 * on). Rays still Grow and Hack freely.
 	 */
-	moveLimit: 'none' | 'each' | 'one';
+	moveLimit: 'none' | 'each';
 	/**
 	 * How waves and Hacks work. `whole`: a Seed, Grow or Warp sends the whole
 	 * wave (+ rays lift your pieces, × rays Hack theirs), and a die on an
@@ -424,7 +424,7 @@ export const OPTION_CHOICES = {
 	pullDice: ['any', 'elemental', 'wild'],
 	wildPull: ['one', 'best'],
 	pullLimit: ['cycle', 'die'],
-	moveLimit: ['none', 'each', 'one'],
+	moveLimit: ['none', 'each'],
 	waves: ['whole', 'split'],
 	seedCount: ['allies', 'difference'],
 	warpSquares: ['off', 'any', 'not-theirs'],

@@ -133,6 +133,7 @@ export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.O
     if (('passForce' in old || 'passAnytime' in old) && old['warpForce'] === 2) delete old['warpForce'];
     // A setup from before v3.15 keeps its Seed (a Rune that waves), Warp and rays along their lines.
     if (Object.keys(old).length && !('energy' in old)) Object.assign(old, { energy: false, rayReach: 'line' });
+    // A move limit of "one of them" is gone: `normalizeOptions` drops it, and the game plays freely.
     // A setup from before v3.16 keeps v3.15's Grow on an empty square (no Seed).
     if (Object.keys(old).length && !('seed' in old)) old['seed'] = false;
     const keys = (Object.keys(defaults) as (keyof Axis.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);

@@ -5,7 +5,7 @@ import { chooseBotAction } from './bot';
 import { effectsOf, GameEventOf, GameEventType } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
-import { pullOf, seedTier, tierDown, tierUp, warpDestinations, whyMoveClosed } from './moves';
+import { pullOf, seedTier, tierDown, tierUp, warpDestinations } from './moves';
 import { actOrder, applyAction, coordName, createGame, legalActions, validateAction } from './rules';
 import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
@@ -234,14 +234,8 @@ describe('AXIS v3.14', () => {
 			expect(validateAction(s, growC2)).to.equal('You have already Grown this cycle.');
 		});
 
-		it('one: one Grow, Hack or Pull a cycle, so the other die Seeds, Warps or Nukes', () => {
-			const s = secondTurn('one');
-			expect([has(s, growC2), has(s, hackD1), has(s, seedOn('C1', 2))]).to.deep.equal([false, false, true]);
-			expect(validateAction(s, hackD1)).to.equal('You have made your Grow, Hack or Pull this cycle.');
-		});
-
 		it('opens again in the next cycle', () => {
-			const s = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, SPENT], pieces: [['A1', 'light', 'rune']], options: { moveLimit: 'one' } });
+			const s = position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, { ...SPENT, owner: 'light' }, SPENT], pieces: [['A1', 'light', 'rune']], options: { moveLimit: 'each' } });
 			const next = applyAction(s, { type: 'grow', dieId: 0, target: at('A1') });
 			expect(next.cycle).to.equal(2);
 			expect(next.dice.some(d => d.use)).to.equal(false);
@@ -602,17 +596,13 @@ describe('AXIS v3.16', () => {
 			expect([after.winner, after.winReason]).to.deep.equal(['light', 'atommate']);
 		});
 
-		it('is held to once a cycle with the limits: by variant C like Grow, Hack and Pull, and with one move a cycle it is that move', () => {
+		it('is held to once a cycle by variant C, like Grow, Hack and Pull', () => {
 			const twoDice = (options: Partial<Options>) =>
 				position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, { face: 'wild', owner: 'dark' }, { face: 'fire', owner: 'light' }, SPENT], pieces: [['A1', 'light', 'rune']], options: { ...V16, ...options } });
 			const again = (options: Partial<Options>) => applyAction(applyAction(twoDice(options), on('seed', 'B1')), on('seed', 'D4', 1));
 			const each = again({ moveLimit: 'each', pullLimit: 'cycle' });
 			expect(validateAction(each, on('seed', 'B2', 2))).to.equal('You have already Seeded this cycle.');
 			expect(has(each, on('grow', 'A1', 2))).to.equal(true);
-			// One move a cycle: after the Seed, Light's other die has nothing left (it is passed when its turn comes).
-			const seeded = applyAction(twoDice({ moveLimit: 'one' }), on('seed', 'B1'));
-			expect(whyMoveClosed(seeded, 'light', 'grow')).to.equal('You have made your Seed, Grow, Hack or Pull this cycle.');
-			expect(only(applyAction(seeded, on('seed', 'D4', 1)), 'Turn Passed')).to.deep.equal([{ player: 'light', step: 2 }]);
 			expect(has(again({}), on('seed', 'B2', 2))).to.equal(true);
 		});
 
