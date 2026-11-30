@@ -1,11 +1,12 @@
 // The bot ladder: how much does thinking further ahead win?
 //
-//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.16 | B] [--workers 4]
+//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.16 | B] [--set drift=none,cycleCap=256] [--workers 4]
 //
 // The rungs: random (any legal move), greedy (the app's bot, one move deep)
 // and s1–s4 (`chooseSearchAction` looking 1–4 moves with dice ahead; s4 sees
 // to the cycle's end). `--rules` takes a preset (v3.15, v3.16, …) or a
-// variant of the current draft by its letter (B for B · Readable). Each pairing plays `games` seeds twice, sides swapped
+// variant of the current draft by its letter (B for B · Readable), and
+// `--set` changes any option on top of it. Each pairing plays `games` seeds twice, sides swapped
 // (a Duplicate match: same dice, each bot once as Light), so neither the dice
 // nor the first lead favours either bot; a bot against itself (s4:s4) plays
 // each seed once, and its row reads Light / draws / Dark. Build the engine first
@@ -46,7 +47,9 @@ function play({ light, dark, seed, options }) {
 	const moves = { light: 0, dark: 0 };
 	// The moves each side made with dice, by kind (a v3.16 Grow and Hack are both 'use' actions: told apart by their die's use).
 	const mix = { light: {}, dark: {} };
-	for (let i = 0; i < 3000 && s.phase !== 'game-over'; i++) {
+	// Eight decisions a cycle at most (four picks, four moves), with room to spare.
+	const cap = Math.max(3000, s.options.cycleCap * 12);
+	for (let i = 0; i < cap && s.phase !== 'game-over'; i++) {
 		const side = s.turn;
 		const t = performance.now();
 		const action = bot[side](s, rng[side]);
@@ -61,7 +64,10 @@ function play({ light, dark, seed, options }) {
 		}
 	}
 	const ended = s.lastEvents.find(e => e.type === 'Game Ended');
-	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves, mix };
+	const count = Axis.pieceCount(s);
+	const pieces = side => Object.values(count[side]).reduce((a, b) => a + b, 0);
+	const end = { force: s.force, atoms: { light: count.light.atom, dark: count.dark.atom }, pieces: { light: pieces('light'), dark: pieces('dark') }, empty: s.board.flat().filter(c => !c.piece).length };
+	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves, mix, end };
 }
 
 if (!isMainThread) {
@@ -89,7 +95,29 @@ function resolveRules(name) {
 	if (variant) return { rules: `${Axis.CURRENT_DRAFT} ${variant[0]}`, options: { ...Axis.PRESETS[Axis.CURRENT_DRAFT], ...variant[1] } };
 	throw new Error(`No rules named ${name}. Presets: ${Object.keys(Axis.PRESETS).join(', ')}; variants: ${Object.keys(Axis.VARIANTS).join(', ')}.`);
 }
-const { rules, options } = resolveRules(rulesName);
+/** `--set key=value,…`: each a real option, with a value it can take. */
+function overrides(text) {
+	const out = {};
+	for (const pair of text ? text.split(',') : []) {
+		const [key, raw] = pair.split('=');
+		if (!(key in Axis.DEFAULT_OPTIONS)) throw new Error(`No option named ${key}.`);
+		const kind = typeof Axis.DEFAULT_OPTIONS[key];
+		const value = kind === 'number' ? Number(raw) : kind === 'boolean' ? raw === 'true' : raw;
+		if (kind === 'number' && !Number.isFinite(value)) throw new Error(`${key} takes a number.`);
+		if (kind === 'boolean' && raw !== 'true' && raw !== 'false') throw new Error(`${key} takes true or false.`);
+		const choices = Axis.OPTION_CHOICES[key];
+		if (choices && !choices.includes(value)) throw new Error(`${key} takes ${choices.join(', ')}.`);
+		out[key] = value;
+	}
+	return out;
+}
+const base = resolveRules(rulesName);
+const changes = overrides(flag('set', ''));
+const rules = Object.keys(changes).length ? `${base.rules} + ${Object.entries(changes).map(([k, v]) => `${k}=${v}`).join(', ')}` : base.rules;
+const options = { ...base.options, ...changes };
+// The cycle limit as the engine keeps it (clamped to its range).
+const cycleCap = Axis.createGame(1, options).options.cycleCap;
+if (changes.cycleCap !== undefined && changes.cycleCap !== cycleCap) throw new Error(`The engine keeps the cycle limit to ${Axis.CYCLE_CAP.min}–${Axis.CYCLE_CAP.max}.`);
 
 // Each pairing: `games` seeds, each played twice with the sides swapped.
 const jobs = [];
@@ -137,8 +165,8 @@ const eloGap = (score, n) => {
 const pct = (x, n) => `${Math.round((100 * x) / n)}%`;
 
 function report() {
-	console.log(`\nThe bot ladder: ${rules}, ${games} seeds a pairing, each played twice with the sides swapped (${((Date.now() - started) / 1000).toFixed(0)} s)\n`);
-	console.log('| Stronger – weaker | Games | Stronger wins / draws / weaker wins | Stronger scores | Rating gap | Matches won by the stronger / split / weaker | Light wins | Forcebreak / Atommate / Most Atoms | Cycles | Time a move (stronger, weaker) |');
+	console.log(`\nThe bot ladder: ${rules}, ${games} seeds a pairing, each played twice with the sides swapped (a bot against itself: once) (${((Date.now() - started) / 1000).toFixed(0)} s)\n`);
+	console.log('| Stronger – weaker | Games | Stronger wins / draws / weaker wins | Stronger scores | Rating gap | Matches won by the stronger / split / weaker | Light wins | Forcebreak / Atommate / Most Atoms | Cycles: mean (median, 90% by, longest; reached the limit) | Time a move (stronger, weaker) |');
 	console.log('| --- | ---: | --- | ---: | ---: | --- | ---: | --- | ---: | --- |');
 	const chain = [];
 	for (const [a, b] of pairs) {
@@ -178,7 +206,10 @@ function report() {
 		const gap = eloGap(score, n);
 		chain.push({ pair, gap });
 		const ends = ['forcebreak', 'atommate', 'atoms'].map(k => pct(rows.filter(r => r.reason === k).length, n)).join(' / ');
-		const cycles = (rows.reduce((t, r) => t + r.cycles, 0) / n).toFixed(1);
+		const sorted = rows.map(r => r.cycles).sort((x, y) => x - y);
+		const at = q => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+		const capped = rows.filter(r => r.cycles >= cycleCap).length;
+		const cycles = `${(rows.reduce((t, r) => t + r.cycles, 0) / n).toFixed(1)} (median ${at(0.5)}, 90% by ${at(0.9)}, longest ${sorted.at(-1)}; ${pct(capped, n)} reached ${cycleCap})`;
 		// A bot against itself: Light / draws / Dark, and no gap or matches to speak of.
 		const self = a === b;
 		console.log(
@@ -201,6 +232,12 @@ function report() {
 				.join(', ');
 			console.log(`  ${a}:${b} ${name}${a === b ? ', each side' : ''}: ${per}`);
 		}
+	}
+	// Games that reached the cycle limit: where the Force stood and what the board held.
+	const stuck = results.filter(r => r.cycles >= cycleCap);
+	if (stuck.length) {
+		const mean = f => (stuck.reduce((t, r) => t + f(r), 0) / stuck.length).toFixed(1);
+		console.log(`\nAt the cycle limit (${stuck.length} games): the Force ${mean(r => Math.abs(r.end.force))} from the centre; Atoms ${mean(r => r.end.atoms.light)} Light, ${mean(r => r.end.atoms.dark)} Dark; pieces ${mean(r => r.end.pieces.light)} Light, ${mean(r => r.end.pieces.dark)} Dark; ${mean(r => r.end.empty)} empty squares.`);
 	}
 	console.log('\nGame ends (all pairings):');
 	const reasons = {};
