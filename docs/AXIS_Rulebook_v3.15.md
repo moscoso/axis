@@ -1,5 +1,9 @@
 # AXIS — Rules Draft v3.15: Grow + and Hack ×
 
+> **Superseded.** [v3.16, Seed receives, Grow radiates](./AXIS_Rulebook_v3.16.md)
+> is now the default: an empty square is Seeded, a piece whose tier comes
+> from your pieces around it. v3.15 stays in the engine to compare.
+
 > **Build note.** This is the rules source for the engine's `v3.15` preset,
 > the default for every new game. It is
 > [v3.14, Warp and Nuke](./AXIS_Rulebook_v3.14.md) cut to four actions:

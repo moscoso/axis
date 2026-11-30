@@ -11,6 +11,50 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### v3.16: Seed receives, Grow radiates
+
+Rules draft v3.16 ([rulebook](./docs/AXIS_Rulebook_v3.16.md)), the default for
+new games, adds a fifth action. v3.15 and v3.14 stay as rule sets to compare.
+
+- **Seed:** a die on an empty square of its element (a Wild on any) makes a
+  new piece there, its tier set by your pieces on its element's other
+  squares, wherever they are: none or one, a Rune; two, a Spar; three, a
+  Core. An element has four squares, so a Seed is at most a Core, and Atoms
+  come by Growing. It draws energy in: no rays go out, the Force doesn't
+  move, and the pieces it draws on stay as they are (`seed`).
+- **Grow** takes only your own pieces now (a tier up, then + rays); an empty
+  square is Seeded, never Grown.
+- **Around** (`seedAllies: around`, variant **F · Around**) draws instead on
+  your pieces on the eight squares around a Seed, any element, round the
+  edges, so four or more make an Atom. Variant C holds Seed, Grow, Hack and
+  Pull to once a cycle each.
+- **Seed is the only word** for a new piece, in the code and the docs: the
+  one-die move of v3.14 (and earlier) is its Seed, a Rune that waves, and a
+  pair Seeds a Spar. The action is `seed` (and `seed-spar`), the event
+  `Piece Seeded`, the commands `Seed` and `SeedSpar`, the options
+  `seedOnElement` and `sparSeed`, and the sound `seed.wav`. Setups and
+  playtests saved under the earlier names load and replay as before; a
+  setup saved before v3.16 keeps v3.15's Grow on an empty square.
+- **The preview:** pointing at a Seed's square shows each contributing
+  piece's light running in to it with an arrow, the new piece ghosted there
+  (an Atom too), and a chip naming it and its allies ("✦ Core · 3 allies");
+  the action button says "Seed Core". When it lands, the allies' light flows
+  in and the piece forms of it. A spent die's ghost shows a pearl ◇.
+- **Guide card:** Seed's card in the side panel draws the move as its
+  energy drawn in, arrows from the other three squares of its element to
+  the new piece (with Around, from all eight squares around); the rulebook
+  has both ([by element](./docs/images/seed-element.svg),
+  [around](./docs/images/seed-around.svg)).
+  The Rules screen has a Seed topic, the log says "Light seeds a Core on B3
+  with Fire (3 allies).", and the help, prompts and move summary speak
+  v3.16.
+- In 300 bot games the bots' Seeds are all Runes (they almost never hold two
+  squares of an element beside an empty one), fewer pieces climb, and games
+  run about 14 cycles with 26% draws on equal Atoms (3% under v3.15);
+  Light–Dark 112–109. With Around, half the Seeds make more than a Rune and
+  draws are 6%. The simulation has `--rows v316` and a table of what the
+  Seeds made.
+
 ### v3.15: Grow + and Hack ×
 
 Rules draft v3.15 ([rulebook](./docs/AXIS_Rulebook_v3.15.md)), the default for

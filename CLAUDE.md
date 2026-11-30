@@ -10,7 +10,7 @@ draft) and logged in [`CHANGELOG.md`](./CHANGELOG.md).
 - **Commit only when asked. Push only when asked.** Never commit
   `.claude/launch.json` (a local dev-server config).
 - Commits are Conventional Commits with plain-English subjects and bodies
-  (`feat!: rules draft v3.15, …`, `feat(pwa): …`, `fix(pwa): …`,
+  (`feat!: rules draft v3.16, …`, `feat(pwa): …`, `fix(pwa): …`,
   `docs: …`); a rules change that changes play is `feat!`.
 - Rule changes are decided by playtests; bot simulations inform them but
   are not the verdict on balance.
@@ -44,15 +44,17 @@ npm run build:pwa
   `pwa/src/app/game/rule-options.ts` (the compiler checks).
 - `examples.ts` is the rules by example, checked by `examples.spec.ts` and
   shown in the app's Rules screen; update them with the rules.
-- The words: PICK, GROW (+), HACK (×), VOID, PULL, NUKE, PASS; the tiers
-  Rune → Spar → Core → Atom.
+- The words: PICK, SEED, GROW (+), HACK (×), VOID, PULL, NUKE, PASS; the
+  tiers Rune → Spar → Core → Atom. SEED is the only word for a new piece
+  on an empty square, in code and docs; the earlier drafts' word for it is
+  gone (old saved names survive only in `playtests.ts`, to load them).
 
 ## Bot simulations
 
 After `npm run build:models`:
 
 ```sh
-node models/scripts/simulate.cjs 300 --rows playtest   # or v315, rules, …
+node models/scripts/simulate.cjs 300 --rows v316   # or playtest, v315, rules, …
 ```
 
 The bots are one-move-deep and greedy. The row sets are defined at the top
