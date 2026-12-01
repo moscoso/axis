@@ -2,12 +2,13 @@
 
 > **Build note.** This is the rules source for the engine's `v3.17` preset,
 > the default for every new game. It is
-> [v3.16, Seed receives, Grow radiates](./AXIS_Rulebook_v3.16.md) with three
+> [v3.16, Seed receives, Grow radiates](./AXIS_Rulebook_v3.16.md) with four
 > changes:
 >
 > - **Orbit:** at the end of every cycle the board's outer ring of squares
 >   turns one square clockwise, carrying its pieces.
 > - **No drift:** the Force moves only by Pulls and Nukes.
+> - **A Wild's Hack sends no × rays:** it strikes its target alone.
 > - **24 cycles** at most (16 before).
 >
 > Everything else is v3.16's: Seed, Grow +, Hack ×, Pull, Nuke, rays to the
@@ -47,7 +48,7 @@ square decides the move. When the cycle ends, the ring turns.
 | --- | --- | --- | --- |
 | **Seed** | one die | an empty square | a new piece, its tier by your pieces on the eight squares around it: none or one, a Rune; two, a Spar; three, a Core; four or more, an Atom. No rays, no Force |
 | **Grow +** | one die | your piece | it rises a tier (an Atom stays one); then + rays lift your pieces beside it |
-| **Hack ×** | one die | their piece | it drops a tier (a Rune is Void); then × rays drop theirs on the diagonals |
+| **Hack ×** | one die | their piece | it drops a tier (a Rune is Void); then × rays drop theirs on the diagonals (a Wild's Hack sends none) |
 | **Pull** | one die | the Force | the Force moves by your pieces on the die's element, 4 at most (a Wild: 1) |
 | **Nuke** | both dice, a pair of the piece's element | any piece of yours | it is gone, for Force by its tier: a Rune 1, a Spar 2, a Core 3, an Atom 4; its × rays blast theirs |
 
@@ -70,7 +71,8 @@ it can complete an Atommate.
 A Grow sends **+ rays** to the four squares beside it: each of your pieces
 there rises a tier, up to an Atom. A Hack sends **× rays** to the four
 diagonal squares: each of their pieces there drops a tier, and a Rune there
-is Void. A ray reaches one square, round the board's edges, and acts only on
+is Void. **A Wild's Hack sends no × rays:** a Wild reaches any square, but
+strikes its target alone. A ray reaches one square, round the board's edges, and acts only on
 the side it is for. A piece a ray changes doesn't send rays in turn.
 
 ## Your two dice
@@ -128,9 +130,10 @@ theirs), **E · Long** (Forcebreak at 9), **F · Contested** (a Seed counts
 your pieces around it less theirs), **G · Warp** and **H · Warp, not
 theirs** (a die turns a square of another element to its own), **I ·
 Drift** (v3.16's drift: at each cycle's end the Force moves 1 toward the
-side with more Atoms), **J · Still** (the ring doesn't turn) and **K ·
+side with more Atoms), **J · Still** (the ring doesn't turn), **K ·
 Pieces orbit** (only the ring's pieces move, onto the next squares'
-elements).
+elements) and **L · Wild rays** (a Wild's Hack sends its × rays, as in
+v3.16).
 
 Options for bot play only, for now (the board has no way for a person to
 play them yet): **Swap** a piece, **Fusion Seed** and **Storms**.

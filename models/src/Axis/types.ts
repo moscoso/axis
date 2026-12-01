@@ -279,7 +279,7 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
  * The rules. `v3.17` is the current draft, the ring turns: v3.16 with Orbit
  * (at each cycle's end the outer ring of squares turns one square
  * clockwise, carrying its pieces), no drift (the Force moves only by Pulls
- * and Nukes) and 24 cycles at most.
+ * and Nukes), a Wild's Hack without × rays, and 24 cycles at most.
  *
  * `v3.16`, the draft before, stays for comparison: Seed receives, Grow radiates.
  * Seed (a die on an empty square of its element: a new piece, its tier by
@@ -334,7 +334,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'ring',
 		fusion: false,
 		storms: false,
-		wildHack: 'full',
+		wildHack: 'no-rays',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -515,8 +515,8 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * F counts theirs around a Seed against yours (contested); G adds Warp (a
  * die turns a square of another element to its own), and H the same, never
  * on a square their piece stands on; I brings back v3.16's drift, J
- * keeps the ring still (no Orbit), and K moves only the ring's pieces, not
- * its squares.
+ * keeps the ring still (no Orbit), K moves only the ring's pieces, not
+ * its squares, and L gives a Wild's Hack its × rays back.
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -530,6 +530,7 @@ export const VARIANTS = {
 	'I · Drift': { drift: 'atom-lead' },
 	'J · Still': { orbit: 'off' },
 	'K · Pieces orbit': { orbit: 'pieces' },
+	'L · Wild rays': { wildHack: 'full' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;

@@ -374,6 +374,25 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		after: { pieces: [] },
 	},
 	{
+		id: 'hack-wild',
+		topic: 'hack',
+		rule: "A Wild Hacks anywhere, but its target alone: a Wild's Hack sends no × rays.",
+		pieces: [
+			['C3', 'dark', 'spar'],
+			['B4', 'dark', 'atom'],
+			['D2', 'dark', 'rune'],
+		],
+		dice: ['wild'],
+		move: { type: 'hack', on: 'C3' },
+		after: {
+			pieces: [
+				['B4', 'dark', 'atom'],
+				['C3', 'dark', 'rune'],
+				['D2', 'dark', 'rune'],
+			],
+		},
+	},
+	{
 		id: 'hack-cross',
 		topic: 'hack',
 		rule: 'Then × rays go out from its square: each of their pieces on the diagonals drops a tier, whatever its tier. Yours stand.',

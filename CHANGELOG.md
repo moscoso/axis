@@ -35,6 +35,9 @@ There are no releases yet, so entries are grouped by date. The format follows
   elements) and `off`. A setup saved when Orbit was on or off loads as
   pieces or off.
 - **No drift:** the Force moves only by Pulls and Nukes.
+- **A Wild's Hack sends no × rays** (`wildHack: 'no-rays'`): a Wild still
+  reaches any square, but strikes its target alone. Variant **L · Wild
+  rays** gives the rays back.
 - **24 cycles** at most, then the most Atoms (16 before).
 - New variants: **I · Drift** (v3.16's drift back) and **J · Still** (the
   ring doesn't turn). The [v3.17 rulebook](./docs/AXIS_Rulebook_v3.17.md) is

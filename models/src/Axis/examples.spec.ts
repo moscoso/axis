@@ -61,6 +61,8 @@ describe('AXIS rule examples', () => {
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		// The ring turns in the standard rules; a still board leaves its pieces where they were.
 		expect(under('orbit', { orbit: 'off' }).holds).to.equal(false);
+		// With its × rays back (variant L), a Wild's Hack reaches the diagonals.
+		expect(under('hack-wild', { wildHack: 'full' }).holds).to.equal(false);
 		// With only the pieces turning, the squares keep their elements.
 		expect(under('orbit', { orbit: 'pieces' }).holds).to.equal(false);
 		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
