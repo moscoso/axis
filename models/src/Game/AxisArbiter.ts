@@ -149,6 +149,15 @@ export class Warp implements GameCommand<MoveCommandParams<'Warp'>> {
 	}
 }
 
+/** Swap (with `swap`): one die moves your piece to a square around it of the die's element, trading places with any piece there. */
+export class Swap implements GameCommand<MoveCommandParams<'Swap'>> {
+	constructor(public name: string, public params: MoveCommandParams<'Swap'>) {}
+
+	execute(): GameCommandResult {
+		return decide('Swap', this.params);
+	}
+}
+
 /** Sacrifices your Atom with a pair of its element: Force from the pieces beside it, and a blast along its diagonals. */
 export class Nuke implements GameCommand<MoveCommandParams<'Nuke'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Nuke'>) {}
@@ -170,7 +179,7 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, WarpSquare, Grow, Hack, Warp, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, WarpSquare, Grow, Hack, Warp, Swap, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };

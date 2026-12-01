@@ -200,6 +200,15 @@ export const OPTION_GROUPS = [
                 ],
             },
             {
+                key: 'swap',
+                label: 'Swap a piece (bots only for now)',
+                choices: [
+                    { value: 'off', label: 'Off', title: 'v3.16: no Swap' },
+                    { value: 'any', label: 'Any piece', title: "A die moves your piece to a square around it of the die's element, trading places with any piece there" },
+                    { value: 'not-theirs', label: 'Not theirs', title: 'The same, never trading places with their pieces' },
+                ],
+            },
+            {
                 key: 'seedCount',
                 label: 'A Seed counts',
                 choices: [

@@ -18,7 +18,7 @@ export type Square = string;
 /** A piece in an example: where, whose, its tier, and `'chipped'` when it is chipped. */
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier, chipped?: 'chipped'];
 
-export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'warp' | 'win';
+export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'warp' | 'swap' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
@@ -29,11 +29,12 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'nuke', title: 'Nuke' },
 	{ id: 'pull', title: 'Pull' },
 	{ id: 'warp', title: 'Warp (variants G, H)' },
+	{ id: 'swap', title: 'Swap (an option)' },
 	{ id: 'win', title: 'Winning' },
 ];
 
 /** The move an example makes: a die (or both, for a Spar or a Nuke) on a square, or a Pull (with both dice when `both`). */
-export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke' | 'warp-square'; on: Square } | { type: 'warp'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
+export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke' | 'warp-square'; on: Square } | { type: 'warp' | 'swap'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
 
 export interface RuleExample {
 	id: string;
@@ -122,7 +123,7 @@ export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
 	if (move.type === 'pull') return { type: 'pull', dieIds: move.both ? [0, 1] : [0] };
 	const target = squareOf(move.on);
-	if (move.type === 'warp') return { type: 'warp', dieId: 0, target, to: squareOf(move.to) };
+	if (move.type === 'warp' || move.type === 'swap') return { type: move.type, dieId: 0, target, to: squareOf(move.to) };
 	if (move.type === 'seed-spar' || move.type === 'nuke') return { type: move.type, dieIds: [0, 1], target };
 	return { type: move.type, dieId: 0, target };
 }
@@ -520,6 +521,18 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		dice: ['fire'],
 		move: { type: 'warp-square', on: 'C3' },
 		after: { pieces: [['C3', 'dark', 'spar']], elements: [['C3', 'fire']] },
+	},
+
+	// ─── Swap ───────────────────────────────────────────────────────────────
+	{
+		id: 'swap',
+		topic: 'swap',
+		rule: "With Swap (an option), a die moves your piece to one of the eight squares around it of the die's element (a Wild: any of them). On an empty square it steps there; a piece there trades places with it, theirs too. Both then rest until the next cycle. No rays, no Force.",
+		options: { swap: 'any' },
+		pieces: [['B3', 'light', 'rune'], ['C3', 'dark', 'atom']],
+		dice: ['water'],
+		move: { type: 'swap', on: 'B3', to: 'C3' },
+		after: { pieces: [['B3', 'dark', 'atom'], ['C3', 'light', 'rune']] },
 	},
 
 	// ─── Winning ────────────────────────────────────────────────────────────

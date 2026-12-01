@@ -45,7 +45,7 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options,
  */
 
 /** An action that uses dice on the board. */
-export type DiceAction = Extract<Action, { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'warp' | 'warp-square' | 'nuke' }>;
+export type DiceAction = Extract<Action, { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'warp' | 'warp-square' | 'swap' | 'nuke' }>;
 
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
 	{ row: -1, col: 0 },
@@ -252,6 +252,29 @@ export function warpFits(state: Pick<State, 'options'>, player: PlayerSide, face
 	return state.options.warpSquares !== 'not-theirs' || !cell.piece || cell.piece.owner === player;
 }
 
+/** Whether these rules have Swap (`swap`). */
+export const swaps = (state: Pick<State, 'options'>): boolean => state.options.swap !== 'off';
+
+/**
+ * Whether `player`'s piece on `from` can Swap to `to` with a die showing
+ * `face`: `to` is one of the eight squares around `from` (`aroundOf`) of the
+ * die's element (a Wild: any of them); neither piece moved this cycle; a
+ * piece of theirs there only with `swap: any`; one of yours only when it
+ * differs, or nothing would change.
+ */
+export function swapFits(state: State, player: PlayerSide, face: Face, from: Cell, to: Cell): boolean {
+	if (!swaps(state)) return false;
+	const mover = from.piece;
+	if (!mover || mover.owner !== player || mover.moved) return false;
+	if (!aroundOf(state, from.position).some(p => p.row === to.position.row && p.col === to.position.col)) return false;
+	if (!matchesSquare(face, to)) return false;
+	const other = to.piece;
+	if (!other) return true;
+	if (other.moved) return false;
+	if (other.owner !== player) return state.options.swap === 'any';
+	return other.tier !== mover.tier || !!other.chipped !== !!mover.chipped;
+}
+
 /** Whether these rules have v3.16's Seed (it comes with `energy`'s actions). */
 export const seeds = (state: Pick<State, 'options'>): boolean => state.options.energy && state.options.seed;
 
@@ -326,6 +349,7 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 		grow: !whyMoveClosed(state, player, 'grow'),
 		hack: !whyMoveClosed(state, player, 'hack'),
 		warp: !whyMoveClosed(state, player, 'warp'),
+		swap: !whyMoveClosed(state, player, 'swap'),
 	};
 	const { energy } = state.options;
 	const seeding = seeds(state);
@@ -343,6 +367,12 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 			for (const use of dieUses(state, player, die.face, cell)) if (open[use]) out.push({ type: use, dieId: die.id, target: cell.position });
 			// A die on a square of another element Warps it to its own (with `warpSquares`).
 			if (open.warp && warpFits(state, player, die.face, cell)) out.push({ type: 'warp-square', dieId: die.id, target: cell.position });
+			// Your piece Swaps to a square around it of the die's element (with `swap`).
+			if (open.swap && cell.piece?.owner === player && !cell.piece.moved) {
+				for (const p of aroundOf(state, cell.position)) {
+					if (swapFits(state, player, die.face, cell, state.board[p.row][p.col])) out.push({ type: 'swap', dieId: die.id, target: cell.position, to: p });
+				}
+			}
 			if (!energy && ownAtom(player, cell) && matchesSquare(die.face, cell)) {
 				for (const to of warpDestinations(state, cell.position)) out.push({ type: 'warp', dieId: die.id, target: cell.position, to });
 			}
@@ -396,6 +426,22 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			if (cell.element === die.face) return `That square is ${faceName(die.face)} already: Warp a square of another element.`;
 			if (!warpFits(state, player, die.face, cell)) return 'You cannot Warp a square their piece stands on.';
 			return whyMoveClosed(state, player, 'warp');
+		}
+		case 'swap': {
+			if (!swaps(state)) return 'There is no Swap in these rules.';
+			const die = own(action.dieId);
+			if (!die) return 'You do not hold that die.';
+			const from = cellAt(state, action.target);
+			const to = action.to && cellAt(state, action.to);
+			if (!from || from.piece?.owner !== player) return 'Swap one of your own pieces.';
+			if (from.piece.moved) return 'That piece moved this cycle: it rests until the next.';
+			if (!to) return 'Swap it to a square around it.';
+			if (!aroundOf(state, from.position).some(p => p.row === to.position.row && p.col === to.position.col)) return 'Swap it to one of the eight squares around it.';
+			if (!matchesSquare(die.face, to)) return `A ${faceName(die.face)} die can only Swap onto ${faceName(die.face)} squares.`;
+			if (to.piece?.moved) return 'That piece moved this cycle: it rests until the next.';
+			if (to.piece && to.piece.owner !== player && state.options.swap !== 'any') return 'You cannot Swap with their pieces in these rules.';
+			if (!swapFits(state, player, die.face, from, to)) return 'Those two pieces are the same: the Swap would change nothing.';
+			return whyMoveClosed(state, player, 'swap');
 		}
 		case 'seed-spar': {
 			if (!state.options.sparSeed) return 'There is no Spar Seed in these rules.';
@@ -494,6 +540,21 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			// The square takes the die's element; whatever stands on it stays as it is. No rays, no Force.
 			const die = dieById(s, action.dieId);
 			emit(s, 'Square Warped', { player, dieId: die.id, face: die.face as Element, position, from: cell.element, to: die.face as Element });
+			return;
+		}
+		case 'swap': {
+			// The piece moves to `to`; whatever stood there takes its place. Both rest. No rays, no Force.
+			const die = dieById(s, action.dieId);
+			const other = cellAt(s, action.to)!.piece;
+			emit(s, 'Pieces Swapped', {
+				player,
+				dieId: die.id,
+				face: die.face,
+				from: position,
+				to: { ...action.to },
+				tier: cell.piece!.tier,
+				other: other ? { owner: other.owner, tier: other.tier } : null,
+			});
 			return;
 		}
 		case 'seed-spar': {
@@ -761,14 +822,14 @@ export function pullOf(state: State, player: PlayerSide, face: Face): { force: n
 }
 
 /** The moves `moveLimit` can hold to once a cycle. */
-export type LimitedMove = 'seed' | 'grow' | 'hack' | 'warp' | 'pull';
+export type LimitedMove = 'seed' | 'grow' | 'hack' | 'warp' | 'swap' | 'pull';
 
 /** What `player`'s dice have done this cycle among the limited moves. */
 const limitedUses = (state: State, player: PlayerSide): LimitedMove[] =>
 	state.dice.filter(d => d.owner === player && d.used).flatMap(d => (d.pulled ? ['pull' as const] : d.use ? [d.use] : []));
 
 /** Each limited move's past tense, for the reasons. */
-const DONE: Record<LimitedMove, string> = { seed: 'Seeded', grow: 'Grown', hack: 'Hacked', warp: 'Warped', pull: 'Pulled' };
+const DONE: Record<LimitedMove, string> = { seed: 'Seeded', grow: 'Grown', hack: 'Hacked', warp: 'Warped', swap: 'Swapped', pull: 'Pulled' };
 
 /**
  * Why `player` can't make `move` again this cycle, or null while they may:

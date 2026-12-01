@@ -61,7 +61,8 @@ const SPENT_COLOR: Record<SpentAs, string> = { seed: SEED_COLOR, grow: GROW_COLO
  */
 function spentAs(state: Axis.State, d: Axis.Die): SpentAs | null {
     if (!d.used || d.pulled) return null;
-    if (d.use) return d.use;
+    // A Swap (an option, bots only for now) leaves no mark yet.
+    if (d.use) return d.use === 'swap' ? null : d.use;
     return state.options.energy ? 'nuke' : null;
 }
 

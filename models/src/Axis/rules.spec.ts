@@ -671,9 +671,104 @@ describe('AXIS v3.16', () => {
 		});
 	});
 
+	describe('Swap (an option)', () => {
+		const ANY: Partial<Options> = { swap: 'any' };
+		const NOT_THEIRS: Partial<Options> = { swap: 'not-theirs' };
+		const swapTo = (from: string, to: string, dieId = 0): Action => ({ type: 'swap', dieId, target: at(from), to: at(to) });
+		/** Where Light's piece on `from` can Swap to. */
+		const destinations = (s: State, from: string) =>
+			names(legalActions(s).flatMap(a => (a.type === 'swap' && coordName(a.target) === coordName(at(from)) ? [a.to] : [])));
+		/** Light holding two dice (0 and 2) under v3.16 with Swap, Dark's spent. */
+		const twoDice = (a: Face, b: Face, pieces: Piece[], options: Partial<Options> = {}) => lightPair(a, b, pieces, 0, { ...V16, drift: 'none', ...ANY, ...options });
+
+		it('is off in the draft', () => {
+			const s = lightWith16('water', [['B2', 'light', 'rune']]);
+			expect(legalActions(s).some(a => a.type === 'swap')).to.equal(false);
+			expect(validateAction(s, swapTo('B2', 'C2'))).to.equal('There is no Swap in these rules.');
+		});
+
+		it("moves your piece to one of the eight squares around it of the die's element (a Wild: any of them), round the edges", () => {
+			expect(destinations(lightWith16('water', [['B2', 'light', 'rune']], ANY), 'B2')).to.deep.equal(['C1', 'C2']);
+			expect(destinations(lightWith16('wild', [['B2', 'light', 'rune']], ANY), 'B2')).to.deep.equal(['A1', 'A2', 'A3', 'B1', 'B3', 'C1', 'C2', 'C3']);
+			expect(destinations(lightWith16('water', [['A1', 'light', 'rune']], ANY), 'A1')).to.deep.equal(['D1', 'D2']);
+			expect(destinations(lightWith16('water', [['A1', 'light', 'rune']], { ...ANY, wrapWaves: false }), 'A1')).to.deep.equal([]);
+			expect(validateAction(lightWith16('water', [['B2', 'light', 'rune']], ANY), swapTo('B2', 'A1'))).to.equal('A Water die can only Swap onto Water squares.');
+			expect(validateAction(lightWith16('water', [['B2', 'dark', 'rune']], ANY), swapTo('B2', 'C2'))).to.equal('Swap one of your own pieces.');
+		});
+
+		it('steps onto an empty square: no rays, no Force, and the piece rests until the next cycle', () => {
+			const s = twoDice('water', 'water', [['B2', 'light', 'core'], ['C1', 'light', 'rune']]);
+			const after = applyAction(s, swapTo('B2', 'C2'));
+			expect(types(after)[0]).to.equal('Pieces Swapped');
+			expect(types(after)).to.not.include('Wave Fired');
+			expect(only(after, 'Pieces Swapped')[0]).to.deep.include({ from: at('B2'), to: at('C2'), tier: 'core', other: null });
+			expect([piece(after, 'B2'), piece(after, 'C2'), after.force]).to.deep.equal([null, { owner: 'light', tier: 'core', moved: true }, 0]);
+			expect(logOf(after.lastEvents)[0].text).to.equal(`Light moves the Core from ${coordName(at('B2'))} to ${coordName(at('C2'))} with Water.`);
+			// Dark has no dice left, so Light plays its other die: the Core rests; the Rune may still move.
+			expect(after.turn).to.equal('light');
+			expect(validateAction(after, swapTo('C2', 'D2', 2))).to.equal('That piece moved this cycle: it rests until the next.');
+			expect(has(after, swapTo('C1', 'D1', 2))).to.equal(true);
+			// The cycle ends, and the Core may move again.
+			const next = applyAction(after, swapTo('C1', 'D1', 2));
+			expect(next.cycle).to.equal(2);
+			expect([piece(next, 'C2'), piece(next, 'D1')]).to.deep.equal([{ owner: 'light', tier: 'core' }, { owner: 'light', tier: 'rune' }]);
+		});
+
+		it('trades places with their piece (any), never with not-theirs', () => {
+			const pieces: Piece[] = [['B2', 'light', 'rune'], ['C2', 'dark', 'atom']];
+			// Light's last die: the cycle ends with it, so the two may move again in the next.
+			const after = applyAction(lightWith16('water', pieces, ANY), swapTo('B2', 'C2'));
+			expect([piece(after, 'B2'), piece(after, 'C2'), after.cycle]).to.deep.equal([{ owner: 'dark', tier: 'atom' }, { owner: 'light', tier: 'rune' }, 2]);
+			expect(only(after, 'Pieces Swapped')[0].other).to.deep.equal({ owner: 'dark', tier: 'atom' });
+			expect(logOf(after.lastEvents)[0].text).to.equal(`Light swaps the Rune on ${coordName(at('B2'))} with Dark's Atom on ${coordName(at('C2'))}, with Water.`);
+			expect(validateAction(lightWith16('water', pieces, NOT_THEIRS), swapTo('B2', 'C2'))).to.equal('You cannot Swap with their pieces in these rules.');
+			expect(has(lightWith16('water', [['B2', 'light', 'rune']], NOT_THEIRS), swapTo('B2', 'C2'))).to.equal(true);
+		});
+
+		it('trades places with your own piece only when the two differ', () => {
+			for (const options of [ANY, NOT_THEIRS]) {
+				const differ = applyAction(lightWith16('water', [['B2', 'light', 'rune'], ['C2', 'light', 'atom']], options), swapTo('B2', 'C2'));
+				expect([piece(differ, 'B2')?.tier, piece(differ, 'C2')?.tier]).to.deep.equal(['atom', 'rune']);
+				expect(logOf(differ.lastEvents)[0].text).to.equal(`Light swaps the Rune on ${coordName(at('B2'))} with its Atom on ${coordName(at('C2'))}, with Water.`);
+				const same = lightWith16('water', [['B2', 'light', 'rune'], ['C2', 'light', 'rune']], options);
+				expect(validateAction(same, swapTo('B2', 'C2'))).to.equal('Those two pieces are the same: the Swap would change nothing.');
+			}
+		});
+
+		it('is once a cycle with Each once, like every move', () => {
+			const pieces: Piece[] = [['B2', 'light', 'rune'], ['A2', 'light', 'core']];
+			const free = applyAction(twoDice('water', 'water', pieces), swapTo('B2', 'C2'));
+			expect(has(free, swapTo('A2', 'D2', 2))).to.equal(true);
+			const each = applyAction(twoDice('water', 'water', pieces, { moveLimit: 'each' }), swapTo('B2', 'C2'));
+			expect(validateAction(each, swapTo('A2', 'D2', 2))).to.equal('You have already Swapped this cycle.');
+		});
+
+		it('replays from its events, whatever is played', () => {
+			for (const [seed, options] of [[1, ANY], [2, NOT_THEIRS], [3, { ...ANY, wrapWaves: false }]] as const) {
+				const rng = mulberry32(seed);
+				let s = createGame(seed, { ...V16, ...options });
+				const events = [...s.lastEvents];
+				let swapped = 0;
+				for (let i = 0; i < 400 && s.phase !== 'game-over'; i++) {
+					const actions = legalActions(s);
+					// Swaps half the time when one is open, so plenty of them are played.
+					const swapsHere = actions.filter(a => a.type === 'swap');
+					const action = swapsHere.length && rng() < 0.5 ? swapsHere[Math.floor(rng() * swapsHere.length)] : actions[Math.floor(rng() * actions.length)];
+					if (action.type === 'swap') swapped++;
+					const next = applyAction(s, action);
+					expect(next.lastEffects).to.deep.equal(effectsOf(next.lastEvents));
+					events.push(...next.lastEvents);
+					s = next;
+				}
+				expect(swapped, `seed ${seed}`).to.be.greaterThan(5);
+				expect(replay(events).board, `seed ${seed}`).to.deep.equal(s.board);
+			}
+		});
+	});
+
 	it('plays whole games the bot can finish, and every game replays from its events', () => {
 		for (const seed of [1, 2, 3]) {
-			for (const options of [V16, { ...V16, seedCount: 'difference' as const }, { ...V16, warpSquares: 'any' as const }]) {
+			for (const options of [V16, { ...V16, seedCount: 'difference' as const }, { ...V16, warpSquares: 'any' as const }, { ...V16, swap: 'any' as const }]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);
 				const events = [...s.lastEvents];

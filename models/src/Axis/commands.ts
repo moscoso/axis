@@ -28,6 +28,7 @@ export const MOVES = {
 	Grow: { action: 'grow', fields: ['dieId', 'target'] },
 	Hack: { action: 'hack', fields: ['dieId', 'target'] },
 	Warp: { action: 'warp', fields: ['dieId', 'target', 'to'] },
+	Swap: { action: 'swap', fields: ['dieId', 'target', 'to'] },
 	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [2, 2] },
 	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 2] },
 } as const satisfies Record<string, MoveSpec>;

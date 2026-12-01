@@ -35,6 +35,8 @@ export interface Piece {
 	 * and a chipped piece never waves (dice can't evolve it). Absent: healthy.
 	 */
 	chipped?: boolean;
+	/** It moved in a Swap this cycle (with `swap`): it rests, and no Swap moves it again until the next cycle. */
+	moved?: boolean;
 }
 
 export interface Cell {
@@ -53,8 +55,8 @@ export interface Die {
 	used: boolean;
 	/** It was used for a Pull (with `pullLimit: 'cycle'`, one Pull a cycle). */
 	pulled?: boolean;
-	/** It Seeded, Grew or Hacked a piece, or Warped a square (for `moveLimit`). */
-	use?: 'seed' | 'grow' | 'hack' | 'warp';
+	/** It Seeded, Grew or Hacked a piece, Warped a square or Swapped (for `moveLimit`). */
+	use?: 'seed' | 'grow' | 'hack' | 'warp' | 'swap';
 }
 
 /** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they picked. */
@@ -177,6 +179,15 @@ export interface Options {
 	 */
 	warpSquares: 'off' | 'any' | 'not-theirs';
 	/**
+	 * Swap (a playtest option): one die moves your piece to one of the eight
+	 * squares around it (round the edges with `wrapWaves`) of the die's
+	 * element, a Wild to any of them. An empty square, it steps there; a
+	 * piece there trades places with it: theirs too with `any`, only yours
+	 * with `not-theirs`. Both pieces then rest until the next cycle. No rays,
+	 * no Force; `off`, no Swap.
+	 */
+	swap: 'off' | 'any' | 'not-theirs';
+	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
 	 * so a wave touches its eight neighbours at most.
@@ -282,6 +293,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		seed: true,
 		seedCount: 'allies',
 		warpSquares: 'off',
+		swap: 'off',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -326,6 +338,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		seed: false,
 		seedCount: 'allies',
 		warpSquares: 'off',
+		swap: 'off',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -370,6 +383,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		seed: false,
 		seedCount: 'allies',
 		warpSquares: 'off',
+		swap: 'off',
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -430,6 +444,7 @@ export const OPTION_CHOICES = {
 	waves: ['whole', 'split'],
 	seedCount: ['allies', 'difference'],
 	warpSquares: ['off', 'any', 'not-theirs'],
+	swap: ['off', 'any', 'not-theirs'],
 	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
@@ -538,6 +553,8 @@ export type Action =
 	| { type: 'seed'; dieId: number; target: Position }
 	/** Warp (with `warpSquares`): one elemental die turns the square `target`, of another element, to its own. */
 	| { type: 'warp-square'; dieId: number; target: Position }
+	/** Swap (with `swap`): one die moves your piece on `target` to `to`, a square around it of the die's element, trading places with any piece there. */
+	| { type: 'swap'; dieId: number; target: Position; to: Position }
 	/** Both dice, as a pair, Seed a Spar on the empty square `target` (with `sparSeed`). */
 	| { type: 'seed-spar'; dieIds: [number, number]; target: Position }
 	/** Grow your piece on `target` one tier with one die (v3.15, without Seed: or an empty square, a Rune). */

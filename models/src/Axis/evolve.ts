@@ -27,6 +27,8 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Cycle Started':
 			s.cycle = e.payload.cycle;
 			s.lead = e.payload.lead;
+			// Pieces that Swapped last cycle may move again.
+			for (const cell of s.board.flat()) if (cell.piece?.moved) delete cell.piece.moved;
 			return;
 		case 'Dice Rolled':
 			s.dice = e.payload.faces.map((face, id) => ({ id, face, owner: null, used: false }));
@@ -51,6 +53,15 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Square Warped': {
 			Object.assign(die(s, e.payload.dieId), { used: true, use: 'warp' });
 			s.board[e.payload.position.row][e.payload.position.col].element = e.payload.to;
+			return;
+		}
+		case 'Pieces Swapped': {
+			Object.assign(die(s, e.payload.dieId), { used: true, use: 'swap' });
+			const { from, to } = e.payload;
+			const mover = s.board[from.row][from.col].piece;
+			const other = s.board[to.row][to.col].piece;
+			s.board[to.row][to.col].piece = mover ? { ...mover, moved: true } : null;
+			s.board[from.row][from.col].piece = other ? { ...other, moved: true } : null;
 			return;
 		}
 		case 'Die Used':

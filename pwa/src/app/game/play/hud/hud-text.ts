@@ -277,6 +277,15 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 chips.push({ text: `Heals ${coordName(position)} · ${TIER_NAME[tier]}`, color: HEAL_COLOR });
                 break;
             }
+            case 'Pieces Swapped': {
+                const { player: who, face, from, to, tier, other } = e.payload;
+                if (!other) decide(who, `Moves the ${TIER_NAME[tier]} from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}`);
+                else {
+                    decide(who, `Swaps the ${TIER_NAME[tier]} on ${coordName(from)} with ${faceName(face)}`);
+                    chips.push({ text: `${other.owner === who ? 'Its' : `${sideName(other.owner)}'s`} ${TIER_NAME[other.tier]} goes to ${coordName(from)}`, color: sideColor(other.owner) });
+                }
+                break;
+            }
             case 'Square Warped': {
                 const { player: who, face, position, from, to } = e.payload;
                 decide(who, `Warps ${coordName(position)} with ${faceName(face)}`);

@@ -64,6 +64,16 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(player, `${sideName(player)} warps ${coordName(position)} from ${faceName(from)} to ${faceName(to)} with ${faceName(face)}.`, true);
 				break;
 			}
+			case 'Pieces Swapped': {
+				const { player, face, from, to, tier, other } = e.payload;
+				const mine = `the ${TIER_NAME[tier]} on ${coordName(from)}`;
+				if (!other) line(player, `${sideName(player)} moves the ${TIER_NAME[tier]} from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}.`, true);
+				else {
+					const theirs = other.owner === player ? `its ${TIER_NAME[other.tier]}` : `${sideName(other.owner)}'s ${TIER_NAME[other.tier]}`;
+					line(player, `${sideName(player)} swaps ${mine} with ${theirs} on ${coordName(to)}, with ${faceName(face)}.`, true);
+				}
+				break;
+			}
 			case 'Atom Warped': {
 				const { player, face, from, to } = e.payload;
 				line(player, `${sideName(player)} warps the Atom from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}.`, true);
