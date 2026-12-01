@@ -171,12 +171,12 @@ const SANCTUM: WorldTheme = {
         exposure: 0.85,
         envIntensity: 0.5,
         // A bright scene: only what is lit from within (squares, effects, the beam) may bloom.
-        bloom: [0.4, 0.45, 1.6],
+        bloom: [0.45, 0.45, 2.4],
         vignette: 0.55,
         ao: 0.75,
         vignetteColor: '#1b2a66',
         toneMapping: 'neutral',
-        sky: { zenith: '#3e5fae', horizon: '#c9d8f4', ground: '#7e8fb6', sun: '#fff1d6', sunIntensity: 9 },
+        sky: { zenith: '#3e5fae', horizon: '#c9d8f4', ground: '#7e8fb6', sun: '#fff1d6', sunIntensity: 3 },
     },
     environment: {
         background: '#3d5299',
@@ -196,11 +196,14 @@ const SANCTUM: WorldTheme = {
             stars: 1100,
         },
         platform: { stone: '#ffffff', gold: '#d6aa5a', marble: true },
-        // No obsidian monoliths or debris in the temple (its ruins are still to come).
+        // No obsidian monoliths or debris: the temple's ruins float there instead.
         monoliths: [],
         debris: { count: 0 },
         ringMetal: '#c9cfdc',
-        monument: { beam: '#ffe6b8', beamCore: '#ffffff', halo: '#fff0d6' },
+        // The beam rises from a mountain's peak instead of the obsidian tower.
+        monument: { beam: '#ffe6b8', beamCore: '#ffffff', halo: '#fff0d6', tower: false, tip: 3, z: -52, scale: 1.4, glow: 0.25 },
+        mountain: { height: 62, radius: 24, stone: '#9eabcb', path: '#ffd27a' },
+        temple: {},
         clouds: [
             { y: -34, size: 150, scale: 0.011, coverage: 0.5, softness: 0.42, opacity: 0.95, inner: 60, outer: 145, wind: [0.0009, 0.0004], shadow: '#7487bb', light: '#f2f6ff', warm: 0.45, platformShadow: 0, minQuality: 0 },
             { y: -17, size: 80, scale: 0.02, coverage: 0.52, softness: 0.34, opacity: 0.75, inner: 26, outer: 75, wind: [-0.0016, 0.0007], shadow: '#8396c6', light: '#f6f8ff', warm: 0.5, platformShadow: 0.4, minQuality: 2 },
@@ -215,9 +218,9 @@ const SANCTUM: WorldTheme = {
         key: '#fff0dc',
         keyIntensity: 2.5,
         rim: '#b4ceff',
-        rimIntensity: 1.1,
+        rimIntensity: 0.7,
         back: '#ffe2ae',
-        backIntensity: 0.55,
+        backIntensity: 0.3,
     },
     table: {
         surface: 'marble',

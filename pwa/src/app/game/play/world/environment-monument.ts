@@ -21,6 +21,10 @@ export interface MonumentOptions {
     halo: THREE.ColorRepresentation;
     /** Size of the warm halo behind the tower (width, height). */
     haloSize: [number, number];
+    /** Whether the obsidian tower stands under the beam (the Sanctum's beam rises from a mountain instead). */
+    tower?: boolean;
+    /** Scales the glow where the beam leaves the tower and the halo behind it (1 as tuned; less where it would glare). */
+    glow?: number;
 }
 
 export const MONUMENT_DEFAULTS: MonumentOptions = {
@@ -101,13 +105,16 @@ export class Monument {
     private readonly haloColor: THREE.Color;
     private readonly tmp = new THREE.Color();
     private readonly baseHaloScale: [number, number];
+    private readonly glow: number;
 
     constructor(ctx: EnvContext, o: MonumentOptions) {
         this.tipPosition = new THREE.Vector3(o.x, o.tip, o.z);
         this.beamColor = new THREE.Color(o.beam);
         this.haloColor = new THREE.Color(o.halo);
         this.baseHaloScale = o.haloSize;
+        this.glow = o.glow ?? 1;
         const tower = new THREE.Group();
+        tower.visible = o.tower !== false;
         tower.position.copy(this.tipPosition);
         tower.scale.setScalar(o.scale);
         const k = o.scale;
@@ -246,11 +253,11 @@ export class Monument {
         beam.copy(this.beamColor);
         if (surgeColor) beam.lerp(surgeColor, tint);
         const em = this.emitter.material.color;
-        em.copy(beam).multiplyScalar((0.4 + 0.5 * progress + flare * 0.9) * breathe);
+        em.copy(beam).multiplyScalar((0.4 + 0.5 * progress + flare * 0.9) * breathe * this.glow);
         const halo = this.halo.material.color;
         this.tmp.copy(this.haloColor);
         if (surgeColor) this.tmp.lerp(surgeColor, tint * 0.6);
-        halo.copy(this.tmp).multiplyScalar(0.085 + 0.2 * progress + flare * 0.22);
+        halo.copy(this.tmp).multiplyScalar((0.085 + 0.2 * progress + flare * 0.22) * this.glow);
         const grow = 1 + progress * 0.18 + flare * 0.1;
         this.halo.scale.set(this.baseHaloScale[0] * grow, this.baseHaloScale[1] * grow, 1);
     }

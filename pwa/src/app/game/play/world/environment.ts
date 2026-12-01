@@ -6,6 +6,7 @@ import { outlineBounds, Platform, PLATFORM_DEFAULTS, PlatformOptions } from './e
 import { OrbitalRings, RING_DEFAULTS, RingOptions } from './environment-rings';
 import { EnvContext } from './environment-shared';
 import { SKY_DEFAULTS, SkyDome, SkyOptions } from './environment-sky';
+import { Mountain, MountainOptions, TEMPLE_DEFAULTS, TempleOptions, TempleRuins } from './environment-temple';
 
 /** What the world needs of its surroundings, whichever theme draws them. */
 export interface WorldEnvironment {
@@ -49,6 +50,10 @@ export interface EnvironmentOptions {
     stone?: [number, number, number];
     /** The orbital rings' body metal (dark by default). */
     ringMetal?: THREE.ColorRepresentation;
+    /** Floating temple ruins round the platform (the Sanctum's). */
+    temple?: Partial<TempleOptions>;
+    /** A mountain under the monument's beam, its peak at the beam's foot (with `monument.tower` false). */
+    mountain?: Omit<MountainOptions, 'peak'>;
 }
 
 /**
@@ -85,6 +90,7 @@ export class CelestialEnvironment implements WorldEnvironment {
     private readonly monoliths: Monoliths;
     private readonly debris: Debris;
     private readonly motes: Motes;
+    private readonly temple: TempleRuins | null;
 
     /** The play area's centre, where the camera looks. */
     private readonly focus: THREE.Vector3;
@@ -124,6 +130,9 @@ export class CelestialEnvironment implements WorldEnvironment {
         const light = (options.keyLight ?? new THREE.Vector3(-5, 12, 7)).clone().negate();
         this.clouds = new CloudLayers(ctx, options.clouds ?? CLOUD_DEFAULTS, monumentAt, footprint, light, centre);
         this.motes = new Motes(ctx, { ...MOTE_DEFAULTS, ...options.motes }, centre);
+        this.temple = options.temple ? new TempleRuins(ctx, { ...TEMPLE_DEFAULTS, ...options.temple }) : null;
+        if (this.temple) this.group.add(this.temple.group);
+        if (options.mountain) this.group.add(new Mountain(ctx, { ...options.mountain, peak: monumentAt.clone() }).group);
 
         this.group.name = 'celestial-environment';
         this.group.add(
@@ -165,6 +174,7 @@ export class CelestialEnvironment implements WorldEnvironment {
             this.monument.tick(dt);
             this.monoliths.update(t);
             this.debris.update(t);
+            this.temple?.update(t);
         }
         this.clouds.surge.value = flare;
         const near = this.surgeLevel * (1 - arrived * 0.6);

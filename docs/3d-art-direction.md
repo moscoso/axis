@@ -63,6 +63,41 @@ The board must still win: brightness goes to the squares, the pieces and the
 Force; the marble and the setting stay calm and slightly hazed. Check every
 step at phone size.
 
+### What Sanctum is built from now
+
+Everything in Sanctum is made in code: the marble is a texture baked at
+load (noise, warped into veins), the ruins are boxes, cylinders and cones
+(fluted, stepped and merged), the banners are a canvas drawing on a waving
+plane, and the mountain is three ragged cones with a tube for its path.
+That is why it reads as a sketch of the concept rather than the concept:
+code gives clean shapes and tidy noise, not the hand-made irregularity,
+silhouettes and painted light that make the concept rich.
+
+### What more ambitious upgrades need (art)
+
+None of these exists yet; each is a drop-in for something built in code
+today, so they can come one at a time. Formats are what three.js loads
+directly. Whoever makes them must own the rights or license them for a
+commercial game (AI-generated art included: check the tool's terms).
+
+| Upgrade | What to make | Format and size | Replaces |
+| --- | --- | --- | --- |
+| **Painted backdrop** (the biggest gain) | A 360° panorama of the far distance: the mountain and its pillar of light, distant temple ruins on cloud islands, the stone arcs, the galaxy. Painted without the platform or anything near it, horizon a little below the middle, no hard shadows (lit from the same side as the scene's sun: upper left, in front). One per theme. | Equirectangular, 8192×4096 for desktop and 4096×2048 for phones, WebP or AVIF (about 2–4 MB). Optionally a second, blurred copy for reflections. | The sky dome, the mountain and the far ruins |
+| **Reflection sky** | The same sky as a lighting environment, so marble and gold reflect the painted world. | HDR (`.hdr` or `.exr`), 2048×1024 is plenty; or derived from the panorama. | The code-built sky room |
+| **Near ruins** | Three to five pieces of a temple kit: a column (whole and broken), a lintel, an arch, a stepped plinth, a floating rock base, fallen drums. Modelled with chipped edges, cracks and worn flutes. | glTF binary (`.glb`) with Draco or Meshopt compression; 2–10k triangles each; shared 2048² textures (base color, normal, roughness and AO packed). | The code-built columns, arches and terraces |
+| **Banners** | Cloth with a woven texture, gold embroidery, a fringe; a hanging rig or a baked sway animation. | `.glb` with a skinned or morph animation, or a 1024×2048 texture set on the current waving plane. | The canvas banners |
+| **Marble and stone materials** | Scanned or painted PBR sets: white marble (veined, polished), weathered marble for the ruins, gold leaf, navy lacquer. | 2048² (desktop) and 1024² (phone) base color, normal and roughness, tileable. | The baked marble and plain colors |
+| **Pieces** | The Runes, Spars, Cores, Atoms and the Force's marble as sculpted models with their own textures (the Sun and Moon emblems too). | `.glb`, a few thousand triangles each, 1024² textures. | The code-built pieces |
+| **Dice** | A die body with engraved faces, in the theme's materials (ivory and gold for Sanctum, kept readable: the element glyph must still stand out). | `.glb` plus a 1024² face atlas. | The code-built dice and their painted faces |
+| **Effects** | Hand-made flipbooks for the bigger moments (a Nuke's shockwave, Atommate, the broken step's shards, the win). | Sprite sheets, 2048² with 8×8 frames, premultiplied alpha. | Some code-drawn effects |
+| **Interface art** | The wordmark as a vector logo, panel frames and corner ornaments, icons for Seed, Grow, Hack, Nuke and Pull in the theme's style. | SVG. | The CSS panels and font wordmark |
+| **Sound** | An ambience per theme (wind over the temple, distant chimes) and cues matched to the look. | OGG or MP3, loopable, about 1 minute. | The current shared sounds |
+
+Order by impact: the painted backdrop and its reflection sky first (they
+change every frame and every reflection), then the near ruins and banners,
+then materials, then pieces and dice. Each needs a fallback for slow phones:
+the smaller panorama, fewer ruins, half-size textures.
+
 ## Environment
 
 A celestial megastructure suspended in a cosmic void, replacing the hex

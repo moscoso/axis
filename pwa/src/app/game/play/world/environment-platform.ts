@@ -129,7 +129,7 @@ function marbleSurfaces(ctx: EnvContext, o: PlatformOptions): { stoneTop: THREE.
                 roughness: 1,
                 metalness: 1,
                 clearcoat: 0.4,
-                clearcoatRoughness: 0.14,
+                clearcoatRoughness: 0.26,
             })
         );
     };

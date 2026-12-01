@@ -50,7 +50,8 @@ function stoneLike(tone: string, normalScale: number): THREE.MeshStandardMateria
             roughness: 1,
             metalness: 1,
             clearcoat: 0.55,
-            clearcoatRoughness: 0.1,
+            // Not too sharp: a mirror lacquer turns the low back lights into glints bright enough to bloom.
+            clearcoatRoughness: 0.24,
         });
     }
     return new THREE.MeshStandardMaterial({
@@ -83,7 +84,7 @@ export function baseStoneMaterial(): THREE.MeshStandardMaterial {
 export function stepMaterial(): THREE.MeshStandardMaterial {
     const color = worldTheme().table.steps;
     if (!color) return stoneMaterial();
-    return cached('steps', () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.2, roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.12 }));
+    return cached('steps', () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.2, roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.22 }));
 }
 
 /** Brushed gold (or the station's steel) for inlays, bands and fittings. */

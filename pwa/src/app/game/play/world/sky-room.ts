@@ -36,7 +36,8 @@ export class SkyRoom extends THREE.Scene {
         this.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
         // The sun, and a softer glow around it.
         const at = sunDirection.clone().normalize().multiplyScalar(40);
-        const sun = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(o.sun).multiplyScalar(o.sunIntensity) }));
+        // Broad and not too bright: a small hot sun glints off gold edges hard enough to bloom.
+        const sun = new THREE.Mesh(new THREE.SphereGeometry(3.6, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(o.sun).multiplyScalar(o.sunIntensity) }));
         sun.position.copy(at);
         const glow = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(o.sun).multiplyScalar(o.sunIntensity * 0.12) }));
         glow.position.copy(at.multiplyScalar(1.05));

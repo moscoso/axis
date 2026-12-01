@@ -23,6 +23,21 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ### Sanctum, a new look
 
+- **The temple's surroundings, in code:** ruins float round the platform on
+  islands of marble over rock keels (colonnades under a broken lintel with
+  gold-banded capitals and navy banners with gold stars swaying between the
+  columns, freestanding arches, broken stumps and fallen drums), bobbing and
+  turning very slowly; far behind Dark's side a range of pale peaks rises
+  from the clouds, a gold path spiralling up to the summit the pillar of
+  light leaves from. They sit at the sides of the usual view and come into
+  their own as the view is turned. The obsidian monoliths, debris and tower
+  stay in Celestial.
+- Sanctum's lacquer is a little less mirror-like, its back lights dimmer and
+  its bloom threshold higher, so low views no longer glare.
+- The art direction lists what more ambitious upgrades would need in art:
+  a painted panorama and reflection sky, a modelled ruins kit, banners,
+  scanned materials, sculpted pieces and dice, effect flipbooks, interface
+  art and sound, with formats, sizes and the order to do them in.
 - **A third theme, Sanctum** (the top bar's theme button cycles Celestial,
   Sanctum and Abyss; `?theme=sanctum` opens it): a temple above the clouds,
   from a second concept (`docs/images/axis-3d-sanctum.webp`). Polished white
