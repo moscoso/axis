@@ -2,13 +2,15 @@
 
 > **Build note.** This is the rules source for the engine's `v3.17` preset,
 > the default for every new game. It is
-> [v3.16, Seed receives, Grow radiates](./AXIS_Rulebook_v3.16.md) with four
+> [v3.16, Seed receives, Grow radiates](./AXIS_Rulebook_v3.16.md) with five
 > changes:
 >
 > - **Orbit:** at the end of every cycle the board's outer ring of squares
 >   turns one square clockwise, carrying its pieces.
 > - **No drift:** the Force moves only by Pulls and Nukes.
 > - **A Wild's Hack sends no × rays:** it strikes its target alone.
+> - **The broken step:** Nuking one of your Atoms breaks a step off your
+>   side of the Force track for good, so you win a step sooner.
 > - **24 cycles** at most (16 before).
 >
 > Everything else is v3.16's: Seed, Grow +, Hack ×, Pull, Nuke, rays to the
@@ -88,6 +90,12 @@ two Wilds), sacrifice any piece of yours. The Force moves toward you by its
 tier: a Rune 1, a Spar 2, a Core 3, an Atom 4. Its × rays blast their
 pieces on the diagonals, each a tier down; what they Hack gives no Force.
 
+**The broken step.** Nuking an Atom also breaks the last step off your side
+of the Force track, for good: you now win by Forcebreak at 7 instead of 8,
+then 6, and never below 4. Your opponent's side stays as it was. On the
+board the step tears away, its shards left floating beside the track, and
+your emblem moves in to the new end.
+
 ## Orbit
 
 When the cycle's last die is played, the board's **outer ring of twelve
@@ -112,11 +120,12 @@ squares stay where they are.
 ## The Force
 
 The Force moves only by **Pulls and Nukes**: no drift, and a Hack or a Seed
-moves no Force. Reaching **8** on your side wins at once (Forcebreak).
+moves no Force. Reaching **8** on your side wins at once (Forcebreak), or
+less by the steps your Atom Nukes have broken.
 
 ## Winning
 
-- **Forcebreak:** the Force reaching 8 on your side.
+- **Forcebreak:** the Force reaching 8 on your side (less your broken steps).
 - **Atommate:** four of your Atoms in a row, a column or a long diagonal,
   made by a move or by the ring turning.
 - Otherwise, the most Atoms when cycle 24 ends; equal Atoms is a draw.
@@ -132,8 +141,8 @@ theirs** (a die turns a square of another element to its own), **I ·
 Drift** (v3.16's drift: at each cycle's end the Force moves 1 toward the
 side with more Atoms), **J · Still** (the ring doesn't turn), **K ·
 Pieces orbit** (only the ring's pieces move, onto the next squares'
-elements) and **L · Wild rays** (a Wild's Hack sends its × rays, as in
-v3.16).
+elements), **L · Wild rays** (a Wild's Hack sends its × rays, as in
+v3.16) and **M · Whole track** (an Atom Nuke breaks no step).
 
 Options for bot play only, for now (the board has no way for a person to
 play them yet): **Swap** a piece, **Fusion Seed** and **Storms**.

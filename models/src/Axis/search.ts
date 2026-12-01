@@ -32,9 +32,16 @@ export function chooseSearchAction(state: State, depth: number, random: () => nu
 	 */
 	const leaf = (s: State): number => evaluate(s.cycle !== cycle && s.phase === 'act' ? { ...s, phase: 'pick' } : s, me);
 
+	/** A finished game's score, a sooner win higher and a sooner loss lower (`left`: the moves still unseen when it ended). */
+	const over = (s: State, left: number): number => {
+		const v = evaluate(s, me);
+		return v === 0 ? 0 : v + Math.sign(v) * left;
+	};
+
 	/** The value of `s` for `me`, `left` moves with dice still to look at. */
 	const search = (s: State, left: number, alpha: number, beta: number): number => {
-		if (s.phase === 'game-over' || s.cycle !== cycle || (s.phase === 'act' && left === 0)) return leaf(s);
+		if (s.phase === 'game-over') return over(s, left);
+		if (s.cycle !== cycle || (s.phase === 'act' && left === 0)) return leaf(s);
 		const moves = legalActions(s);
 		if (moves.length === 0) return leaf(s);
 		const mine = s.turn === me;

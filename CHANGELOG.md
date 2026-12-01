@@ -48,6 +48,11 @@ There are no releases yet, so entries are grouped by date. The format follows
 - **A Wild's Hack sends no × rays** (`wildHack: 'no-rays'`): a Wild still
   reaches any square, but strikes its target alone. Variant **L · Wild
   rays** gives the rays back.
+- **The broken step** (`nukeStep: 'plus'`): Nuking one of your Atoms also
+  breaks the last step off your side of the Force track for good, so you
+  win by Forcebreak a step sooner (never below 4). Nukes become a lasting
+  investment, and Forcebreak and Atommate end about as many games. Variant
+  **M · Whole track** keeps the track whole.
 - **24 cycles** at most, then the most Atoms (16 before).
 - New variants: **I · Drift** (v3.16's drift back) and **J · Still** (the
   ring doesn't turn). The [v3.17 rulebook](./docs/AXIS_Rulebook_v3.17.md) is
