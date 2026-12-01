@@ -1,12 +1,14 @@
 // The bot ladder: how much does thinking further ahead win?
 //
-//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.16 | B] [--set drift=none,cycleCap=256] [--workers 4]
+//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.16 | B] [--set drift=none,cycleCap=256] [--stats] [--workers 4]
 //
 // The rungs: random (any legal move), greedy (the app's bot, one move deep)
 // and s1–s4 (`chooseSearchAction` looking 1–4 moves with dice ahead; s4 sees
 // to the cycle's end). `--rules` takes a preset (v3.15, v3.16, …) or a
 // variant of the current draft by its letter (B for B · Readable), and
-// `--set` changes any option on top of it. Each pairing plays `games` seeds twice, sides swapped
+// `--set` changes any option on top of it. `--stats` adds what each bot
+// chose: its picks, what each die went to, its Pulls, Nukes and pairs, the
+// tiers it Seeded, Grew and Hacked, and the most Atoms it held. Each pairing plays `games` seeds twice, sides swapped
 // (a Duplicate match: same dice, each bot once as Light), so neither the dice
 // nor the first lead favours either bot; a bot against itself (s4:s4) plays
 // each seed once, and its row reads Light / draws / Dark. Build the engine first
@@ -49,6 +51,9 @@ function play({ light, dark, seed, options }) {
 	const mix = { light: {}, dark: {} };
 	// How far each side has been behind on the Force, for comebacks.
 	const behind = { light: 0, dark: 0 };
+	// What each side chose (`--stats`).
+	const stats = { light: newStats(), dark: newStats() };
+	let pickIndex = 0;
 	// Eight decisions a cycle at most (four picks, four moves), with room to spare.
 	const cap = Math.max(3000, s.options.cycleCap * 12);
 	for (let i = 0; i < cap && s.phase !== 'game-over'; i++) {
@@ -58,8 +63,10 @@ function play({ light, dark, seed, options }) {
 		time[side] += performance.now() - t;
 		moves[side]++;
 		const before = s;
+		notePick(stats[side], before, action, pickIndex);
 		s = Axis.applyAction(s, action);
 		for (const side of ['light', 'dark']) behind[side] = Math.max(behind[side], -s.force * Axis.forceSign(side));
+		pickIndex = noteEvents(stats, before, action, s, pickIndex);
 		if (before.phase === 'act') {
 			const used = s.lastEvents.find(e => e.type === 'Die Used');
 			const kind = used ? used.payload.use : action.type;
@@ -70,7 +77,106 @@ function play({ light, dark, seed, options }) {
 	const count = Axis.pieceCount(s);
 	const pieces = side => Object.values(count[side]).reduce((a, b) => a + b, 0);
 	const end = { force: s.force, atoms: { light: count.light.atom, dark: count.dark.atom }, pieces: { light: pieces('light'), dark: pieces('dark') }, empty: s.board.flat().filter(c => !c.piece).length };
-	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves, mix, end, behind };
+	return { winner: s.winner ?? 'draw', reason: ended?.payload.reason ?? 'unfinished', cycles: s.cycle, time, moves, mix, end, behind, stats };
+}
+
+// ─── Stats (`--stats`) ──────────────────────────────────────────────────────
+
+const newStats = () => ({
+	picks: 0, // picks with a choice (more than one face in the pool)
+	wildOffered: 0,
+	wildTaken: 0,
+	firstPicks: 0,
+	firstWildOffered: 0,
+	firstWildTaken: 0,
+	forced: 0,
+	uses: { wild: {}, element: {} },
+	pulls: 0,
+	pullForce: 0,
+	wildPulls: 0,
+	nukes: 0,
+	nukeForce: 0,
+	pairsHeld: 0,
+	pairsNuked: 0,
+	seeded: {},
+	grown: {},
+	hacked: {},
+	mostAtoms: 0,
+});
+const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
+
+/** A pick with a choice: whether a Wild was on offer and taken, and whether it was the cycle's first. */
+function notePick(st, before, action, pickIndex) {
+	if (before.phase === 'pick' && action.type === 'pick') {
+		const pool = before.dice.filter(d => d.owner === null);
+		if (new Set(pool.map(d => d.face)).size < 2) return;
+		const wild = pool.find(d => d.id === action.dieId).face === 'wild';
+		const offered = pool.some(d => d.face === 'wild');
+		st.picks++;
+		if (offered) st.wildOffered++;
+		if (wild) st.wildTaken++;
+		if (pickIndex === 0) {
+			st.firstPicks++;
+			if (offered) st.firstWildOffered++;
+			if (wild) st.firstWildTaken++;
+		}
+	}
+	if (before.phase === 'act') {
+		// A pair in hand (one element twice, or two Wilds): whether it went into a Nuke.
+		const held = Axis.heldDice(before, before.turn);
+		if (held.length === 2 && Axis.pairOf(held[0].face, held[1].face)) {
+			st.pairsHeld++;
+			if (action.type === 'nuke') st.pairsNuked++;
+		}
+	}
+}
+
+/** What the action's events say each side did; returns the next pick's place in the cycle. */
+function noteEvents(stats, before, action, s, pickIndex) {
+	for (const e of s.lastEvents) {
+		const st = e.payload && e.payload.player ? stats[e.payload.player] : null;
+		switch (e.type) {
+			case 'Die Picked':
+				pickIndex++;
+				if (e.payload.forced) st.forced++;
+				break;
+			case 'Cycle Started':
+				pickIndex = 0;
+				break;
+			case 'Die Used':
+				bump(st.uses[e.payload.face === 'wild' ? 'wild' : 'element'], e.payload.use);
+				bump(e.payload.use === 'grow' ? st.grown : st.hacked, e.payload.tier);
+				break;
+			case 'Piece Seeded':
+				bump(st.uses[e.payload.wild ? 'wild' : 'element'], 'seed');
+				bump(st.seeded, e.payload.tier);
+				break;
+			case 'Dice Pulled':
+				for (const f of e.payload.faces) bump(st.uses[f === 'wild' ? 'wild' : 'element'], 'pull');
+				st.pulls++;
+				st.pullForce += e.payload.force;
+				if (e.payload.faces.includes('wild')) st.wildPulls++;
+				break;
+			case 'Atom Nuked':
+				st.nukes++;
+				st.nukeForce += e.payload.force;
+				for (const f of e.payload.faces) bump(st.uses[f === 'wild' ? 'wild' : 'element'], 'nuke');
+				break;
+		}
+	}
+	const atoms = Axis.pieceCount(s);
+	for (const side of ['light', 'dark']) stats[side].mostAtoms = Math.max(stats[side].mostAtoms, atoms[side].atom);
+	return pickIndex;
+}
+
+/** Adds `b`'s counts into `a`. */
+function mergeStats(a, b) {
+	for (const [k, v] of Object.entries(b)) {
+		if (k === 'mostAtoms') (a.atomsHeld ??= []).push(v);
+		else if (typeof v === 'number') a[k] = (a[k] ?? 0) + v;
+		else a[k] = mergeStats(a[k] ?? {}, v);
+	}
+	return a;
 }
 
 if (!isMainThread) {
@@ -160,6 +266,46 @@ finished.then(() => {
 	report();
 });
 
+/** `--stats`: what each bot chose, pairing by pairing (a bot against itself: both sides together). */
+function reportStats() {
+	const pct = (x, n) => (n ? `${Math.round((100 * x) / n)}%` : '–');
+	const share = o => {
+		const t = Object.values(o).reduce((a, b) => a + b, 0);
+		return Object.entries(o)
+			.sort((x, y) => y[1] - x[1])
+			.map(([k, v]) => `${k} ${pct(v, t)}`)
+			.join(', ');
+	};
+	const tiers = o => {
+		const t = Object.values(o).reduce((a, b) => a + b, 0);
+		return ['rune', 'spar', 'core', 'atom'].map(k => `${k} ${pct(o[k] ?? 0, t)}`).join(', ');
+	};
+	console.log('\nWhat each bot chose (--stats):');
+	for (const [a, b] of pairs) {
+		const rows = results.filter(r => r.pair === `${a}:${b}`);
+		for (const name of a === b ? [a] : [b, a]) {
+			const c = {};
+			let sides = 0;
+			for (const r of rows) {
+				for (const side of ['light', 'dark']) {
+					if (a !== b && r[side] !== name) continue;
+					mergeStats(c, r.stats[side]);
+					sides++;
+				}
+			}
+			const per = x => ((x ?? 0) / sides).toFixed(1);
+			const held = c.atomsHeld ?? [];
+			const atMost = k => held.filter(n => (k === 4 ? n >= 4 : n === k)).length;
+			console.log(`  ${a}:${b} ${name}${a === b ? ', each side' : ''}:`);
+			console.log(`    Wild dice went to: ${share(c.uses.wild ?? {})}; elemental dice: ${share(c.uses.element ?? {})}`);
+			console.log(`    Picks: a Wild taken ${pct(c.wildTaken, c.wildOffered)} of the times one was on offer; first pick of a cycle a Wild ${pct(c.firstWildTaken, c.firstWildOffered)} of the times one was on offer; forced picks ${per(c.forced)} a game`);
+			console.log(`    Pulls ${per(c.pulls)} a game, +${c.pulls ? (c.pullForce / c.pulls).toFixed(2) : 0} each, ${pct(c.wildPulls, c.pulls)} with a Wild; Nukes ${per(c.nukes)} a game, +${c.nukes ? (c.nukeForce / c.nukes).toFixed(1) : 0} each; a pair in hand ${per(c.pairsHeld)} times a game, Nuked ${pct(c.pairsNuked, c.pairsHeld)}`);
+			console.log(`    Seeded: ${tiers(c.seeded ?? {})}; Grown from: ${tiers(c.grown ?? {})}; Hacked from: ${tiers(c.hacked ?? {})}`);
+			console.log(`    Most Atoms held at once, by game: 0–1 ${pct(atMost(0) + atMost(1), held.length)}, 2 ${pct(atMost(2), held.length)}, 3 ${pct(atMost(3), held.length)}, 4+ ${pct(atMost(4), held.length)}`);
+		}
+	}
+}
+
 /** The rating gap a score implies, as Elo would read it (capped where one side won every game). */
 const eloGap = (score, n) => {
 	const p = Math.min(Math.max(score, 0.5 / n), 1 - 0.5 / n);
@@ -245,6 +391,7 @@ function report() {
 		const mean = f => (stuck.reduce((t, r) => t + f(r), 0) / stuck.length).toFixed(1);
 		console.log(`\nAt the cycle limit (${stuck.length} games): the Force ${mean(r => Math.abs(r.end.force))} from the centre; Atoms ${mean(r => r.end.atoms.light)} Light, ${mean(r => r.end.atoms.dark)} Dark; pieces ${mean(r => r.end.pieces.light)} Light, ${mean(r => r.end.pieces.dark)} Dark; ${mean(r => r.end.empty)} empty squares.`);
 	}
+	if (args.includes('--stats')) reportStats();
 	console.log('\nGame ends (all pairings):');
 	const reasons = {};
 	for (const r of results) reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
