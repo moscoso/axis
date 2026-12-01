@@ -217,7 +217,15 @@ export const OPTION_GROUPS = [
                     { value: 'off', label: 'Off', title: 'v3.16: the board stays still' },
                 ],
             },
-            { key: 'wildHacks', label: 'A Wild can Hack (off: it only builds; an element strikes)', choices: ON_OFF },
+            {
+                key: 'wildHack',
+                label: "A Wild's Hack",
+                choices: [
+                    { value: 'full', label: 'Full', title: 'As any die: its target, then × rays' },
+                    { value: 'no-rays', label: 'No rays', title: 'It drops its target, but sends no × rays' },
+                    { value: 'off', label: 'None', title: 'A Wild only builds: it Seeds, Grows and Pulls; only an element strikes' },
+                ],
+            },
             { key: 'fusion', label: 'Fusion Seed: allies on other elements pay a tier (bots only for now)', choices: ON_OFF },
             { key: 'storms', label: 'Storms: doubles fire an element, no Nuke (bots only for now)', choices: ON_OFF },
             {

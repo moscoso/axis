@@ -11,12 +11,13 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
-### A Wild that only builds, an option
+### A lighter Wild, an option
 
-- **A Wild can Hack** (`wildHacks`, on by default). Off, a Wild Seeds,
-  Grows and Pulls (and still joins a Nuke's pair), and only an element's die
-  strikes, on its own squares. A test of a lighter Wild: Wilds are a third
-  of the dice and are taken first most of the time.
+- **A Wild's Hack** (`wildHack`): `full` (the default, as any die's),
+  `no-rays` (it drops its target but sends no × rays) or `off` (a Wild
+  Seeds, Grows and Pulls and still joins a Nuke's pair; only an element's
+  die strikes, on its own squares). A test of a lighter Wild: Wilds are a
+  third of the dice and are taken first most of the time.
 - The bot ladder's `--stats` reports what each bot chose: its picks, what
   its Wild and elemental dice went to, Pulls, Nukes and the pairs it held,
   the tiers it Seeded, Grew and Hacked, and the most Atoms it held.

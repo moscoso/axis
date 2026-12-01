@@ -136,6 +136,8 @@ export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.O
     // A move limit of "one of them" is gone: `normalizeOptions` drops it, and the game plays freely.
     // Orbit was on or off before it had settings: on moved only the pieces.
     if (typeof old['orbit'] === 'boolean') old['orbit'] = old['orbit'] ? 'pieces' : 'off';
+    // Whether a Wild could Hack was on or off before it had settings.
+    if (typeof old['wildHacks'] === 'boolean') old['wildHack'] = old['wildHacks'] ? 'full' : 'off';
     // A setup from before v3.16 keeps v3.15's Grow on an empty square (no Seed).
     if (Object.keys(old).length && !('seed' in old)) old['seed'] = false;
     const keys = (Object.keys(defaults) as (keyof Axis.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);

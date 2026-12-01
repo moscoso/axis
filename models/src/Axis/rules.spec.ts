@@ -843,8 +843,8 @@ describe('AXIS v3.16', () => {
 		});
 	});
 
-	describe("A Wild that can't Hack (an option)", () => {
-		const NO: Partial<Options> = { wildHacks: false };
+	describe("A Wild's Hack (an option): full, without rays, or none", () => {
+		const NO: Partial<Options> = { wildHack: 'off' };
 		const pieces: Piece[] = [['B2', 'light', 'rune'], ['A1', 'dark', 'spar']];
 
 		it('Seeds, Grows and Pulls, but never Hacks; an element still strikes on its own squares', () => {
@@ -854,6 +854,18 @@ describe('AXIS v3.16', () => {
 			expect(validateAction(s, on('hack', 'A1'))).to.equal("A Wild can't Hack in these rules: only an element strikes.");
 			expect([has(s, on('grow', 'B2')), has(s, on('seed', 'C3')), has(s, { type: 'pull', dieIds: [0] })]).to.deep.equal([true, true, true]);
 			expect(has(lightWith16('fire', pieces, NO), on('hack', 'A1'))).to.equal(true);
+		});
+
+		it('without rays (no-rays): a Wild drops its target, but sends no × rays; an element still does', () => {
+			// B2 their Spar, struck; A1 and C3 their Runes, on B2's diagonals.
+			const board: Piece[] = [['B2', 'dark', 'spar'], ['A1', 'dark', 'rune'], ['C3', 'dark', 'rune']];
+			const wild = applyAction(lightWith16('wild', board, { wildHack: 'no-rays' }), on('hack', 'B2'));
+			expect([piece(wild, 'B2')?.tier, piece(wild, 'A1')?.tier, piece(wild, 'C3')?.tier]).to.deep.equal(['rune', 'rune', 'rune']);
+			expect(types(wild)).to.not.include('Wave Fired');
+			const full = applyAction(lightWith16('wild', board), on('hack', 'B2'));
+			expect([piece(full, 'A1'), piece(full, 'C3')]).to.deep.equal([null, null]);
+			const element = applyAction(lightWith16('fire', board, { wildHack: 'no-rays' }), on('hack', 'B2'));
+			expect([piece(element, 'A1'), piece(element, 'C3')]).to.deep.equal([null, null]);
 		});
 	});
 

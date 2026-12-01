@@ -213,11 +213,12 @@ export interface Options {
 	 */
 	storms: boolean;
 	/**
-	 * Whether a Wild can Hack (with v3.15's actions). Off, a Wild only builds:
-	 * it Seeds, Grows and Pulls (and joins a Nuke's pair), and only an
-	 * element's die strikes, on its own squares.
+	 * A Wild's Hack (with v3.15's actions): `full`, as any die's, its × rays
+	 * and all; `no-rays`, it drops its target but sends no × rays; `off`, a
+	 * Wild only builds (it Seeds, Grows and Pulls, and joins a Nuke's pair),
+	 * and only an element's die strikes, on its own squares.
 	 */
-	wildHacks: boolean;
+	wildHack: 'full' | 'no-rays' | 'off';
 	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
@@ -333,7 +334,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'ring',
 		fusion: false,
 		storms: false,
-		wildHacks: true,
+		wildHack: 'full',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -382,7 +383,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'off',
 		fusion: false,
 		storms: false,
-		wildHacks: true,
+		wildHack: 'full',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -431,7 +432,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'off',
 		fusion: false,
 		storms: false,
-		wildHacks: true,
+		wildHack: 'full',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -480,7 +481,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'off',
 		fusion: false,
 		storms: false,
-		wildHacks: true,
+		wildHack: 'full',
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -548,6 +549,7 @@ export const OPTION_CHOICES = {
 	warpSquares: ['off', 'any', 'not-theirs'],
 	swap: ['off', 'any', 'not-theirs'],
 	orbit: ['off', 'ring', 'pieces'],
+	wildHack: ['full', 'no-rays', 'off'],
 	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],

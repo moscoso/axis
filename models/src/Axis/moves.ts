@@ -144,8 +144,8 @@ export function dieUses(state: State, player: PlayerSide, face: Face, cell: Cell
 	if (state.options.energy) {
 		if (!cell.piece || !matchesSquare(face, cell)) return [];
 		if (cell.piece.owner === player) return ['grow'];
-		// Without `wildHacks` a Wild only builds: only an element strikes.
-		return face === 'wild' && !state.options.wildHacks ? [] : ['hack'];
+		// With `wildHack: 'off'` a Wild only builds: only an element strikes.
+		return face === 'wild' && state.options.wildHack === 'off' ? [] : ['hack'];
 	}
 	if (state.options.waves !== 'split') {
 		const use = dieUse(player, face, cell);
@@ -165,9 +165,12 @@ export function dieUses(state: State, player: PlayerSide, face: Face, cell: Cell
 export function hackReach(state: State, player: PlayerSide, dice: Die[]): Set<number> {
 	const out = new Set<number>();
 	for (const cell of state.board.flat()) {
-		if (!dice.some(d => dieUses(state, player, d.face, cell).includes('hack'))) continue;
+		const hackers = dice.filter(d => dieUses(state, player, d.face, cell).includes('hack'));
+		if (!hackers.length) continue;
 		if (state.options.energy) out.add(cell.position.row * 4 + cell.position.col);
-		for (const k of traceWave(state, player, cell.position, { crossOnly: true }).hits.keys()) out.add(k);
+		// A Wild that Hacks without rays reaches its target alone.
+		const rays = !state.options.energy || hackers.some(d => !(d.face === 'wild' && state.options.wildHack === 'no-rays'));
+		if (rays) for (const k of traceWave(state, player, cell.position, { crossOnly: true }).hits.keys()) out.add(k);
 	}
 	return out;
 }
@@ -497,7 +500,7 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 				const mine = !cell.piece || cell.piece.owner === player;
 				if (action.type === 'grow' && !mine) return seeds(state) ? 'Grow one of your own pieces.' : 'Grow on an empty square or one of your own pieces.';
 				if (action.type === 'hack' && mine) return 'Hack one of their pieces.';
-				if (action.type === 'hack' && die.face === 'wild' && !state.options.wildHacks) return "A Wild can't Hack in these rules: only an element strikes.";
+				if (action.type === 'hack' && die.face === 'wild' && state.options.wildHack === 'off') return "A Wild can't Hack in these rules: only an element strikes.";
 				return whyMoveClosed(state, player, action.type);
 			}
 			if (!cell?.piece) return 'There is no piece there.';
@@ -668,7 +671,8 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			if (s.options.energy) {
 				emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'hack', tier });
 				hit(s, player, cell, null, 'direct');
-				fireWave(s, player, position, 'cross', tier);
+				// With `wildHack: 'no-rays'` a Wild's Hack strikes its target alone.
+				if (!(die.face === 'wild' && s.options.wildHack === 'no-rays')) fireWave(s, player, position, 'cross', tier);
 				return;
 			}
 			// Split waves: your piece sends its × rays and stays as it is.
