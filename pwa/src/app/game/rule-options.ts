@@ -208,7 +208,15 @@ export const OPTION_GROUPS = [
                     { value: 'not-theirs', label: 'Not theirs', title: 'The same, never trading places with their pieces' },
                 ],
             },
-            { key: 'orbit', label: 'Orbit: the ring turns each cycle (bots only for now)', choices: ON_OFF },
+            {
+                key: 'orbit',
+                label: "Orbit: the outer ring turns at each cycle's end",
+                choices: [
+                    { value: 'ring', label: 'The ring', title: 'v3.17: its squares turn with their pieces, each piece keeping its element' },
+                    { value: 'pieces', label: 'Pieces only', title: 'Variant K: the pieces move on, each onto the next square and its element' },
+                    { value: 'off', label: 'Off', title: 'v3.16: the board stays still' },
+                ],
+            },
             { key: 'fusion', label: 'Fusion Seed: allies on other elements pay a tier (bots only for now)', choices: ON_OFF },
             { key: 'storms', label: 'Storms: doubles fire an element, no Nuke (bots only for now)', choices: ON_OFF },
             {

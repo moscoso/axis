@@ -655,8 +655,9 @@ export class EventPlayer {
                 return;
             }
             case 'Ring Orbited': {
-                // The ring turns: a light runs round it clockwise, and every piece on it slides one square on, together.
-                const { moves } = e.payload;
+                // The ring turns: a light runs round it clockwise, and every piece on it slides one square on, together;
+                // with `squares` its tiles turn too, carrying their pieces, and the territories are drawn again where they land.
+                const { moves, squares } = e.payload;
                 this.w.callbacks.narrate('The ring turns.');
                 sfx('warp', { rate: 0.55, volume: 0.7 });
                 Axis.RING.forEach((p, i) => {
@@ -671,13 +672,27 @@ export class EventPlayer {
                 });
                 for (const m of moves) this.w.tokens.delete(key(m.from));
                 for (const s of stones) this.w.tokens.set(s.k, s.token);
+                const ring = Axis.RING.map(p => this.w.board.tiles[key(p)]);
+                const home = ring.map(tile => tile.position.clone());
+                if (squares) this.w.board.hideOutlines();
                 const place = (t: number) => {
                     for (const s of stones) s.token.group.position.lerpVectors(s.from, s.to, t);
+                    if (squares) ring.forEach((tile, i) => tile.position.lerpVectors(home[i], home[(i + 1) % home.length], t));
                 };
                 const slid = this.w.reducedMotion ? Promise.resolve(true) : a.tween(0.5, place, ease.inOutCubic);
                 // Atoms slide in their own view (it skips the squares without one).
                 await Promise.all([slid, this.w.atoms.slide(moves.map(m => [key(m.from), key(m.to)]), a, this.w.reducedMotion)]);
                 place(1);
+                if (squares) {
+                    // Each tile goes home to its square, and the square takes the element that has turned onto it.
+                    ring.forEach((tile, i) => tile.position.copy(home[i]));
+                    const regions = this.w.shown?.board.map(row => row.map(c => c.element));
+                    if (regions) {
+                        const turned = Axis.RING.map(p => regions[p.row][p.col]);
+                        Axis.RING.forEach((p, i) => (regions[p.row][p.col] = turned[(i + turned.length - 1) % turned.length]));
+                        this.w.board.setRegions(regions);
+                    }
+                }
                 for (const m of moves) this.w.fx.sparks(cellCenter(m.to, RUNE_Y + 0.2), ORBIT_COLOR, 4, 0.6, 0.3);
                 return;
             }

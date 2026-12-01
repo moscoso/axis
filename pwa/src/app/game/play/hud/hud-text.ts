@@ -121,7 +121,7 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         plain(`Force: ${forceMovers(o)} move it (${knockText(o)}). ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
         ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
-        ...(o.orbit ? [plain("Orbit: at each cycle's end the outer ring turns one square clockwise, carrying its pieces; it can complete an Atommate.")] : []),
+        ...(o.orbit === 'off' ? [] : [plain(o.orbit === 'ring' ? "Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate." : "Orbit: at each cycle's end every piece on the outer ring moves one square clockwise, onto the next square's element; it can complete an Atommate.")]),
     ];
     if (o.atommate) lines.push(plain(`Atommate: four of your ${o.atommateHealthy ? 'healthy ' : ''}Atoms in a row, column or long diagonal win.`));
     return lines;
@@ -162,7 +162,7 @@ function energyDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         plain(`Force: ${forceMovers(o)} move it. ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
         ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
-        ...(o.orbit ? [plain("Orbit: at each cycle's end the outer ring turns one square clockwise, carrying its pieces; it can complete an Atommate.")] : []),
+        ...(o.orbit === 'off' ? [] : [plain(o.orbit === 'ring' ? "Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate." : "Orbit: at each cycle's end every piece on the outer ring moves one square clockwise, onto the next square's element; it can complete an Atommate.")]),
     ];
     if (o.atommate) lines.push(plain(`Atommate: four of your Atoms in a row, column or long diagonal win.`));
     return lines;

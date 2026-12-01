@@ -291,6 +291,7 @@ export class BoardView {
      */
     setRegions(regions: Axis.Element[][]): void {
         this.clearDynamic();
+        this.dynamic.visible = true;
         for (let k = 0; k < 16; k++) {
             const element = regions[Math.floor(k / 4)]?.[k % 4] ?? 'fire';
             this.tileElement[k] = element;
@@ -322,6 +323,11 @@ export class BoardView {
             const loops = cellLoops((r, c) => regions[r]?.[c] === element);
             t.outline = this.addRibbon(ribbonGeometry(loops, { inset: 0.07, radius: 0.13, halfWidth: 0.05, y: OUTLINE_Y }), LOOK[element].glow, 0.9);
         }
+    }
+
+    /** Hides the territories' outlines until the next `setRegions` (while the ring's tiles turn). */
+    hideOutlines(): void {
+        this.dynamic.visible = false;
     }
 
     // ─── State from the world ───────────────────────────────────────────────
