@@ -10,7 +10,10 @@
 > - **Grow** takes only your own pieces now: a tier up, and its + rays go
 >   out as before. An empty square is Seeded, never Grown.
 > - Everything else is v3.15's: Hack ×, Pull, Nuke, rays to the eight
->   squares around, Forcebreak at 8, quadrant regions.
+>   squares around, Forcebreak at 8.
+> - **The board is random by default:** each element's four squares are
+>   scattered over it, a new board each game. v3.15's quadrants, an element
+>   to each, stay a setup choice.
 > - **Seed is the only word** for putting a new piece on the board, in every
 >   rule set: v3.14's one-die move is its Seed (a Rune, which waves).
 > - A new variant, **F · Contested**, counts their pieces around a Seed
@@ -43,8 +46,10 @@ The tiers are **Rune → Spar → Core → Atom**.
 
 ## The game in brief
 
-A 4×4 board of four elements, four squares each. Each side starts with an
-**Atom and a Rune**, Dark's opposite Light's through the board's centre.
+A 4×4 board of four elements, four squares each, scattered at random each
+game (the setup can give each element a quadrant instead). Each side starts
+with an **Atom and a Rune**, Dark's opposite Light's through the board's
+centre.
 Each cycle the lead and the other side PICK the four dice (lead, other,
 other, lead), then act one die at a time (lead, other, lead, other). A die
 plays only on its own element's squares; a Wild plays anywhere. The square
@@ -173,8 +178,8 @@ counts** between your pieces and yours less theirs (`seedCount`), and
 The bots play a one-move-deep greedy game, so these numbers say how the
 rules move a game, not whether it is fun or balanced at the table.
 
-300 bot games a row, against v3.15 and with the variants that touch the
-Seed (`node models/scripts/simulate.cjs 300 --rows v316`). "Comebacks": the
+300 bot games a row, on the quadrant board (the default when it was run),
+against v3.15 and with the variants that touch the Seed (`node models/scripts/simulate.cjs 300 --rows v316`). "Comebacks": the
 winner was 3 or more behind on the Force at some point.
 
 | Rules | Light–Dark | Draws | Forcebreak / Atommate / Most Atoms | Cycles | Over by cycle 8 / 12 | Comebacks |

@@ -530,9 +530,9 @@ describe('AXIS v3.16', () => {
 	const AROUND_B2 = ['A1', 'B1', 'C1', 'A2', 'C2', 'A3', 'B3', 'C3'];
 	const seedB2 = (n: number) => piece(applyAction(lightWith16('fire', AROUND_B2.slice(0, n).map((name): Piece => [name, 'light', 'rune'])), on('seed', 'B2')), 'B2')?.tier;
 
-	it('is the default for every new game: v3.15 with Seed, counting your pieces around it', () => {
+	it('is the default for every new game: v3.15 with Seed, counting your pieces around it, on a random board', () => {
 		expect(createGame(1).options).to.deep.equal(V16);
-		expect(V16).to.deep.equal({ ...PRESETS['v3.15'], seed: true, seedCount: 'allies' });
+		expect(V16).to.deep.equal({ ...PRESETS['v3.15'], seed: true, seedCount: 'allies', layout: 'random' });
 		expect(Object.keys(VARIANTS)).to.include('F · Contested');
 	});
 

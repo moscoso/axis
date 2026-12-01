@@ -11,6 +11,14 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### A random board by default
+
+- **v3.16's default board is random:** each element's four squares are
+  scattered over the board, a new board each game. The quadrants (an
+  element to each) stay a setup choice, as they were the default before.
+  The rule set is the same; only the default table changes, and a setup
+  saved with quadrants keeps them.
+
 ### The move limit: free play or each once
 
 - **Moves a cycle** (`moveLimit`) has two settings: **Free play** (any move

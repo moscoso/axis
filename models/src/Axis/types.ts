@@ -241,7 +241,9 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
  * die's element, at most 4), with any die, as often as your dice allow; a
  * Nuke spends a pair on any piece of yours for Force by its tier. Rays reach
  * only the eight squares around their source, round the edges, and drop or
- * lift any tier. The elements hold the board's quadrants. Four tiers with
+ * lift any tier. The elements' squares are scattered at random over the
+ * board by default (the layout is the table's choice: quadrants keep each
+ * element to one). Four tiers with
  * no chips; the Force moves by Pulls, Nukes and the board's drift (1 toward
  * more Atoms at each cycle's end), and 8 on your side wins; an Atom and a
  * Rune each to start, mirrored through the centre.
@@ -256,7 +258,7 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
 export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 	'v3.16': {
 		forceTarget: 8,
-		layout: 'quadrants',
+		layout: 'random',
 		pickOrder: 'snake',
 		hackForce: 0,
 		knockForce: 'all',
