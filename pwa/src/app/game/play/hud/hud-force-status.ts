@@ -87,7 +87,9 @@ const NAME: Record<PlayerSide, string> = { light: 'Light', dark: 'Dark' };
 export class HudForceStatus {
     /** The Force as the track shows it. */
     readonly value = input.required<number>();
-    readonly target = input.required<number>();
+    /** Each side's Forcebreak: the track's end, less the steps its Atom Nukes broke off. */
+    readonly lightTarget = input.required<number>();
+    readonly darkTarget = input.required<number>();
     /** Whether the Force decides the next cycle's lead (the lead rule). */
     readonly leadByForce = input(true);
     /** This cycle's lead: with an even Force, the other side leads next. */
@@ -114,10 +116,18 @@ export class HudForceStatus {
         return lead ? `${NAME[lead === 'light' ? 'dark' : 'light']} leads next` : null;
     });
 
+    private targetOf(side: PlayerSide): number {
+        return side === 'light' ? this.lightTarget() : this.darkTarget();
+    }
+
     readonly toWin = computed(() => {
-        const left = this.target() - Math.abs(this.value());
-        if (left <= 0) return 'Forcebreak';
-        return this.side() ? `${left} to Forcebreak` : `${left} each to Forcebreak`;
+        const s = this.side();
+        if (!s) {
+            const [light, dark] = [this.lightTarget(), this.darkTarget()];
+            return light === dark ? `${light} each to Forcebreak` : `Light ${light}, Dark ${dark} to Forcebreak`;
+        }
+        const left = this.targetOf(s) - Math.abs(this.value());
+        return left <= 0 ? 'Forcebreak' : `${left} to Forcebreak`;
     });
 
     readonly previewLine = computed(() => {
@@ -126,7 +136,7 @@ export class HudForceStatus {
         if (p === null || p === v) return null;
         const side: PlayerSide = p > v ? 'light' : 'dark';
         const at = p === 0 ? 'even' : `${NAME[p > 0 ? 'light' : 'dark']} ${Math.abs(p)}`;
-        const win = Math.abs(p) >= this.target();
+        const win = p !== 0 && Math.abs(p) >= this.targetOf(p > 0 ? 'light' : 'dark');
         const takes = this.leadByForce() && p !== 0 && Math.sign(p) !== Math.sign(v);
         return { side, text: `+${Math.abs(p - v)} Force → ${at}`, tag: win ? 'Forcebreak · wins' : takes ? 'Takes the lead' : '', win };
     });

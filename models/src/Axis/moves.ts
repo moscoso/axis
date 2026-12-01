@@ -727,8 +727,10 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			emit(s, 'Wave Fired', { player, position, rays: blast.rays, tier, blast: true });
 			for (const target of blast.hits.values()) hit(s, player, target.cell, tier, 'wave', false);
 			moveForce(s, player, force, position, 'nuke');
-			// The broken step: an Atom Nuke breaks a step off your side of the track, down to 4 at the least.
-			if (s.options.nukeStep !== 'off' && tier === 'atom' && forceTargetOf(s, player) > NUKE_STEP_FLOOR) {
+			// The broken step: an Atom Nuke breaks a step off your side of the track, down to 4 at the least
+			// (none when its Force has already won: the Force stands on that step).
+			const won = s.force * forceSign(player) >= forceTargetOf(s, player);
+			if (s.options.nukeStep !== 'off' && tier === 'atom' && !won && forceTargetOf(s, player) > NUKE_STEP_FLOOR) {
 				emit(s, 'Force Step Broken', { player, target: forceTargetOf(s, player) - 1 });
 			}
 			return;
@@ -943,9 +945,10 @@ export function pullDice(s: State, player: PlayerSide, dice: Die[]): void {
 /** Moves the Force `steps` toward `player`, held at its ends. */
 export function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'hack' | 'pull' | 'nuke' | 'drift'): void {
 	if (steps <= 0) return;
-	const limit = s.options.forceTarget;
+	// The Force stops at the end of the mover's side: its last step, past any broken off.
+	const limit = forceTargetOf(s, player);
 	const from = s.force;
-	const to = Math.max(-limit, Math.min(limit, from + steps * forceSign(player)));
+	const to = player === 'light' ? Math.min(limit, from + steps) : Math.max(-limit, from - steps);
 	if (to === from) return;
 	emit(s, 'Force Moved', { player, from, to, ...(position ? { position: { ...position } } : {}), cause });
 }

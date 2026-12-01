@@ -11,6 +11,26 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### The Force track breaks
+
+- **The board shows the broken step.** When an Atom Nuke breaks a step, the
+  Nuke's energy runs on from the Force's marble to the end of that side's
+  track; the last step tears away in a flash of magenta and breaks into
+  stone shards, which fly out past the track's edge and float there for the
+  rest of the game, turning slowly, the step's number still on one of them.
+  The side's Sun or Moon glides in to the new last step, and the strands
+  beyond it go dark. A game opened or reloaded shows its broken steps as
+  they stand, without the animation.
+- The Force label beside the track counts to each side's own Forcebreak
+  ("6 to Forcebreak", or "Light 7, Dark 8 to Forcebreak" when even), and a
+  previewed move says "wins" against the mover's own target.
+- The last-move card names the break ("Breaks a Force step · wins at 7"),
+  and the setup's broken-step and Wild Hack options list v3.17's choice
+  first.
+- A Nuke whose Force wins at once breaks no step (the game is over, and the
+  Force stands on that step), and the Force stops at the end of the mover's
+  side, its last step standing.
+
 ### The broken step, an option
 
 - **An Atom Nuke breaks a Force step** (`nukeStep`): Nuking one of your
@@ -18,8 +38,7 @@ There are no releases yet, so entries are grouped by date. The format follows
   by Forcebreak a step sooner, never below 4. `plus`: the Atom still gives
   its 4 Force; `trade`: it gives 2. Other Nukes break nothing. The engine
   keeps each side's broken steps (event Force Step Broken), and the bot reads
-  each side's own target. Bots only for now: the board's Force track doesn't
-  show a broken step yet.
+  each side's own target.
 
 ### A lighter Wild, an option
 

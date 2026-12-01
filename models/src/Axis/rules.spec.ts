@@ -879,7 +879,7 @@ describe('AXIS v3.16', () => {
 			expect([s.force, forceTargetOf(s, 'light')]).to.deep.equal([4, 8]);
 		});
 
-		it("plus: an Atom Nuke gives its 4 Force and breaks a step off your side for good; trade: a step and 2", () => {
+		it('plus: an Atom Nuke gives its 4 Force and breaks a step off your side for good; trade: a step and 2', () => {
 			const plus = applyAction(fire([['A1', 'light', 'atom']], { nukeStep: 'plus' }), nuke('A1'));
 			expect([plus.force, plus.broken.light, forceTargetOf(plus, 'light'), forceTargetOf(plus, 'dark')]).to.deep.equal([4, 1, 7, 8]);
 			expect(logOf(plus.lastEvents).map(l => l.text)).to.include('Light breaks a step off the Force: Light now wins at 7.');
@@ -903,6 +903,18 @@ describe('AXIS v3.16', () => {
 			s0.broken = { light: 1, dark: 0 };
 			const s = applyAction(s0, nuke('A1'));
 			expect([s.force, s.winner, s.winReason]).to.deep.equal([7, 'light', 'forcebreak']);
+		});
+
+		it('breaks no step when the Nuke wins outright, and the Force stops at your last step', () => {
+			// From 5 an Atom's 4 reaches 8: Forcebreak, the track whole.
+			const won = applyAction(fire([['A1', 'light', 'atom']], { nukeStep: 'plus' }, 5), nuke('A1'));
+			expect(types(won)).to.not.include('Force Step Broken');
+			expect([won.force, won.winner, won.broken.light]).to.deep.equal([8, 'light', 0]);
+			// A step broken: from 5 the Force stops at 7, Light's last step.
+			const s0 = fire([['A1', 'light', 'atom']], { nukeStep: 'plus' }, 5);
+			s0.broken = { light: 1, dark: 0 };
+			const s = applyAction(s0, nuke('A1'));
+			expect([s.force, s.winner, s.broken.light]).to.deep.equal([7, 'light', 1]);
 		});
 	});
 

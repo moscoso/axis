@@ -1011,6 +1011,7 @@ export class GameWorld {
         }
         this.force.leadByForce = state.options.leadRule === 'force';
         this.force.setTarget(state.options.forceTarget);
+        this.force.setBroken(state.broken);
         if (!this.demoing) {
             this.force.setValue(state.force);
             this.callbacks.forceShown?.(state.force);

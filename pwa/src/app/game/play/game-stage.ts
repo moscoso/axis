@@ -14,7 +14,7 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
-import { Axis, Position } from 'axis-models';
+import { Axis, PlayerSide, Position } from 'axis-models';
 import { cellKey, GameChange, GameController, TapBy } from '../game.controller';
 import { moveSquare } from '../moves';
 import type { CellMark } from './world/board-view';
@@ -55,7 +55,8 @@ const toWorldChange = (change: GameChange): WorldChange => ({
                 #status
                 [style.visibility]="placed() ? 'visible' : 'hidden'"
                 [value]="forceShown()"
-                [target]="s.options.forceTarget"
+                [lightTarget]="targetOf(s, 'light')"
+                [darkTarget]="targetOf(s, 'dark')"
                 [leadByForce]="s.options.leadRule === 'force'"
                 [lead]="s.lead"
                 [over]="s.phase === 'game-over'"
@@ -93,6 +94,8 @@ export class GameStage {
 
     /** The Force as the track shows it (it lags the engine while the marble moves). */
     readonly forceShown = signal(0);
+    /** A side's Forcebreak: the track's end, less its broken steps. */
+    readonly targetOf = (s: Axis.State, side: PlayerSide) => Axis.forceTargetOf(s, side);
     readonly notice = signal<ForceNotice | null>(null);
     /** Hidden until the label has been placed once. */
     readonly placed = signal(false);

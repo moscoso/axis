@@ -221,17 +221,17 @@ export const OPTION_GROUPS = [
                 key: 'wildHack',
                 label: "A Wild's Hack",
                 choices: [
-                    { value: 'full', label: 'Full', title: 'As any die: its target, then × rays' },
-                    { value: 'no-rays', label: 'No rays', title: 'It drops its target, but sends no × rays' },
+                    { value: 'no-rays', label: 'No rays', title: 'v3.17: it drops its target, but sends no × rays' },
+                    { value: 'full', label: 'Full', title: 'Variant L: as any die, its target, then × rays' },
                     { value: 'off', label: 'None', title: 'A Wild only builds: it Seeds, Grows and Pulls; only an element strikes' },
                 ],
             },
             {
                 key: 'nukeStep',
-                label: 'An Atom Nuke breaks a Force step (bots only for now: the track does not show it yet)',
+                label: 'An Atom Nuke breaks a Force step',
                 choices: [
-                    { value: 'off', label: 'Off', title: 'v3.17: a Nuke gives its Force, nothing more' },
-                    { value: 'plus', label: 'Step + 4', title: 'Your Forcebreak comes a step sooner for good (never below 4), and the Atom still gives its 4 Force' },
+                    { value: 'plus', label: 'Step + 4', title: 'v3.17: your Forcebreak comes a step sooner for good (never below 4), and the Atom still gives its 4 Force' },
+                    { value: 'off', label: 'Off', title: 'Variant M: a Nuke gives its Force, nothing more' },
                     { value: 'trade', label: 'Step + 2', title: 'Your Forcebreak comes a step sooner for good (never below 4), and the Atom gives 2 Force' },
                 ],
             },

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { PlayerSide } from 'axis-models';
-import { darkMetalMaterial, goldMaterial, lightMetalMaterial } from './board-kit';
+import { Axis, PlayerSide } from 'axis-models';
+import { darkMetalMaterial, goldMaterial, lightMetalMaterial, stoneMaterial } from './board-kit';
 import {
     buildHousing,
     CoreMesh,
@@ -16,11 +16,11 @@ import {
     TRACK_TOP,
 } from './force-parts';
 import { MarbleMaterial, marbleMaterial, marbleMesh, MarblePalette, NEUTRAL_PALETTE, palette } from './force-marble';
-import { buildHelix, Helix } from './force-helix';
+import { buildHelix, Helix, HelixSize, helixStep, lastStep } from './force-helix';
 import { FORCE_EASINGS, FORCE_GEOMETRY_KEYS, forceTuning, ForceTuning } from './force-tuning';
 import { FORCE_X } from './layout';
 import { glowTexture } from './textures';
-import { Animator } from './tween';
+import { Animator, ease } from './tween';
 import { rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
 
 const SIDES = ['light', 'dark'] as const;
@@ -29,6 +29,27 @@ const SIDES = ['light', 'dark'] as const;
 export interface ForceMoveHooks {
     cross?(value: number): void;
     land?(value: number): void;
+}
+
+/** A piece of a broken step: where it was torn from, where it floats, how it turns. */
+interface Shard {
+    object: THREE.Object3D;
+    from: THREE.Vector3;
+    rest: THREE.Vector3;
+    spin: THREE.Vector3;
+    phase: number;
+}
+
+/** A broken step's wreck: its shards, floating in space beside the track where it was torn off. */
+interface Wreck {
+    side: PlayerSide;
+    v: number;
+    group: THREE.Group;
+    shards: Shard[];
+    /** 0 torn off … 1 settled where it floats. */
+    burst: number;
+    glow: THREE.MeshBasicMaterial;
+    disposables: { dispose(): void }[];
 }
 
 interface Emblem {
@@ -75,6 +96,13 @@ export class ForceView {
     private readonly emblems: Record<PlayerSide, Emblem>;
 
     private target = 8;
+    /** Steps broken off each side's end (the broken step): they are gone from the track, and float beside it as wrecks. */
+    private broken: Record<PlayerSide, number> = { light: 0, dark: 0 };
+    private wrecks: Wreck[] = [];
+    /** Where each emblem belongs (at its side's last step); it glides there when a step breaks. */
+    private readonly emblemGoal: Record<PlayerSide, number> = { light: 0, dark: 0 };
+    /** While a step breaks, the build leaves the emblems where they are, to glide in. */
+    private gliding = false;
     /** Whether the Force decides who leads (the lead rule), so the world can say when a side seizes it. */
     leadByForce = true;
     private value = 0;
@@ -186,7 +214,10 @@ export class ForceView {
             (label.material as THREE.Material).userData['own'] = true;
             label.position.set(cx, TRACK_TOP + 0.016, side === 'light' ? z1 - 0.13 : -(z0 + 0.13));
             this.built.add(label);
-            this.emblems[side].group.position.set(cx, TRACK_TOP + 0.24, side === 'light' ? z0 + 0.3 : -(z1 - 0.3));
+            const z = (side === 'light' ? z0 + 0.3 : z1 - 0.3) - this.broken[side] * (l / this.target);
+            this.emblemGoal[side] = side === 'light' ? z : -z;
+            const at = this.emblems[side].group.position;
+            at.set(cx, TRACK_TOP + 0.24, this.gliding ? at.z : this.emblemGoal[side]);
         }
 
         // The engravings: numbers, ticks and marks.
@@ -221,7 +252,8 @@ export class ForceView {
         const m = new THREE.Matrix4();
         for (let i = 0; i < count; i++) {
             const v = i - this.target;
-            const scale = v === 0 ? 1.55 : Math.abs(v) === this.target ? 1.45 : 1;
+            const gone = v > this.target - this.broken.light || v < -(this.target - this.broken.dark);
+            const scale = gone ? 0 : v === 0 ? 1.55 : Math.abs(v) === this.target ? 1.45 : 1;
             m.makeScale(scale, 1, scale).setPosition(cx, this.floorY + 0.004, this.zFor(v));
             this.seats.setMatrixAt(i, m);
             this.seats.setColorAt(i, this.seatColor.setRGB(0, 0, 0));
@@ -239,10 +271,7 @@ export class ForceView {
     /** The helix style: the stair in its double helix, the crowns at its ends, a seat on every step. */
     private buildHelix(): void {
         const cx = FORCE_X;
-        const helix = buildHelix(
-            { cx, half: this.half, target: this.target, width: this.tuning.helixWidth, rise: this.tuning.stairRise, lightColor: this.tuning.lightColor, darkColor: this.tuning.darkColor },
-            this.time
-        );
+        const helix = buildHelix(this.helixSize(), this.time);
         this.helix = helix;
         this.core = null;
         this.built.add(helix.group);
@@ -251,7 +280,14 @@ export class ForceView {
         outline.visible = false;
         this.dropOutline = outline;
         this.built.add(outline);
-        for (const side of SIDES) this.emblems[side].group.position.set(cx, 0.24, side === 'light' ? helix.end + 0.3 : -(helix.end + 0.3));
+        // Each emblem stands just past its side's last step: in from the end by the steps broken off.
+        const spacing = this.half / this.target;
+        for (const side of SIDES) {
+            const z = helix.end + 0.3 - this.broken[side] * spacing;
+            this.emblemGoal[side] = side === 'light' ? z : -z;
+            const at = this.emblems[side].group.position;
+            at.set(cx, 0.24, this.gliding ? at.z : this.emblemGoal[side]);
+        }
         // A soft glow pad under every step's number (lit from 0 to the marble), drawn beneath the number so it never crosses it.
         const count = this.target * 2 + 1;
         const pad = new THREE.CircleGeometry(0.16, 32);
@@ -261,10 +297,13 @@ export class ForceView {
         this.seats = new THREE.InstancedMesh(pad, seatMat, count);
         this.seats.renderOrder = 2;
         const m = new THREE.Matrix4();
+        const size = this.helixSize();
         for (let i = 0; i < count; i++) {
             const v = i - this.target;
             const z = this.zFor(v);
-            const scale = v === 0 ? 1.4 : Math.abs(v) === this.target ? 1.3 : 1;
+            // A broken step has no pad.
+            const gone = v > lastStep(size, 'light') || v < lastStep(size, 'dark');
+            const scale = gone ? 0 : v === 0 ? 1.4 : Math.abs(v) === this.target ? 1.3 : 1;
             // Centred on the step's number (which sits a touch toward the camera).
             m.makeScale(scale, 1, scale).setPosition(cx, helix.stepTop(z) + 0.002, z + 0.013);
             this.seats.setMatrixAt(i, m);
@@ -273,6 +312,12 @@ export class ForceView {
         this.seatFlash = new Float32Array(count);
         this.built.add(this.seats);
         this.z = this.zFor(this.value);
+    }
+
+    /** The helix's size and shape as tuned, with the steps broken off each end. */
+    private helixSize(): HelixSize {
+        const t = this.tuning;
+        return { cx: FORCE_X, half: this.half, target: this.target, width: t.helixWidth, rise: t.stairRise, lightColor: t.lightColor, darkColor: t.darkColor, broken: { ...this.broken } };
     }
 
     /** Where the marble's centre rests at `z`: on the helix's step there, or over the channel. */
@@ -373,7 +418,185 @@ export class ForceView {
     setTarget(target: number): void {
         if (target === this.target || target <= 0) return;
         this.target = target;
+        // Wrecks sit at their steps' places, which a new target moves.
+        for (const w of this.wrecks) this.dropWreck(w);
+        this.wrecks = [];
         this.build();
+    }
+
+    // ─── The broken step ────────────────────────────────────────────────────
+
+    /** The engine's broken steps, shown as they stand: steps gone, wrecks floating, emblems at the new ends. */
+    setBroken(broken: Record<PlayerSide, number> | undefined): void {
+        const next = { light: broken?.light ?? 0, dark: broken?.dark ?? 0 };
+        if (next.light !== this.broken.light || next.dark !== this.broken.dark) {
+            this.broken = next;
+            this.build();
+        }
+        // A wreck for every broken step, settled where it floats (and none for steps whole again, after an undo).
+        const wanted = new Set<number>();
+        for (const side of SIDES) for (let i = 0; i < this.broken[side]; i++) wanted.add(side === 'light' ? this.target - i : -(this.target - i));
+        for (const w of [...this.wrecks]) {
+            if (wanted.has(w.v)) continue;
+            this.dropWreck(w);
+            this.wrecks.splice(this.wrecks.indexOf(w), 1);
+        }
+        for (const v of wanted) if (!this.wrecks.some(w => w.v === v)) this.wrecks.push(this.makeWreck(v > 0 ? 'light' : 'dark', v, 1));
+    }
+
+    /** The top of a side's last step standing (where a break lands). */
+    stepPosition(side: PlayerSide, out = new THREE.Vector3()): THREE.Vector3 {
+        const v = lastStep(this.helixSize(), side);
+        if (this.helix) {
+            const s = helixStep(this.helixSize(), v);
+            return out.set(s.x, s.top + 0.02, s.z);
+        }
+        return out.set(FORCE_X, TRACK_TOP + 0.05, this.zFor(v));
+    }
+
+    /**
+     * Tears a side's last step off the track: it breaks into shards that fly
+     * out and away from the board and settle, floating, beside the track; the
+     * side's emblem glides in to its new last step. Resolves false if cancelled.
+     */
+    async breakStep(side: PlayerSide, animator: Animator, reducedMotion: boolean): Promise<boolean> {
+        const v = lastStep(this.helixSize(), side);
+        if (Math.abs(v) <= Math.min(Axis.NUKE_STEP_FLOOR, this.target)) return true;
+        const wreck = this.makeWreck(side, v, reducedMotion ? 1 : 0);
+        this.wrecks.push(wreck);
+        this.broken = { ...this.broken, [side]: this.broken[side] + 1 };
+        this.gliding = !reducedMotion;
+        this.build();
+        this.gliding = false;
+        if (reducedMotion) return true;
+        this.emblems[side].flare = 1;
+        return animator.tween(1.5, k => (wreck.burst = k), ease.outCubic);
+    }
+
+    /**
+     * A wreck of the step at `v`: its block split into slabs and chips of the
+     * step's stone, cracks glowing faintly in the side's color, the step's
+     * number still on its top slab. Each piece flies from its place in the
+     * step to a resting place out past the track's edge, away from the board.
+     */
+    private makeWreck(side: PlayerSide, v: number, burst: number): Wreck {
+        const size = this.helixSize();
+        const s = this.helix ? helixStep(size, v) : { width: 0.34, height: 0.1, depth: 0.2, x: FORCE_X, top: TRACK_TOP + 0.05, z: this.zFor(v) };
+        const group = new THREE.Group();
+        const color = side === 'light' ? this.tuning.lightColor : this.tuning.darkColor;
+        const crack = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false });
+        const disposables: { dispose(): void }[] = [crack];
+        // A steady random for the wreck, so the same step always breaks the same way.
+        let seed = (Math.abs(v) * 9301 + (side === 'light' ? 49297 : 233280)) % 233280;
+        const rand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+        const shards: Shard[] = [];
+        const outward = new THREE.Vector3(-1, 0, 0);
+        const centre = new THREE.Vector3(s.x, s.top, s.z);
+        // Each piece flies up and out, past the track's end and a little off its side (away from the
+        // board, but not so far that a phone's edge cuts it off), spreading from the step's centre so
+        // the wreck reads as a step torn apart.
+        const endward = side === 'light' ? 1 : -1;
+        const add = (object: THREE.Object3D, from: THREE.Vector3, far: number, steady = false) => {
+            const rest = from
+                .clone()
+                .addScaledVector(outward, this.halfWidth() * 0.15 + 0.2 + far * 0.4 + rand() * 0.25)
+                .add(new THREE.Vector3(0, 0.3 + rand() * 0.45, endward * (0.3 + rand() * 0.45) + (rand() - 0.5) * 0.45 + (from.z - centre.z) * 3));
+            // The numbered slab only turns about the upright, so it never tips its number away.
+            const spin = steady ? new THREE.Vector3(0, (rand() - 0.5) * 0.3, 0) : new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.9);
+            if (steady) object.rotation.set((rand() - 0.5) * 0.25, (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.25);
+            else object.rotation.set(rand() * 0.6, rand() * Math.PI, rand() * 0.6);
+            group.add(object);
+            shards.push({ object, from, rest, spin, phase: rand() * Math.PI * 2 });
+        };
+        // Six slabs, three across and two deep, a little uneven.
+        const cols = 3;
+        const rows = 2;
+        for (let c = 0; c < cols; c++) {
+            for (let r = 0; r < rows; r++) {
+                const w = (s.width / cols) * (0.78 + rand() * 0.18);
+                const d = (s.depth / rows) * (0.78 + rand() * 0.18);
+                const h = s.height * (0.45 + rand() * 0.5);
+                const geo = new THREE.BoxGeometry(w, h, d);
+                const slab = new THREE.Mesh(geo, stoneMaterial());
+                slab.castShadow = true;
+                const edges = new THREE.EdgesGeometry(geo);
+                slab.add(new THREE.LineSegments(edges, crack));
+                disposables.push(geo, edges);
+                // The number rides on the slab at the front middle, as it did on the step, and that slab keeps
+                // nearly level as it floats, so the number still reads.
+                const numbered = c === 1 && r === 1;
+                if (numbered) slab.add(this.wreckNumber(Math.abs(v), color, w, h, disposables));
+                const from = new THREE.Vector3(s.x + ((c + 0.5) / cols - 0.5) * s.width, s.top - h / 2, s.z + ((r + 0.5) / rows - 0.5) * s.depth);
+                add(slab, from, numbered ? 0.2 : c / (cols - 1), numbered);
+            }
+        }
+        // And chips, flung further.
+        for (let i = 0; i < 7; i++) {
+            const geo = new THREE.TetrahedronGeometry(0.03 + rand() * 0.03);
+            const chip = new THREE.Mesh(geo, stoneMaterial());
+            const edges = new THREE.EdgesGeometry(geo);
+            chip.add(new THREE.LineSegments(edges, crack));
+            disposables.push(geo, edges);
+            add(chip, new THREE.Vector3(s.x + (rand() - 0.5) * s.width, s.top, s.z + (rand() - 0.5) * s.depth), 0.3 + rand() * 0.9);
+        }
+        // A faint glow in the side's color beneath the pieces, so they read as one broken step, not litter.
+        const middle = shards.reduce((sum, p) => sum.add(p.rest), new THREE.Vector3()).divideScalar(shards.length);
+        const glowGeo = new THREE.PlaneGeometry(1.5, 1.5);
+        glowGeo.rotateX(-Math.PI / 2);
+        const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+        disposables.push(glowGeo, glowMat);
+        const glow = new THREE.Mesh(glowGeo, glowMat);
+        glow.position.set(middle.x, middle.y - 0.25, middle.z);
+        glow.renderOrder = 1;
+        group.add(glow);
+        this.group.add(group);
+        const wreck: Wreck = { side, v, group, shards, burst, disposables, glow: glowMat };
+        this.placeWreck(wreck, 0);
+        return wreck;
+    }
+
+    /** The step's number on a shard: faint, in the side's color. */
+    private wreckNumber(n: number, color: string, w: number, h: number, disposables: { dispose(): void }[]): THREE.Mesh {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 96;
+        const ctx = canvas.getContext('2d')!;
+        ctx.font = '700 64px Orbitron, Oxanium, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 10;
+        ctx.fillText(String(n), 48, 51);
+        const map = new THREE.CanvasTexture(canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        const geo = new THREE.PlaneGeometry(Math.max(0.17, w * 1.3), Math.max(0.17, w * 1.3));
+        geo.rotateX(-Math.PI / 2);
+        const material = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.75, depthWrite: false });
+        disposables.push(map, geo, material);
+        const label = new THREE.Mesh(geo, material);
+        label.position.y = h / 2 + 0.004;
+        label.renderOrder = 3;
+        return label;
+    }
+
+    /** A wreck's shards where its burst has taken them, bobbing and turning slowly once settled. */
+    private placeWreck(w: Wreck, dt: number): void {
+        const k = w.burst;
+        w.glow.opacity = k * (0.2 + 0.05 * Math.sin(this.time.value * 0.8 + w.v));
+        for (const s of w.shards) {
+            s.object.position.lerpVectors(s.from, s.rest, k);
+            // Thrown up a little on the way out.
+            s.object.position.y += Math.sin(k * Math.PI) * 0.2 + k * Math.sin(this.time.value * 0.7 + s.phase) * 0.035;
+            const turn = dt * (0.3 + 6 * (1 - k));
+            s.object.rotation.x += s.spin.x * turn;
+            s.object.rotation.y += s.spin.y * turn;
+            s.object.rotation.z += s.spin.z * turn;
+        }
+    }
+
+    private dropWreck(w: Wreck): void {
+        w.group.removeFromParent();
+        for (const d of w.disposables) d.dispose();
     }
 
     setValue(value: number): void {
@@ -486,6 +709,14 @@ export class ForceView {
         // The channel's color eases across when the lead changes sides.
         this.leanGoal.set(side === 'dark' ? t.darkColor : side === 'light' ? t.lightColor : '#e9e4ff');
         this.lean.lerp(this.leanGoal, reducedMotion ? 1 : Math.min(1, dt * 5));
+
+        // Each emblem glides to its side's last step (after a step breaks).
+        for (const s of SIDES) {
+            const at = this.emblems[s].group.position;
+            at.z += (this.emblemGoal[s] - at.z) * (reducedMotion ? 1 : Math.min(1, dt * 2.2));
+        }
+        // The wrecks of broken steps, floating.
+        for (const w of this.wrecks) this.placeWreck(w, reducedMotion ? 0 : dt);
 
         // The marble.
         const r = t.marbleRadius;
@@ -621,6 +852,8 @@ export class ForceView {
     }
 
     dispose(): void {
+        for (const w of this.wrecks) this.dropWreck(w);
+        this.wrecks = [];
         this.dropMat.dispose();
         this.unsubscribe();
     }

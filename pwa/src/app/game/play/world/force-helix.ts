@@ -40,6 +40,23 @@ export interface HelixSize {
     rise: number;
     lightColor: string;
     darkColor: string;
+    /** Steps broken off each side's end by its Atom Nukes (the broken step): they are not built, and the strands beyond go dark. */
+    broken?: { light: number; dark: number };
+}
+
+/** The last step standing on a side: its value (Light's positive, Dark's negative). */
+export const lastStep = (o: Pick<HelixSize, 'target' | 'broken'>, side: 'light' | 'dark'): number =>
+    side === 'light' ? o.target - (o.broken?.light ?? 0) : -(o.target - (o.broken?.dark ?? 0));
+
+/** A step's block for the value `v`: its size, and its top's centre. */
+export function helixStep(o: HelixSize, v: number): { width: number; height: number; depth: number; x: number; top: number; z: number } {
+    const end = o.half + 0.34;
+    const last = o.half / end;
+    const z = (v / o.target) * o.half;
+    const width = Math.max(0.3, 2 * envelope(THREE.MathUtils.clamp(z / end, -1, 1), o.width, last) * 0.8);
+    const top = STEP_BASE + o.rise * (Math.abs(z) / o.half) * o.target;
+    const depth = Math.min(STEP_DEPTH, (o.half / o.target) * 0.84);
+    return { width, height: top - FRAME_TOP + 0.02, depth, x: o.cx, top, z };
 }
 
 export interface HelixUniforms {
@@ -55,6 +72,9 @@ export interface HelixUniforms {
     uFlash: { value: number };
     uGlow: { value: number };
     uTime: { value: number };
+    /** Beyond these (z, each side's end), a broken stretch: the strands go dark. */
+    uCutLight: { value: number };
+    uCutDark: { value: number };
 }
 
 export interface Helix {
@@ -119,7 +139,9 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
     const edges: THREE.BufferGeometry[] = [];
     // A step is a little shallower than the spacing, so a long track's steps keep a gap between them.
     const depth = Math.min(STEP_DEPTH, (o.half / o.target) * 0.84);
+    const keep = (v: number) => v <= lastStep(o, 'light') && v >= lastStep(o, 'dark');
     for (let v = -o.target; v <= o.target; v++) {
+        if (!keep(v)) continue;
         const z = (v / o.target) * o.half;
         const width = Math.max(0.3, 2 * envelope(along(z), o.width, last) * 0.8);
         const top = stepTop(z);
@@ -158,6 +180,9 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
         uFlash: { value: 0 },
         uGlow: { value: 1 },
         uTime: time,
+        // Half a step past the last one standing; with nothing broken, past the end.
+        uCutLight: { value: o.broken?.light ? ((lastStep(o, 'light') + 0.5) / o.target) * o.half : 99 },
+        uCutDark: { value: o.broken?.dark ? ((-lastStep(o, 'dark') + 0.5) / o.target) * o.half : 99 },
     };
     const strands = new THREE.ShaderMaterial({
         uniforms,
@@ -185,6 +210,8 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
             uniform float uFlash;
             uniform float uGlow;
             uniform float uTime;
+            uniform float uCutLight;
+            uniform float uCutDark;
             varying float vZ;
             varying vec3 vNormal;
             varying vec3 vView;
@@ -205,6 +232,9 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
                 float more = uPreview * stretch(vZ, uPreviewZ) * (1.0 - lit);
                 col += uPickColor * more * (0.55 + 0.45 * step(0.5, fract(vZ * 6.0 - uTime * 1.5)));
                 col += uLean * uFlash * 0.8;
+                // A broken stretch, past a side's last step: dark and grey.
+                float dead = max(step(uCutLight, vZ), step(vZ, -uCutDark));
+                col = mix(col, vec3(dot(col, vec3(0.33))) * 0.22, dead);
                 gl_FragColor = vec4(col * uGlow, 1.0);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -265,6 +295,7 @@ function stepNumbers(o: HelixSize, stepTop: (z: number) => number): THREE.Mesh {
     const dark = new THREE.Color(o.darkColor);
     const white = new THREE.Color('#ffffff');
     for (let v = -o.target; v <= o.target; v++) {
+        if (v > lastStep(o, 'light') || v < lastStep(o, 'dark')) continue;
         const z = (v / o.target) * o.half + STEP_DEPTH * 0.06;
         const y = stepTop(z) + 0.004;
         const i = Math.abs(v);

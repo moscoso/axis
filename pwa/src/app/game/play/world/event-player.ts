@@ -102,6 +102,13 @@ export class EventPlayer {
                 while (i + 1 < events.length && events[i + 1].type === 'Force Moved') force.push(events[++i] as ForceMoved);
                 await this.playNuke(event.payload, drains, blast, hits, force);
                 if (generation !== this.w.animator.generation) return;
+                // The broken step: the Nuke's energy runs on and tears a step off the track.
+                const broken = events[i + 1];
+                if (broken?.type === 'Force Step Broken') {
+                    i++;
+                    await this.playBreak(broken.payload);
+                    if (generation !== this.w.animator.generation) return;
+                }
                 continue;
             }
             if (event.type === 'Wave Fired') {
@@ -209,6 +216,34 @@ export class EventPlayer {
         this.w.forceFed = true;
         await this.w.fx.mote(core, this.w.force.orbPosition(), NUKE_COLOR, a, 0.55);
         if (force.length) await this.playForce(force);
+    }
+
+    /**
+     * The broken step, a Nuke's ending: its energy runs on from the marble to
+     * the end of the side's track, and the last step tears away, its shards
+     * flung out past the track's edge to float there for the rest of the
+     * game; the side's emblem moves in to the new end.
+     */
+    private async playBreak(b: Axis.GameEventPayload<'Force Step Broken'>): Promise<void> {
+        const a = this.w.animator;
+        const generation = a.generation;
+        const reduced = this.w.reducedMotion;
+        const { player, target } = b;
+        this.w.callbacks.narrate(`${Axis.sideName(player)} breaks a step off the Force: ${Axis.sideName(player)} now wins at ${target}.`);
+        const step = this.w.force.stepPosition(player);
+        if (!reduced) {
+            if (!(await a.wait(0.12))) return;
+            this.w.sound.play('wave', { rate: 0.7, volume: 0.6 });
+            await this.w.fx.mote(this.w.force.orbPosition(), step, NUKE_COLOR, a, 0.42);
+            if (generation !== a.generation) return;
+        }
+        this.w.fx.flash(step, '#ffffff', 1.1, 0.25);
+        this.w.fx.flash(step, NUKE_COLOR, 2.2, 0.7);
+        this.w.fx.sparks(step, NUKE_COLOR, 24, 2.1, 0.75);
+        this.w.fx.sparks(step, sideColor(player), 10, 1.3, 0.6);
+        this.w.sound.play('void', { rate: 0.62, volume: 0.9 });
+        this.w.shake(0.045);
+        await this.w.force.breakStep(player, a, reduced);
     }
 
     /** A Rune, Spar or Core sacrificed in a Nuke (v3.15): it swells with light and implodes, then `onBreak`. */
@@ -717,6 +752,10 @@ export class EventPlayer {
                 if (chipped) this.w.chips.hit(key(position), player, tier);
                 return;
             }
+            case 'Force Step Broken':
+                // Played after its Nuke; reached here only out of order.
+                await this.playBreak(e.payload);
+                return;
             case 'Atom Nuked': {
                 // Played by `playNuke`; reached here only out of order, so the board just catches up.
                 const k = key(e.payload.position);

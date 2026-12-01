@@ -92,7 +92,8 @@ pieces on the diagonals, each a tier down; what they Hack gives no Force.
 
 **The broken step.** Nuking an Atom also breaks the last step off your side
 of the Force track, for good: you now win by Forcebreak at 7 instead of 8,
-then 6, and never below 4. Your opponent's side stays as it was. On the
+then 6, and never below 4. Your opponent's side stays as it was, and a
+Nuke that wins at once breaks nothing. On the
 board the step tears away, its shards left floating beside the track, and
 your emblem moves in to the new end.
 

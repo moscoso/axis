@@ -292,6 +292,9 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
             case 'Ring Orbited':
                 chips.push({ text: `The ring turns · ${e.payload.moves.length} moved` });
                 break;
+            case 'Force Step Broken':
+                chips.push({ text: `Breaks a Force step · wins at ${e.payload.target}`, color: NUKE_COLOR, strong: true });
+                break;
             case 'Pieces Swapped': {
                 const { player: who, face, from, to, tier, other } = e.payload;
                 if (!other) decide(who, `Moves the ${TIER_NAME[tier]} from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}`);
