@@ -299,7 +299,7 @@ export class BoardView {
             const u = this.tileU[k];
             const look = LOOK[element];
             u.uGlowColor.value.copy(this.territories[element].glow);
-            u.uGlowBase.value = look.base;
+            u.uGlowBase.value = look.base * (worldTheme().table.tileGlow ?? 1);
             u.uFlow.value = look.flow;
             u.uGlyph.value = glyphMask(element);
             u.uGlyphAmt.value = 1;

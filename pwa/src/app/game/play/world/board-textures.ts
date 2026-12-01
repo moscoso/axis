@@ -441,6 +441,79 @@ function* obsidianBake(): Bake<SurfaceMaps> {
     return yield* surfaceMaps(buf, 1);
 }
 
+let marble: SurfaceMaps | null = null;
+
+/**
+ * The Sanctum's stone: polished white marble, softly clouded in grey-blue,
+ * with meandering veins (a few broad and blue-grey, many fine and faint, a
+ * rare warm one). The polish is a near mirror, broken only along the veins.
+ * Smaller on phones.
+ */
+export function marbleMaps(): SurfaceMaps {
+    const small = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
+    return (marble ??= bakeNow(marbleBake(small ? 512 : 1024)));
+}
+
+function* marbleBake(S: number): Bake<SurfaceMaps> {
+    const buf = surfaceBuffers(S);
+    const white = rgb('#f2f3f6');
+    const cloud = rgb('#d3d9e4');
+    const vein = rgb('#8592ab');
+    const deep = rgb('#56627e');
+    const warm = rgb('#cdb88f');
+    // Veins are the contour lines of a warped noise field (warping it is what makes them meander).
+    const G = 256;
+    const warpA = new Fbm(2, 41, 4);
+    const warpB = new Fbm(2, 43, 4);
+    const field = new Fbm(2, 47, 5);
+    const fineField = new Fbm(4, 49, 4);
+    const fade = new Fbm(4, 53, 3);
+    const mottle = new Fbm(4, 59, 4);
+    const grain = new Fbm(64, 61, 2);
+    // Fine wobble, sampled per pixel: it breaks the veins' smooth curves into ragged, natural ones.
+    const wobble = new Fbm(16, 71, 4);
+    const thick = new Fbm(8, 73, 3);
+    const F = coarse(G, (u, v) => field.sample(u + 0.6 * (warpA.sample(u, v) - 0.5), v + 0.6 * (warpB.sample(u, v) - 0.5)));
+    const F2 = coarse(G, (u, v) => fineField.sample(u + 0.35 * (warpB.sample(u + 0.3, v) - 0.5), v + 0.35 * (warpA.sample(u, v + 0.7) - 0.5)));
+    const FD = coarse(G, (u, v) => fade.sample(u, v));
+    const M = coarse(G, (u, v) => mottle.sample(u, v));
+    const line = (x: number, bands: number, width: number) => {
+        const c = x * bands;
+        const d = Math.abs(c - Math.round(c));
+        return 1 - smoothstep(0, width, d);
+    };
+    for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+            const i = y * S + x;
+            const u = x / S;
+            const v = y / S;
+            const fd = grid(FD, G, u, v);
+            const m = grid(M, G, u, v);
+            const g = grain.sample(u, v);
+            // Broad veins come and go along their length; fine ones are everywhere, faint.
+            const wb = wobble.sample(u, v) - 0.5;
+            const f = grid(F, G, u, v) + wb * 0.022;
+            const th = thick.sample(u, v);
+            const broad = line(f, 6, (0.003 + 0.02 * fd) * (0.4 + 1.2 * th)) * smoothstep(0.4, 0.66, fd);
+            // A soft haze either side of a broad vein, as the color bleeds into the stone.
+            const halo = line(f, 6, 0.06) * smoothstep(0.35, 0.66, fd);
+            const fine = line(grid(F2, G, u, v) + wb * 0.012, 17, 0.004 + 0.012 * th) * (0.15 + 0.35 * smoothstep(0.3, 0.7, m));
+            const amber = line(grid(F2, G, u + 0.5, v), 5, 0.007) * smoothstep(0.64, 0.76, fd);
+            paint(buf, i, white, cloud, smoothstep(0.35, 0.85, m) * 0.6 + g * 0.06);
+            tint(buf, i, cloud, halo * 0.35);
+            tint(buf, i, vein, fine * 0.22);
+            tint(buf, i, vein, broad * 0.34);
+            tint(buf, i, deep, broad * broad * broad * 0.12);
+            tint(buf, i, warm, amber * 0.3);
+            buf.rough[i] = 0.07 + 0.05 * g + broad * 0.16 + fine * 0.05;
+            buf.metal[i] = 0;
+            buf.height[i] = -broad * 0.0016 - fine * 0.0004 + g * 0.0003;
+        }
+        if ((y & 63) === 63) yield;
+    }
+    return yield* surfaceMaps(buf, 1);
+}
+
 let hull: SurfaceMaps | null = null;
 
 /**

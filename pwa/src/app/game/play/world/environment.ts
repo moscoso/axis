@@ -45,6 +45,10 @@ export interface EnvironmentOptions {
     clouds?: CloudLayerOptions[];
     debris?: Partial<DebrisOptions>;
     motes?: Partial<MoteOptions>;
+    /** The monoliths', the monument's and the debris's stone (sRGB 0–255): near-black obsidian by default. */
+    stone?: [number, number, number];
+    /** The orbital rings' body metal (dark by default). */
+    ringMetal?: THREE.ColorRepresentation;
 }
 
 /**
@@ -95,7 +99,7 @@ export class CelestialEnvironment implements WorldEnvironment {
     private readonly trimBase = new THREE.Color('#a06a22');
 
     constructor(options: EnvironmentOptions = {}) {
-        const ctx = (this.ctx = new EnvContext(options.seed));
+        const ctx = (this.ctx = new EnvContext(options.seed, options.stone));
         const platformOptions = { ...PLATFORM_DEFAULTS, ...options.platform };
         const [minX, maxX, minZ, maxZ] = outlineBounds(platformOptions.outline);
         // The play area's centre: the platform's middle in x, the board's in z (the prow reaches further toward Light).
@@ -112,7 +116,7 @@ export class CelestialEnvironment implements WorldEnvironment {
         this.sky = new SkyDome(ctx, { ...SKY_DEFAULTS, ...options.sky }, monumentAt.clone().sub(this.focus));
         const lite = options.lite ?? (typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600);
         this.platform = new Platform(ctx, platformOptions, lite);
-        this.rings = new OrbitalRings(ctx, options.rings ?? RING_DEFAULTS, centre);
+        this.rings = new OrbitalRings(ctx, options.rings ?? RING_DEFAULTS, centre, options.ringMetal);
         this.monument = new Monument(ctx, monumentOptions);
         this.monoliths = new Monoliths(ctx, undefined, options.monoliths ?? MONOLITH_SLOTS);
         this.debris = new Debris(ctx, { ...DEBRIS_DEFAULTS, ...options.debris }, centre);

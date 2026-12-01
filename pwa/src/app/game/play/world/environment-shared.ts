@@ -15,14 +15,15 @@ export class EnvContext {
     readonly obsidian: THREE.MeshStandardMaterial;
     private readonly disposables: { dispose(): void }[] = [];
 
-    constructor(seed = 1971) {
+    /** `stone` is the obsidian's base color (sRGB 0–255): a theme can make it pale. */
+    constructor(seed = 1971, stone: [number, number, number] = [13, 13, 18]) {
         this.field = makeNoiseField(256, seed);
         this.noise = this.track(noiseTexture(this.field));
         // Obsidian: near-black glass with glossy and duller patches.
         const glass = stoneTextures(this.field, {
             size: 128,
             stones: 0,
-            base: [13, 13, 18],
+            base: stone,
             rough: [0.38, 0.7],
             mottle: 1,
             seamDepth: 0,

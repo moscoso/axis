@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { brushedRoughness, hullMaps, obsidianMaps } from './board-textures';
+import { brushedRoughness, hullMaps, marbleMaps, obsidianMaps } from './board-textures';
 import { worldTheme } from './theme';
 
 /**
@@ -7,7 +7,8 @@ import { worldTheme } from './theme';
  * dark channel metal and the two side metals (pale gold for Light, violet
  * for Dark), plus helpers that extrude beveled stone pieces. The board and the
  * Force track both build from these, so they read as one artifact. In the
- * Abyss theme the stone is brushed hull steel and the gold is cyan-lit steel.
+ * Abyss theme the stone is brushed hull steel and the gold is cyan-lit steel;
+ * in the Sanctum it is polished white marble and bright gold.
  *
  * Materials are created once per theme and shared. Stone pieces are extruded, which
  * gives them UVs in world units, so the stone texture keeps one scale
@@ -27,13 +28,31 @@ function cached(name: string, make: () => THREE.MeshStandardMaterial): THREE.Mes
 }
 
 function stoneLike(tone: string, normalScale: number): THREE.MeshStandardMaterial {
-    const maps = worldTheme().table.surface === 'hull' ? hullMaps() : obsidianMaps();
+    const surface = worldTheme().table.surface;
+    const maps = surface === 'hull' ? hullMaps() : surface === 'marble' ? marbleMaps() : obsidianMaps();
+    // Marble's veins want a broader span than obsidian's ripples.
+    const span = surface === 'marble' ? 4.2 : STONE_SPAN;
     const repeat = (t: THREE.Texture) => {
         const c = t.clone();
-        c.repeat.set(1 / STONE_SPAN, 1 / STONE_SPAN);
+        c.repeat.set(1 / span, 1 / span);
         c.needsUpdate = true;
         return c;
     };
+    if (surface === 'marble') {
+        // Polished, under a clear lacquer that catches the sky.
+        return new THREE.MeshPhysicalMaterial({
+            color: tone,
+            map: repeat(maps.albedo),
+            roughnessMap: repeat(maps.data),
+            metalnessMap: repeat(maps.data),
+            normalMap: repeat(maps.normal),
+            normalScale: new THREE.Vector2(normalScale * 0.5, normalScale * 0.5),
+            roughness: 1,
+            metalness: 1,
+            clearcoat: 0.55,
+            clearcoatRoughness: 0.1,
+        });
+    }
     return new THREE.MeshStandardMaterial({
         color: tone,
         map: repeat(maps.albedo),
@@ -58,6 +77,13 @@ export function baseStoneMaterial(): THREE.MeshStandardMaterial {
         m.roughness = 1.35;
         return m;
     });
+}
+
+/** The helix's steps: the table's stone, or (a theme's `steps`) a deep lacquer the numbers read on. */
+export function stepMaterial(): THREE.MeshStandardMaterial {
+    const color = worldTheme().table.steps;
+    if (!color) return stoneMaterial();
+    return cached('steps', () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.2, roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.12 }));
 }
 
 /** Brushed gold (or the station's steel) for inlays, bands and fittings. */

@@ -1,4 +1,5 @@
 import { readText, writeText } from '../../storage';
+import type { EnvironmentOptions } from './environment';
 
 /**
  * The looks the 3D table can wear. A theme is chosen before the world is
@@ -7,11 +8,12 @@ import { readText, writeText } from '../../storage';
  * does that). The HUD follows through CSS custom properties set on the page's
  * root element (`data-theme`, in the global styles).
  */
-export type ThemeId = 'celestial' | 'abyss';
+export type ThemeId = 'celestial' | 'sanctum' | 'abyss';
 
 /** The themes, in the order the top bar cycles through them. */
 export const THEMES: readonly { id: ThemeId; name: string; icon: string }[] = [
     { id: 'celestial', name: 'Celestial', icon: 'auto_awesome' },
+    { id: 'sanctum', name: 'Sanctum', icon: 'account_balance' },
     { id: 'abyss', name: 'Abyss', icon: 'water' },
 ];
 
@@ -25,7 +27,22 @@ export interface WorldTheme {
         envIntensity: number;
         /** Bloom strength, radius and threshold. */
         bloom: [number, number, number];
+        /** Ambient occlusion's strength at desktop quality (0: none). */
+        ao?: number;
+        /** How much the screen's edges darken toward `vignetteColor` (0: none). */
+        vignette?: number;
+        vignetteColor?: string;
+        /** How light is mapped to the screen (ACES when not given; Neutral keeps a bright scene's colors true). */
+        toneMapping?: 'aces' | 'neutral' | 'agx';
+        /**
+         * What metal, glass and polished stone reflect: a sky (its zenith,
+         * horizon and ground, and a sun toward the key light) instead of the
+         * default neutral studio.
+         */
+        sky?: { zenith: string; horizon: string; ground: string; sun: string; sunIntensity: number };
     };
+    /** The surroundings' palette (the Celestial environment's options; the Abyss draws its own). */
+    environment?: EnvironmentOptions;
     lights: {
         sky: string;
         ground: string;
@@ -39,8 +56,8 @@ export interface WorldTheme {
     };
     /** The board's and the Force track's housings. */
     table: {
-        /** The housing's surface: obsidian stone, or brushed hull steel. */
-        surface: 'obsidian' | 'hull';
+        /** The housing's surface: obsidian stone, brushed hull steel, or polished white marble. */
+        surface: 'obsidian' | 'hull' | 'marble';
         tone: string;
         baseTone: string;
         /** The inlays, bands and fittings (gold, or steel). */
@@ -50,6 +67,12 @@ export interface WorldTheme {
         /** The lit line around the board's well, and the emblem's core. */
         lip: string;
         emblem: string;
+        /** How brightly the squares glow from within (1 as tuned; a bright room needs more). */
+        tileGlow?: number;
+        /** The helix's frame raised into a plinth this high (0: a flat frame). */
+        plinth?: number;
+        /** The helix's steps in a lacquered color (its stone when not given). */
+        steps?: string;
         /** The board's coordinates. */
         labels: string;
         trackGlass: { color: string; emissive: string; emissiveIntensity: number };
@@ -67,6 +90,9 @@ export interface WorldTheme {
         fittings: string;
         /** The tray's inlay. */
         inlay: string;
+        /** The tray floor and its engraved compass (near-black and old gold when not given). */
+        floor?: string;
+        lines?: string;
     };
 }
 
@@ -134,7 +160,85 @@ const ABYSS: WorldTheme = {
     dice: { trim: '#7d98a6', base: '#0a141b', walls: '#2b3a45', fittings: '#7593a3', inlay: '#5d7684' },
 };
 
-const WORLD_THEMES: Record<ThemeId, WorldTheme> = { celestial: CELESTIAL, abyss: ABYSS };
+/**
+ * A temple above the clouds at daybreak: polished white marble and gold under
+ * a cool blue sky light and a warm sun, a sea of pale cloud below. The board
+ * sits in a deep navy well so its lit squares still lead.
+ */
+const SANCTUM: WorldTheme = {
+    id: 'sanctum',
+    renderer: {
+        exposure: 0.85,
+        envIntensity: 0.5,
+        // A bright scene: only what is lit from within (squares, effects, the beam) may bloom.
+        bloom: [0.4, 0.45, 1.6],
+        vignette: 0.55,
+        ao: 0.75,
+        vignetteColor: '#1b2a66',
+        toneMapping: 'neutral',
+        sky: { zenith: '#3e5fae', horizon: '#c9d8f4', ground: '#7e8fb6', sun: '#fff1d6', sunIntensity: 9 },
+    },
+    environment: {
+        background: '#7d95cb',
+        fogColor: '#8ea4d6',
+        fogStart: 8,
+        fogRange: 70,
+        stone: [206, 211, 222],
+        sky: {
+            nadir: '#c5d3f1',
+            horizon: '#8fa9dc',
+            zenith: '#16265e',
+            nebulaCore: '#b9c9ff',
+            nebulaVeil: '#4766b6',
+            nebula: 0.4,
+            warm: '#ffe2b0',
+            warmAmount: 0.35,
+            stars: 700,
+        },
+        platform: { stone: '#ffffff', gold: '#d6aa5a', marble: true },
+        // No obsidian monoliths or debris in the temple (its ruins are still to come).
+        monoliths: [],
+        debris: { count: 0 },
+        ringMetal: '#c9cfdc',
+        monument: { beam: '#ffe6b8', beamCore: '#ffffff', halo: '#fff0d6' },
+        clouds: [
+            { y: -34, size: 150, scale: 0.011, coverage: 0.5, softness: 0.42, opacity: 0.95, inner: 60, outer: 145, wind: [0.0009, 0.0004], shadow: '#7487bb', light: '#f2f6ff', warm: 0.45, platformShadow: 0, minQuality: 0 },
+            { y: -17, size: 80, scale: 0.02, coverage: 0.52, softness: 0.34, opacity: 0.75, inner: 26, outer: 75, wind: [-0.0016, 0.0007], shadow: '#8396c6', light: '#f6f8ff', warm: 0.5, platformShadow: 0.4, minQuality: 2 },
+            { y: -6.5, size: 34, scale: 0.05, coverage: 0.5, softness: 0.3, opacity: 0.6, inner: 11, outer: 26, wind: [0.004, 0.0012], shadow: '#8c9dcb', light: '#ffffff', warm: 0.3, platformShadow: 0.5, minQuality: 1 },
+        ],
+        motes: { warm: '#fff0c8', cool: '#dfe8ff', brightness: 0.8 },
+    },
+    lights: {
+        sky: '#cfdcff',
+        ground: '#3a4878',
+        ambient: 0.3,
+        key: '#fff0dc',
+        keyIntensity: 2.5,
+        rim: '#b4ceff',
+        rimIntensity: 1.1,
+        back: '#ffe2ae',
+        backIntensity: 0.55,
+    },
+    table: {
+        surface: 'marble',
+        tone: '#ffffff',
+        baseTone: '#c3cbdb',
+        trim: { color: '#e0b562', emissive: '#4a3008', emissiveIntensity: 0.18, roughness: 0.3 },
+        channel: '#1a2452',
+        floor: '#0a1030',
+        lip: '#ffd27a',
+        emblem: '#ffe2a0',
+        plinth: 0.16,
+        tileGlow: 1.7,
+        steps: '#16214f',
+        labels: '#2a3874',
+        trackGlass: { color: '#0a1234', emissive: '#1a2c70', emissiveIntensity: 0.3 },
+        trackWall: '#121a44',
+    },
+    dice: { trim: '#e3bb6a', base: '#e9ebf1', walls: '#c9a35a', fittings: '#e0b562', inlay: '#c99a48', floor: '#121c4a', lines: '#c9a250' },
+};
+
+const WORLD_THEMES: Record<ThemeId, WorldTheme> = { celestial: CELESTIAL, sanctum: SANCTUM, abyss: ABYSS };
 
 let active: WorldTheme = CELESTIAL;
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { baseStoneMaterial, goldMaterial, stoneMaterial } from './board-kit';
+import { baseStoneMaterial, goldMaterial, stepMaterial, stoneMaterial } from './board-kit';
 import { rectLoop, ribbonGeometry, ribbonMaterial } from './territory-outline';
 
 /*
@@ -42,6 +42,8 @@ export interface HelixSize {
     darkColor: string;
     /** Steps broken off each side's end by its Atom Nukes (the broken step): they are not built, and the strands beyond go dark. */
     broken?: { light: number; dark: number };
+    /** The frame raised into a plinth this high, everything on it lifted with it (0: a flat frame). */
+    plinth?: number;
 }
 
 /** The last step standing on a side: its value (Light's positive, Dark's negative). */
@@ -54,7 +56,7 @@ export function helixStep(o: HelixSize, v: number): { width: number; height: num
     const last = o.half / end;
     const z = (v / o.target) * o.half;
     const width = Math.max(0.3, 2 * envelope(THREE.MathUtils.clamp(z / end, -1, 1), o.width, last) * 0.8);
-    const top = STEP_BASE + o.rise * (Math.abs(z) / o.half) * o.target;
+    const top = (o.plinth ?? 0) + STEP_BASE + o.rise * (Math.abs(z) / o.half) * o.target;
     const depth = Math.min(STEP_DEPTH, (o.half / o.target) * 0.84);
     return { width, height: top - FRAME_TOP + 0.02, depth, x: o.cx, top, z };
 }
@@ -108,9 +110,12 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
     const along = (z: number) => THREE.MathUtils.clamp(z / end, -1, 1);
     // Where the last step sits along the helix: it is widest there.
     const last = o.half / end;
-    const stepTop = (z: number) => STEP_BASE + o.rise * (Math.abs(z) / o.half) * o.target;
+    // A plinth lifts the frame's top, and everything on it.
+    const P = o.plinth ?? 0;
+    const frameTop = FRAME_TOP + P;
+    const stepTop = (z: number) => P + STEP_BASE + o.rise * (Math.abs(z) / o.half) * o.target;
 
-    // ─── The frame: an hourglass of dark stone, a gold line round it ───
+    // ─── The frame: an hourglass of dark stone, a gold line round it (raised, a plinth with a gold foot) ───
     const margin = 0.15;
     const outline: THREE.Vector2[] = [];
     const steps = 64;
@@ -124,12 +129,23 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
     }
     // Shapes are drawn in (x, −z) and turned to lie flat.
     const shape = new THREE.Shape(outline.map(p => new THREE.Vector2(p.x, -p.y)));
-    const frameGeo = new THREE.ExtrudeGeometry(shape, { depth: FRAME_TOP - 0.01, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 2, curveSegments: 8 });
+    const frameGeo = new THREE.ExtrudeGeometry(shape, { depth: frameTop - 0.01, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 2, curveSegments: 8 });
     frameGeo.rotateX(-Math.PI / 2);
-    const frame = new THREE.Mesh(frameGeo, baseStoneMaterial());
+    const frame = new THREE.Mesh(frameGeo, P > 0 ? stoneMaterial() : baseStoneMaterial());
     frame.receiveShadow = true;
+    frame.castShadow = P > 0;
     group.add(frame);
-    const trim = new THREE.Mesh(ribbonGeometry([outline], { inset: 0.02, radius: 0, halfWidth: 0.02, y: FRAME_TOP + 0.004, segments: 1 }), ribbonMaterial('#e8c37a', 0.5, 0.35, 0.3));
+    if (P > 0) {
+        // The plinth's foot: a gold molding round its base, a little proud of it.
+        const foot = new THREE.Shape(outline.map(p => new THREE.Vector2(o.cx + (p.x - o.cx) + Math.sign(p.x - o.cx) * 0.035, -p.y - Math.sign(p.y) * 0.035)));
+        const footGeo = new THREE.ExtrudeGeometry(foot, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 8 });
+        footGeo.rotateX(-Math.PI / 2);
+        footGeo.translate(0, 0.008, 0);
+        const footMesh = new THREE.Mesh(footGeo, goldMaterial());
+        footMesh.receiveShadow = true;
+        group.add(footMesh);
+    }
+    const trim = new THREE.Mesh(ribbonGeometry([outline], { inset: 0.02, radius: 0, halfWidth: 0.02, y: frameTop + 0.004, segments: 1 }), ribbonMaterial('#e8c37a', 0.5, 0.35, 0.3));
     trim.material.userData['own'] = true;
     trim.renderOrder = 3;
     group.add(trim);
@@ -145,12 +161,12 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
         const z = (v / o.target) * o.half;
         const width = Math.max(0.3, 2 * envelope(along(z), o.width, last) * 0.8);
         const top = stepTop(z);
-        const box = new THREE.BoxGeometry(width, top - FRAME_TOP + 0.02, depth);
-        box.translate(o.cx, (top + FRAME_TOP - 0.02) / 2, z);
+        const box = new THREE.BoxGeometry(width, top - frameTop + 0.02, depth);
+        box.translate(o.cx, (top + frameTop - 0.02) / 2, z);
         blocks.push(box);
         edges.push(ribbonGeometry([rectLoop(o.cx, z, width / 2, depth / 2)], { inset: 0.012, radius: 0.03, halfWidth: 0.014, y: top + 0.003 }));
     }
-    const stepMesh = new THREE.Mesh(mergeGeometries(blocks), stoneMaterial());
+    const stepMesh = new THREE.Mesh(mergeGeometries(blocks), stepMaterial());
     stepMesh.castShadow = true;
     stepMesh.receiveShadow = true;
     for (const b of blocks) b.dispose();
@@ -164,7 +180,7 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
     // ─── The crossing: a gold ring round the 0 step ───
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.014, 8, 56), goldMaterial());
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(o.cx, STEP_BASE - 0.03, 0);
+    ring.position.set(o.cx, P + STEP_BASE - 0.03, 0);
     group.add(ring);
 
     // ─── The strands ───
@@ -251,7 +267,7 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
             const s = -1 + (2 * i) / n;
             const r = envelope(s, o.width, last) * Math.sign(Math.sin(Math.PI * s));
             const lift = envelope(s, 1, last);
-            const y = STRAND_LOW + (STRAND_HIGH - STRAND_LOW) * lift + sign * CROSSING_GAP * Math.cos(Math.PI * s);
+            const y = P + STRAND_LOW + (STRAND_HIGH - STRAND_LOW) * lift + sign * CROSSING_GAP * Math.cos(Math.PI * s);
             points.push(new THREE.Vector3(o.cx - sign * r, y, s * end));
         }
         const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 240, STRAND_RADIUS, 10, false), strands);

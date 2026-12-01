@@ -84,6 +84,42 @@
     --hud-logo-glow: rgba(70, 220, 255, 0.45);
 }
 
+/*
+ * The Sanctum theme: a temple above the clouds. Navy glass with fine gold
+ * hairlines, warm ivory text, a classical serif wordmark.
+ */
+[data-theme='sanctum'] {
+    --color-bg-0: #0b1433;
+    --font-wordmark: 'Cinzel', 'Orbitron', serif;
+    --hud-gold: #ebc77e;
+    --hud-gold-soft: rgba(235, 199, 126, 0.5);
+    --hud-wash: rgba(235, 199, 126, 0.16);
+    --hud-metal: rgba(235, 199, 126, 0.42);
+    --hud-dim: rgba(226, 232, 248, 0.68);
+    --hud-edge: #ebc77e;
+    --hud-base: #0c1638;
+    --hud-ink: #f5f1e6;
+    --hud-text: #f7f3ea;
+    --hud-line: rgba(247, 243, 234, 0.84);
+    --hud-glass: linear-gradient(180deg, rgba(24, 40, 92, 0.86), rgba(10, 18, 50, 0.92));
+    --hud-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 30px rgba(12, 22, 64, 0.38);
+    --hud-btn: rgba(14, 24, 60, 0.86);
+    --hud-quiet: rgba(12, 20, 52, 0.74);
+    --hud-log: rgba(12, 20, 52, 0.82);
+    --hud-deep: #0a1232;
+    --hud-top: rgba(10, 18, 48, 0.86);
+    --hud-logo-a: #ffffff;
+    --hud-logo-b: #f3d690;
+    --hud-logo-c: #b98f3e;
+    --hud-logo-glow: rgba(255, 222, 150, 0.45);
+}
+
+/* The Sanctum's action plate: navy lacquer instead of dark steel (over the component's own styles). */
+[data-theme='sanctum'] app-hud-primary-action {
+    .pab { background: radial-gradient(120% 90% at 28% 0%, #ffffff1a, #0000 60%), linear-gradient(160deg, #22346f, #0c1640 55%, #1a2a5e); }
+    .medal { background: radial-gradient(circle at 40% 30%, #2c3f80, #0c1640 70%); }
+}
+
 html, body {
     margin: 0;
     padding: 0;

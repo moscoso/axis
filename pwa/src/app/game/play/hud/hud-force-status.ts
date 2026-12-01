@@ -57,7 +57,7 @@ const NAME: Record<PlayerSide, string> = { light: 'Light', dark: 'Dark' };
             color: #cfd3e6;
             padding: 6px 10px 7px;
             border-radius: 8px;
-            background: rgba(7, 8, 16, 0.72);
+            background: var(--hud-quiet, rgba(7, 8, 16, 0.72));
             box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent), 0 6px 18px rgba(0, 0, 0, 0.35);
             white-space: nowrap;
             text-align: right;

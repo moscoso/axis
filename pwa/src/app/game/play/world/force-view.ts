@@ -20,6 +20,7 @@ import { buildHelix, Helix, HelixSize, helixStep, lastStep } from './force-helix
 import { FORCE_EASINGS, FORCE_GEOMETRY_KEYS, forceTuning, ForceTuning } from './force-tuning';
 import { FORCE_X } from './layout';
 import { glowTexture } from './textures';
+import { worldTheme } from './theme';
 import { Animator, ease } from './tween';
 import { rectLoop, ribbonGeometry, ribbonMaterial, RibbonUniforms } from './territory-outline';
 
@@ -275,7 +276,7 @@ export class ForceView {
         this.helix = helix;
         this.core = null;
         this.built.add(helix.group);
-        const outline = new THREE.Mesh(ribbonGeometry([rectLoop(cx, 0, helix.halfWidth, helix.end + 0.55)], { inset: -0.04, radius: 0.3, halfWidth: 0.06, y: 0.07 }), this.dropMat);
+        const outline = new THREE.Mesh(ribbonGeometry([rectLoop(cx, 0, helix.halfWidth, helix.end + 0.55)], { inset: -0.04, radius: 0.3, halfWidth: 0.06, y: 0.07 + this.plinth }), this.dropMat);
         outline.renderOrder = 6;
         outline.visible = false;
         this.dropOutline = outline;
@@ -286,7 +287,7 @@ export class ForceView {
             const z = helix.end + 0.3 - this.broken[side] * spacing;
             this.emblemGoal[side] = side === 'light' ? z : -z;
             const at = this.emblems[side].group.position;
-            at.set(cx, 0.24, this.gliding ? at.z : this.emblemGoal[side]);
+            at.set(cx, 0.24 + this.plinth, this.gliding ? at.z : this.emblemGoal[side]);
         }
         // A soft glow pad under every step's number (lit from 0 to the marble), drawn beneath the number so it never crosses it.
         const count = this.target * 2 + 1;
@@ -315,9 +316,14 @@ export class ForceView {
     }
 
     /** The helix's size and shape as tuned, with the steps broken off each end. */
+    /** How high the theme raises the helix on its plinth. */
+    private get plinth(): number {
+        return worldTheme().table.plinth ?? 0;
+    }
+
     private helixSize(): HelixSize {
         const t = this.tuning;
-        return { cx: FORCE_X, half: this.half, target: this.target, width: t.helixWidth, rise: t.stairRise, lightColor: t.lightColor, darkColor: t.darkColor, broken: { ...this.broken } };
+        return { cx: FORCE_X, half: this.half, target: this.target, width: t.helixWidth, rise: t.stairRise, lightColor: t.lightColor, darkColor: t.darkColor, broken: { ...this.broken }, plinth: this.plinth };
     }
 
     /** Where the marble's centre rests at `z`: on the helix's step there, or over the channel. */

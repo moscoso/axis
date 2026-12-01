@@ -191,11 +191,11 @@ export class OrbitalRings {
     readonly base = { value: 0.7 };
     private readonly rings: Ring[];
 
-    constructor(ctx: EnvContext, options: RingOptions[], centre: THREE.Vector2) {
+    constructor(ctx: EnvContext, options: RingOptions[], centre: THREE.Vector2, metal: THREE.ColorRepresentation = '#1d1d24') {
         // Satin-brushed: dull enough that the key light never glints hard enough to bloom.
         const satin = ctx.track(brushedTexture(ctx.field, 256, [0.5, 0.72]));
         const body = ctx.track(
-            new THREE.MeshStandardMaterial({ color: '#1d1d24', metalness: 0.8, roughness: 1, roughnessMap: satin, envMapIntensity: 1 })
+            new THREE.MeshStandardMaterial({ color: metal, metalness: 0.8, roughness: 1, roughnessMap: satin, envMapIntensity: 1 })
         );
         const gold = ctx.track(
             new THREE.MeshStandardMaterial({

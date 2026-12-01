@@ -35,6 +35,34 @@ played on an artifact of a lost civilization.
 Avoid generic cyberpunk, heavy neon outlines, flat untextured surfaces and
 visual noise.
 
+## A second theme: Sanctum
+
+A brighter look to set beside Celestial, from a second concept,
+[images/axis-3d-sanctum.webp](./images/axis-3d-sanctum.webp): a celestial
+temple above the clouds. The same composition, at daybreak instead of in the
+void. Its HUD shows older rules (gems, supply, Attack, Warp): take the look,
+not the content.
+
+Take from it:
+
+- **Light:** high-key and cool, a blue-white sky light with a warm gold key;
+  pale haze instead of a black void.
+- **Materials:** white marble with soft blue-grey veins, polished (not
+  brushed) gold trim, ivory and gold dice.
+- **Board:** the squares as lit glass, saturated, with crisp bright rims, set
+  in a deep navy well so they still read against the bright marble.
+- **Force track:** a raised marble plinth with gold edges; the helix stands
+  on it.
+- **Setting:** a sea of clouds below the platform, ruined colonnades and
+  arches, banners with gold stars, a distant mountain sending up a pillar of
+  light, stone arcs across a starry sky.
+- **Interface:** navy glass panels with fine gold borders, a classical serif
+  wordmark.
+
+The board must still win: brightness goes to the squares, the pieces and the
+Force; the marble and the setting stay calm and slightly hazed. Check every
+step at phone size.
+
 ## Environment
 
 A celestial megastructure suspended in a cosmic void, replacing the hex

@@ -11,6 +11,29 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Sanctum, a new look
+
+- **A third theme, Sanctum** (the top bar's theme button cycles Celestial,
+  Sanctum and Abyss; `?theme=sanctum` opens it): a temple above the clouds,
+  from a second concept (`docs/images/axis-3d-sanctum.webp`). Polished white
+  marble baked in code (soft clouding, ragged blue-grey veins, a lacquer
+  that catches the sky) with bright gold trim, under a cool sky light and a
+  warm sun; pale cloud below and a blue sky in place of the void. The board
+  sits in a deep navy well so its squares still lead, and they glow brighter
+  here. The Force's helix stands on a raised marble plinth with a gold foot,
+  its steps in navy lacquer so their numbers read. Two gold rings are inlaid
+  in the floor round the board, the dice tray is navy with a gold compass,
+  and the HUD is navy glass with gold hairlines and a serif wordmark.
+- **Sharper and more solid in every theme:** the scene is multisampled again
+  (rendering it off screen for the bloom had lost the antialiasing), and
+  shadows have soft edges (three.js dropped the soft shadow type the world
+  asked for). Sanctum adds ambient occlusion at desktop quality (contact
+  shadows under dice and pieces; glows, clouds and rays are left out of it)
+  and a navy vignette.
+- A theme can now set its tone mapping, a reflected sky (polished stone and
+  gold reflect it instead of a neutral studio), bloom threshold, ambient
+  occlusion, vignette, the environment's palette and the helix's plinth.
+
 ### The Force track breaks
 
 - **The board shows the broken step.** When an Atom Nuke breaks a step, the

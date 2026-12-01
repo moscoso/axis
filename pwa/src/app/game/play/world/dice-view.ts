@@ -7,6 +7,7 @@ import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geom
 import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
 import { Animator, ease } from './tween';
+import { stoneMaterial } from './board-kit';
 import { worldTheme } from './theme';
 
 /**
@@ -433,7 +434,11 @@ export class DiceView {
     private relaid = false;
 
     // Furniture materials live as long as the view; geometry is rebuilt per layout.
-    private readonly obsidian = new THREE.MeshPhysicalMaterial({ color: worldTheme().dice.base, metalness: 0.15, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.18 });
+    // The tray's and racks' stone: the table's marble in the Sanctum (a copy, as this view disposes its own), else glossy dark stone.
+    private readonly obsidian: THREE.MeshPhysicalMaterial =
+        worldTheme().table.surface === 'marble'
+            ? (stoneMaterial().clone() as THREE.MeshPhysicalMaterial)
+            : new THREE.MeshPhysicalMaterial({ color: worldTheme().dice.base, metalness: 0.15, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.18 });
     private readonly gunmetal = new THREE.MeshStandardMaterial({ color: worldTheme().dice.walls, metalness: 1, roughness: 0.3 });
     private readonly brass = new THREE.MeshStandardMaterial({ color: worldTheme().dice.fittings, metalness: 1, roughness: 0.3 });
     private readonly trayInlay = new THREE.MeshStandardMaterial({ color: worldTheme().dice.inlay, metalness: 1, roughness: 0.3, emissive: '#ffae4d', emissiveIntensity: 0 });
@@ -588,7 +593,7 @@ export class DiceView {
         const outerW = halfX * 2 + wall * 2;
         const outerD = halfZ * 2 + wall * 2;
         add(this.furniture, new THREE.Mesh(beveledSlab(outerW + 0.06, outerD + 0.06, TRAY_FLOOR, { radius: 0.16, bevel: 0.015 }), [this.obsidian, this.obsidian]), center.x, 0, center.z, 'receive');
-        const maps = trayFloorMaps(halfX / halfZ);
+        const maps = trayFloorMaps(halfX / halfZ, { floor: worldTheme().dice.floor, lines: worldTheme().dice.lines });
         const floorMaterial = new THREE.MeshStandardMaterial({
             map: maps.map,
             normalMap: maps.normalMap,

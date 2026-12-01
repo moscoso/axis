@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { SkyRoom } from './sky-room';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -48,6 +51,57 @@ function matchProgress(state: Axis.State): number {
 }
 
 /** Render settings per quality level; the world steps down a level after sustained slow frames. */
+/**
+ * GTAO that leaves out what has no solid surface: sprites, points, lines and
+ * anything transparent or not writing depth (glows, clouds, rays, the sky).
+ */
+class SolidAOPass extends GTAOPass {
+    private readonly hidden: THREE.Object3D[] = [];
+
+    _overrideVisibility(): void {
+        this.scene.traverse(o => {
+            if (!o.visible) return;
+            const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+            const soft = (x: THREE.Material) => x.transparent || !x.depthWrite;
+            const skip = (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (m !== undefined && (Array.isArray(m) ? m.some(soft) : soft(m)));
+            if (!skip) return;
+            o.visible = false;
+            this.hidden.push(o);
+        });
+    }
+
+    _restoreVisibility(): void {
+        for (const o of this.hidden) o.visible = true;
+        this.hidden.length = 0;
+    }
+}
+
+/** Darkens the screen's edges toward a color (in linear light, before tone mapping), most at the corners. */
+function vignettePass(strength: number, color: string): ShaderPass {
+    return new ShaderPass({
+        uniforms: { tDiffuse: { value: null }, uStrength: { value: strength }, uColor: { value: new THREE.Color(color) } },
+        vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform sampler2D tDiffuse;
+            uniform float uStrength;
+            uniform vec3 uColor;
+            varying vec2 vUv;
+            void main() {
+                vec4 c = texture2D(tDiffuse, vUv);
+                vec2 d = (vUv - 0.5) * vec2(1.25, 1.0);
+                float v = smoothstep(0.32, 0.82, length(d)) * uStrength;
+                c.rgb = mix(c.rgb, c.rgb * uColor * 2.2, v);
+                gl_FragColor = c;
+            }
+        `,
+    });
+}
+
+const TONE_MAPPING = { aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping } as const;
+
 const QUALITY = [
     { dpr: 1.25, pixels: 2.0e6 }, // 0: no bloom
     { dpr: 1, pixels: 1.5e6 }, // 1: bloom (phones start here)
@@ -100,7 +154,7 @@ export class GameWorld {
     /** Chip textures by mark, or by mark and words (a Nuke's "☢ +4"). */
     private readonly markerTextures = new Map<string, THREE.Texture>();
     /** Everything around the play area, in the theme the world is built in. */
-    private readonly environment: WorldEnvironment = worldTheme().id === 'abyss' ? new AbyssEnvironment() : new CelestialEnvironment();
+    private readonly environment: WorldEnvironment = worldTheme().id === 'abyss' ? new AbyssEnvironment() : new CelestialEnvironment(worldTheme().environment);
 
     private layout: Layout = computeLayout(16 / 9);
     private shown: Axis.State | null = null;
@@ -177,11 +231,12 @@ export class GameWorld {
     ) {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         const theme = worldTheme();
+        this.renderer.toneMapping = TONE_MAPPING[theme.renderer.toneMapping ?? 'aces'];
         this.renderer.toneMappingExposure = theme.renderer.exposure;
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        // PCF, its kernel widened by the key light's shadow radius for soft edges (three dropped PCFSoft).
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         const mobile = Math.min(window.innerWidth, window.innerHeight) < 600;
         this.quality = mobile ? 1 : 2;
 
@@ -189,7 +244,10 @@ export class GameWorld {
         this.scene.fog = this.environment.fog;
         this.environment.setQuality(this.quality);
         const pmrem = new THREE.PMREMGenerator(this.renderer);
-        this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        // What metal and polished stone reflect: the theme's sky, or a neutral studio.
+        const room = theme.renderer.sky ? new SkyRoom(theme.renderer.sky, new THREE.Vector3(-5, 12, 7)) : new RoomEnvironment();
+        this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+        if (room instanceof SkyRoom) room.release();
         this.scene.environmentIntensity = theme.renderer.envIntensity;
         this.atoms.setEnvironment(this.scene.environment);
         this.ghostAtoms.setEnvironment(this.scene.environment);
@@ -210,6 +268,7 @@ export class GameWorld {
         Object.assign(this.key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 2, far: 30 });
         this.key.shadow.bias = -0.0004;
         this.key.shadow.normalBias = 0.02;
+        this.key.shadow.radius = 2.5;
         this.scene.add(this.key, this.key.target);
         const rim = new THREE.DirectionalLight(lights.rim, lights.rimIntensity);
         rim.position.set(6, 6, -10);
@@ -267,11 +326,25 @@ export class GameWorld {
         this.composer?.dispose();
         this.composer = null;
         if (this.quality <= 0) return;
-        const composer = new EffectComposer(this.renderer);
+        // Rendered off screen for the bloom, the scene would lose the canvas's antialiasing: multisample the composer's target.
+        const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+        const target = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: this.quality >= 2 ? 4 : 2 });
+        const composer = new EffectComposer(this.renderer, target);
         composer.addPass(new RenderPass(this.scene, this.camera));
+        // Ambient occlusion (desktop quality): contact shadows where pieces, dice and the board meet what they stand on.
+        const ao = worldTheme().renderer.ao ?? 0;
+        if (ao > 0 && this.quality >= 2) {
+            const pass = new SolidAOPass(this.scene, this.camera, 512, 512);
+            pass.updateGtaoMaterial({ radius: 0.2, distanceExponent: 1.6, thickness: 0.8, scale: 1, samples: 12 });
+            pass.updatePdMaterial({ lumaPhi: 10, depthPhi: 4, normalPhi: 4, radius: 3, rings: 2, samples: 12 });
+            pass.blendIntensity = ao;
+            composer.addPass(pass);
+        }
         const [strength, radius, threshold] = worldTheme().renderer.bloom;
         const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), strength, radius, threshold);
         composer.addPass(bloom);
+        const vignette = worldTheme().renderer.vignette ?? 0;
+        if (vignette > 0) composer.addPass(vignettePass(vignette, worldTheme().renderer.vignetteColor ?? '#000000'));
         composer.addPass(new OutputPass());
         this.composer = composer;
     }
@@ -550,7 +623,7 @@ export class GameWorld {
             this.slowWindows = 0;
             this.quality--;
             this.environment.setQuality(this.quality);
-            if (this.quality === 0) this.setupComposer();
+            this.setupComposer();
             this.resize();
         }
     }

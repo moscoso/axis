@@ -13,7 +13,8 @@
 
 .brand { display: flex; align-items: center; gap: 14px; }
 .mark {
-    font: 800 1.6rem/1 var(--font-display);
+    // A theme can set its own wordmark face (the Sanctum's is a classical serif).
+    font: 700 1.6rem/1 var(--font-wordmark, var(--font-display));
     letter-spacing: 0.32em;
     margin-right: -0.32em;
     background: linear-gradient(180deg, var(--hud-logo-a) 10%, var(--hud-logo-b) 55%, var(--hud-logo-c));

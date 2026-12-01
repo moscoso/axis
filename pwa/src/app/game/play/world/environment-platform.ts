@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bevelSlab, flatBand, loftPrism, offsetPoly, Poly, scalePoly } from './environment-geometry';
 import { brushedTexture, stoneTextures } from './environment-noise';
+import { marbleMaps } from './board-textures';
 import { EnvContext } from './environment-shared';
 
 export interface PlatformOptions {
@@ -14,6 +15,8 @@ export interface PlatformOptions {
     /** Tints the stone (multiplies its texture). */
     stone: THREE.ColorRepresentation;
     gold: THREE.ColorRepresentation;
+    /** Polished white marble on top (the Sanctum) instead of dark flagstones, with gold rings inlaid around the board. */
+    marble?: boolean;
 }
 
 export const PLATFORM_DEFAULTS: PlatformOptions = {
@@ -43,6 +46,95 @@ export function outlineBounds(outline: [number, number][]): [number, number, num
     return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
 }
 
+/** Dark flagstones on top, dressed blocks on the walls (Celestial). */
+function flagstoneSurfaces(ctx: EnvContext, o: PlatformOptions, lite: boolean): { stoneTop: THREE.Material; stoneSide: THREE.Material } {
+    const tile = o.flagstone * 2;
+    const topTex = stoneTextures(ctx.field, {
+        size: lite ? 256 : 512,
+        stones: 2,
+        base: [20, 21, 27],
+        rough: [0.3, 0.8],
+        mottle: 0.9,
+        seamDepth: 0.38,
+        bond: true,
+        seed: 11,
+    });
+    // Walls: dressed blocks with vertical joints.
+    const sideTex = stoneTextures(ctx.field, {
+        size: lite ? 128 : 256,
+        stones: 2,
+        base: [21, 22, 29],
+        rough: [0.5, 0.9],
+        mottle: 1,
+        seamDepth: 0.45,
+        bond: false,
+        courses: false,
+        seed: 12,
+    });
+    for (const t of [topTex.albedo, topTex.packed]) {
+        t.repeat.set(1 / tile, 1 / tile);
+        // Centre a seam under the board.
+        t.offset.set(0.5, 0.5);
+        ctx.track(t);
+    }
+    for (const t of [sideTex.albedo, sideTex.packed]) {
+        t.repeat.set(1 / 3.2, 1 / 3.2);
+        ctx.track(t);
+    }
+    const stoneTop = ctx.track(
+        new THREE.MeshStandardMaterial({
+            color: o.stone,
+            map: topTex.albedo,
+            roughnessMap: topTex.packed,
+            metalnessMap: topTex.packed,
+            bumpMap: topTex.packed,
+            bumpScale: 1.4,
+            roughness: 1,
+            metalness: 1,
+        })
+    );
+    const stoneSide = ctx.track(
+        new THREE.MeshStandardMaterial({
+            color: o.stone,
+            map: sideTex.albedo,
+            roughnessMap: sideTex.packed,
+            metalnessMap: sideTex.packed,
+            bumpMap: sideTex.packed,
+            bumpScale: 1.2,
+            roughness: 1,
+            metalness: 1,
+        })
+    );
+    return { stoneTop, stoneSide };
+}
+
+/** Polished white marble, top and walls (the Sanctum): a clear lacquer over it catches the sky. */
+function marbleSurfaces(ctx: EnvContext, o: PlatformOptions): { stoneTop: THREE.Material; stoneSide: THREE.Material } {
+    const maps = marbleMaps();
+    const make = (span: number, normal: number) => {
+        const repeat = (t: THREE.Texture) => {
+            const c = ctx.track(t.clone());
+            c.repeat.set(1 / span, 1 / span);
+            c.needsUpdate = true;
+            return c;
+        };
+        return ctx.track(
+            new THREE.MeshPhysicalMaterial({
+                color: o.stone,
+                map: repeat(maps.albedo),
+                roughnessMap: repeat(maps.data),
+                metalnessMap: repeat(maps.data),
+                normalMap: repeat(maps.normal),
+                normalScale: new THREE.Vector2(normal, normal),
+                roughness: 1,
+                metalness: 1,
+                clearcoat: 0.4,
+                clearcoatRoughness: 0.14,
+            })
+        );
+    };
+    return { stoneTop: make(6.5, 0.4), stoneSide: make(4, 0.6) };
+}
 /**
  * Layer 5's footing: the thick, beveled dark-stone dais everything stands on,
  * stepped down in tiers with one restrained band of brushed gold, tapering to
@@ -58,63 +150,7 @@ export class Platform {
     constructor(ctx: EnvContext, o: PlatformOptions, lite = false) {
         const top: Poly = o.outline.map(([x, z]) => new THREE.Vector2(x, z));
 
-        const tile = o.flagstone * 2;
-        const topTex = stoneTextures(ctx.field, {
-            size: lite ? 256 : 512,
-            stones: 2,
-            base: [20, 21, 27],
-            rough: [0.3, 0.8],
-            mottle: 0.9,
-            seamDepth: 0.38,
-            bond: true,
-            seed: 11,
-        });
-        // Walls: dressed blocks with vertical joints.
-        const sideTex = stoneTextures(ctx.field, {
-            size: lite ? 128 : 256,
-            stones: 2,
-            base: [21, 22, 29],
-            rough: [0.5, 0.9],
-            mottle: 1,
-            seamDepth: 0.45,
-            bond: false,
-            courses: false,
-            seed: 12,
-        });
-        for (const t of [topTex.albedo, topTex.packed]) {
-            t.repeat.set(1 / tile, 1 / tile);
-            // Centre a seam under the board.
-            t.offset.set(0.5, 0.5);
-            ctx.track(t);
-        }
-        for (const t of [sideTex.albedo, sideTex.packed]) {
-            t.repeat.set(1 / 3.2, 1 / 3.2);
-            ctx.track(t);
-        }
-        const stoneTop = ctx.track(
-            new THREE.MeshStandardMaterial({
-                color: o.stone,
-                map: topTex.albedo,
-                roughnessMap: topTex.packed,
-                metalnessMap: topTex.packed,
-                bumpMap: topTex.packed,
-                bumpScale: 1.4,
-                roughness: 1,
-                metalness: 1,
-            })
-        );
-        const stoneSide = ctx.track(
-            new THREE.MeshStandardMaterial({
-                color: o.stone,
-                map: sideTex.albedo,
-                roughnessMap: sideTex.packed,
-                metalnessMap: sideTex.packed,
-                bumpMap: sideTex.packed,
-                bumpScale: 1.2,
-                roughness: 1,
-                metalness: 1,
-            })
-        );
+        const { stoneTop, stoneSide } = o.marble ? marbleSurfaces(ctx, o) : flagstoneSurfaces(ctx, o, lite);
         const brushed = ctx.track(brushedTexture(ctx.field, 256, [0.25, 0.48]));
         brushed.repeat.set(1 / 6, 1 / 0.4);
         this.trim = ctx.track(
@@ -171,6 +207,12 @@ export class Platform {
             const x1 = px + side * 1.7;
             const rule = [new THREE.Vector2(Math.min(x0, x1), pz - 0.012), new THREE.Vector2(Math.max(x0, x1), pz - 0.012), new THREE.Vector2(Math.max(x0, x1), pz + 0.012), new THREE.Vector2(Math.min(x0, x1), pz + 0.012)];
             add(flatBand(rule, scalePoly(rule, 1, 0.01), 0.004), this.trim);
+        }
+
+        // The temple's floor: two gold rings inlaid round the board, between the Force track and the tray.
+        if (o.marble) {
+            const circle = (r: number): Poly => Array.from({ length: 160 }, (_, i) => new THREE.Vector2(Math.cos((i / 160) * Math.PI * 2) * r, Math.sin((i / 160) * Math.PI * 2) * r));
+            for (const [r, w] of [[4.62, 0.035], [4.76, 0.014]] as const) add(flatBand(circle(r + w), circle(r - w), 0.004), this.trim);
         }
 
         for (const [mat, geos] of batches) {

@@ -547,15 +547,15 @@ function hexA(color: string, alpha: number): string {
  * The tray floor, `aspect` wide per unit of depth: dark stone with a faint
  * engraved compass of fine lines whose gold catches light while dice are in play.
  */
-export function trayFloorMaps(aspect: number): SurfaceMaps {
+export function trayFloorMaps(aspect: number, colors: { floor?: string; lines?: string } = {}): SurfaceMaps {
     const long = 1024;
     const w = aspect >= 1 ? long : Math.round(long * aspect);
     const h = aspect >= 1 ? Math.round(long / aspect) : long;
-    const sheet = new Sheet(w, h, { albedo: '#0b0c14', orm: [0, 0.82, 0] });
+    const sheet = new Sheet(w, h, { albedo: colors.floor ?? '#0b0c14', orm: [0, 0.82, 0] });
     sheet.mottle(41, 60, 'rgba(90,100,150,0.05)', 0.35);
     const ax = w / Math.min(w, h);
     const ay = h / Math.min(w, h);
-    const line: Layers = { albedo: '#6a5530', height: 0.3, orm: [0, 0.4, 1], emissive: 'rgba(255,255,255,0.55)' };
+    const line: Layers = { albedo: colors.lines ?? '#6a5530', height: 0.3, orm: [0, 0.4, 1], emissive: 'rgba(255,255,255,0.55)' };
     // An inset border and corner ticks.
     sheet.paint(ctx => roundedRect(ctx, -ax + 0.1, -ay + 0.1, 2 * ax - 0.2, 2 * ay - 0.2, 0.08), line, { stroke: 0.012 });
     sheet.paint(ctx => roundedRect(ctx, -ax + 0.16, -ay + 0.16, 2 * ax - 0.32, 2 * ay - 0.32, 0.05), { ...line, emissive: 'rgba(255,255,255,0.25)' }, { stroke: 0.006 });
