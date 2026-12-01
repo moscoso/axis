@@ -470,7 +470,8 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'drift',
 		topic: 'pull',
-		rule: "At each cycle's end the board draws the Force 1 toward the side with more Atoms: no one's move, nothing to spend.",
+		rule: "With the drift (v3.16, and variant I), at each cycle's end the board draws the Force 1 toward the side with more Atoms: no one's move, nothing to spend.",
+		options: { drift: 'atom-lead', orbit: false },
 		pieces: [
 			['C3', 'light', 'atom'],
 			['C2', 'dark', 'rune'],
@@ -548,8 +549,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'orbit',
 		topic: 'cycle',
-		rule: "With Orbit (an option), at each cycle's end the outer ring turns one square clockwise: every piece on the twelve edge squares moves to the next, onto its element. The squares stay, and so do the four in the centre.",
-		options: { orbit: true },
+		rule: "At each cycle's end the outer ring turns one square clockwise (Orbit): every piece on the twelve edge squares moves to the next, onto its element. The squares stay, and so do the four in the centre.",
 		pieces: [
 			['A1', 'light', 'rune'],
 			['B1', 'dark', 'core'],

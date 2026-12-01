@@ -25,11 +25,18 @@ export function chooseSearchAction(state: State, depth: number, random: () => nu
 	const cycle = state.cycle;
 	const cost = (s: State): number => (s.phase === 'act' ? 1 : 0);
 
+	/**
+	 * A position's score. Past the cycle's end it is read as a pick, blind to
+	 * the new dice: when the roll is all alike its picks are handed out at
+	 * once and the state is already acting, holding dice nobody has seen.
+	 */
+	const leaf = (s: State): number => evaluate(s.cycle !== cycle && s.phase === 'act' ? { ...s, phase: 'pick' } : s, me);
+
 	/** The value of `s` for `me`, `left` moves with dice still to look at. */
 	const search = (s: State, left: number, alpha: number, beta: number): number => {
-		if (s.phase === 'game-over' || s.cycle !== cycle || (s.phase === 'act' && left === 0)) return evaluate(s, me);
+		if (s.phase === 'game-over' || s.cycle !== cycle || (s.phase === 'act' && left === 0)) return leaf(s);
 		const moves = legalActions(s);
-		if (moves.length === 0) return evaluate(s, me);
+		if (moves.length === 0) return leaf(s);
 		const mine = s.turn === me;
 		const next = left - cost(s);
 		let children = moves.map(a => applyAction(s, a));
@@ -37,14 +44,14 @@ export function chooseSearchAction(state: State, depth: number, random: () => nu
 		if (s.phase === 'act' && next === 0) {
 			let best = mine ? -Infinity : Infinity;
 			for (const c of children) {
-				const v = evaluate(c, me);
+				const v = leaf(c);
 				best = mine ? Math.max(best, v) : Math.min(best, v);
 			}
 			return best;
 		}
 		// The likeliest best first, so the rest are cut off sooner.
 		if (children.length > 2) {
-			const scored = children.map(c => ({ c, v: evaluate(c, me) }));
+			const scored = children.map(c => ({ c, v: leaf(c) }));
 			scored.sort((x, y) => (mine ? y.v - x.v : x.v - y.v));
 			children = scored.map(x => x.c);
 		}

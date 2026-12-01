@@ -64,8 +64,8 @@ const names = (list: Position[]) => list.map(p => 'ABCD'[p.col] + (p.row + 1)).s
 
 describe('AXIS v3.14', () => {
 	describe('setup', () => {
-		it('stays beside v3.15 and v3.16 for comparison: four tiers, no chips, an Atom and a Rune each to start', () => {
-			expect(Object.keys(PRESETS)).to.have.members(['v3.14', 'v3.15', 'v3.16']);
+		it('stays beside v3.15, v3.16 and v3.17 for comparison: four tiers, no chips, an Atom and a Rune each to start', () => {
+			expect(Object.keys(PRESETS)).to.have.members(['v3.14', 'v3.15', 'v3.16', 'v3.17']);
 			const s = createGame(1, PRESETS['v3.14']);
 			expect(s.options).to.deep.equal(PRESETS['v3.14']);
 			expect(s.options).to.include({ tiers: 4, chips: false, waveReach: 'equal', plusReach: 'any', forceTarget: 9, cycleCap: 16 });
@@ -530,9 +530,10 @@ describe('AXIS v3.16', () => {
 	const AROUND_B2 = ['A1', 'B1', 'C1', 'A2', 'C2', 'A3', 'B3', 'C3'];
 	const seedB2 = (n: number) => piece(applyAction(lightWith16('fire', AROUND_B2.slice(0, n).map((name): Piece => [name, 'light', 'rune'])), on('seed', 'B2')), 'B2')?.tier;
 
-	it('is the default for every new game: v3.15 with Seed, counting your pieces around it, on a random board', () => {
-		expect(createGame(1).options).to.deep.equal(V16);
+	it('is v3.15 with Seed, counting your pieces around it, on a random board; v3.17, the default, adds Orbit, drops the drift and ends at 24 cycles', () => {
 		expect(V16).to.deep.equal({ ...PRESETS['v3.15'], seed: true, seedCount: 'allies', layout: 'random' });
+		expect(createGame(1).options).to.deep.equal(PRESETS['v3.17']);
+		expect(PRESETS['v3.17']).to.deep.equal({ ...V16, orbit: true, drift: 'none', cycleCap: 24 });
 		expect(Object.keys(VARIANTS)).to.include('F · Contested');
 	});
 

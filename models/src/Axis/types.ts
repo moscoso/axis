@@ -267,7 +267,12 @@ export interface Options {
 export const CYCLE_CAP = { min: 12, max: 256 } as const;
 
 /**
- * The rules. `v3.16` is the current draft: Seed receives, Grow radiates.
+ * The rules. `v3.17` is the current draft, the ring turns: v3.16 with Orbit
+ * (at each cycle's end the outer ring turns one square clockwise, carrying
+ * its pieces), no drift (the Force moves only by Pulls and Nukes) and 24
+ * cycles at most.
+ *
+ * `v3.16`, the draft before, stays for comparison: Seed receives, Grow radiates.
  * Seed (a die on an empty square of its element: a new piece, its tier by
  * your pieces on the eight squares around it, 0–1 a Rune, 2 a Spar, 3 a
  * Core, 4+ an Atom; no rays, no Force), Grow (a die on your piece: a tier up, then + rays), Hack (a die
@@ -289,7 +294,55 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
  * (v3.10 to v3.13) are in git history, tag `axis-presets-v3.10-v3.13`, and
  * their rulebooks in docs/.
  */
-export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
+export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
+	'v3.17': {
+		forceTarget: 8,
+		layout: 'random',
+		pickOrder: 'snake',
+		hackForce: 0,
+		knockForce: 'all',
+		atommate: true,
+		atommateHealthy: false,
+		seedOnElement: true,
+		sparSeed: false,
+		pull: 'population',
+		pullForce: 1,
+		pullCap: 4,
+		pullTiers: false,
+		drift: 'none',
+		pullHealthyOnly: false,
+		pullDice: 'any',
+		wildPull: 'one',
+		pullLimit: 'die',
+		pullBoth: false,
+		moveLimit: 'none',
+		waves: 'whole',
+		energy: true,
+		seed: true,
+		seedCount: 'allies',
+		warpSquares: 'off',
+		swap: 'off',
+		orbit: true,
+		fusion: false,
+		storms: false,
+		rayReach: 'beside',
+		tiers: 4,
+		chips: false,
+		waveReach: 'any',
+		plusReach: 'any',
+		dieHack: 'hack',
+		chipsPersist: true,
+		healFirst: true,
+		chippedConduct: false,
+		startAtoms: 'mirrored',
+		startRune: true,
+		conduction: true,
+		wrapWaves: true,
+		cycleCap: 24,
+		earlyEndings: false,
+		leadRule: 'alternate',
+		firstLead: 'light',
+	},
 	'v3.16': {
 		forceTarget: 8,
 		layout: 'random',
@@ -437,7 +490,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 };
 
 /** The current rules draft: the default for new games, and what the variants change. */
-export const CURRENT_DRAFT = 'v3.16' as const;
+export const CURRENT_DRAFT = 'v3.17' as const;
 
 export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
@@ -448,7 +501,8 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * cycle each; D Pulls less theirs (advantage); E wins by Forcebreak at 9;
  * F counts theirs around a Seed against yours (contested); G adds Warp (a
  * die turns a square of another element to its own), and H the same, never
- * on a square their piece stands on.
+ * on a square their piece stands on; I brings back v3.16's drift, and J
+ * keeps the ring still (no Orbit).
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -459,6 +513,8 @@ export const VARIANTS = {
 	'F · Contested': { seedCount: 'difference' },
 	'G · Warp': { warpSquares: 'any' },
 	'H · Warp, not theirs': { warpSquares: 'not-theirs' },
+	'I · Drift': { drift: 'atom-lead' },
+	'J · Still': { orbit: false },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;

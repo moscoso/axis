@@ -11,6 +11,21 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### v3.17: The ring turns
+
+- **Orbit** is the rule: at the end of every cycle the outer ring of twelve
+  squares turns one square clockwise, carrying its pieces onto the next
+  square's element. The squares and the centre four stay. The turn can
+  complete a line of four Atoms (Atommate), for one side or, rarely, both
+  (a draw). On the board the ring visibly turns.
+- **No drift:** the Force moves only by Pulls and Nukes.
+- **24 cycles** at most, then the most Atoms (16 before).
+- New variants: **I · Drift** (v3.16's drift back) and **J · Still** (the
+  ring doesn't turn). The [v3.17 rulebook](./docs/AXIS_Rulebook_v3.17.md) is
+  the new source; v3.16 stays as a rule set to compare.
+- The search bot never reads the next cycle's dice at the cycle's end, even
+  when that roll comes up all alike and its picks are handed out at once.
+
 ### A random board by default
 
 - **v3.16's default board is random:** each element's four squares are
