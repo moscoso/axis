@@ -60,9 +60,14 @@ export function applyEvent(s: State, e: GameEvent): void {
 			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, use: 'storm' });
 			return;
 		case 'Ring Orbited': {
-			// Every piece on the ring moves one square on, clockwise.
-			const before = RING.map(p => s.board[p.row][p.col].piece);
-			RING.forEach((p, i) => (s.board[p.row][p.col].piece = before[(i + RING.length - 1) % RING.length]));
+			// Every piece on the ring moves one square on, clockwise; with `squares`, the squares' elements turn with them.
+			const pieces = RING.map(p => s.board[p.row][p.col].piece);
+			const elements = RING.map(p => s.board[p.row][p.col].element);
+			RING.forEach((p, i) => {
+				const from = (i + RING.length - 1) % RING.length;
+				s.board[p.row][p.col].piece = pieces[from];
+				if (e.payload.squares) s.board[p.row][p.col].element = elements[from];
+			});
 			return;
 		}
 		case 'Pieces Swapped': {

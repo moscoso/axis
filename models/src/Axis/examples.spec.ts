@@ -60,7 +60,9 @@ describe('AXIS rule examples', () => {
 		expect(under('pull', { pullTiers: true }).holds).to.equal(false);
 		expect(under('atommate', { atommate: false }).holds).to.equal(false);
 		// The ring turns in the standard rules; a still board leaves its pieces where they were.
-		expect(under('orbit', { orbit: false }).holds).to.equal(false);
+		expect(under('orbit', { orbit: 'off' }).holds).to.equal(false);
+		// With only the pieces turning, the squares keep their elements.
+		expect(under('orbit', { orbit: 'pieces' }).holds).to.equal(false);
 		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
 		// A Seed's reach: off the edges (variant B) a corner has three squares around it; contested (variant F) theirs count against; three tiers have no Core.
 		expect(under('seed-edges', { wrapWaves: false }).holds).to.equal(false);

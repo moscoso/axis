@@ -533,7 +533,7 @@ describe('AXIS v3.16', () => {
 	it('is v3.15 with Seed, counting your pieces around it, on a random board; v3.17, the default, adds Orbit, drops the drift and ends at 24 cycles', () => {
 		expect(V16).to.deep.equal({ ...PRESETS['v3.15'], seed: true, seedCount: 'allies', layout: 'random' });
 		expect(createGame(1).options).to.deep.equal(PRESETS['v3.17']);
-		expect(PRESETS['v3.17']).to.deep.equal({ ...V16, orbit: true, drift: 'none', cycleCap: 24 });
+		expect(PRESETS['v3.17']).to.deep.equal({ ...V16, orbit: 'ring', drift: 'none', cycleCap: 24 });
 		expect(Object.keys(VARIANTS)).to.include('F · Contested');
 	});
 
@@ -768,7 +768,9 @@ describe('AXIS v3.16', () => {
 	});
 
 	describe('Orbit (an option)', () => {
-		const ORBIT: Partial<Options> = { orbit: true };
+		const ORBIT: Partial<Options> = { orbit: 'ring' };
+		const PIECES: Partial<Options> = { orbit: 'pieces' };
+		const elementAt = (s: State, p: Position) => s.board[p.row][p.col].element;
 		/** Light's last die of the cycle (a Wild, Pulling 1), so the cycle ends after it. */
 		const endCycle = (pieces: [Position, PlayerSide, Tier][], options: Partial<Options> = {}) => {
 			const s = lightWith16('wild', [], options);
@@ -784,8 +786,14 @@ describe('AXIS v3.16', () => {
 			expect(at2(s, RING[0])).to.deep.equal({ owner: 'light', tier: 'rune' });
 		});
 
-		it("turns the ring one square clockwise at the cycle's end, carrying every piece on it; the centre stays", () => {
+		it("turns the ring one square clockwise at the cycle's end, squares and pieces together; the centre stays", () => {
+			const before = lightWith16('wild', [], ORBIT);
+			const ringElements = RING.map(p => elementAt(before, p));
+			const centreElement = elementAt(before, centre);
 			const s = endCycle([[RING[0], 'light', 'rune'], [RING[11], 'dark', 'core'], [centre, 'light', 'spar']], ORBIT);
+			expect(RING.map(p => elementAt(s, p))).to.deep.equal(RING.map((_, i) => ringElements[(i + 11) % 12]), 'each square moves on with its element');
+			expect(elementAt(s, centre)).to.equal(centreElement);
+			expect(only(s, 'Ring Orbited')[0].squares).to.equal(true);
 			expect(s.cycle).to.equal(2);
 			expect(only(s, 'Ring Orbited')[0].moves).to.have.length(2);
 			expect([at2(s, RING[1]), at2(s, RING[0]), at2(s, RING[11]), at2(s, centre)]).to.deep.equal([
@@ -794,7 +802,15 @@ describe('AXIS v3.16', () => {
 				null,
 				{ owner: 'light', tier: 'spar' },
 			]);
-			expect(logOf(s.lastEvents).map(l => l.text)).to.include('The ring turns: 2 pieces move a square clockwise.');
+			expect(logOf(s.lastEvents).map(l => l.text)).to.include('The ring turns a square clockwise, carrying 2 pieces.');
+		});
+
+		it('with only the pieces turning (variant K), each lands on the next square, whose element stays', () => {
+			const before = lightWith16('wild', [], PIECES);
+			const s = endCycle([[RING[0], 'light', 'rune']], PIECES);
+			expect(RING.map(p => elementAt(s, p))).to.deep.equal(RING.map(p => elementAt(before, p)));
+			expect(at2(s, RING[1])).to.deep.equal({ owner: 'light', tier: 'rune' });
+			expect(logOf(s.lastEvents).map(l => l.text)).to.include('The ring turns: one piece moves a square clockwise.');
 		});
 
 		it('can make a line of four Atoms: Atommate; both sides at once is a draw', () => {
@@ -869,10 +885,11 @@ describe('AXIS v3.16', () => {
 				{ ...V16, seedCount: 'difference' as const },
 				{ ...V16, warpSquares: 'any' as const },
 				{ ...V16, swap: 'any' as const },
-				{ ...V16, orbit: true },
+				{ ...V16, orbit: 'ring' as const },
+				{ ...V16, orbit: 'pieces' as const },
 				{ ...V16, fusion: true },
 				{ ...V16, storms: true },
-				{ ...V16, orbit: true, fusion: true, storms: true },
+				{ ...V16, orbit: 'ring' as const, fusion: true, storms: true },
 			]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);

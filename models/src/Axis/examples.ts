@@ -471,7 +471,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		id: 'drift',
 		topic: 'pull',
 		rule: "With the drift (v3.16, and variant I), at each cycle's end the board draws the Force 1 toward the side with more Atoms: no one's move, nothing to spend.",
-		options: { drift: 'atom-lead', orbit: false },
+		options: { drift: 'atom-lead', orbit: 'off' },
 		pieces: [
 			['C3', 'light', 'atom'],
 			['C2', 'dark', 'rune'],
@@ -549,7 +549,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'orbit',
 		topic: 'cycle',
-		rule: "At each cycle's end the outer ring turns one square clockwise (Orbit): every piece on the twelve edge squares moves to the next, onto its element. The squares stay, and so do the four in the centre.",
+		rule: "At each cycle's end the outer ring turns one square clockwise (Orbit): its twelve squares move on together, each carrying its piece and its element; the four in the centre stay. A piece keeps its element; the board's pattern of elements turns.",
 		pieces: [
 			['A1', 'light', 'rune'],
 			['B1', 'dark', 'core'],
@@ -565,6 +565,13 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['B2', 'light', 'spar'],
 			],
 			force: 1,
+			// Where the turn carries a square across an element's border: A2's Air to A3, B4's Fire to C4, D3's Water to D2, C1's Earth to B1.
+			elements: [
+				['A3', 'air'],
+				['C4', 'fire'],
+				['D2', 'water'],
+				['B1', 'earth'],
+			],
 		},
 	},
 	{

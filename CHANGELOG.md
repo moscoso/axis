@@ -14,10 +14,15 @@ There are no releases yet, so entries are grouped by date. The format follows
 ### v3.17: The ring turns
 
 - **Orbit** is the rule: at the end of every cycle the outer ring of twelve
-  squares turns one square clockwise, carrying its pieces onto the next
-  square's element. The squares and the centre four stay. The turn can
-  complete a line of four Atoms (Atommate), for one side or, rarely, both
-  (a draw). On the board the ring visibly turns.
+  squares turns one square clockwise like an orrery, each square carrying
+  its element and its piece; the centre four stay. A piece keeps its
+  element, and the board's pattern of elements turns. The turn can complete
+  a line of four Atoms (Atommate), for one side or, rarely, both (a draw).
+  On the board the ring's tiles slide round with their pieces.
+- The option `orbit` has three settings: `ring` (v3.17), `pieces` (variant
+  **K · Pieces orbit**: only the pieces move, onto the next squares'
+  elements) and `off`. A setup saved when Orbit was on or off loads as
+  pieces or off.
 - **No drift:** the Force moves only by Pulls and Nukes.
 - **24 cycles** at most, then the most Atoms (16 before).
 - New variants: **I · Drift** (v3.16's drift back) and **J · Still** (the

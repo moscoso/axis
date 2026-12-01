@@ -72,7 +72,8 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			}
 			case 'Ring Orbited': {
 				const n = e.payload.moves.length;
-				line(null, `The ring turns: ${n === 1 ? 'one piece moves' : `${n} pieces move`} a square clockwise.`);
+				const pieces = n === 1 ? 'one piece' : `${n} pieces`;
+				line(null, e.payload.squares ? `The ring turns a square clockwise, carrying ${pieces}.` : `The ring turns: ${pieces} ${n === 1 ? 'moves' : 'move'} a square clockwise.`);
 				break;
 			}
 			case 'Pieces Swapped': {

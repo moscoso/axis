@@ -5,8 +5,8 @@
 > [v3.16, Seed receives, Grow radiates](./AXIS_Rulebook_v3.16.md) with three
 > changes:
 >
-> - **Orbit:** at the end of every cycle the board's outer ring turns one
->   square clockwise, carrying its pieces.
+> - **Orbit:** at the end of every cycle the board's outer ring of squares
+>   turns one square clockwise, carrying its pieces.
 > - **No drift:** the Force moves only by Pulls and Nukes.
 > - **24 cycles** at most (16 before).
 >
@@ -89,18 +89,23 @@ pieces on the diagonals, each a tier down; what they Hack gives no Force.
 ## Orbit
 
 When the cycle's last die is played, the board's **outer ring of twelve
-squares turns one square clockwise** (as either side sees it): every piece
-on the ring moves to the next square of the ring, and stands on that
-square's element from then on. The squares themselves stay where they are,
-and so do the four squares in the centre and their pieces.
+squares turns one square clockwise** (as either side sees it), like an
+orrery: each square moves on to the next place in the ring, carrying its
+element and its piece. The four squares in the centre and their pieces stay
+where they are.
 
-So a piece on the ring changes element each cycle (which dice can reach it,
-and what a Pull counts), and lines move: the turn can complete a line of
-four Atoms, or break one. If it completes a line for one side, that side
-wins by Atommate; for both at once, the game is a draw.
+So a piece keeps its element (the dice that reach it, what it counts for a
+Pull), but where it stands changes, and so does the board's pattern of
+elements round the centre. Lines move: the turn can complete a line of four
+Atoms, or break one. If it completes a line for one side, that side wins by
+Atommate; for both at once, the game is a draw.
 
-On the board the ring visibly turns, its pieces sliding together to their
-new squares.
+On the board the ring visibly turns, its tiles sliding round with their
+pieces on them.
+
+With variant **K · Pieces orbit**, only the pieces move: each steps onto
+the next square of the ring and takes that square's element, and the
+squares stay where they are.
 
 ## The Force
 
@@ -123,7 +128,9 @@ theirs), **E · Long** (Forcebreak at 9), **F · Contested** (a Seed counts
 your pieces around it less theirs), **G · Warp** and **H · Warp, not
 theirs** (a die turns a square of another element to its own), **I ·
 Drift** (v3.16's drift: at each cycle's end the Force moves 1 toward the
-side with more Atoms) and **J · Still** (the ring doesn't turn).
+side with more Atoms), **J · Still** (the ring doesn't turn) and **K ·
+Pieces orbit** (only the ring's pieces move, onto the next squares'
+elements).
 
 Options for bot play only, for now (the board has no way for a person to
 play them yet): **Swap** a piece, **Fusion Seed** and **Storms**.

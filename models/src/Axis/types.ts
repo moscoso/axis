@@ -188,13 +188,15 @@ export interface Options {
 	 */
 	swap: 'off' | 'any' | 'not-theirs';
 	/**
-	 * Orbit (a playtest option): at the end of each cycle the board's outer
-	 * ring turns one step clockwise (as either side sees it): every piece on
-	 * the twelve edge squares moves to the next one, onto that square's
-	 * element. The squares stay, and so do the four in the centre. It can
-	 * make or break a line of four Atoms (both at once is a draw).
+	 * Orbit: at the end of each cycle the board's outer ring turns one square
+	 * clockwise (as either side sees it). `ring`: its twelve squares turn
+	 * with their pieces, each piece riding its own square (and keeping its
+	 * element), so the board's pattern of elements turns round the centre.
+	 * `pieces`: only the pieces move, each onto the next square's element.
+	 * The four centre squares stay either way. A turn can make or break a
+	 * line of four Atoms (both at once is a draw). `off`: no Orbit.
 	 */
-	orbit: boolean;
+	orbit: 'off' | 'ring' | 'pieces';
 	/**
 	 * Fusion Seed (with v3.16's Seed): your pieces around a Seed feed it as
 	 * before, and those on a square of another element than the Seed's pay
@@ -268,9 +270,9 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
 
 /**
  * The rules. `v3.17` is the current draft, the ring turns: v3.16 with Orbit
- * (at each cycle's end the outer ring turns one square clockwise, carrying
- * its pieces), no drift (the Force moves only by Pulls and Nukes) and 24
- * cycles at most.
+ * (at each cycle's end the outer ring of squares turns one square
+ * clockwise, carrying its pieces), no drift (the Force moves only by Pulls
+ * and Nukes) and 24 cycles at most.
  *
  * `v3.16`, the draft before, stays for comparison: Seed receives, Grow radiates.
  * Seed (a die on an empty square of its element: a new piece, its tier by
@@ -322,7 +324,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		seedCount: 'allies',
 		warpSquares: 'off',
 		swap: 'off',
-		orbit: true,
+		orbit: 'ring',
 		fusion: false,
 		storms: false,
 		rayReach: 'beside',
@@ -370,7 +372,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		seedCount: 'allies',
 		warpSquares: 'off',
 		swap: 'off',
-		orbit: false,
+		orbit: 'off',
 		fusion: false,
 		storms: false,
 		rayReach: 'beside',
@@ -418,7 +420,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		seedCount: 'allies',
 		warpSquares: 'off',
 		swap: 'off',
-		orbit: false,
+		orbit: 'off',
 		fusion: false,
 		storms: false,
 		rayReach: 'beside',
@@ -466,7 +468,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		seedCount: 'allies',
 		warpSquares: 'off',
 		swap: 'off',
-		orbit: false,
+		orbit: 'off',
 		fusion: false,
 		storms: false,
 		rayReach: 'line',
@@ -501,8 +503,9 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * cycle each; D Pulls less theirs (advantage); E wins by Forcebreak at 9;
  * F counts theirs around a Seed against yours (contested); G adds Warp (a
  * die turns a square of another element to its own), and H the same, never
- * on a square their piece stands on; I brings back v3.16's drift, and J
- * keeps the ring still (no Orbit).
+ * on a square their piece stands on; I brings back v3.16's drift, J
+ * keeps the ring still (no Orbit), and K moves only the ring's pieces, not
+ * its squares.
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -514,7 +517,8 @@ export const VARIANTS = {
 	'G · Warp': { warpSquares: 'any' },
 	'H · Warp, not theirs': { warpSquares: 'not-theirs' },
 	'I · Drift': { drift: 'atom-lead' },
-	'J · Still': { orbit: false },
+	'J · Still': { orbit: 'off' },
+	'K · Pieces orbit': { orbit: 'pieces' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -533,6 +537,7 @@ export const OPTION_CHOICES = {
 	seedCount: ['allies', 'difference'],
 	warpSquares: ['off', 'any', 'not-theirs'],
 	swap: ['off', 'any', 'not-theirs'],
+	orbit: ['off', 'ring', 'pieces'],
 	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],

@@ -162,8 +162,8 @@ interface Payloads {
 	'Pieces Swapped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position; tier: Tier; other: { owner: PlayerSide; tier: Tier } | null };
 	/** Storm (with `storms`): a pair (`faces`) raised a storm on `element`, named by `position`. A Piece Grown or Piece Hacked (cause `storm`) follows for each piece on its squares. */
 	'Storm Raged': { player: PlayerSide; dieIds: [number, number]; faces: [Face, Face]; element: Element; position: Position };
-	/** Orbit (with `orbit`): at the cycle's end the outer ring turned one step clockwise, carrying every piece on it to the next square (`moves`). */
-	'Ring Orbited': { cycle: number; moves: { from: Position; to: Position }[] };
+	/** Orbit (with `orbit`): at the cycle's end the outer ring turned one step clockwise, carrying every piece on it to the next square (`moves`), and with `squares` the squares themselves (their elements) too. */
+	'Ring Orbited': { cycle: number; moves: { from: Position; to: Position }[]; squares: boolean };
 	/** Warp: one die (`face`) moved `player`'s Atom from `from` to `to`, an empty square beside it. Its wave (a Wave Fired from `to`) follows. */
 	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position };
 	/**

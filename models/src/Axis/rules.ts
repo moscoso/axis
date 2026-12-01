@@ -223,8 +223,8 @@ function endCycle(s: State): void {
 		if (checkForcebreak(s, drift.player)) return;
 	}
 	// Orbit: the ring turns, and can make (or break) a line of four Atoms for either side.
-	if (s.options.orbit) {
-		emit(s, 'Ring Orbited', { cycle: s.cycle, moves: orbitMoves(s) });
+	if (s.options.orbit !== 'off') {
+		emit(s, 'Ring Orbited', { cycle: s.cycle, moves: orbitMoves(s), squares: s.options.orbit === 'ring' });
 		if (s.options.atommate) {
 			const lines = { light: atommateOf(s, 'light'), dark: atommateOf(s, 'dark') };
 			if (lines.light && lines.dark) return endGame(s, 'draw', 'atommate');
