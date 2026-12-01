@@ -17,6 +17,7 @@ import {
 	driftOf,
 	moveForce,
 	orbitMoves,
+	forceTargetOf,
 } from './moves';
 import { effectsOf } from './events';
 import { cloneState, emptyState } from './evolve';
@@ -246,7 +247,7 @@ function endByAtoms(s: State, ending: Ending): void {
 
 /** Forcebreak: the Force reaching its target on `player`'s side wins at once. */
 function checkForcebreak(s: State, player: PlayerSide): boolean {
-	if (s.force * forceSign(player) < s.options.forceTarget) return false;
+	if (s.force * forceSign(player) < forceTargetOf(s, player)) return false;
 	endGame(s, player, 'forcebreak');
 	return true;
 }

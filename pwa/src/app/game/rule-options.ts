@@ -226,6 +226,15 @@ export const OPTION_GROUPS = [
                     { value: 'off', label: 'None', title: 'A Wild only builds: it Seeds, Grows and Pulls; only an element strikes' },
                 ],
             },
+            {
+                key: 'nukeStep',
+                label: 'An Atom Nuke breaks a Force step (bots only for now: the track does not show it yet)',
+                choices: [
+                    { value: 'off', label: 'Off', title: 'v3.17: a Nuke gives its Force, nothing more' },
+                    { value: 'plus', label: 'Step + 4', title: 'Your Forcebreak comes a step sooner for good (never below 4), and the Atom still gives its 4 Force' },
+                    { value: 'trade', label: 'Step + 2', title: 'Your Forcebreak comes a step sooner for good (never below 4), and the Atom gives 2 Force' },
+                ],
+            },
             { key: 'fusion', label: 'Fusion Seed: allies on other elements pay a tier (bots only for now)', choices: ON_OFF },
             { key: 'storms', label: 'Storms: doubles fire an element, no Nuke (bots only for now)', choices: ON_OFF },
             {

@@ -275,6 +275,15 @@ export function orbitMoves(state: State): { from: Position; to: Position }[] {
 	return RING.flatMap((from, i) => (state.board[from.row][from.col].piece ? [{ from: { ...from }, to: { ...RING[(i + 1) % RING.length] } }] : []));
 }
 
+/** The lowest the broken step (`nukeStep`) takes a side's Force target. */
+export const NUKE_STEP_FLOOR = 4;
+
+/** Where `side` wins by Forcebreak: `forceTarget`, less the steps their Atom Nukes broke (`nukeStep`), never below 4 (or the target, if lower). */
+export function forceTargetOf(state: Pick<State, 'options' | 'broken'>, side: PlayerSide): number {
+	const target = state.options.forceTarget;
+	return Math.max(Math.min(NUKE_STEP_FLOOR, target), target - (state.broken?.[side] ?? 0));
+}
+
 /** Whether these rules have Swap (`swap`). */
 export const swaps = (state: Pick<State, 'options'>): boolean => state.options.swap !== 'off';
 
@@ -326,6 +335,8 @@ export function nukeDrain(state: State, player: PlayerSide, position: Position):
  */
 export function nukeForceOf(state: State, player: PlayerSide, position: Position): number {
 	const piece = state.board[position.row][position.col].piece;
+	// With the broken step's trade, an Atom gives 2 Force (and a step).
+	if (state.options.energy && piece?.tier === 'atom' && state.options.nukeStep === 'trade') return 2;
 	if (state.options.energy) return piece ? RANK[piece.tier] : 0;
 	return 1 + nukeDrain(state, player, position).length;
 }
@@ -716,6 +727,10 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			emit(s, 'Wave Fired', { player, position, rays: blast.rays, tier, blast: true });
 			for (const target of blast.hits.values()) hit(s, player, target.cell, tier, 'wave', false);
 			moveForce(s, player, force, position, 'nuke');
+			// The broken step: an Atom Nuke breaks a step off your side of the track, down to 4 at the least.
+			if (s.options.nukeStep !== 'off' && tier === 'atom' && forceTargetOf(s, player) > NUKE_STEP_FLOOR) {
+				emit(s, 'Force Step Broken', { player, target: forceTargetOf(s, player) - 1 });
+			}
 			return;
 		}
 	}

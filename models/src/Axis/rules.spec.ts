@@ -5,7 +5,7 @@ import { chooseBotAction } from './bot';
 import { effectsOf, GameEventOf, GameEventType } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
-import { pullOf, RING, seedTier, tierDown, tierUp, warpDestinations } from './moves';
+import { forceTargetOf, pullOf, RING, seedTier, tierDown, tierUp, warpDestinations } from './moves';
 import { actOrder, applyAction, coordName, createGame, legalActions, validateAction } from './rules';
 import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
@@ -869,6 +869,43 @@ describe('AXIS v3.16', () => {
 		});
 	});
 
+	describe('The broken step (an option)', () => {
+		/** Light holds a Fire pair (dice 0 and 2) under v3.16, no drift; A1 is Fire. */
+		const fire = (pieces: Piece[], options: Partial<Options> = {}, force = 0) => lightPair('fire', 'fire', pieces, force, { ...V16, drift: 'none', ...options });
+
+		it('is off in the draft: a Nuke breaks no step', () => {
+			const s = applyAction(fire([['A1', 'light', 'atom']]), nuke('A1'));
+			expect(types(s)).to.not.include('Force Step Broken');
+			expect([s.force, forceTargetOf(s, 'light')]).to.deep.equal([4, 8]);
+		});
+
+		it("plus: an Atom Nuke gives its 4 Force and breaks a step off your side for good; trade: a step and 2", () => {
+			const plus = applyAction(fire([['A1', 'light', 'atom']], { nukeStep: 'plus' }), nuke('A1'));
+			expect([plus.force, plus.broken.light, forceTargetOf(plus, 'light'), forceTargetOf(plus, 'dark')]).to.deep.equal([4, 1, 7, 8]);
+			expect(logOf(plus.lastEvents).map(l => l.text)).to.include('Light breaks a step off the Force: Light now wins at 7.');
+			const trade = applyAction(fire([['A1', 'light', 'atom']], { nukeStep: 'trade' }), nuke('A1'));
+			expect([trade.force, trade.broken.light]).to.deep.equal([2, 1]);
+		});
+
+		it('breaks nothing for a Nuke of a lesser piece, and never below 4', () => {
+			const core = applyAction(fire([['A1', 'light', 'core']], { nukeStep: 'plus' }), nuke('A1'));
+			expect([core.force, core.broken.light]).to.deep.equal([3, 0]);
+			const floor = fire([['A1', 'light', 'atom']], { nukeStep: 'plus' });
+			floor.broken = { light: 4, dark: 0 };
+			const s = applyAction(floor, nuke('A1'));
+			expect(types(s)).to.not.include('Force Step Broken');
+			expect(forceTargetOf(s, 'light')).to.equal(4);
+		});
+
+		it('wins by Forcebreak at your own target', () => {
+			// A step broken: Light wins at 7. A Core's 3 from 4 gets there.
+			const s0 = fire([['A1', 'light', 'core']], { nukeStep: 'plus' }, 4);
+			s0.broken = { light: 1, dark: 0 };
+			const s = applyAction(s0, nuke('A1'));
+			expect([s.force, s.winner, s.winReason]).to.deep.equal([7, 'light', 'forcebreak']);
+		});
+	});
+
 	describe('Storms (an option)', () => {
 		const STORMS: Partial<Options> = { storms: true };
 		const pair = (a: Face, b: Face, pieces: Piece[] = [], options: Partial<Options> = {}) => lightPair(a, b, pieces, 0, { ...V16, drift: 'none', ...options });
@@ -916,6 +953,8 @@ describe('AXIS v3.16', () => {
 				{ ...V16, fusion: true },
 				{ ...V16, storms: true },
 				{ ...V16, orbit: 'ring' as const, fusion: true, storms: true },
+				{ ...V16, nukeStep: 'plus' as const },
+				{ ...V16, nukeStep: 'trade' as const, forceTarget: 7 },
 			]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);

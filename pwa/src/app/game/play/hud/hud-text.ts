@@ -121,6 +121,7 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         plain(`Force: ${forceMovers(o)} move it (${knockText(o)}). ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
         ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
+        ...(o.nukeStep === 'off' ? [] : [plain(`Broken step: Nuking one of your Atoms breaks a step off your side of the Force for good (never below 4); the Atom gives ${o.nukeStep === 'plus' ? 4 : 2} Force.`)]),
         ...(o.wildHack === 'full' ? [] : [plain(o.wildHack === 'off' ? "A Wild can't Hack: it Seeds, Grows and Pulls; only an element strikes." : "A Wild's Hack sends no × rays: it drops its target alone.")]),
         ...(o.orbit === 'off' ? [] : [plain(o.orbit === 'ring' ? "Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate." : "Orbit: at each cycle's end every piece on the outer ring moves one square clockwise, onto the next square's element; it can complete an Atommate.")]),
     ];
@@ -163,6 +164,7 @@ function energyDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         plain(`Force: ${forceMovers(o)} move it. ${o.forceTarget} on your side wins (Forcebreak).`),
         plain(`Pull: ${pullText(o)}${nowText}`),
         ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
+        ...(o.nukeStep === 'off' ? [] : [plain(`Broken step: Nuking one of your Atoms breaks a step off your side of the Force for good (never below 4); the Atom gives ${o.nukeStep === 'plus' ? 4 : 2} Force.`)]),
         ...(o.wildHack === 'full' ? [] : [plain(o.wildHack === 'off' ? "A Wild can't Hack: it Seeds, Grows and Pulls; only an element strikes." : "A Wild's Hack sends no × rays: it drops its target alone.")]),
         ...(o.orbit === 'off' ? [] : [plain(o.orbit === 'ring' ? "Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate." : "Orbit: at each cycle's end every piece on the outer ring moves one square clockwise, onto the next square's element; it can complete an Atommate.")]),
     ];

@@ -220,6 +220,13 @@ export interface Options {
 	 */
 	wildHack: 'full' | 'no-rays' | 'off';
 	/**
+	 * The broken step (a playtest option): Nuking one of your Atoms breaks a
+	 * step off your side of the Force track for good, so your Forcebreak
+	 * comes a step sooner (never below 4). `plus`: the Atom still gives its
+	 * 4 Force; `trade`: it gives 2. Other Nukes break nothing. `off`: none.
+	 */
+	nukeStep: 'off' | 'plus' | 'trade';
+	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
 	 * so a wave touches its eight neighbours at most.
@@ -335,6 +342,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		fusion: false,
 		storms: false,
 		wildHack: 'no-rays',
+		nukeStep: 'off',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -384,6 +392,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		fusion: false,
 		storms: false,
 		wildHack: 'full',
+		nukeStep: 'off',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -433,6 +442,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		fusion: false,
 		storms: false,
 		wildHack: 'full',
+		nukeStep: 'off',
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -482,6 +492,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		fusion: false,
 		storms: false,
 		wildHack: 'full',
+		nukeStep: 'off',
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -551,6 +562,7 @@ export const OPTION_CHOICES = {
 	swap: ['off', 'any', 'not-theirs'],
 	orbit: ['off', 'ring', 'pieces'],
 	wildHack: ['full', 'no-rays', 'off'],
+	nukeStep: ['off', 'plus', 'trade'],
 	rayReach: ['line', 'beside'],
 	drift: ['none', 'atom-lead', 'atoms', 'pieces'],
 	tiers: [3, 4],
@@ -633,6 +645,8 @@ export interface State {
 	step: number;
 	/** Runes broken: out of the game for good. */
 	lost: Record<PlayerSide, number>;
+	/** Steps broken off each side's Force target by its Atom Nukes (`nukeStep`): it wins at `forceTarget` less these, never below 4. */
+	broken: Record<PlayerSide, number>;
 	/** The Force: positive toward Light, negative toward Dark. */
 	force: number;
 	rngSeed: number;

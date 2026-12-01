@@ -56,6 +56,9 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.board[e.payload.position.row][e.payload.position.col].element = e.payload.to;
 			return;
 		}
+		case 'Force Step Broken':
+			s.broken[e.payload.player]++;
+			return;
 		case 'Storm Raged':
 			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, use: 'storm' });
 			return;
@@ -166,6 +169,7 @@ export function emptyState(): State {
 		turn: 'light',
 		step: 0,
 		lost: { light: 0, dark: 0 },
+		broken: { light: 0, dark: 0 },
 		force: 0,
 		rngSeed: 0,
 		rngCursor: 0,
@@ -184,6 +188,7 @@ export function cloneState(state: State): State {
 		board: state.board.map(row => row.map(cell => ({ ...cell, piece: cell.piece ? { ...cell.piece } : null }))),
 		dice: state.dice.map(d => ({ ...d })),
 		lost: { ...state.lost },
+		broken: { ...(state.broken ?? { light: 0, dark: 0 }) },
 		lastEvents: [],
 		lastEffects: [],
 	};

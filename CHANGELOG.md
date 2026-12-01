@@ -11,6 +11,16 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### The broken step, an option
+
+- **An Atom Nuke breaks a Force step** (`nukeStep`): Nuking one of your
+  Atoms breaks a step off your side of the Force track for good, so you win
+  by Forcebreak a step sooner, never below 4. `plus`: the Atom still gives
+  its 4 Force; `trade`: it gives 2. Other Nukes break nothing. The engine
+  keeps each side's broken steps (event Force Step Broken), and the bot reads
+  each side's own target. Bots only for now: the board's Force track doesn't
+  show a broken step yet.
+
 ### A lighter Wild, an option
 
 - **A Wild's Hack** (`wildHack`): `full` (the default, as any die's),

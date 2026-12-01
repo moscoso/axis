@@ -76,6 +76,11 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(null, e.payload.squares ? `The ring turns a square clockwise, carrying ${pieces}.` : `The ring turns: ${pieces} ${n === 1 ? 'moves' : 'move'} a square clockwise.`);
 				break;
 			}
+			case 'Force Step Broken': {
+				const { player, target } = e.payload;
+				line(player, `${sideName(player)} breaks a step off the Force: ${sideName(player)} now wins at ${target}.`);
+				break;
+			}
 			case 'Pieces Swapped': {
 				const { player, face, from, to, tier, other } = e.payload;
 				const mine = `the ${TIER_NAME[tier]} on ${coordName(from)}`;

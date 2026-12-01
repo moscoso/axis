@@ -25,6 +25,7 @@ export const GAME_EVENT_TYPES = [
 	'Pieces Swapped',
 	'Storm Raged',
 	'Ring Orbited',
+	'Force Step Broken',
 	'Atom Nuked',
 	'Energy Drained',
 	'Dice Pulled',
@@ -164,6 +165,8 @@ interface Payloads {
 	'Storm Raged': { player: PlayerSide; dieIds: [number, number]; faces: [Face, Face]; element: Element; position: Position };
 	/** Orbit (with `orbit`): at the cycle's end the outer ring turned one step clockwise, carrying every piece on it to the next square (`moves`), and with `squares` the squares themselves (their elements) too. */
 	'Ring Orbited': { cycle: number; moves: { from: Position; to: Position }[]; squares: boolean };
+	/** The broken step (`nukeStep`): `player`'s Atom Nuke broke a step off their side of the Force track; they now win at `target`. */
+	'Force Step Broken': { player: PlayerSide; target: number };
 	/** Warp: one die (`face`) moved `player`'s Atom from `from` to `to`, an empty square beside it. Its wave (a Wave Fired from `to`) follows. */
 	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position };
 	/**

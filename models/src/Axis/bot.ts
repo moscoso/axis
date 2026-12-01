@@ -1,6 +1,6 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { diceActions, dieUse, hackReach, hasAtomOf, LINES, nukeable, nukeForceOf, pieceCount, territory, whyMoveClosed } from './moves';
+import { diceActions, dieUse, hackReach, hasAtomOf, LINES, nukeable, nukeForceOf, pieceCount, territory, whyMoveClosed, forceTargetOf } from './moves';
 import { applyAction, forceSign, heldDice, legalActions, opponent, playsFor, simulatePlay } from './rules';
 import { Action, Cell, Die, ELEMENTS, isElement, State, Tier } from './types';
 
@@ -18,13 +18,17 @@ export function evaluate(state: State, me: PlayerSide): number {
 	}
 	const them = opponent(me);
 	const pieces = pieceCount(state);
-	const target = state.options.forceTarget;
+	const target = forceTargetOf(state, me);
+	const theirs = forceTargetOf(state, them);
 	const force = state.force * forceSign(me);
+	// A broken step (`nukeStep`) is a step nearer the win, as good as a step of Force.
+	const steps = (state.broken?.[me] ?? 0) - (state.broken?.[them] ?? 0);
 	return (
 		12 * (pieces[me].atom - pieces[them].atom) +
 		5 * force +
+		5 * steps +
 		(force === target - 1 ? 8 : 0) -
-		(force === 1 - target ? 8 : 0) +
+		(force === 1 - theirs ? 8 : 0) +
 		5.5 * (pieces[me].core - pieces[them].core) +
 		2.5 * (pieces[me].spar - pieces[them].spar) +
 		(pieces[me].rune - pieces[them].rune) +
@@ -61,7 +65,7 @@ function nukeOutlook(state: State, side: PlayerSide): number {
 	const forces = nukeForces(state, side);
 	if (!forces.length) return 0;
 	const [best, ...rest] = forces;
-	const toWin = state.options.forceTarget - state.force * forceSign(side);
+	const toWin = forceTargetOf(state, side) - state.force * forceSign(side);
 	const stored = 0.7 * best + 0.25 * rest.reduce((sum, f) => sum + (f - 1), 0);
 	return NUKE_REACH * (stored + (best >= toWin ? 6 : 0));
 }
@@ -197,7 +201,7 @@ function nukePick(state: State, me: PlayerSide, die: Die): number {
 			if (a.type === 'nuke') force = Math.max(force, nukeForceOf(state, side, a.target));
 		}
 		if (!force) return 0;
-		const toWin = state.options.forceTarget - state.force * forceSign(side);
+		const toWin = forceTargetOf(state, side) - state.force * forceSign(side);
 		return Math.max(0, 5 * force - 10) + (force >= toWin ? 60 : 0);
 	};
 	return gain(me) + 0.8 * gain(opponent(me));
