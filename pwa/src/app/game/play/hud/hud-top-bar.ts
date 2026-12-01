@@ -45,6 +45,9 @@ import { THEMES, ThemeId } from '../world/theme';
                 <button type="button" class="btn" title="Top view: look straight down on the board" aria-label="Top view" [attr.aria-pressed]="topView()" (click)="topView.set(!topView())">
                     <span class="material-symbols-outlined" aria-hidden="true">{{ topView() ? 'view_in_ar' : 'grid_view' }}</span><span class="lbl">{{ topView() ? '3D' : 'Top' }}</span>
                 </button>
+                <button type="button" class="btn turn" title="Turn the view a quarter round the board (or right-drag to orbit it; double right-click to put it back)" aria-label="Turn the view" (click)="turnView.emit()">
+                    <span class="material-symbols-outlined" aria-hidden="true">3d_rotation</span><span class="lbl">Turn</span>
+                </button>
                 <button type="button" class="btn" [title]="'Theme: ' + themeInfo().name + ' (switch to ' + nextTheme().name + ')'" aria-label="Theme" (click)="theme.set(nextTheme().id)">
                     <span class="material-symbols-outlined" aria-hidden="true">{{ themeInfo().icon }}</span><span class="lbl">{{ themeInfo().name }}</span>
                 </button>
@@ -88,6 +91,8 @@ export class HudTopBar {
     readonly logOpen = model(false);
     readonly soundOn = input(true);
     readonly soundToggle = output<void>();
+    /** Turn the 3D view a quarter round the board. */
+    readonly turnView = output<void>();
     /** The table's look. */
     readonly theme = model<ThemeId>('celestial');
     readonly themeInfo = computed(() => THEMES.find(t => t.id === this.theme()) ?? THEMES[0]);

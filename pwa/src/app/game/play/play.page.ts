@@ -140,6 +140,9 @@ export class PlayPage {
         store(SOUND_KEY, on ? 'on' : 'off');
     }
 
+    /** How many times the view button has been pressed: each press turns the 3D view a quarter round the board. */
+    readonly viewTurns = signal(0);
+
     setTopView(top: boolean): void {
         this.topView.set(top);
         store(VIEW_KEY, top ? 'top' : 'tilt');

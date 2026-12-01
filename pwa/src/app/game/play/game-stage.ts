@@ -81,6 +81,9 @@ export class GameStage {
     readonly fast = input(false);
     /** Look straight down on the board instead of from the tabletop tilt. */
     readonly topView = input(false);
+    /** Presses of the view button: each new one turns the view a quarter round the board. */
+    readonly viewTurns = input(0);
+    private turnsSeen = 0;
     readonly muted = input(false);
     /** The look the table is built in. Fixed for the stage's life: the page builds a new stage to change it. */
     readonly theme = input<ThemeId>('celestial');
@@ -233,6 +236,12 @@ export class GameStage {
         effect(() => {
             const top = this.topView();
             if (this.ready()) this.world?.setTopView(top);
+        });
+        effect(() => {
+            const turns = this.viewTurns();
+            if (!this.ready() || !this.world) return;
+            for (; this.turnsSeen < turns; this.turnsSeen++) this.world.turnView();
+            this.turnsSeen = turns;
         });
         effect(() => {
             // While a change animates, keep lighting whoever was acting; switch once it lands.

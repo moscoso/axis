@@ -100,6 +100,12 @@ function vignettePass(strength: number, color: string): ShaderPass {
     });
 }
 
+/** The tilt's elevation the player can orbit between, in degrees: a low look across the table to nearly straight down. */
+const ORBIT_PITCH: [number, number] = [24, 86];
+
+/** An angle folded into (−π, π]. */
+const wrapAngle = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+
 const TONE_MAPPING = { aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping } as const;
 
 const QUALITY = [
@@ -186,6 +192,20 @@ export class GameWorld {
     /** 0 = tabletop tilt, 1 = straight above; eases toward `topGoal`. */
     private topMix = 0;
     private topGoal = 0;
+    /**
+     * The player's turn of the view: `yaw` round the board (0 from Light's
+     * side) and `pitch` added to the tilt's elevation, both in radians; each
+     * eases toward its goal. Right-drag sets the goals freely; the view
+     * button turns a quarter at a time.
+     */
+    private readonly view = { yaw: 0, pitch: 0 };
+    private readonly viewGoal = { yaw: 0, pitch: 0 };
+    /** A right-button drag orbiting the view: where it last was. */
+    private orbiting: { x: number; y: number; id: number } | null = null;
+    private lastRightDown = 0;
+    /** Fingers on the table: two at once orbit the view (their midpoint moves it, as the right button does). */
+    private readonly touches = new Map<number, { x: number; y: number }>();
+    private twoFinger: { x: number; y: number } | null = null;
     private readonly tiltPos = new THREE.Vector3();
     private readonly tiltTarget = new THREE.Vector3();
     private readonly parallax = new THREE.Vector2();
@@ -313,6 +333,7 @@ export class GameWorld {
         canvas.addEventListener('pointerup', this.onPointerUp);
         canvas.addEventListener('pointerleave', this.onPointerLeave);
         canvas.addEventListener('pointercancel', this.onPointerCancel);
+        canvas.addEventListener('contextmenu', this.onContextMenu);
         window.addEventListener('pointermove', this.onWindowPointer, { passive: true });
 
         this.setupComposer();
@@ -375,6 +396,24 @@ export class GameWorld {
     }
 
     /** Looks straight down on the board (a flat, 2D-like view) or from the tabletop tilt. */
+    /** Turns the view a quarter round the board (clockwise from above), level with the usual tilt; four turns come back round. */
+    turnView(): void {
+        const quarter = Math.PI / 2;
+        this.viewGoal.yaw = (Math.round(this.viewGoal.yaw / quarter) + 1) * quarter;
+        this.viewGoal.pitch = 0;
+        if (this.reducedMotion) {
+            this.view.yaw = this.viewGoal.yaw = wrapAngle(this.viewGoal.yaw);
+            this.view.pitch = 0;
+            this.fit();
+        }
+    }
+
+    /** Back to the usual view, from Light's side. */
+    resetView(): void {
+        this.viewGoal.yaw = Math.abs(wrapAngle(this.view.yaw)) < 1e-4 ? 0 : this.view.yaw - wrapAngle(this.view.yaw);
+        this.viewGoal.pitch = 0;
+    }
+
     setTopView(on: boolean): void {
         this.topGoal = on ? 1 : 0;
         if (this.reducedMotion) {
@@ -466,8 +505,11 @@ export class GameWorld {
         );
         // A little more top-down than a tabletop view, so all 16 squares read clearly.
         // The top view stops just short of vertical, so the camera's up stays the far side.
-        const elevation = THREE.MathUtils.degToRad(top ? 89 : this.layout.portrait ? 63 : 57);
-        const dir = new THREE.Vector3(0, Math.sin(elevation), Math.cos(elevation));
+        const tilt = (this.layout.portrait ? 63 : 57) + THREE.MathUtils.radToDeg(this.view.pitch);
+        const elevation = THREE.MathUtils.degToRad(top ? 89 : THREE.MathUtils.clamp(tilt, ORBIT_PITCH[0], ORBIT_PITCH[1]));
+        // Turned round the board by the player's yaw (0: from Light's side).
+        const yaw = this.view.yaw;
+        const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(elevation), Math.sin(elevation), Math.cos(yaw) * Math.cos(elevation));
         // Tight margins: the HUD already frames the free area, so the board can fill it.
         const ndcW = (area.width / W) * 2 * 0.97;
         const ndcH = (area.height / H) * 2 * 0.96;
@@ -559,6 +601,19 @@ export class GameWorld {
         if (focusMoving) this.focusMix += (this.focusGoal - this.focusMix) * focusStep;
         const topMoving = Math.abs(this.topGoal - this.topMix) > 0.0005;
         if (topMoving) this.topMix += (this.topGoal - this.topMix) * focusStep;
+        // The player's turn of the view eases to its goal; the framing refits as it turns.
+        const viewStep = still ? 1 : Math.min(1, dt * 7);
+        const viewMoving = Math.abs(this.viewGoal.yaw - this.view.yaw) > 1e-4 || Math.abs(this.viewGoal.pitch - this.view.pitch) > 1e-4;
+        if (viewMoving) {
+            this.view.yaw += (this.viewGoal.yaw - this.view.yaw) * viewStep;
+            this.view.pitch += (this.viewGoal.pitch - this.view.pitch) * viewStep;
+            this.fit();
+        } else if (this.view.yaw !== this.viewGoal.yaw || this.view.pitch !== this.viewGoal.pitch) {
+            // Settled: snap, and fold a full turn back to 0.
+            this.view.yaw = this.viewGoal.yaw = wrapAngle(this.viewGoal.yaw);
+            this.view.pitch = this.viewGoal.pitch;
+            this.fit();
+        }
         if (focusMoving || topMoving) this.applyFraming();
 
         // Parallax: the camera eases toward the pointer, around a fixed target.
@@ -699,6 +754,20 @@ export class GameWorld {
     }
 
     private readonly onPointerMove = (e: PointerEvent) => {
+        if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.twoFinger) {
+            const mid = this.touchMidpoint();
+            if (mid) this.orbitBy(mid.x - this.twoFinger.x, mid.y - this.twoFinger.y, 1.4);
+            if (mid) this.twoFinger = mid;
+            return;
+        }
+        if (this.orbiting && e.pointerId === this.orbiting.id) {
+            // Right-drag: across turns the view round the board, up and down tilts it.
+            this.orbitBy(e.clientX - this.orbiting.x, e.clientY - this.orbiting.y, 1);
+            this.orbiting.x = e.clientX;
+            this.orbiting.y = e.clientY;
+            return;
+        }
         // A press on a die turns into a drag once it moves far enough, with a mouse or a finger.
         if (this.press && this.dragging === null && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > DRAG_START) {
             const id = this.press.dieId;
@@ -735,6 +804,27 @@ export class GameWorld {
     }
 
     private readonly onPointerDown = (e: PointerEvent) => {
+        if (e.pointerType === 'touch') {
+            this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (this.touches.size === 2) {
+                // A second finger: orbit instead of tapping or dragging.
+                if (this.dragging !== null) this.endDrag(null);
+                this.press = null;
+                this.pointerDown = null;
+                this.twoFinger = this.touchMidpoint();
+                return;
+            }
+        }
+        if (e.button === 2) {
+            // The right button orbits the view; it never picks. A double right-click puts the view back.
+            const now = performance.now();
+            if (now - this.lastRightDown < 350) this.resetView();
+            this.lastRightDown = now;
+            this.orbiting = { x: e.clientX, y: e.clientY, id: e.pointerId };
+            this.canvas.setPointerCapture?.(e.pointerId);
+            this.canvas.style.cursor = 'move';
+            return;
+        }
         this.pointerDown = { x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
         const { die } = this.pick(e);
         this.press = die !== null && this.interaction?.clickableDice.has(die) ? { dieId: die, x: e.clientX, y: e.clientY } : null;
@@ -779,12 +869,59 @@ export class GameWorld {
         this.callbacks.dragEnd(cell, onTray, onForce);
     }
 
-    private readonly onPointerCancel = () => {
+    /** Orbits the view by a pointer's movement in pixels: across turns it round the board, up and down tilts it. */
+    private orbitBy(dx: number, dy: number, gain: number): void {
+        this.viewGoal.yaw -= dx * 0.008 * gain;
+        this.viewGoal.pitch = THREE.MathUtils.clamp(this.viewGoal.pitch + dy * 0.005 * gain, ...this.pitchRange());
+    }
+
+    private touchMidpoint(): { x: number; y: number } | null {
+        if (this.touches.size < 2) return null;
+        const [a, b] = [...this.touches.values()];
+        return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+
+    /** A finger lifted: below two, the orbit ends, and the finger left on the table makes no tap. */
+    private liftTouch(id: number): boolean {
+        if (!this.touches.delete(id)) return false;
+        if (!this.twoFinger) return false;
+        if (this.touches.size < 2) {
+            this.twoFinger = null;
+            this.pointerDown = null;
+        }
+        return true;
+    }
+
+    /** The pitch the player may add to the tilt: from a low look across the table to nearly straight down. */
+    private pitchRange(): [number, number] {
+        const base = this.layout.portrait ? 63 : 57;
+        return [THREE.MathUtils.degToRad(ORBIT_PITCH[0] - base), THREE.MathUtils.degToRad(ORBIT_PITCH[1] - base)];
+    }
+
+    private endOrbit(): boolean {
+        if (!this.orbiting) return false;
+        this.canvas.releasePointerCapture?.(this.orbiting.id);
+        this.orbiting = null;
+        this.canvas.style.cursor = '';
+        return true;
+    }
+
+    /** Right-click opens no menu on the table: the right button orbits. */
+    private readonly onContextMenu = (e: Event) => e.preventDefault();
+
+    private readonly onPointerCancel = (e: PointerEvent) => {
+        this.liftTouch(e.pointerId);
+        this.endOrbit();
         if (this.dragging !== null) this.endDrag(null);
         this.press = null;
     };
 
     private readonly onPointerUp = (e: PointerEvent) => {
+        if (this.liftTouch(e.pointerId)) return;
+        if (e.button === 2 || this.orbiting?.id === e.pointerId) {
+            this.endOrbit();
+            return;
+        }
         if (this.dragging !== null) {
             this.endDrag(e);
             return;
@@ -1137,6 +1274,7 @@ export class GameWorld {
         this.canvas.removeEventListener('pointerup', this.onPointerUp);
         this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
         this.canvas.removeEventListener('pointercancel', this.onPointerCancel);
+        this.canvas.removeEventListener('contextmenu', this.onContextMenu);
         window.removeEventListener('pointermove', this.onWindowPointer);
         window.matchMedia('(prefers-reduced-motion: reduce)').removeEventListener('change', this.onMotionPreference);
         // First: the environment owns textures held only in shader uniforms and instancing buffers, which the sweep misses.

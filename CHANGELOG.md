@@ -11,6 +11,16 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Turn the view
+
+- **The 3D view turns round the board.** Right-drag orbits it (across turns
+  it round the board, up and down tilts it, from a low look across the
+  table to nearly straight down); a double right-click puts it back. The
+  top bar's **Turn** button turns it a quarter at a time, four presses
+  bringing it round again; on a phone, where the bar has no room for it,
+  two fingers on the table orbit the view. Every turn refits the framing,
+  so the board, track and dice stay in view, and the Top view turns with it.
+
 ### Sanctum, a new look
 
 - **A third theme, Sanctum** (the top bar's theme button cycles Celestial,

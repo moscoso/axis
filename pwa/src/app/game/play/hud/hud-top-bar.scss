@@ -121,5 +121,7 @@
     .phase { padding: 2px 8px; }
     .order { gap: 2px; li { width: 18px; height: 18px; .material-symbols-outlined { font-size: 12px; } } li + li { margin-left: 3px; } li + li::before { left: -4px; width: 3px; } }
     .actions { flex: 1 0 100%; margin: 0; justify-content: space-between; gap: 2px; }
+    // No room on a phone's bar; two fingers on the table orbit the view there.
+    .turn { display: none; }
     .primary .lbl { display: none; }
 }
