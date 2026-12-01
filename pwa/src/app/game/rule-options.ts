@@ -217,6 +217,7 @@ export const OPTION_GROUPS = [
                     { value: 'off', label: 'Off', title: 'v3.16: the board stays still' },
                 ],
             },
+            { key: 'wildHacks', label: 'A Wild can Hack (off: it only builds; an element strikes)', choices: ON_OFF },
             { key: 'fusion', label: 'Fusion Seed: allies on other elements pay a tier (bots only for now)', choices: ON_OFF },
             { key: 'storms', label: 'Storms: doubles fire an element, no Nuke (bots only for now)', choices: ON_OFF },
             {

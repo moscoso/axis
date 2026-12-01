@@ -843,6 +843,20 @@ describe('AXIS v3.16', () => {
 		});
 	});
 
+	describe("A Wild that can't Hack (an option)", () => {
+		const NO: Partial<Options> = { wildHacks: false };
+		const pieces: Piece[] = [['B2', 'light', 'rune'], ['A1', 'dark', 'spar']];
+
+		it('Seeds, Grows and Pulls, but never Hacks; an element still strikes on its own squares', () => {
+			expect(has(lightWith16('wild', pieces), on('hack', 'A1'))).to.equal(true);
+			const s = lightWith16('wild', pieces, NO);
+			expect(has(s, on('hack', 'A1'))).to.equal(false);
+			expect(validateAction(s, on('hack', 'A1'))).to.equal("A Wild can't Hack in these rules: only an element strikes.");
+			expect([has(s, on('grow', 'B2')), has(s, on('seed', 'C3')), has(s, { type: 'pull', dieIds: [0] })]).to.deep.equal([true, true, true]);
+			expect(has(lightWith16('fire', pieces, NO), on('hack', 'A1'))).to.equal(true);
+		});
+	});
+
 	describe('Storms (an option)', () => {
 		const STORMS: Partial<Options> = { storms: true };
 		const pair = (a: Face, b: Face, pieces: Piece[] = [], options: Partial<Options> = {}) => lightPair(a, b, pieces, 0, { ...V16, drift: 'none', ...options });

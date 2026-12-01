@@ -143,7 +143,9 @@ export function dieUses(state: State, player: PlayerSide, face: Face, cell: Cell
 	// v3.15's energy: a die Grows your piece (an Atom too: it sends its + rays) and Hacks theirs.
 	if (state.options.energy) {
 		if (!cell.piece || !matchesSquare(face, cell)) return [];
-		return [cell.piece.owner === player ? 'grow' : 'hack'];
+		if (cell.piece.owner === player) return ['grow'];
+		// Without `wildHacks` a Wild only builds: only an element strikes.
+		return face === 'wild' && !state.options.wildHacks ? [] : ['hack'];
 	}
 	if (state.options.waves !== 'split') {
 		const use = dieUse(player, face, cell);
@@ -495,6 +497,7 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 				const mine = !cell.piece || cell.piece.owner === player;
 				if (action.type === 'grow' && !mine) return seeds(state) ? 'Grow one of your own pieces.' : 'Grow on an empty square or one of your own pieces.';
 				if (action.type === 'hack' && mine) return 'Hack one of their pieces.';
+				if (action.type === 'hack' && die.face === 'wild' && !state.options.wildHacks) return "A Wild can't Hack in these rules: only an element strikes.";
 				return whyMoveClosed(state, player, action.type);
 			}
 			if (!cell?.piece) return 'There is no piece there.';

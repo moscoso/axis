@@ -213,6 +213,12 @@ export interface Options {
 	 */
 	storms: boolean;
 	/**
+	 * Whether a Wild can Hack (with v3.15's actions). Off, a Wild only builds:
+	 * it Seeds, Grows and Pulls (and joins a Nuke's pair), and only an
+	 * element's die strikes, on its own squares.
+	 */
+	wildHacks: boolean;
+	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
 	 * so a wave touches its eight neighbours at most.
@@ -327,6 +333,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'ring',
 		fusion: false,
 		storms: false,
+		wildHacks: true,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -375,6 +382,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'off',
 		fusion: false,
 		storms: false,
+		wildHacks: true,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -423,6 +431,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'off',
 		fusion: false,
 		storms: false,
+		wildHacks: true,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -471,6 +480,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		orbit: 'off',
 		fusion: false,
 		storms: false,
+		wildHacks: true,
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
