@@ -1,5 +1,6 @@
 import { buildBoard } from './board';
 import { GameEvent } from './events';
+import { RING } from './moves';
 import { DEFAULT_OPTIONS, Piece, Position, State } from './types';
 
 /**
@@ -53,6 +54,15 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Square Warped': {
 			Object.assign(die(s, e.payload.dieId), { used: true, use: 'warp' });
 			s.board[e.payload.position.row][e.payload.position.col].element = e.payload.to;
+			return;
+		}
+		case 'Storm Raged':
+			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, use: 'storm' });
+			return;
+		case 'Ring Orbited': {
+			// Every piece on the ring moves one square on, clockwise.
+			const before = RING.map(p => s.board[p.row][p.col].piece);
+			RING.forEach((p, i) => (s.board[p.row][p.col].piece = before[(i + RING.length - 1) % RING.length]));
 			return;
 		}
 		case 'Pieces Swapped': {

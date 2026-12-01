@@ -208,6 +208,9 @@ export const OPTION_GROUPS = [
                     { value: 'not-theirs', label: 'Not theirs', title: 'The same, never trading places with their pieces' },
                 ],
             },
+            { key: 'orbit', label: 'Orbit: the ring turns each cycle (bots only for now)', choices: ON_OFF },
+            { key: 'fusion', label: 'Fusion Seed: allies on other elements pay a tier (bots only for now)', choices: ON_OFF },
+            { key: 'storms', label: 'Storms: doubles fire an element, no Nuke (bots only for now)', choices: ON_OFF },
             {
                 key: 'seedCount',
                 label: 'A Seed counts',

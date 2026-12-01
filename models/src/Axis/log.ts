@@ -64,6 +64,17 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(player, `${sideName(player)} warps ${coordName(position)} from ${faceName(from)} to ${faceName(to)} with ${faceName(face)}.`, true);
 				break;
 			}
+			case 'Storm Raged': {
+				const { player, faces, element } = e.payload;
+				const dice = faces[0] === 'wild' ? 'two Wilds' : `two ${faceName(faces[0])} dice`;
+				line(player, `${sideName(player)} raises a ${faceName(element)} Storm with ${dice}.`, true);
+				break;
+			}
+			case 'Ring Orbited': {
+				const n = e.payload.moves.length;
+				line(null, `The ring turns: ${n === 1 ? 'one piece moves' : `${n} pieces move`} a square clockwise.`);
+				break;
+			}
 			case 'Pieces Swapped': {
 				const { player, face, from, to, tier, other } = e.payload;
 				const mine = `the ${TIER_NAME[tier]} on ${coordName(from)}`;

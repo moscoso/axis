@@ -5,7 +5,7 @@ import { chooseBotAction } from './bot';
 import { effectsOf, GameEventOf, GameEventType } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
-import { pullOf, seedTier, tierDown, tierUp, warpDestinations } from './moves';
+import { pullOf, RING, seedTier, tierDown, tierUp, warpDestinations } from './moves';
 import { actOrder, applyAction, coordName, createGame, legalActions, validateAction } from './rules';
 import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
@@ -766,9 +766,113 @@ describe('AXIS v3.16', () => {
 		});
 	});
 
+	describe('Orbit (an option)', () => {
+		const ORBIT: Partial<Options> = { orbit: true };
+		/** Light's last die of the cycle (a Wild, Pulling 1), so the cycle ends after it. */
+		const endCycle = (pieces: [Position, PlayerSide, Tier][], options: Partial<Options> = {}) => {
+			const s = lightWith16('wild', [], options);
+			for (const [p, owner, tier] of pieces) s.board[p.row][p.col].piece = { owner, tier };
+			return applyAction(s, { type: 'pull', dieIds: [0] });
+		};
+		const at2 = (s: State, p: Position) => s.board[p.row][p.col].piece;
+		const centre = { row: 1, col: 1 };
+
+		it('is off in the draft: the board stays as it is', () => {
+			const s = endCycle([[RING[0], 'light', 'rune']]);
+			expect(types(s)).to.not.include('Ring Orbited');
+			expect(at2(s, RING[0])).to.deep.equal({ owner: 'light', tier: 'rune' });
+		});
+
+		it("turns the ring one square clockwise at the cycle's end, carrying every piece on it; the centre stays", () => {
+			const s = endCycle([[RING[0], 'light', 'rune'], [RING[11], 'dark', 'core'], [centre, 'light', 'spar']], ORBIT);
+			expect(s.cycle).to.equal(2);
+			expect(only(s, 'Ring Orbited')[0].moves).to.have.length(2);
+			expect([at2(s, RING[1]), at2(s, RING[0]), at2(s, RING[11]), at2(s, centre)]).to.deep.equal([
+				{ owner: 'light', tier: 'rune' },
+				{ owner: 'dark', tier: 'core' },
+				null,
+				{ owner: 'light', tier: 'spar' },
+			]);
+			expect(logOf(s.lastEvents).map(l => l.text)).to.include('The ring turns: 2 pieces move a square clockwise.');
+		});
+
+		it('can make a line of four Atoms: Atommate; both sides at once is a draw', () => {
+			// After the turn, Light's four Atoms fill the top row.
+			const light: [Position, PlayerSide, Tier][] = [RING[2], RING[3], RING[4], RING[5]].map(p => [p, 'light', 'atom']);
+			const won = endCycle(light, ORBIT);
+			expect([won.winner, won.winReason]).to.deep.equal(['light', 'atommate']);
+			// And Dark's fill the bottom row.
+			const dark: [Position, PlayerSide, Tier][] = [RING[8], RING[9], RING[10], RING[11]].map(p => [p, 'dark', 'atom']);
+			const both = endCycle([...light, ...dark], ORBIT);
+			expect([both.winner, both.winReason]).to.deep.equal(['draw', 'atommate']);
+		});
+	});
+
+	describe('Fusion Seed (an option)', () => {
+		// Around B2 (Fire): A1 is Fire, C1 Water, A3 Air on the test map.
+		const pieces: Piece[] = [['A1', 'light', 'spar'], ['C1', 'light', 'spar'], ['A3', 'light', 'rune'], ['C3', 'dark', 'spar']];
+
+		it('counts every ally around as before; those on another element pay a tier for it (a Rune is Voided)', () => {
+			const plain = applyAction(lightWith16('fire', pieces), on('seed', 'B2'));
+			expect([piece(plain, 'B2')?.tier, piece(plain, 'C1')?.tier, piece(plain, 'A3')?.tier]).to.deep.equal(['core', 'spar', 'rune']);
+			const fused = applyAction(lightWith16('fire', pieces, { fusion: true }), on('seed', 'B2'));
+			expect(piece(fused, 'B2')).to.deep.equal({ owner: 'light', tier: 'core' });
+			expect(piece(fused, 'A1')).to.deep.equal({ owner: 'light', tier: 'spar' }, 'on Fire: feeds it free');
+			expect(piece(fused, 'C1')).to.deep.equal({ owner: 'light', tier: 'rune' }, 'on Water: pays a tier');
+			expect(piece(fused, 'A3')).to.equal(null, 'a Rune on Air pays with itself');
+			expect(piece(fused, 'C3')).to.deep.equal({ owner: 'dark', tier: 'spar' }, 'theirs are left alone');
+			expect(only(fused, 'Piece Hacked').map(e => e.cause)).to.deep.equal(['fusion', 'fusion']);
+			expect(fused.force).to.equal(0);
+		});
+	});
+
+	describe('Storms (an option)', () => {
+		const STORMS: Partial<Options> = { storms: true };
+		const pair = (a: Face, b: Face, pieces: Piece[] = [], options: Partial<Options> = {}) => lightPair(a, b, pieces, 0, { ...V16, drift: 'none', ...options });
+		const storm = (name: string): Action => ({ type: 'storm', dieIds: [0, 2], target: at(name) });
+		const kinds = (s: State) => [...new Set(legalActions(s).map(a => a.type))];
+
+		it('is off in the draft, where a pair Nukes', () => {
+			const s = pair('fire', 'fire', [['A1', 'light', 'atom']]);
+			expect(kinds(s)).to.include('nuke');
+			expect(kinds(s)).to.not.include('storm');
+			expect(validateAction(s, storm('A1'))).to.equal('There are no Storms in these rules.');
+		});
+
+		it('takes doubles, named by a square of the element (two Wilds: any element), and takes the Nuke\'s place', () => {
+			const s = pair('fire', 'fire', [['A1', 'light', 'atom']], STORMS);
+			expect(legalActions(s).filter(a => a.type === 'storm')).to.have.length(1);
+			expect(kinds(s)).to.not.include('nuke');
+			expect(validateAction(s, nuke('A1'))).to.equal('With Storms there is no Nuke.');
+			expect(validateAction(s, storm('B2'))).to.equal(null, 'any Fire square names it');
+			expect(validateAction(s, storm('C1'))).to.equal("Name the Storm's element with one of its squares: a Fire square.");
+			expect(legalActions(pair('wild', 'wild', [], STORMS)).filter(a => a.type === 'storm')).to.have.length(4);
+			expect(validateAction(pair('fire', 'wild', [], STORMS), storm('A1'))).to.equal('A Storm needs doubles: two dice of one element, or two Wilds.');
+		});
+
+		it('fires every square of the element: yours Grow, theirs are Hacked (a Rune is Voided); no rays, no Force', () => {
+			const pieces: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'atom'], ['A2', 'dark', 'core'], ['B2', 'dark', 'rune'], ['C1', 'light', 'rune']];
+			const s = applyAction(pair('fire', 'fire', pieces, STORMS), storm('A2'));
+			expect(types(s)[0]).to.equal('Storm Raged');
+			expect(types(s)).to.not.include('Wave Fired');
+			expect([piece(s, 'A1')?.tier, piece(s, 'B1')?.tier, piece(s, 'A2')?.tier, piece(s, 'B2'), piece(s, 'C1')?.tier]).to.deep.equal(['spar', 'atom', 'spar', null, 'rune']);
+			expect(s.force).to.equal(0);
+			expect(logOf(s.lastEvents)[0].text).to.match(/^Light raises a Fire Storm with two Fire dice\./);
+		});
+	});
+
 	it('plays whole games the bot can finish, and every game replays from its events', () => {
 		for (const seed of [1, 2, 3]) {
-			for (const options of [V16, { ...V16, seedCount: 'difference' as const }, { ...V16, warpSquares: 'any' as const }, { ...V16, swap: 'any' as const }]) {
+			for (const options of [
+				V16,
+				{ ...V16, seedCount: 'difference' as const },
+				{ ...V16, warpSquares: 'any' as const },
+				{ ...V16, swap: 'any' as const },
+				{ ...V16, orbit: true },
+				{ ...V16, fusion: true },
+				{ ...V16, storms: true },
+				{ ...V16, orbit: true, fusion: true, storms: true },
+			]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);
 				const events = [...s.lastEvents];

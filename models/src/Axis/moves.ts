@@ -45,7 +45,7 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Options,
  */
 
 /** An action that uses dice on the board. */
-export type DiceAction = Extract<Action, { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'warp' | 'warp-square' | 'swap' | 'nuke' }>;
+export type DiceAction = Extract<Action, { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'warp' | 'warp-square' | 'swap' | 'storm' | 'nuke' }>;
 
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
 	{ row: -1, col: 0 },
@@ -252,6 +252,24 @@ export function warpFits(state: Pick<State, 'options'>, player: PlayerSide, face
 	return state.options.warpSquares !== 'not-theirs' || !cell.piece || cell.piece.owner === player;
 }
 
+/** The element a pair raises a Storm on: doubles of an element, `any` for two Wilds, or null (not doubles). */
+export function stormOf(a: Face, b: Face): Element | 'any' | null {
+	if (a === 'wild' && b === 'wild') return 'any';
+	return isElement(a) && a === b ? a : null;
+}
+
+/** The outer ring, clockwise as either side sees it: A1 A2 A3 A4 B4 C4 D4 D3 D2 D1 C1 B1 (rows as the board is stored, Dark's side first). */
+export const RING: Position[] = [
+	{ row: 3, col: 0 }, { row: 2, col: 0 }, { row: 1, col: 0 }, { row: 0, col: 0 },
+	{ row: 0, col: 1 }, { row: 0, col: 2 }, { row: 0, col: 3 }, { row: 1, col: 3 },
+	{ row: 2, col: 3 }, { row: 3, col: 3 }, { row: 3, col: 2 }, { row: 3, col: 1 },
+];
+
+/** Where each piece on the ring goes when it turns (`orbit`): one square on, clockwise. */
+export function orbitMoves(state: State): { from: Position; to: Position }[] {
+	return RING.flatMap((from, i) => (state.board[from.row][from.col].piece ? [{ from: { ...from }, to: { ...RING[(i + 1) % RING.length] } }] : []));
+}
+
 /** Whether these rules have Swap (`swap`). */
 export const swaps = (state: Pick<State, 'options'>): boolean => state.options.swap !== 'off';
 
@@ -378,7 +396,17 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 			}
 		}
 	}
-	if (dice.length === 2) {
+	if (dice.length === 2 && state.options.storms) {
+		// A Storm on each element the pair can raise, named by its first square (any square of it would do the same).
+		const storm = stormOf(dice[0].face, dice[1].face);
+		const dieIds: [number, number] = [dice[0].id, dice[1].id];
+		if (storm) {
+			for (const element of storm === 'any' ? ELEMENTS : [storm]) {
+				const square = cells.find(c => c.element === element);
+				if (square) out.push({ type: 'storm', dieIds, target: { ...square.position } });
+			}
+		}
+	} else if (dice.length === 2) {
 		const dieIds: [number, number] = [dice[0].id, dice[1].id];
 		for (const cell of cells) {
 			if (nukeable(state, player, cell) && nukeFits(dice[0].face, dice[1].face, cell)) out.push({ type: 'nuke', dieIds, target: cell.position });
@@ -489,7 +517,19 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			const ok = !!to && warpDestinations(state, cell.position).some(p => p.row === to.row && p.col === to.col);
 			return ok ? null : 'Warp it to an empty square beside it.';
 		}
+		case 'storm': {
+			if (!state.options.storms) return 'There are no Storms in these rules.';
+			const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
+			const [a, b] = ids.map(own);
+			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Storm takes both of your dice.';
+			const storm = stormOf(a.face, b.face);
+			if (!storm) return 'A Storm needs doubles: two dice of one element, or two Wilds.';
+			const cell = cellAt(state, action.target);
+			if (!cell) return 'There is no such square.';
+			return storm === 'any' || cell.element === storm ? null : `Name the Storm's element with one of its squares: a ${faceName(storm)} square.`;
+		}
 		case 'nuke': {
+			if (state.options.storms) return 'With Storms there is no Nuke.';
 			const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
 			const [a, b] = ids.map(own);
 			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Nuke takes both of your dice.';
@@ -529,6 +569,13 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 					...(s.options.seedCount === 'difference' ? { enemies: enemies.map(p => ({ ...p })) } : {}),
 					...wild,
 				});
+				// Fusion: the allies on another element than the Seed's square pay for it, a tier each.
+				if (s.options.fusion) {
+					for (const p of allies) {
+						const ally = s.board[p.row][p.col];
+						if (ally.element !== cell.element && ally.piece?.owner === player) hit(s, player, ally, null, 'fusion', false);
+					}
+				}
 				return;
 			}
 			// Before v3.15, one die Seeds a Rune, and it waves as a Rune.
@@ -540,6 +587,21 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			// The square takes the die's element; whatever stands on it stays as it is. No rays, no Force.
 			const die = dieById(s, action.dieId);
 			emit(s, 'Square Warped', { player, dieId: die.id, face: die.face as Element, position, from: cell.element, to: die.face as Element });
+			return;
+		}
+		case 'storm': {
+			// Every square of the element fires: your pieces there Grow a tier, theirs are Hacked a tier. No rays, no Force.
+			const [a, b] = action.dieIds.map(id => dieById(s, id));
+			const element = cell.element;
+			emit(s, 'Storm Raged', { player, dieIds: [a.id, b.id], faces: [a.face, b.face], element, position });
+			// Read from the board before any effect, so every piece is changed once.
+			const struck = s.board.flat().filter(c => c.element === element && c.piece);
+			for (const c of struck) {
+				const p = c.piece!;
+				if (p.owner === player) {
+					if (p.tier !== 'atom') emit(s, 'Piece Grown', { player, position: { ...c.position }, to: tierUp(s.options, p.tier) as Exclude<Tier, 'rune'>, cause: 'storm' });
+				} else hit(s, player, c, null, 'storm', false);
+			}
 			return;
 		}
 		case 'swap': {
@@ -826,7 +888,7 @@ export type LimitedMove = 'seed' | 'grow' | 'hack' | 'warp' | 'swap' | 'pull';
 
 /** What `player`'s dice have done this cycle among the limited moves. */
 const limitedUses = (state: State, player: PlayerSide): LimitedMove[] =>
-	state.dice.filter(d => d.owner === player && d.used).flatMap(d => (d.pulled ? ['pull' as const] : d.use ? [d.use] : []));
+	state.dice.filter(d => d.owner === player && d.used).flatMap(d => (d.pulled ? ['pull' as const] : d.use && d.use !== 'storm' ? [d.use] : []));
 
 /** Each limited move's past tense, for the reasons. */
 const DONE: Record<LimitedMove, string> = { seed: 'Seeded', grow: 'Grown', hack: 'Hacked', warp: 'Warped', swap: 'Swapped', pull: 'Pulled' };

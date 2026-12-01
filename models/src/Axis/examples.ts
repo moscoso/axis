@@ -18,7 +18,7 @@ export type Square = string;
 /** A piece in an example: where, whose, its tier, and `'chipped'` when it is chipped. */
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier, chipped?: 'chipped'];
 
-export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'warp' | 'swap' | 'win';
+export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'warp' | 'swap' | 'storm' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
@@ -30,11 +30,12 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'pull', title: 'Pull' },
 	{ id: 'warp', title: 'Warp (variants G, H)' },
 	{ id: 'swap', title: 'Swap (an option)' },
+	{ id: 'storm', title: 'Storms (an option)' },
 	{ id: 'win', title: 'Winning' },
 ];
 
 /** The move an example makes: a die (or both, for a Spar or a Nuke) on a square, or a Pull (with both dice when `both`). */
-export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke' | 'warp-square'; on: Square } | { type: 'warp' | 'swap'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
+export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke' | 'storm' | 'warp-square'; on: Square } | { type: 'warp' | 'swap'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
 
 export interface RuleExample {
 	id: string;
@@ -124,7 +125,7 @@ export function exampleAction(example: RuleExample): Action {
 	if (move.type === 'pull') return { type: 'pull', dieIds: move.both ? [0, 1] : [0] };
 	const target = squareOf(move.on);
 	if (move.type === 'warp' || move.type === 'swap') return { type: move.type, dieId: 0, target, to: squareOf(move.to) };
-	if (move.type === 'seed-spar' || move.type === 'nuke') return { type: move.type, dieIds: [0, 1], target };
+	if (move.type === 'seed-spar' || move.type === 'nuke' || move.type === 'storm') return { type: move.type, dieIds: [0, 1], target };
 	return { type: move.type, dieId: 0, target };
 }
 
@@ -521,6 +522,71 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		dice: ['fire'],
 		move: { type: 'warp-square', on: 'C3' },
 		after: { pieces: [['C3', 'dark', 'spar']], elements: [['C3', 'fire']] },
+	},
+
+	// ─── Fusion, Orbit and Storms (options) ────────────────────────────────
+	{
+		id: 'seed-fusion',
+		topic: 'seed',
+		rule: "With Fusion Seed (an option), your pieces around a Seed feed it as before, and those on a square of another element than the Seed's pay for it, a tier each: a Rune pays with itself. Those on its element feed it free.",
+		options: { fusion: true },
+		pieces: [
+			['A4', 'light', 'spar'],
+			['C3', 'light', 'spar'],
+			['A2', 'light', 'rune'],
+		],
+		dice: ['fire'],
+		move: { type: 'seed', on: 'B3' },
+		after: {
+			pieces: [
+				['A4', 'light', 'spar'],
+				['B3', 'light', 'core'],
+				['C3', 'light', 'rune'],
+			],
+		},
+	},
+	{
+		id: 'orbit',
+		topic: 'cycle',
+		rule: "With Orbit (an option), at each cycle's end the outer ring turns one square clockwise: every piece on the twelve edge squares moves to the next, onto its element. The squares stay, and so do the four in the centre.",
+		options: { orbit: true },
+		pieces: [
+			['A1', 'light', 'rune'],
+			['B1', 'dark', 'core'],
+			['B2', 'light', 'spar'],
+		],
+		dice: ['wild'],
+		endsCycle: true,
+		move: { type: 'pull' },
+		after: {
+			pieces: [
+				['A1', 'dark', 'core'],
+				['A2', 'light', 'rune'],
+				['B2', 'light', 'spar'],
+			],
+			force: 1,
+		},
+	},
+	{
+		id: 'storm',
+		topic: 'storm',
+		rule: "With Storms (an option), doubles (two dice of one element, or two Wilds) raise a Storm on that element, named by one of its squares: on every square of it your pieces Grow a tier and theirs are Hacked a tier. No rays, no Force. Storms take the Nuke's place.",
+		options: { storms: true },
+		pieces: [
+			['A4', 'light', 'rune'],
+			['B4', 'dark', 'core'],
+			['A3', 'dark', 'rune'],
+			['C3', 'light', 'spar'],
+		],
+		dice: ['fire', 'fire'],
+		move: { type: 'storm', on: 'A4' },
+		after: {
+			pieces: [
+				['A4', 'light', 'spar'],
+				['B4', 'dark', 'spar'],
+				['C3', 'light', 'spar'],
+			],
+		},
 	},
 
 	// ─── Swap ───────────────────────────────────────────────────────────────

@@ -263,7 +263,8 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 // A die's Hack names its square already; a ray's says where it hit.
                 const { cause, position, from, to, chipped } = e.payload;
                 const result = to ? `${TIER_NAME[from]} → ${TIER_NAME[to]}${chipped ? ', still chipped' : ''}` : `the ${TIER_NAME[from]} is voided`;
-                hack(cause === 'direct' ? result.charAt(0).toUpperCase() + result.slice(1) : `Hacks ${coordName(position)} · ${result}`, from !== 'spar');
+                if (cause === 'fusion') chips.push({ text: `${coordName(position)} feeds it · ${result}`, color: SEED_COLOR });
+                else hack(cause === 'direct' ? result.charAt(0).toUpperCase() + result.slice(1) : `Hacks ${coordName(position)} · ${result}`, from !== 'spar');
                 break;
             }
             case 'Piece Chipped': {
@@ -277,6 +278,14 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 chips.push({ text: `Heals ${coordName(position)} · ${TIER_NAME[tier]}`, color: HEAL_COLOR });
                 break;
             }
+            case 'Storm Raged': {
+                const { player: who, faces, element } = e.payload;
+                decide(who, `Raises a ${faceName(element)} Storm with ${faces[0] === 'wild' ? 'two Wilds' : `two ${faceName(faces[0])} dice`}`);
+                break;
+            }
+            case 'Ring Orbited':
+                chips.push({ text: `The ring turns · ${e.payload.moves.length} moved` });
+                break;
             case 'Pieces Swapped': {
                 const { player: who, face, from, to, tier, other } = e.payload;
                 if (!other) decide(who, `Moves the ${TIER_NAME[tier]} from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}`);

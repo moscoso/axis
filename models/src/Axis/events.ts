@@ -23,6 +23,8 @@ export const GAME_EVENT_TYPES = [
 	'Atom Warped',
 	'Square Warped',
 	'Pieces Swapped',
+	'Storm Raged',
+	'Ring Orbited',
 	'Atom Nuked',
 	'Energy Drained',
 	'Dice Pulled',
@@ -34,7 +36,8 @@ export const GAME_EVENT_TYPES = [
 export type GameEventType = (typeof GAME_EVENT_TYPES)[number];
 
 /** What changed a piece: a wave's ray, or a die used on it directly. */
-export type EffectCause = 'wave' | 'direct';
+/** What changed a piece: a die on it (`direct`), a ray (`wave`), feeding a Fusion Seed (`fusion`) or a Storm (`storm`). */
+export type EffectCause = 'wave' | 'direct' | 'fusion' | 'storm';
 
 /** What a die does to the piece it is used on: it Grows your own healthy Rune or Spar, and Hacks an enemy's piece. (A Seed, on an empty square, is a Piece Seeded.) */
 export type DieUse = 'grow' | 'hack';
@@ -157,6 +160,10 @@ interface Payloads {
 	'Square Warped': { player: PlayerSide; dieId: number; face: Element; position: Position; from: Element; to: Element };
 	/** Swap (with `swap`): one die (`face`) moved `player`'s `tier` from `from` to `to`; `other`, the piece that stood on `to`, if any, went to `from`. Both rest until the next cycle. */
 	'Pieces Swapped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position; tier: Tier; other: { owner: PlayerSide; tier: Tier } | null };
+	/** Storm (with `storms`): a pair (`faces`) raised a storm on `element`, named by `position`. A Piece Grown or Piece Hacked (cause `storm`) follows for each piece on its squares. */
+	'Storm Raged': { player: PlayerSide; dieIds: [number, number]; faces: [Face, Face]; element: Element; position: Position };
+	/** Orbit (with `orbit`): at the cycle's end the outer ring turned one step clockwise, carrying every piece on it to the next square (`moves`). */
+	'Ring Orbited': { cycle: number; moves: { from: Position; to: Position }[] };
 	/** Warp: one die (`face`) moved `player`'s Atom from `from` to `to`, an empty square beside it. Its wave (a Wave Fired from `to`) follows. */
 	'Atom Warped': { player: PlayerSide; dieId: number; face: Face; from: Position; to: Position };
 	/**

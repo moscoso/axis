@@ -176,10 +176,19 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 	}
 }
 
+/** Storm (with `storms`): doubles fire every square of an element, named by one of its squares. */
+export class Storm implements GameCommand<MoveCommandParams<'Storm'>> {
+	constructor(public name: string, public params: MoveCommandParams<'Storm'>) {}
+
+	execute(): GameCommandResult {
+		return decide('Storm', this.params);
+	}
+}
+
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, WarpSquare, Grow, Hack, Warp, Swap, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, WarpSquare, Grow, Hack, Warp, Swap, Nuke, Storm, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };

@@ -56,7 +56,7 @@ export interface Die {
 	/** It was used for a Pull (with `pullLimit: 'cycle'`, one Pull a cycle). */
 	pulled?: boolean;
 	/** It Seeded, Grew or Hacked a piece, Warped a square or Swapped (for `moveLimit`). */
-	use?: 'seed' | 'grow' | 'hack' | 'warp' | 'swap';
+	use?: 'seed' | 'grow' | 'hack' | 'warp' | 'swap' | 'storm';
 }
 
 /** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they picked. */
@@ -188,6 +188,29 @@ export interface Options {
 	 */
 	swap: 'off' | 'any' | 'not-theirs';
 	/**
+	 * Orbit (a playtest option): at the end of each cycle the board's outer
+	 * ring turns one step clockwise (as either side sees it): every piece on
+	 * the twelve edge squares moves to the next one, onto that square's
+	 * element. The squares stay, and so do the four in the centre. It can
+	 * make or break a line of four Atoms (both at once is a draw).
+	 */
+	orbit: boolean;
+	/**
+	 * Fusion Seed (with v3.16's Seed): your pieces around a Seed feed it as
+	 * before, and those on a square of another element than the Seed's pay
+	 * for it, a tier each (a Rune is Voided). Those on its element feed it
+	 * free.
+	 */
+	fusion: boolean;
+	/**
+	 * Storms (a playtest option): a pair of one element (or two Wilds, any
+	 * element) raises a storm on that element, named by one of its squares:
+	 * on every square of it your pieces Grow a tier and theirs are Hacked a
+	 * tier (a Rune is Voided). No rays, no Force. It takes the Nuke's place:
+	 * with Storms there is no Nuke.
+	 */
+	storms: boolean;
+	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
 	 * so a wave touches its eight neighbours at most.
@@ -294,6 +317,9 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		seedCount: 'allies',
 		warpSquares: 'off',
 		swap: 'off',
+		orbit: false,
+		fusion: false,
+		storms: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -339,6 +365,9 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		seedCount: 'allies',
 		warpSquares: 'off',
 		swap: 'off',
+		orbit: false,
+		fusion: false,
+		storms: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -384,6 +413,9 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16', Options> = {
 		seedCount: 'allies',
 		warpSquares: 'off',
 		swap: 'off',
+		orbit: false,
+		fusion: false,
+		storms: false,
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -555,6 +587,8 @@ export type Action =
 	| { type: 'warp-square'; dieId: number; target: Position }
 	/** Swap (with `swap`): one die moves your piece on `target` to `to`, a square around it of the die's element, trading places with any piece there. */
 	| { type: 'swap'; dieId: number; target: Position; to: Position }
+	/** Storm (with `storms`): a pair of one element (or two Wilds) on `target`, a square of the element it names: every square of it fires. */
+	| { type: 'storm'; dieIds: [number, number]; target: Position }
 	/** Both dice, as a pair, Seed a Spar on the empty square `target` (with `sparSeed`). */
 	| { type: 'seed-spar'; dieIds: [number, number]; target: Position }
 	/** Grow your piece on `target` one tier with one die (v3.15, without Seed: or an empty square, a Rune). */
