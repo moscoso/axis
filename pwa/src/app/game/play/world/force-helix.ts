@@ -203,8 +203,24 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
         uCutLight: { value: o.broken?.light ? ((lastStep(o, 'light') + 0.5) / o.target) * o.half : 99 },
         uCutDark: { value: o.broken?.dark ? ((-lastStep(o, 'dark') + 0.5) / o.target) * o.half : 99 },
     };
-    const strands = o.metal ? metalStrands(uniforms, o.metal) : glowStrands(uniforms);
+    const inlaid = !!o.metal && P > 0;
+    const strands = o.metal ? metalStrands(uniforms, o.metal, inlaid) : glowStrands(uniforms);
     strands.userData['own'] = true;
+    if (inlaid) {
+        // On a plinth, the strands' metal is inlaid flat along its top edge, inside the gold trim, Light's
+        // half and Dark's, the Force's light running along it: painted on, not raised.
+        const band = ribbonGeometry([outline], { inset: 0.075, radius: 0, halfWidth: 0.028, y: frameTop + 0.003, segments: 1 });
+        const count = band.attributes['position'].count;
+        band.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [0, 1, 0]).flat(), 3));
+        // The ribbon is wound facing down; turn each triangle over so the band faces up, lit from above.
+        const tris = band.index!.array as Uint16Array | Uint32Array;
+        for (let i = 0; i < tris.length; i += 3) [tris[i + 1], tris[i + 2]] = [tris[i + 2], tris[i + 1]];
+        const inlay = new THREE.Mesh(band, strands);
+        inlay.renderOrder = 3;
+        inlay.receiveShadow = true;
+        group.add(inlay);
+        return { group, strands, end, halfWidth: o.width + margin + 0.04, stepTop };
+    }
     // Strand A runs to +x round Dark's lobe and −x round Light's; strand B mirrors it. They cross at
     // the waist and the ends, A just over B at the waist and just under it at the ends.
     for (const sign of [1, -1]) {
@@ -292,8 +308,15 @@ function glowStrands(uniforms: HelixUniforms): THREE.ShaderMaterial & { uniforms
  * still runs along them from 0 to the marble, a previewed move's stretch is
  * dashed in the mover's color, and a broken stretch goes dull.
  */
-function metalStrands(uniforms: HelixUniforms, finish: { light: string; dark: string }): THREE.MeshStandardMaterial & { uniforms: HelixUniforms } {
-    const material = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 1, roughness: 0.24 }) as THREE.MeshStandardMaterial & { uniforms: HelixUniforms };
+function metalStrands(uniforms: HelixUniforms, finish: { light: string; dark: string }, inlaid = false): THREE.MeshStandardMaterial & { uniforms: HelixUniforms } {
+    // Inlaid flat (on a plinth), it is enamel rather than mirror: a flat metal facing up would only mirror
+    // the sky overhead, and gold under a blue sky reads dark. Both sides lit: a strip whichever way it was wound.
+    const material = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        metalness: inlaid ? 0.35 : 1,
+        roughness: inlaid ? 0.32 : 0.24,
+        side: THREE.DoubleSide,
+    }) as THREE.MeshStandardMaterial & { uniforms: HelixUniforms };
     material.uniforms = uniforms;
     const metals = { uMetalLight: { value: new THREE.Color(finish.light) }, uMetalDark: { value: new THREE.Color(finish.dark) } };
     material.onBeforeCompile = shader => {
