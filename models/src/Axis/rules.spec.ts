@@ -953,6 +953,12 @@ describe('AXIS v3.16', () => {
 			expect(look(grow('core', 'wild', { wildHack: 'full' }))).to.deep.equal(['atom', 'spar', 'spar', 'rune', null, 'rune', 'rune']);
 		});
 
+		it('only an Atom can be Nuked', () => {
+			const core = lightPair('fire', 'fire', [['B2', 'light', 'core']], 0, { ...V16, drift: 'none', ...TIERED });
+			expect(validateAction(core, nuke('B2'))).to.equal('Nuke one of your own Atoms.');
+			expect(legalActions(core).some(a => a.type === 'nuke')).to.equal(false);
+		});
+
 		it('an Atom Nuke goes nova the same, then the Atom is gone, for 2 Force and a broken step', () => {
 			const s0 = lightPair('fire', 'fire', [['B2', 'light', 'atom'], ...around], 0, { ...V16, drift: 'none', nukeStep: 'plus', ...TIERED });
 			const s = applyAction(s0, nuke('B2'));

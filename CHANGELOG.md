@@ -11,6 +11,25 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ## Unreleased
 
+### Grow by tier, a playtest option
+
+- **Grow by tier** (`growByTier`, variant **N · Tiered Grow**): what a Grow
+  does depends on the tier it Grows. A Rune just rises; a Spar rises and
+  sends + rays; a Core rises and sends + and × rays; an Atom goes **nova**,
+  lifting yours and dropping theirs on all eight squares around it, and
+  stays. Only an Atom can be Nuked: it goes nova, then it's gone, for 2
+  Force and a broken step.
+- **Atoms pull** (`atomsPull`): a ray that would lift your piece but
+  reaches your own Atom pulls the Force 1 toward you instead, once for each
+  Atom.
+- **No die on their pieces** (`directHack` off): you strike only with your
+  pieces' rays.
+- **Only Atoms wrap** (`wrapAtomsOnly`, variant **O · Atoms wrap**): only
+  an Atom's waves wrap round the board's edges.
+- In the app, a nova's rays are gold, every way, in the preview and the
+  animation; an Atom that will pull shows "↗ Pull", and its energy runs to
+  the Force. The spec is in [docs/specs/grow-by-tier.md](./docs/specs/grow-by-tier.md).
+
 ### Turn the view
 
 - **The 3D view turns round the board.** Right-drag orbits it (across turns

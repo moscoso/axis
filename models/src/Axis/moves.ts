@@ -189,7 +189,8 @@ export const ownAtom = (player: PlayerSide, cell: Cell): boolean => hasAtomOf(ce
 
 /** Whether `player` could Nuke the piece on `cell`: their own healthy Atom, or (with `energy`) any healthy piece of theirs. */
 export const nukeable = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
-	state.options.energy ? cell.piece?.owner === player && !cell.piece.chipped : ownAtom(player, cell);
+	// v3.15's energy Nukes any of your pieces; Grown by tier (`growByTier`), only an Atom.
+	state.options.energy && !state.options.growByTier ? cell.piece?.owner === player && !cell.piece.chipped : ownAtom(player, cell);
 
 /** Whether two dice showing `a` and `b` Nuke an Atom on `cell`: a pair of its element (two of it, it and a Wild, or two Wilds). */
 export const nukeFits = (a: Face, b: Face, cell: Cell): boolean => pairFits(pairOf(a, b), cell);
@@ -554,7 +555,7 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			const [a, b] = ids.map(own);
 			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Nuke takes both of your dice.';
 			const cell = cellAt(state, action.target);
-			const what = state.options.energy ? 'piece' : 'Atom';
+			const what = state.options.energy && !state.options.growByTier ? 'piece' : 'Atom';
 			if (!cell || !nukeable(state, player, cell)) return `Nuke one of your own ${what}s.`;
 			if (nukeFits(a.face, b.face, cell)) return null;
 			const pair = pairOf(a.face, b.face);

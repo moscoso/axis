@@ -231,8 +231,8 @@ export interface Options {
 	 * does depends on the tier of the piece it Grows. A Rune just rises; a
 	 * Spar rises and sends its + rays; a Core rises and sends + and × rays;
 	 * an Atom goes nova: all eight squares around it, your pieces rising and
-	 * theirs dropping a tier, and it stays. An Atom Nuke goes nova too, then
-	 * the Atom is gone, for 2 Force and (with `nukeStep`) a broken step. A
+	 * theirs dropping a tier, and it stays. Only an Atom can be Nuked: it goes
+	 * nova too, then it is gone, for 2 Force and (with `nukeStep`) a broken step. A
 	 * Wild's Grow drops none of theirs unless `wildHack` is `full`. Off:
 	 * every Grow sends its + rays.
 	 */
