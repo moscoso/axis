@@ -672,6 +672,10 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			const tier = cell.piece.tier;
 			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'grow', tier });
 			if (tier !== 'atom') emit(s, 'Piece Grown', { player, position, to: tierUp(s.options, tier) as Exclude<Tier, 'rune'>, cause: 'direct' });
+			if (s.options.growByTier && s.options.energy) {
+				growByTier(s, player, position, tier, die.face === 'wild' && s.options.wildHack !== 'full');
+				return;
+			}
 			fireWave(s, player, position, build);
 			return;
 		}
@@ -943,7 +947,24 @@ export function pullDice(s: State, player: PlayerSide, dice: Die[]): void {
 }
 
 /** Moves the Force `steps` toward `player`, held at its ends. */
-export function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'hack' | 'pull' | 'nuke' | 'drift'): void {
+/** The Force an Atom's burst gives (`growByTier`): half an Atom Nuke's, for one die where a Nuke takes two. */
+export const BURST_FORCE = 2;
+
+/**
+ * Grow by tier, after the piece has risen: a Rune sends nothing; a Spar
+ * sends its + rays; a Core its + and × rays; an Atom its + and × rays, then
+ * bursts, leaving the board for `BURST_FORCE` toward its side. `noCross`: a
+ * Wild's Grow (unless its Hack keeps its rays) sends no × rays.
+ */
+function growByTier(s: State, player: PlayerSide, position: Position, from: Tier, noCross: boolean): void {
+	if (from === 'rune') return;
+	fireWave(s, player, position, from === 'spar' || noCross ? 'plus' : 'all');
+	if (from !== 'atom') return;
+	emit(s, 'Atom Burst', { player, position: { ...position }, force: BURST_FORCE });
+	moveForce(s, player, BURST_FORCE, position, 'burst');
+}
+
+export function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'hack' | 'pull' | 'nuke' | 'drift' | 'burst'): void {
 	if (steps <= 0) return;
 	// The Force stops at the end of the mover's side: its last step, past any broken off.
 	const limit = forceTargetOf(s, player);

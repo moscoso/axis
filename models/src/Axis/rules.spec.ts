@@ -5,7 +5,7 @@ import { chooseBotAction } from './bot';
 import { effectsOf, GameEventOf, GameEventType } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
-import { forceTargetOf, pullOf, RING, seedTier, tierDown, tierUp, warpDestinations } from './moves';
+import { BURST_FORCE, forceTargetOf, pullOf, RING, seedTier, tierDown, tierUp, warpDestinations } from './moves';
 import { actOrder, applyAction, coordName, createGame, legalActions, validateAction } from './rules';
 import { Action, Element, ELEMENTS, Face, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
@@ -918,6 +918,41 @@ describe('AXIS v3.16', () => {
 		});
 	});
 
+	describe('Grow by tier (an option)', () => {
+		// B2 is Fire. Light's Runes beside it (A2, C2), Dark's pieces on its diagonals (A1 a Rune, C3 a Spar).
+		const around: Piece[] = [['A2', 'light', 'rune'], ['C2', 'light', 'rune'], ['A1', 'dark', 'rune'], ['C3', 'dark', 'spar']];
+		const grow = (tier: Tier, face: Face = 'fire', options: Partial<Options> = {}) =>
+			applyAction(lightWith16(face, [['B2', 'light', tier], ...around], { growByTier: true, ...options }), on('grow', 'B2'));
+		const look = (s: State) => ['B2', 'A2', 'C2', 'A1', 'C3'].map(n => piece(s, n)?.tier ?? null);
+
+		it('is off in the draft: every Grow sends its + rays', () => {
+			expect(PRESETS['v3.17'].growByTier).to.equal(false);
+			const s = applyAction(lightWith16('fire', [['B2', 'light', 'rune'], ...around]), on('grow', 'B2'));
+			expect(look(s)).to.deep.equal(['spar', 'spar', 'spar', 'rune', 'spar']);
+		});
+
+		it('a Rune just rises; a Spar rises and sends + rays; a Core rises and sends + and × rays', () => {
+			const rune = grow('rune');
+			expect(look(rune)).to.deep.equal(['spar', 'rune', 'rune', 'rune', 'spar']);
+			expect(types(rune)).to.not.include('Wave Fired');
+			expect(look(grow('spar'))).to.deep.equal(['core', 'spar', 'spar', 'rune', 'spar']);
+			expect(look(grow('core'))).to.deep.equal(['atom', 'spar', 'spar', null, 'rune']);
+		});
+
+		it('an Atom sends + and × rays, then bursts off the board for 2 Force', () => {
+			const s = grow('atom');
+			expect(look(s)).to.deep.equal([null, 'spar', 'spar', null, 'rune']);
+			expect(types(s)).to.include('Atom Burst');
+			expect(s.force).to.equal(BURST_FORCE).and.to.equal(2);
+			expect(logOf(s.lastEvents).some(l => l.text.startsWith(`Light's Atom on ${coordName(at('B2'))} bursts: +2.`))).to.equal(true);
+		});
+
+		it("a Wild's sends no × rays unless a Wild's Hack keeps them", () => {
+			expect(look(grow('core', 'wild', { wildHack: 'no-rays' }))).to.deep.equal(['atom', 'spar', 'spar', 'rune', 'spar']);
+			expect(look(grow('core', 'wild', { wildHack: 'full' }))).to.deep.equal(['atom', 'spar', 'spar', null, 'rune']);
+		});
+	});
+
 	describe('Storms (an option)', () => {
 		const STORMS: Partial<Options> = { storms: true };
 		const pair = (a: Face, b: Face, pieces: Piece[] = [], options: Partial<Options> = {}) => lightPair(a, b, pieces, 0, { ...V16, drift: 'none', ...options });
@@ -967,6 +1002,7 @@ describe('AXIS v3.16', () => {
 				{ ...V16, orbit: 'ring' as const, fusion: true, storms: true },
 				{ ...V16, nukeStep: 'plus' as const },
 				{ ...V16, nukeStep: 'trade' as const, forceTarget: 7 },
+				{ ...V16, growByTier: true },
 			]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);

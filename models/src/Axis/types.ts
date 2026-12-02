@@ -227,6 +227,15 @@ export interface Options {
 	 */
 	nukeStep: 'off' | 'plus' | 'trade';
 	/**
+	 * Grow by tier (a playtest option, with v3.15's actions): what a Grow
+	 * sends out depends on the tier of the piece it Grows. A Rune just rises;
+	 * a Spar rises and sends its + rays; a Core rises and sends + and × rays;
+	 * an Atom sends + and × rays, then bursts: it leaves the board and the
+	 * Force moves `BURST_FORCE` toward its side. A Wild's Grow sends no × rays
+	 * unless `wildHack` is `full`. Off: every Grow sends its + rays.
+	 */
+	growByTier: boolean;
+	/**
 	 * How far a ray reaches: along its `line` (up to three squares, through
 	 * your Atoms with `conduction`), or only the square `beside` its source,
 	 * so a wave touches its eight neighbours at most.
@@ -344,6 +353,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		storms: false,
 		wildHack: 'no-rays',
 		nukeStep: 'plus',
+		growByTier: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -394,6 +404,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		storms: false,
 		wildHack: 'full',
 		nukeStep: 'off',
+		growByTier: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -444,6 +455,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		storms: false,
 		wildHack: 'full',
 		nukeStep: 'off',
+		growByTier: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -494,6 +506,7 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		storms: false,
 		wildHack: 'full',
 		nukeStep: 'off',
+		growByTier: false,
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -528,8 +541,10 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * die turns a square of another element to its own), and H the same, never
  * on a square their piece stands on; I brings back v3.16's drift, J
  * keeps the ring still (no Orbit), K moves only the ring's pieces, not
- * its squares, L gives a Wild's Hack its × rays back, and M keeps the
- * Force track whole (an Atom Nuke breaks no step).
+ * its squares, L gives a Wild's Hack its × rays back, M keeps the
+ * Force track whole (an Atom Nuke breaks no step), and N Grows by tier (a
+ * Rune just rises, a Spar sends + rays, a Core + and ×, an Atom + and ×
+ * and then bursts for Force).
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -545,6 +560,7 @@ export const VARIANTS = {
 	'K · Pieces orbit': { orbit: 'pieces' },
 	'L · Wild rays': { wildHack: 'full' },
 	'M · Whole track': { nukeStep: 'off' },
+	'N · Tiered Grow': { growByTier: true },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
