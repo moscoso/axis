@@ -189,8 +189,8 @@ export const ownAtom = (player: PlayerSide, cell: Cell): boolean => hasAtomOf(ce
 
 /** Whether `player` could Nuke the piece on `cell`: their own healthy Atom, or (with `energy`) any healthy piece of theirs. */
 export const nukeable = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
-	// v3.15's energy Nukes any of your pieces; Grown by tier (`growByTier`), only an Atom.
-	state.options.energy && !state.options.growByTier ? cell.piece?.owner === player && !cell.piece.chipped : ownAtom(player, cell);
+	// v3.15's energy Nukes any of your pieces (Grown by tier too, each going nova).
+	state.options.energy ? cell.piece?.owner === player && !cell.piece.chipped : ownAtom(player, cell);
 
 /** Whether two dice showing `a` and `b` Nuke an Atom on `cell`: a pair of its element (two of it, it and a Wild, or two Wilds). */
 export const nukeFits = (a: Face, b: Face, cell: Cell): boolean => pairFits(pairOf(a, b), cell);
@@ -338,8 +338,9 @@ export function nukeDrain(state: State, player: PlayerSide, position: Position):
  */
 export function nukeForceOf(state: State, player: PlayerSide, position: Position): number {
 	const piece = state.board[position.row][position.col].piece;
-	// With the broken step's trade, or Grow by tier, an Atom gives 2 Force (and a step).
-	if (state.options.energy && piece?.tier === 'atom' && (state.options.nukeStep === 'trade' || state.options.growByTier)) return 2;
+	// With the broken step's trade, an Atom gives 2 Force (and a step); Grown by tier, 3 (and a step).
+	if (state.options.energy && piece?.tier === 'atom' && state.options.growByTier) return 3;
+	if (state.options.energy && piece?.tier === 'atom' && state.options.nukeStep === 'trade') return 2;
 	if (state.options.energy) return piece ? RANK[piece.tier] : 0;
 	return 1 + nukeDrain(state, player, position).length;
 }
@@ -555,7 +556,7 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			const [a, b] = ids.map(own);
 			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Nuke takes both of your dice.';
 			const cell = cellAt(state, action.target);
-			const what = state.options.energy && !state.options.growByTier ? 'piece' : 'Atom';
+			const what = state.options.energy ? 'piece' : 'Atom';
 			if (!cell || !nukeable(state, player, cell)) return `Nuke one of your own ${what}s.`;
 			if (nukeFits(a.face, b.face, cell)) return null;
 			const pair = pairOf(a.face, b.face);
@@ -723,8 +724,8 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			const { tier } = cell.piece!;
 			const drained = nukeDrain(s, player, position);
 			const force = nukeForceOf(s, player, position);
-			// Grow by tier: an Atom Nuke goes nova on all eight squares around (yours rise, theirs drop) before it goes.
-			const nova = s.options.growByTier && tier === 'atom';
+			// Grow by tier: a Nuke goes nova on all eight squares around (yours rise, theirs drop) before its piece goes.
+			const nova = s.options.growByTier;
 			const blast = traceWave(s, player, position, nova ? { nova: 'all' } : { crossOnly: true });
 			emit(s, 'Atom Nuked', {
 				player,

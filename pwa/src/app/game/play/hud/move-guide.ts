@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { GameController } from '../../game.controller';
 import { FORCE_COLOR, GROW_COLOR, HACK_COLOR, NUKE_COLOR, WARP_COLOR, SEED_COLOR } from '../world/mark-colors';
 import type { MoveKind } from '../../moves';
 
@@ -14,7 +15,7 @@ const AROUND: Cell[] = [...PLUS, ...CROSS];
 interface GuideShape {
     color: string;
     reach: Cell[];
-    mark: 'plus' | 'cross' | 'nuke' | 'pull' | 'warp' | 'seed' | 'spar' | 'twist';
+    mark: 'plus' | 'cross' | 'nuke' | 'nova' | 'pull' | 'warp' | 'seed' | 'spar' | 'twist';
 }
 
 const SHAPES: Record<MoveKind, GuideShape> = {
@@ -28,6 +29,9 @@ const SHAPES: Record<MoveKind, GuideShape> = {
     warpSquare: { color: WARP_COLOR, reach: [], mark: 'twist' },
 };
 
+/** Grown by tier, a Nuke goes nova: its energy goes out to all eight squares around, the Seed's arrows turned outward. */
+const NOVA: GuideShape = { color: NUKE_COLOR, reach: AROUND, mark: 'nova' };
+
 /** The guide's cell size and gap in its 92-unit box. */
 const CELL = 28;
 const GAP = 4;
@@ -39,7 +43,8 @@ const at = (i: number): number => i * (CELL + GAP) + CELL / 2;
  * to them and its mark in the middle. A Grow is the + (orthogonal), a Hack
  * the × (diagonal), a Nuke the × with a burst; a Seed draws in instead, an
  * arrow in each of the eight squares around pointing to the new piece in
- * the middle. A Warp of a square is its own square only, turning (↻). A
+ * the middle. Grown by tier, a Nuke goes nova, the opposite of a Seed: an
+ * arrow in each square around, pointing out. A Warp of a square is its own square only, turning (↻). A
  * Pull, which is made on the Force rather than a square, is its arrow. `mini` drops the grid and keeps the pattern, for chips and cards;
  * `used` lights it, `dim` quiets it.
  */
@@ -62,6 +67,15 @@ const at = (i: number): number => i * (CELL + GAP) + CELL / 2;
                 }
                 <circle class="core" [attr.cx]="center" [attr.cy]="center" [attr.r]="mini() ? 15 : 14" />
                 <path class="glyph" d="M 46 39.5 L 52.5 46 L 46 52.5 L 39.5 46 Z" />
+            } @else if (g.mark === 'nova') {
+                <!-- A nova gives out: an arrow in each square around, pointing away from the piece it spends. -->
+                @for (a of outward; track $index) {
+                    <line class="ray in" [attr.x1]="a.x1" [attr.y1]="a.y1" [attr.x2]="a.x2" [attr.y2]="a.y2" />
+                    <path class="ray in head" [attr.d]="a.head" />
+                }
+                <circle class="core" [attr.cx]="center" [attr.cy]="center" [attr.r]="mini() ? 15 : 14" />
+                <circle class="glyph-dot" cx="46" cy="46" r="3.5" />
+                <path class="glyph" d="M 46 37 V 40 M 46 52 V 55 M 37 46 H 40 M 52 46 H 55" />
             } @else if (g.mark === 'pull') {
                 <path class="ray" d="M 70 22 L 26 66" />
                 <path class="ray" d="M 26 36 L 26 66 L 56 66" fill="none" />
@@ -123,7 +137,8 @@ export class MoveGuide {
     /** Its size in CSS pixels. */
     readonly size = input(56);
 
-    readonly shape = computed(() => SHAPES[this.kind()]);
+    private readonly game = inject(GameController, { optional: true });
+    readonly shape = computed(() => (this.kind() === 'nuke' && this.game?.state()?.options.growByTier ? NOVA : SHAPES[this.kind()]));
     readonly grid: Cell[] = [0, 1, 2].flatMap(row => [0, 1, 2].map(col => [col, row] as const));
     readonly center = at(1);
     /** A Seed's arrows (as docs/images/seed.svg): one in each square around, from its outer side to its inner side, its head toward the middle. */
@@ -131,6 +146,23 @@ export class MoveGuide {
         const at0 = { x: at(col), y: at(row) };
         const len = Math.hypot(this.center - at0.x, this.center - at0.y);
         const u = { x: (this.center - at0.x) / len, y: (this.center - at0.y) / len };
+        const tip = { x: at0.x + u.x * 9, y: at0.y + u.y * 9 };
+        const back = { x: tip.x - u.x * 6.5, y: tip.y - u.y * 6.5 };
+        const side = { x: -u.y * 5, y: u.x * 5 };
+        return {
+            x1: at0.x - u.x * 8,
+            y1: at0.y - u.y * 8,
+            x2: tip.x - u.x * 1.5,
+            y2: tip.y - u.y * 1.5,
+            head: `M ${back.x + side.x} ${back.y + side.y} L ${tip.x} ${tip.y} L ${back.x - side.x} ${back.y - side.y}`,
+        };
+    });
+
+    /** A nova's arrows: the Seed's, turned round, each from its square's inner side out to its outer side. */
+    readonly outward = AROUND.map(([col, row]) => {
+        const at0 = { x: at(col), y: at(row) };
+        const len = Math.hypot(this.center - at0.x, this.center - at0.y);
+        const u = { x: (at0.x - this.center) / len, y: (at0.y - this.center) / len };
         const tip = { x: at0.x + u.x * 9, y: at0.y + u.y * 9 };
         const back = { x: tip.x - u.x * 6.5, y: tip.y - u.y * 6.5 };
         const side = { x: -u.y * 5, y: u.x * 5 };

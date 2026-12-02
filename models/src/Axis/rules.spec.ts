@@ -953,17 +953,19 @@ describe('AXIS v3.16', () => {
 			expect(look(grow('core', 'wild', { wildHack: 'full' }))).to.deep.equal(['atom', 'spar', 'spar', 'rune', null, 'rune', 'rune']);
 		});
 
-		it('only an Atom can be Nuked', () => {
-			const core = lightPair('fire', 'fire', [['B2', 'light', 'core']], 0, { ...V16, drift: 'none', ...TIERED });
-			expect(validateAction(core, nuke('B2'))).to.equal('Nuke one of your own Atoms.');
-			expect(legalActions(core).some(a => a.type === 'nuke')).to.equal(false);
+		it('any of your pieces can be Nuked, going nova: a Rune for 1 Force, a Spar 2, a Core 3', () => {
+			const nukeB2 = (tier: Tier) => applyAction(lightPair('fire', 'fire', [['B2', 'light', tier], ...around], 0, { ...V16, drift: 'none', nukeStep: 'plus', ...TIERED }), nuke('B2'));
+			const rune = nukeB2('rune');
+			expect(look(rune)).to.deep.equal([null, 'spar', 'spar', 'spar', null, 'rune', null]);
+			expect([nukeB2('rune').force, nukeB2('spar').force, nukeB2('core').force]).to.deep.equal([1, 2, 3]);
+			expect(rune.broken.light).to.equal(0);
 		});
 
-		it('an Atom Nuke goes nova the same, then the Atom is gone, for 2 Force and a broken step', () => {
+		it('an Atom Nuke goes nova the same, then the Atom is gone, for 3 Force and a broken step', () => {
 			const s0 = lightPair('fire', 'fire', [['B2', 'light', 'atom'], ...around], 0, { ...V16, drift: 'none', nukeStep: 'plus', ...TIERED });
 			const s = applyAction(s0, nuke('B2'));
 			expect(look(s)).to.deep.equal([null, 'spar', 'spar', 'spar', null, 'rune', null]);
-			expect([s.force, s.broken.light]).to.deep.equal([2, 1]);
+			expect([s.force, s.broken.light]).to.deep.equal([3, 1]);
 		});
 
 		it('Atoms pull: a lifting ray that reaches your Atom pulls the Force 1 instead, once for each Atom; their Atoms only drop', () => {

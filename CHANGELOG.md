@@ -17,8 +17,14 @@ There are no releases yet, so entries are grouped by date. The format follows
   does depends on the tier it Grows. A Rune just rises; a Spar rises and
   sends + rays; a Core rises and sends + and × rays; an Atom goes **nova**,
   lifting yours and dropping theirs on all eight squares around it, and
-  stays. Only an Atom can be Nuked: it goes nova, then it's gone, for 2
-  Force and a broken step.
+  stays. A Nuke of any of your pieces goes nova too, then the piece is
+  gone, for its tier's Force: a Rune 1, a Spar 2, a Core 3, an Atom 3 and a
+  broken step. The move guide draws it as the Seed's diagram turned
+  outward.
+- **Sanctum's finish:** the Force's helix strands are polished metal (gold
+  for Light, a violet metal for Dark) with the Force's light running along
+  them, and a spent die's ghost is dark glass with its mark painted on, so
+  both read on white marble.
 - **Atoms pull** (`atomsPull`): a ray that would lift your piece but
   reaches your own Atom pulls the Force 1 toward you instead, once for each
   Atom.

@@ -40,6 +40,9 @@ const SIDES: readonly PlayerSide[] = ['light', 'dark'];
  * How bright a face glyph's core is (linear luminance; bloom starts near 1).
  * The face that came up carries the die's light; the others glow faintly.
  */
+/** Whether the table is light (the Sanctum's marble), where ghosts are dark glass and marks are painted, not lit. */
+const LIGHT_TABLE = (): boolean => worldTheme().table.surface === 'marble';
+
 const LEVEL = { tumbling: 0.4, side: 0.1, top: 0.55, clickable: 0.72, hovered: 1.0, selected: 1.25, used: 0.04, usedSide: 0.02 };
 /** Opacity of the element-colored light a die spills on the surface under it. */
 const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
@@ -148,7 +151,8 @@ class DiceKit {
      */
     ghostMaterial(tint: THREE.ColorRepresentation): THREE.ShaderMaterial {
         return new THREE.ShaderMaterial({
-            uniforms: { uTint: { value: new THREE.Color(tint) }, uOpacity: { value: 0 } },
+            // On a light table (the Sanctum's marble) a pale ghost vanishes: it is dark glass there, its edges in its tint.
+            uniforms: { uTint: { value: new THREE.Color(tint) }, uOpacity: { value: 0 }, uDark: { value: LIGHT_TABLE() ? 1 : 0 } },
             vertexShader: /* glsl */ `
                 varying vec3 vNormal;
                 varying vec3 vView;
@@ -162,11 +166,16 @@ class DiceKit {
             fragmentShader: /* glsl */ `
                 uniform vec3 uTint;
                 uniform float uOpacity;
+                uniform float uDark;
                 varying vec3 vNormal;
                 varying vec3 vView;
                 void main() {
                     float edge = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 1.6);
-                    gl_FragColor = vec4(uTint * (0.2 + 1.5 * edge), (0.06 + 0.62 * edge) * uOpacity);
+                    vec3 pale = uTint * (0.2 + 1.5 * edge);
+                    // (Linear light: a deep navy, its tint mostly in the edges.)
+                    vec3 dark = vec3(0.012, 0.02, 0.06) + uTint * (0.06 + edge * 1.1);
+                    float alpha = mix(0.06 + 0.62 * edge, 0.8 + 0.18 * edge, uDark);
+                    gl_FragColor = vec4(mix(pale, dark, uDark), alpha * uOpacity);
                     #include <tonemapping_fragment>
                     #include <colorspace_fragment>
                 }
@@ -323,7 +332,8 @@ class DieMesh {
         this.ghost = new THREE.Mesh(kit.geometry, kit.ghostMaterial(new THREE.Color(FACE_GLOW[face]).lerp(new THREE.Color('#7f8a9c'), 0.5)));
         this.ghost.renderOrder = 4;
         this.ghost.visible = false;
-        this.mark = new THREE.Mesh(kit.decal, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+        // Drawn in light (added) over dark stone; painted over a light table, where added light would not show.
+        this.mark = new THREE.Mesh(kit.decal, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, blending: LIGHT_TABLE() ? THREE.NormalBlending : THREE.AdditiveBlending }));
         this.mark.renderOrder = 5;
         this.mark.visible = false;
     }

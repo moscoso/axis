@@ -33,9 +33,12 @@ Atom the wave reaches. A Spar's Grow beside two of your Atoms pulls 2; a
 nova pulls once for each of your Atoms around it. Their Atoms don't pull:
 a ray only drops them.
 
-**The Nuke.** Only an Atom can be Nuked, with both dice as a pair of its
-element. It goes nova, pulling as a nova does, then it is gone, for **2
-Force** and a **broken step** off your side of the track.
+**The Nuke.** Any of your pieces can be Nuked, with both dice as a pair of
+its element. It goes nova (all eight squares around: yours rise, theirs
+drop), pulling as a nova does, then the piece is gone, for Force by its
+tier: a **Rune 1**, a **Spar 2**, a **Core 3**, an **Atom 3** and a
+**broken step** off your side of the track. Its diagram is the Seed's
+turned outward: an arrow in each square around, pointing away.
 
 **No die targets their pieces.** A die Seeds an empty square, Grows your
 piece, Pulls, or (with its pair) Nukes your Atom. You strike only with
@@ -74,8 +77,9 @@ Force 2 toward Light instead of raising them.
 - **Only your own Atoms pull.** Rays that reach their Atoms only drop them.
 - **A Nuke sacrifices the Atom.** Otherwise one Atom could be Nuked every
   cycle, breaking a step each time.
-- **Only Atoms can be Nuked.** The Atom is the one piece you choose to
-  spend: keep it for a line and its pulls, send it nova, or Nuke it.
+- **Any piece can be Nuked,** each going nova, for its tier's Force (an
+  Atom 3 and a broken step). A Nuke sacrifices its piece; an Atom's Grow
+  sends it nova and keeps it.
 - **A Rune's Grow only raises it.** It is cheap setup, and the move to
   fall back on when nothing better is open. If playtests find it dead, the
   fix is something new, not the + rays back.

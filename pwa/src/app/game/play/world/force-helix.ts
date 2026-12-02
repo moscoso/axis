@@ -44,6 +44,8 @@ export interface HelixSize {
     broken?: { light: number; dark: number };
     /** The frame raised into a plinth this high, everything on it lifted with it (0: a flat frame). */
     plinth?: number;
+    /** The strands as polished metal, Light's half and Dark's (otherwise they glow in the sides' colors). */
+    metal?: { light: string; dark: string };
 }
 
 /** The last step standing on a side: its value (Light's positive, Dark's negative). */
@@ -81,7 +83,8 @@ export interface HelixUniforms {
 
 export interface Helix {
     group: THREE.Group;
-    strands: THREE.ShaderMaterial & { uniforms: HelixUniforms };
+    /** The strands' material: what the track drives is its uniforms (the Force's light, the preview, the broken stretch). */
+    strands: THREE.Material & { uniforms: HelixUniforms };
     /** Where the strands meet at each end (the crowns sit just beyond). */
     end: number;
     /** The helix's half-width with its frame (for anchors and the drop outline). */
@@ -200,7 +203,31 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
         uCutLight: { value: o.broken?.light ? ((lastStep(o, 'light') + 0.5) / o.target) * o.half : 99 },
         uCutDark: { value: o.broken?.dark ? ((-lastStep(o, 'dark') + 0.5) / o.target) * o.half : 99 },
     };
-    const strands = new THREE.ShaderMaterial({
+    const strands = o.metal ? metalStrands(uniforms, o.metal) : glowStrands(uniforms);
+    strands.userData['own'] = true;
+    // Strand A runs to +x round Dark's lobe and −x round Light's; strand B mirrors it. They cross at
+    // the waist and the ends, A just over B at the waist and just under it at the ends.
+    for (const sign of [1, -1]) {
+        const points: THREE.Vector3[] = [];
+        const n = 120;
+        for (let i = 0; i <= n; i++) {
+            const s = -1 + (2 * i) / n;
+            const r = envelope(s, o.width, last) * Math.sign(Math.sin(Math.PI * s));
+            const lift = envelope(s, 1, last);
+            const y = P + STRAND_LOW + (STRAND_HIGH - STRAND_LOW) * lift + sign * CROSSING_GAP * Math.cos(Math.PI * s);
+            points.push(new THREE.Vector3(o.cx - sign * r, y, s * end));
+        }
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 240, STRAND_RADIUS, 10, false), strands);
+        tube.renderOrder = 2;
+        group.add(tube);
+    }
+
+    return { group, strands, end, halfWidth: o.width + margin + 0.04, stepTop };
+}
+
+/** The strands as light: each half in its side's color, brighter at the rims, carrying the Force's light. */
+function glowStrands(uniforms: HelixUniforms): THREE.ShaderMaterial & { uniforms: HelixUniforms } {
+    return new THREE.ShaderMaterial({
         uniforms,
         vertexShader: /* glsl */ `
             varying float vZ;
@@ -257,25 +284,69 @@ export function buildHelix(o: HelixSize, time: { value: number }): Helix {
             }
         `,
     }) as THREE.ShaderMaterial & { uniforms: HelixUniforms };
-    strands.userData['own'] = true;
-    // Strand A runs to +x round Dark's lobe and −x round Light's; strand B mirrors it. They cross at
-    // the waist and the ends, A just over B at the waist and just under it at the ends.
-    for (const sign of [1, -1]) {
-        const points: THREE.Vector3[] = [];
-        const n = 120;
-        for (let i = 0; i <= n; i++) {
-            const s = -1 + (2 * i) / n;
-            const r = envelope(s, o.width, last) * Math.sign(Math.sin(Math.PI * s));
-            const lift = envelope(s, 1, last);
-            const y = P + STRAND_LOW + (STRAND_HIGH - STRAND_LOW) * lift + sign * CROSSING_GAP * Math.cos(Math.PI * s);
-            points.push(new THREE.Vector3(o.cx - sign * r, y, s * end));
-        }
-        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 240, STRAND_RADIUS, 10, false), strands);
-        tube.renderOrder = 2;
-        group.add(tube);
-    }
+}
 
-    return { group, strands, end, halfWidth: o.width + margin + 0.04, stepTop };
+/**
+ * The strands as polished metal (a theme's finish): Light's half one metal,
+ * Dark's another, reflecting the room like the table's gold; the Force's light
+ * still runs along them from 0 to the marble, a previewed move's stretch is
+ * dashed in the mover's color, and a broken stretch goes dull.
+ */
+function metalStrands(uniforms: HelixUniforms, finish: { light: string; dark: string }): THREE.MeshStandardMaterial & { uniforms: HelixUniforms } {
+    const material = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 1, roughness: 0.24 }) as THREE.MeshStandardMaterial & { uniforms: HelixUniforms };
+    material.uniforms = uniforms;
+    const metals = { uMetalLight: { value: new THREE.Color(finish.light) }, uMetalDark: { value: new THREE.Color(finish.dark) } };
+    material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, uniforms, metals);
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying float vZ;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZ = (modelMatrix * vec4(position, 1.0)).z;');
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                '#include <common>',
+                `#include <common>
+                uniform vec3 uLean;
+                uniform float uValueZ;
+                uniform float uPreview;
+                uniform float uPreviewZ;
+                uniform vec3 uPickColor;
+                uniform float uEnergy;
+                uniform float uFlash;
+                uniform float uGlow;
+                uniform float uTime;
+                uniform float uCutLight;
+                uniform float uCutDark;
+                uniform vec3 uMetalLight;
+                uniform vec3 uMetalDark;
+                varying float vZ;
+                float stretch(float z, float to) {
+                    return to >= 0.0 ? step(0.0, z) * step(z, to) : step(to, z) * step(z, 0.0);
+                }`
+            )
+            .replace(
+                '#include <color_fragment>',
+                `#include <color_fragment>
+                // Each half its side's metal; past a side's last step (the broken step), dull and grey.
+                float dead = max(step(uCutLight, vZ), step(vZ, -uCutDark));
+                diffuseColor.rgb = mix(uMetalDark, uMetalLight, smoothstep(-0.25, 0.25, vZ));
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * 0.35, dead);`
+            )
+            .replace(
+                '#include <emissivemap_fragment>',
+                `#include <emissivemap_fragment>
+                {
+                    float lit = stretch(vZ, uValueZ);
+                    float flow = 0.75 + 0.25 * sin(vZ * 13.0 * sign(uValueZ + 1e-4) - uTime * 4.0);
+                    vec3 glow = uLean * lit * (0.55 + 0.6 * uEnergy) * flow;
+                    float more = uPreview * stretch(vZ, uPreviewZ) * (1.0 - lit);
+                    glow += uPickColor * more * (0.4 + 0.4 * step(0.5, fract(vZ * 6.0 - uTime * 1.5)));
+                    glow += uLean * uFlash * 0.6;
+                    totalEmissiveRadiance += glow * uGlow * (1.0 - dead);
+                }`
+            );
+    };
+    material.customProgramCacheKey = () => 'axis-helix-metal';
+    return material;
 }
 
 /**

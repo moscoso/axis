@@ -73,6 +73,8 @@ export interface WorldTheme {
         plinth?: number;
         /** The helix's steps in a lacquered color (its stone when not given). */
         steps?: string;
+        /** The helix's strands as polished metal, Light's and Dark's (glowing in the sides' colors when not given). */
+        strands?: { light: string; dark: string };
         /** The board's coordinates. */
         labels: string;
         trackGlass: { color: string; emissive: string; emissiveIntensity: number };
@@ -234,6 +236,7 @@ const SANCTUM: WorldTheme = {
         plinth: 0.16,
         tileGlow: 1.7,
         steps: '#16214f',
+        strands: { light: '#e6bb62', dark: '#8a7fd0' },
         labels: '#2a3874',
         trackGlass: { color: '#0a1234', emissive: '#1a2c70', emissiveIntensity: 0.3 },
         trackWall: '#121a44',

@@ -323,7 +323,7 @@ export class ForceView {
 
     private helixSize(): HelixSize {
         const t = this.tuning;
-        return { cx: FORCE_X, half: this.half, target: this.target, width: t.helixWidth, rise: t.stairRise, lightColor: t.lightColor, darkColor: t.darkColor, broken: { ...this.broken }, plinth: this.plinth };
+        return { cx: FORCE_X, half: this.half, target: this.target, width: t.helixWidth, rise: t.stairRise, lightColor: t.lightColor, darkColor: t.darkColor, broken: { ...this.broken }, plinth: this.plinth, metal: worldTheme().table.strands };
     }
 
     /** Where the marble's centre rests at `z`: on the helix's step there, or over the channel. */
