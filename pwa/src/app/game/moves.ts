@@ -365,8 +365,8 @@ export function moveResult(s: Axis.State, move: Move): string {
     if (!piece || (move.kind !== 'hack' && move.kind !== 'grow')) return '';
     if (move.mark === 'hack-from') return `Hacks ${Axis.hackTargets(s, s.turn, move.target!).map(Axis.coordName).join(', ')}`;
     if (move.mark === 'chip') return `${TIER_NAME[piece.tier]} chips`;
-    // Grow by tier: an Atom bursts; a Rune just rises, a Spar also sends + rays, a Core + and ×.
-    if (move.mark === 'grow-atom') return s.options.growByTier ? 'bursts' : '+ rays';
+    // Grow by tier: an Atom goes nova; a Rune just rises, a Spar also sends + rays, a Core + and ×.
+    if (move.mark === 'grow-atom') return s.options.growByTier ? 'goes nova' : '+ rays';
     const change = tierChange(s.options, move.kind, piece.tier);
     if (move.kind === 'grow' && s.options.growByTier && piece.tier !== 'rune') return `${change} · ${piece.tier === 'spar' ? '+ rays' : '+ and × rays'}`;
     const stays = move.kind === 'hack' && piece.chipped && piece.tier !== 'rune' && s.options.chipsPersist;

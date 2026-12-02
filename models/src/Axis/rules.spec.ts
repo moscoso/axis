@@ -940,11 +940,11 @@ describe('AXIS v3.16', () => {
 			expect(look(grow('core'))).to.deep.equal(['atom', 'spar', 'spar', 'rune', null, 'rune', 'rune']);
 		});
 
-		it('an Atom bursts on all eight squares around it, yours rising and theirs dropping; it stays, and the Force stays', () => {
+		it('an Atom goes nova on all eight squares around it, yours rising and theirs dropping; it stays, and the Force stays', () => {
 			const s = grow('atom');
 			expect(look(s)).to.deep.equal(['atom', 'spar', 'spar', 'spar', null, 'rune', null]);
 			expect(s.force).to.equal(0);
-			expect(logOf(s.lastEvents)[0].text).to.match(/^Light bursts the Atom on \w\d with Fire: all eight squares around\./);
+			expect(logOf(s.lastEvents)[0].text).to.match(/^Light sends the Atom on \w\d nova with Fire: all eight squares around\./);
 		});
 
 		it("a Wild's drops none of theirs unless a Wild's Hack keeps its rays", () => {
@@ -953,11 +953,31 @@ describe('AXIS v3.16', () => {
 			expect(look(grow('core', 'wild', { wildHack: 'full' }))).to.deep.equal(['atom', 'spar', 'spar', 'rune', null, 'rune', 'rune']);
 		});
 
-		it('an Atom Nuke bursts the same, then the Atom is gone, for 2 Force and a broken step', () => {
+		it('an Atom Nuke goes nova the same, then the Atom is gone, for 2 Force and a broken step', () => {
 			const s0 = lightPair('fire', 'fire', [['B2', 'light', 'atom'], ...around], 0, { ...V16, drift: 'none', nukeStep: 'plus', ...TIERED });
 			const s = applyAction(s0, nuke('B2'));
 			expect(look(s)).to.deep.equal([null, 'spar', 'spar', 'spar', null, 'rune', null]);
 			expect([s.force, s.broken.light]).to.deep.equal([2, 1]);
+		});
+
+		it('Atoms pull: a lifting ray that reaches your Atom pulls the Force 1 instead, once for each Atom; their Atoms only drop', () => {
+			const PULLS: Partial<Options> = { ...TIERED, atomsPull: true };
+			// A Spar's Grow beside two of your Atoms pulls 2.
+			const spar = applyAction(lightWith16('fire', [['B2', 'light', 'spar'], ['A2', 'light', 'atom'], ['C2', 'light', 'atom']], PULLS), on('grow', 'B2'));
+			expect([spar.force, types(spar).filter(t => t === 'Atom Pulled').length]).to.deep.equal([2, 2]);
+			expect(spar.lastEffects.filter(e => e.kind === 'pulled')).to.have.length(2);
+			// A nova reaches your Atom on a diagonal too; their Atom there only drops.
+			const nova = applyAction(lightWith16('fire', [['B2', 'light', 'atom'], ['A3', 'light', 'atom'], ['C3', 'dark', 'atom']], PULLS), on('grow', 'B2'));
+			expect([nova.force, piece(nova, 'C3')?.tier]).to.deep.equal([1, 'core']);
+			// Off, a ray just stops at your Atom.
+			expect(applyAction(lightWith16('fire', [['B2', 'light', 'spar'], ['A2', 'light', 'atom']], TIERED), on('grow', 'B2')).force).to.equal(0);
+		});
+
+		it("only an Atom's waves wrap round the edges, with `wrapAtomsOnly`", () => {
+			// A2 is on the edge: its + ray to the left comes back in at D2.
+			const edge = (tier: Tier, only: boolean) =>
+				piece(applyAction(lightWith16('fire', [['A2', 'light', tier], ['D2', 'light', 'rune']], { ...TIERED, wrapAtomsOnly: only }), on('grow', 'A2')), 'D2')?.tier;
+			expect([edge('spar', false), edge('spar', true), edge('atom', true)]).to.deep.equal(['spar', 'rune', 'spar']);
 		});
 
 		it('with no die on their pieces, a die can only Seed, Grow, Pull or Nuke', () => {
@@ -1018,6 +1038,7 @@ describe('AXIS v3.16', () => {
 				{ ...V16, nukeStep: 'trade' as const, forceTarget: 7 },
 				{ ...V16, growByTier: true },
 				{ ...V16, growByTier: true, directHack: false },
+				{ ...V16, ...VARIANTS['O · Atoms wrap'] },
 			]) {
 				const rng = mulberry32(seed);
 				let s = createGame(seed, options);

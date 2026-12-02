@@ -125,6 +125,9 @@ export function applyEvent(s: State, e: GameEvent): void {
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
+		case 'Atom Pulled':
+			// Its Force follows as a Force Moved.
+			return;
 		case 'Energy Drained':
 			if (e.payload.chipped) piece(s, e.payload.position).chipped = true;
 			return;

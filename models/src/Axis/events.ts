@@ -26,6 +26,7 @@ export const GAME_EVENT_TYPES = [
 	'Storm Raged',
 	'Ring Orbited',
 	'Force Step Broken',
+	'Atom Pulled',
 	'Atom Nuked',
 	'Energy Drained',
 	'Dice Pulled',
@@ -107,8 +108,10 @@ interface Payloads {
 	 * through the source's Atoms and why it stopped. Effects follow.
 	 * `blast`: a Nuke's blast, the × rays of the Atom it sacrificed.
 	 */
-	/** `burst` (Grow by tier, an Atom): the rays went to all eight squares around, each lifting yours and dropping theirs. */
-	'Wave Fired': { player: PlayerSide; position: Position; rays: WaveRay[]; tier: Tier; blast?: true; burst?: true };
+	/** `nova` (Grow by tier, an Atom): the rays went to all eight squares around, each lifting yours and dropping theirs. */
+	'Wave Fired': { player: PlayerSide; position: Position; rays: WaveRay[]; tier: Tier; blast?: true; nova?: true };
+	/** `atomsPull`: a ray of the wave from `from` reached `player`'s Atom at `position`, which can't rise, and pulled the Force 1. After a wave's pulls, one Force Moved (cause `pull`) for them all, unless the Force is at its end. */
+	'Atom Pulled': { player: PlayerSide; position: Position; from: Position };
 	/**
 	 * A die used on a piece of `tier`: `grow` on the player's own healthy
 	 * piece (a Piece Grown, unless it is an Atom, then a Wave Fired), `hack`
@@ -250,6 +253,9 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 				if (other) out.push({ position: { ...from }, kind: 'warped', tier: other.tier, from: { ...to } });
 				break;
 			}
+			case 'Atom Pulled':
+				out.push({ position: { ...e.payload.position }, kind: 'pulled', tier: 'atom' });
+				break;
 			case 'Energy Drained':
 				out.push({ position: { ...e.payload.position }, kind: 'drained', tier: e.payload.tier, ...(e.payload.chipped ? { chipped: true } : {}) });
 				break;

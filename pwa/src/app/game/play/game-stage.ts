@@ -147,7 +147,7 @@ export class GameStage {
         let wave: WaveShape | null = null;
         let seeded: Extract<Axis.GameEvent, { type: 'Piece Seeded' }>['payload'] | null = null;
         for (const e of preview?.lastEvents ?? []) {
-            if (e.type === 'Wave Fired' && !wave) wave = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays, burst: !!e.payload.burst };
+            if (e.type === 'Wave Fired' && !wave) wave = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays, nova: !!e.payload.nova };
             if (e.type === 'Piece Seeded' && !e.payload.grow && !seeded) seeded = e.payload;
         }
         return {

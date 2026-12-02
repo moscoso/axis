@@ -122,7 +122,9 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         plain(`Pull: ${pullText(o)}${nowText}`),
         ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
         ...(o.nukeStep === 'off' ? [] : [plain(`Broken step: Nuking one of your Atoms breaks a step off your side of the Force for good (never below 4); the Atom gives ${o.nukeStep === 'plus' && !o.growByTier ? 4 : 2} Force.`)]),
-        ...(o.growByTier ? [plain('Grow by tier: Growing a Rune just raises it; a Spar also sends + rays; a Core + and × rays; an Atom bursts on all eight squares around it (yours rise, theirs drop) and stays. An Atom Nuke bursts too, then goes, for 2 Force.')] : []),
+        ...(o.growByTier ? [plain('Grow by tier: Growing a Rune just raises it; a Spar also sends + rays; a Core + and × rays; an Atom goes nova on all eight squares around it (yours rise, theirs drop) and stays. An Atom Nuke goes nova too, then goes, for 2 Force.')] : []),
+        ...(o.atomsPull ? [plain('Atoms pull: a ray that would lift your piece but reaches your Atom pulls the Force 1 toward you instead, once for each Atom.')] : []),
+        ...(o.wrapAtomsOnly && o.wrapWaves ? [plain("Only an Atom's waves wrap round the board's edges; every other wave stops at them.")] : []),
         ...(o.directHack ? [] : [plain("No die targets their pieces: you strike with your pieces' rays.")]),
         ...(o.wildHack === 'full' ? [] : [plain(o.wildHack === 'off' ? "A Wild can't Hack: it Seeds, Grows and Pulls; only an element strikes." : "A Wild's Hack sends no × rays: it drops its target alone.")]),
         ...(o.orbit === 'off' ? [] : [plain(o.orbit === 'ring' ? "Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate." : "Orbit: at each cycle's end every piece on the outer ring moves one square clockwise, onto the next square's element; it can complete an Atommate.")]),
@@ -167,7 +169,9 @@ function energyDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         plain(`Pull: ${pullText(o)}${nowText}`),
         ...(o.drift === 'none' ? [] : [plain(`Drift: at each cycle's end the board draws the Force ${driftText(o)}.`)]),
         ...(o.nukeStep === 'off' ? [] : [plain(`Broken step: Nuking one of your Atoms breaks a step off your side of the Force for good (never below 4); the Atom gives ${o.nukeStep === 'plus' && !o.growByTier ? 4 : 2} Force.`)]),
-        ...(o.growByTier ? [plain('Grow by tier: Growing a Rune just raises it; a Spar also sends + rays; a Core + and × rays; an Atom bursts on all eight squares around it (yours rise, theirs drop) and stays. An Atom Nuke bursts too, then goes, for 2 Force.')] : []),
+        ...(o.growByTier ? [plain('Grow by tier: Growing a Rune just raises it; a Spar also sends + rays; a Core + and × rays; an Atom goes nova on all eight squares around it (yours rise, theirs drop) and stays. An Atom Nuke goes nova too, then goes, for 2 Force.')] : []),
+        ...(o.atomsPull ? [plain('Atoms pull: a ray that would lift your piece but reaches your Atom pulls the Force 1 toward you instead, once for each Atom.')] : []),
+        ...(o.wrapAtomsOnly && o.wrapWaves ? [plain("Only an Atom's waves wrap round the board's edges; every other wave stops at them.")] : []),
         ...(o.directHack ? [] : [plain("No die targets their pieces: you strike with your pieces' rays.")]),
         ...(o.wildHack === 'full' ? [] : [plain(o.wildHack === 'off' ? "A Wild can't Hack: it Seeds, Grows and Pulls; only an element strikes." : "A Wild's Hack sends no × rays: it drops its target alone.")]),
         ...(o.orbit === 'off' ? [] : [plain(o.orbit === 'ring' ? "Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate." : "Orbit: at each cycle's end every piece on the outer ring moves one square clockwise, onto the next square's element; it can complete an Atommate.")]),
@@ -257,7 +261,7 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 usedTier = e.payload.tier;
                 decide(who, `${capitalize(Axis.DIE_USE_VERB[use])} ${coordName(position)} with ${faceName(face)}`);
                 // v3.15: an Atom can't rise, so a Grow on it only sends + rays.
-                if (use === 'grow' && usedTier === 'atom') chips.push({ text: next?.type === 'Wave Fired' && next.payload.burst ? 'Atom · bursts, all eight around' : 'Atom · + rays', color: GROW_COLOR });
+                if (use === 'grow' && usedTier === 'atom') chips.push({ text: next?.type === 'Wave Fired' && next.payload.nova ? 'Atom · nova, all eight around' : 'Atom · + rays', color: GROW_COLOR });
                 break;
             }
             case 'Piece Grown': {
@@ -294,6 +298,9 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 decide(who, `Raises a ${faceName(element)} Storm with ${faces[0] === 'wild' ? 'two Wilds' : `two ${faceName(faces[0])} dice`}`);
                 break;
             }
+            case 'Atom Pulled':
+                chips.push({ text: `↗ ${coordName(e.payload.position)} pulls`, color: FORCE_COLOR });
+                break;
             case 'Ring Orbited':
                 chips.push({ text: `The ring turns · ${e.payload.moves.length} moved` });
                 break;

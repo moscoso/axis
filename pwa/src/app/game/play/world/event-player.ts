@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { CHIP_COLOR, HACK_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, ORBIT_COLOR, SEED_COLOR, useMark, WARP_COLOR } from './mark-colors';
+import { CHIP_COLOR, FORCE_COLOR, HACK_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, ORBIT_COLOR, SEED_COLOR, useMark, WARP_COLOR } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
@@ -29,7 +29,10 @@ const ENDING_TEXT: Record<Axis.Ending, string> = {
 
 /** An event a wave caused, which follows its Wave Fired. */
 const isWaveEffect = (e: Axis.GameEvent): boolean =>
-    ((e.type === 'Piece Grown' || e.type === 'Piece Hacked' || e.type === 'Piece Chipped') && e.payload.cause === 'wave') || (e.type === 'Force Moved' && e.payload.cause === 'hack');
+    ((e.type === 'Piece Grown' || e.type === 'Piece Hacked' || e.type === 'Piece Chipped') && e.payload.cause === 'wave') ||
+    e.type === 'Atom Pulled' ||
+    // A wave's Force: its Hacks', or (`atomsPull`) its Atoms' pulls.
+    (e.type === 'Force Moved' && (e.payload.cause === 'hack' || e.payload.cause === 'pull'));
 
 /** A side's color on the board. */
 type DrainEvent = Extract<Axis.GameEvent, { type: 'Energy Drained' }>;
@@ -119,7 +122,7 @@ export class EventPlayer {
                     const next = events[++i];
                     (next.type === 'Force Moved' ? forceMoves : effects).push(next);
                 }
-                this.hacksFeedForce = forceMoves.length > 0;
+                this.hacksFeedForce = forceMoves.some(m => m.type === 'Force Moved' && m.payload.cause === 'hack');
                 await this.playWave(event.payload, effects);
                 this.hacksFeedForce = false;
                 if (generation !== this.w.animator.generation) return;
@@ -283,13 +286,13 @@ export class EventPlayer {
         void this.w.fx.ringWave(origin, color, 0.9, a, 0.45);
         const byKey = new Map<number, Axis.GameEvent>();
         for (const e of effects) if ('position' in e.payload && e.payload.position) byKey.set(key(e.payload.position), e);
-        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey, !!wave.burst)));
+        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey, !!wave.nova)));
         // Anything no ray reached (there shouldn't be any) still plays, so the scene stays honest.
         for (const e of byKey.values()) await this.playEvent(e);
     }
 
-    private async playRay(source: Position, ray: Axis.WaveRay, effects: Map<number, Axis.GameEvent>, burst = false): Promise<void> {
-        const color = rayColor(ray, burst);
+    private async playRay(source: Position, ray: Axis.WaveRay, effects: Map<number, Axis.GameEvent>, nova = false): Promise<void> {
+        const color = rayColor(ray, nova);
         const through = conducted(ray);
         const strong = ray.end === 'effect' || ray.end === 'blocked' || through > 0;
         // A ray that wraps runs in stretches: off one edge, back in at the other.
@@ -743,6 +746,16 @@ export class EventPlayer {
                 await this.w.atoms.slide([[key(from), key(to)]], a, this.w.reducedMotion);
                 this.w.chips.swap(key(from), key(to));
                 this.w.fx.sparks(cellCenter(to, ATOM_CORE_Y), WARP_COLOR, 10, 1.1, 0.35);
+                return;
+            }
+            case 'Atom Pulled': {
+                // A ray reached your Atom, which can't rise: its energy runs to the Force instead.
+                const at = cellCenter(e.payload.position, ATOM_CORE_Y);
+                this.w.fx.flash(at, FORCE_COLOR, 1.2, 0.3);
+                this.w.atoms.energize(key(e.payload.position), 1.4);
+                this.w.sound.play('force-gain', { rate: 1.2, volume: 0.6 });
+                this.w.forceFed = true;
+                await this.w.fx.mote(at, this.w.force.orbPosition(), FORCE_COLOR, a, 0.45);
                 return;
             }
             case 'Energy Drained': {

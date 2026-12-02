@@ -56,8 +56,8 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				const { player, face, position, use, from, tier } = e.payload;
 				// v3.15: an Atom can't rise, so a Grow on one only sends its + rays; Grown by tier (`growByTier`), it bursts.
 				const next = events[i + 1];
-				const bursts = use === 'grow' && next?.type === 'Wave Fired' && !!next.payload.burst;
-				if (bursts) line(player, `${sideName(player)} bursts the Atom on ${coordName(position)} with ${faceName(face)}: all eight squares around.`, true);
+				const nova = use === 'grow' && next?.type === 'Wave Fired' && !!next.payload.nova;
+				if (nova) line(player, `${sideName(player)} sends the Atom on ${coordName(position)} nova with ${faceName(face)}: all eight squares around.`, true);
 				else if (use === 'grow' && tier === 'atom') line(player, `${sideName(player)} sends + rays from the Atom on ${coordName(position)} with ${faceName(face)}.`, true);
 				else line(player, `${sideName(player)} ${DIE_USE_VERB[use]}${from ? ' from' : ''} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
@@ -105,6 +105,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(player, `${sideName(player)} nukes the ${TIER_NAME[tier ?? 'atom']} at ${coordName(position)} with ${dice} for +${force}.`, true);
 				break;
 			}
+			case 'Atom Pulled':
+				effect(`${coordName(e.payload.position)} pulls`);
+				break;
 			case 'Energy Drained':
 				effect(`Drained ${coordName(e.payload.position)}`);
 				break;

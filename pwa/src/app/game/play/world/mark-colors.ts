@@ -35,8 +35,8 @@ export const FORCE_COLOR = '#ffd25a';
 export const CHIP_COLOR = '#fff1cf';
 /** The ring turning (Orbit): an orrery's brass, apart from the Force's gold and every element's color. */
 export const ORBIT_COLOR = '#f0a95e';
-/** An Atom's burst (Grow by tier): its rays go every way, lifting yours and dropping theirs, in one gold. */
-export const BURST_COLOR = '#ffd36e';
+/** An Atom's nova (Grow by tier): its rays go every way, lifting yours and dropping theirs, in one gold. */
+export const NOVA_COLOR = '#ffd36e';
 
 /** How one mark looks and reads, wherever it shows. */
 export interface MarkLook {
@@ -87,6 +87,8 @@ const MARK_TABLE = {
     nuke: { color: NUKE_COLOR, chip: '☢ Nuke', badge: 'Nuke' },
     drain: { color: NUKE_COLOR, chip: '− Drained', badge: 'Drained', result: 'drained' },
     pull: { color: FORCE_COLOR, chip: '', badge: '' },
+    /** An Atom a ray reached, which pulls the Force instead of rising (`atomsPull`). */
+    'pull-atom': { color: FORCE_COLOR, chip: '↗ Pull', badge: 'Pull', result: 'pulls the Force 1' },
 } satisfies Record<string, MarkLook>;
 
 export type Mark = keyof typeof MARK_TABLE;
@@ -121,6 +123,8 @@ export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier' | 'was'
             return 'nuke';
         case 'drained':
             return 'drain';
+        case 'pulled':
+            return 'pull-atom';
         case 'chipped':
             return 'chip';
     }

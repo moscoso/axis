@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { Axis, Position } from 'axis-models';
 import { CELL, cellCenter } from './layout';
-import { BURST_COLOR } from './mark-colors';
+import { NOVA_COLOR } from './mark-colors';
 import { FX_COLOR } from './textures';
 
 /* Where a wave's rays run on the board, for the live rays and the hovered move's preview. */
 
-/** The ray's color: the orthogonal (+) rays Grow, the diagonal (×) rays Hack; a burst's (Grow by tier) do both, every way, in gold. */
-export const rayColor = (ray: Axis.WaveRay, burst = false): string => (burst ? BURST_COLOR : ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.grow : FX_COLOR.hack);
+/** The ray's color: the orthogonal (+) rays Grow, the diagonal (×) rays Hack; a nova's (Grow by tier) do both, every way, in gold. */
+export const rayColor = (ray: Axis.WaveRay, nova = false): string => (nova ? NOVA_COLOR : ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.grow : FX_COLOR.hack);
 
 /** How many of the source's Atoms a ray passed through. */
 export const conducted = Axis.atomsPassed;

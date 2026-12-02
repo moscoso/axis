@@ -230,13 +230,17 @@ export interface Options {
 	 * Grow by tier (a playtest option, with v3.15's actions): what a Grow
 	 * does depends on the tier of the piece it Grows. A Rune just rises; a
 	 * Spar rises and sends its + rays; a Core rises and sends + and × rays;
-	 * an Atom bursts: all eight squares around it, your pieces rising and
-	 * theirs dropping a tier, and it stays. An Atom Nuke bursts too, then
+	 * an Atom goes nova: all eight squares around it, your pieces rising and
+	 * theirs dropping a tier, and it stays. An Atom Nuke goes nova too, then
 	 * the Atom is gone, for 2 Force and (with `nukeStep`) a broken step. A
 	 * Wild's Grow drops none of theirs unless `wildHack` is `full`. Off:
 	 * every Grow sends its + rays.
 	 */
 	growByTier: boolean;
+	/** A ray that would lift your piece but reaches your Atom (which can't rise) pulls the Force 1 toward you instead: once for each Atom a wave reaches. */
+	atomsPull: boolean;
+	/** With `wrapWaves`, only an Atom's waves (a nova, a Nuke's) wrap round the board's edges; every other wave stops at them. */
+	wrapAtomsOnly: boolean;
 	/** A die can target their pieces (a Hack). Off, only your own pieces and empty squares take dice: you strike with your pieces' rays. */
 	directHack: boolean;
 	/**
@@ -359,6 +363,8 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		nukeStep: 'plus',
 		growByTier: false,
 		directHack: true,
+		atomsPull: false,
+		wrapAtomsOnly: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -411,6 +417,8 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		nukeStep: 'off',
 		growByTier: false,
 		directHack: true,
+		atomsPull: false,
+		wrapAtomsOnly: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -463,6 +471,8 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		nukeStep: 'off',
 		growByTier: false,
 		directHack: true,
+		atomsPull: false,
+		wrapAtomsOnly: false,
 		rayReach: 'beside',
 		tiers: 4,
 		chips: false,
@@ -515,6 +525,8 @@ export const PRESETS: Record<'v3.14' | 'v3.15' | 'v3.16' | 'v3.17', Options> = {
 		nukeStep: 'off',
 		growByTier: false,
 		directHack: true,
+		atomsPull: false,
+		wrapAtomsOnly: false,
 		rayReach: 'line',
 		tiers: 4,
 		chips: false,
@@ -551,8 +563,10 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * keeps the ring still (no Orbit), K moves only the ring's pieces, not
  * its squares, L gives a Wild's Hack its × rays back, M keeps the
  * Force track whole (an Atom Nuke breaks no step), and N Grows by tier (a
- * Rune just rises, a Spar sends + rays, a Core + and ×, an Atom bursts on
- * all eight squares around it) with no die on their pieces.
+ * Rune just rises, a Spar sends + rays, a Core + and ×, an Atom goes nova on
+ * all eight squares around it, and a ray reaching your Atom pulls the
+ * Force) with no die on their pieces; O is N with only an Atom's waves
+ * wrapping round the edges.
  */
 export const VARIANTS = {
 	'A · Race': {},
@@ -568,7 +582,8 @@ export const VARIANTS = {
 	'K · Pieces orbit': { orbit: 'pieces' },
 	'L · Wild rays': { wildHack: 'full' },
 	'M · Whole track': { nukeStep: 'off' },
-	'N · Tiered Grow': { growByTier: true, directHack: false },
+	'N · Tiered Grow': { growByTier: true, directHack: false, atomsPull: true },
+	'O · Atoms wrap': { growByTier: true, directHack: false, atomsPull: true, wrapAtomsOnly: true },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -629,9 +644,10 @@ export function normalizeOptions(options: Partial<Options> = {}): Options {
  * What happened to a square, for highlights: a piece was `seeded`, `grown` a
  * tier, `healed`, `chipped`, `hacked` down a tier, `broken` (a Rune knocked
  * down), `warped` there (an Atom, from `from`), `nuked` (an Atom
- * sacrificed in a Nuke), or `drained` by a Nuke beside it.
+ * sacrificed in a Nuke), `drained` by a Nuke beside it, or `pulled` (an
+ * Atom a ray reached, which pulled the Force; `atomsPull`).
  */
-export type EffectKind = 'seeded' | 'grown' | 'healed' | 'hacked' | 'voided' | 'warped' | 'chipped' | 'nuked' | 'drained';
+export type EffectKind = 'seeded' | 'grown' | 'healed' | 'hacked' | 'voided' | 'warped' | 'chipped' | 'nuked' | 'drained' | 'pulled';
 
 /** One thing that happened to one square during the latest action (for UI highlights). */
 export interface CellEffect {
