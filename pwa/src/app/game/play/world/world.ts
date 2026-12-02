@@ -291,9 +291,12 @@ export class GameWorld {
         this.key.shadow.radius = 2.5;
         this.scene.add(this.key, this.key.target);
         const rim = new THREE.DirectionalLight(lights.rim, lights.rimIntensity);
-        rim.position.set(6, 6, -10);
+        // The rim and back lights sit low, near the horizon behind Dark's side: low enough that their mirror
+        // glints off polished surfaces fall below the lowest view the player can turn to (`ORBIT_PITCH`),
+        // where they would bloom into a glare over the board.
+        rim.position.set(6, 2, -10);
         const back = new THREE.DirectionalLight(lights.back, lights.backIntensity);
-        back.position.set(0, 7, -20);
+        back.position.set(0, 2.5, -20);
         this.scene.add(rim, back);
 
         const glow = glowTexture();
@@ -821,7 +824,12 @@ export class GameWorld {
             if (now - this.lastRightDown < 350) this.resetView();
             this.lastRightDown = now;
             this.orbiting = { x: e.clientX, y: e.clientY, id: e.pointerId };
-            this.canvas.setPointerCapture?.(e.pointerId);
+            // Capture can fail for a pointer the browser no longer counts as active; the orbit works without it.
+            try {
+                this.canvas.setPointerCapture?.(e.pointerId);
+            } catch {
+                /* no capture */
+            }
             this.canvas.style.cursor = 'move';
             return;
         }
@@ -900,7 +908,11 @@ export class GameWorld {
 
     private endOrbit(): boolean {
         if (!this.orbiting) return false;
-        this.canvas.releasePointerCapture?.(this.orbiting.id);
+        try {
+            this.canvas.releasePointerCapture?.(this.orbiting.id);
+        } catch {
+            /* not captured */
+        }
         this.orbiting = null;
         this.canvas.style.cursor = '';
         return true;
