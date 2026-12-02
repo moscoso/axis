@@ -35,6 +35,8 @@ export const FORCE_COLOR = '#ffd25a';
 export const CHIP_COLOR = '#fff1cf';
 /** The ring turning (Orbit): an orrery's brass, apart from the Force's gold and every element's color. */
 export const ORBIT_COLOR = '#f0a95e';
+/** An Atom's burst (Grow by tier): its rays go every way, lifting yours and dropping theirs, in one gold. */
+export const BURST_COLOR = '#ffd36e';
 
 /** How one mark looks and reads, wherever it shows. */
 export interface MarkLook {

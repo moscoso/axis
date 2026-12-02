@@ -68,6 +68,8 @@ export interface WaveShape {
     player: PlayerSide;
     position: Position;
     rays: Axis.WaveRay[];
+    /** An Atom's burst (Grow by tier): rays every way, each lifting yours and dropping theirs. */
+    burst?: boolean;
 }
 
 export interface Interaction {

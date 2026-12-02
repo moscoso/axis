@@ -26,7 +26,6 @@ export const GAME_EVENT_TYPES = [
 	'Storm Raged',
 	'Ring Orbited',
 	'Force Step Broken',
-	'Atom Burst',
 	'Atom Nuked',
 	'Energy Drained',
 	'Dice Pulled',
@@ -108,7 +107,8 @@ interface Payloads {
 	 * through the source's Atoms and why it stopped. Effects follow.
 	 * `blast`: a Nuke's blast, the × rays of the Atom it sacrificed.
 	 */
-	'Wave Fired': { player: PlayerSide; position: Position; rays: WaveRay[]; tier: Tier; blast?: true };
+	/** `burst` (Grow by tier, an Atom): the rays went to all eight squares around, each lifting yours and dropping theirs. */
+	'Wave Fired': { player: PlayerSide; position: Position; rays: WaveRay[]; tier: Tier; blast?: true; burst?: true };
 	/**
 	 * A die used on a piece of `tier`: `grow` on the player's own healthy
 	 * piece (a Piece Grown, unless it is an Atom, then a Wave Fired), `hack`
@@ -156,7 +156,7 @@ interface Payloads {
 		from: number;
 		to: number;
 		position?: Position;
-		cause: 'hack' | 'pull' | 'nuke' | 'drift' | 'burst';
+		cause: 'hack' | 'pull' | 'nuke' | 'drift';
 	};
 	/** Warp (with `warpSquares`): one elemental die (`face`) turned the square at `position` from `from` to `to`, its own element. Whatever stands there stays as it is; nothing follows. */
 	'Square Warped': { player: PlayerSide; dieId: number; face: Element; position: Position; from: Element; to: Element };
@@ -178,8 +178,6 @@ interface Payloads {
 	 * (a Wave Fired with `blast`, × rays only, its Hacks moving no Force),
 	 * then a Force Moved (cause `nuke`).
 	 */
-	/** Grow by tier (`growByTier`): `player`'s Atom at `position`, Grown, sent its + and × rays and burst: it leaves the board, and a Force Moved (cause `burst`) of `force` follows unless the Force is already at its end. */
-	'Atom Burst': { player: PlayerSide; position: Position; force: number };
 	'Atom Nuked': { player: PlayerSide; dieIds: number[]; faces: Face[]; element: Element; position: Position; force: number; tier?: Exclude<Tier, 'atom'> };
 	/** A Nuke at `into` drew 1 Force from `player`'s healthy piece of `tier` beside it, which stays as it is. `chipped` is always false (older drafts could chip it). */
 	'Energy Drained': { player: PlayerSide; position: Position; into: Position; tier: Tier; chipped: boolean };
@@ -241,7 +239,6 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 				out.push({ position: { ...e.payload.to }, kind: 'warped', tier: 'atom', from: { ...e.payload.from } });
 				break;
 			case 'Atom Nuked':
-			case 'Atom Burst':
 				out.push({ position: { ...e.payload.position }, kind: 'nuked', force: e.payload.force });
 				break;
 			case 'Square Warped':

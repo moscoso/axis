@@ -1097,7 +1097,7 @@ export class GameWorld {
                     lines.push({
                         from: leg.from,
                         to: leg.to,
-                        color: rayColor(ray),
+                        color: rayColor(ray, wave.burst),
                         strength: ray.end === 'effect' ? 1 : ray.end === 'blocked' ? 0.6 : 0.45,
                         wall: ray.end === 'blocked' && i === legs.length - 1,
                     })

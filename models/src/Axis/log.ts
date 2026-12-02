@@ -55,8 +55,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			case 'Die Used': {
 				const { player, face, position, use, from, tier } = e.payload;
 				// v3.15: an Atom can't rise, so a Grow on one only sends its + rays; Grown by tier (`growByTier`), it bursts.
-				const bursts = use === 'grow' && events.slice(i + 1).some(x => x.type === 'Atom Burst' && x.payload.position.row === position.row && x.payload.position.col === position.col);
-				if (bursts) line(player, `${sideName(player)} sets off the Atom on ${coordName(position)} with ${faceName(face)}: + and × rays.`, true);
+				const next = events[i + 1];
+				const bursts = use === 'grow' && next?.type === 'Wave Fired' && !!next.payload.burst;
+				if (bursts) line(player, `${sideName(player)} bursts the Atom on ${coordName(position)} with ${faceName(face)}: all eight squares around.`, true);
 				else if (use === 'grow' && tier === 'atom') line(player, `${sideName(player)} sends + rays from the Atom on ${coordName(position)} with ${faceName(face)}.`, true);
 				else line(player, `${sideName(player)} ${DIE_USE_VERB[use]}${from ? ' from' : ''} ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
@@ -102,11 +103,6 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				const { player, faces, position, force, tier } = e.payload;
 				const dice = faces.length === 1 ? faceName(faces[0]) : faces[0] === faces[1] ? `two ${faceName(faces[0])} dice` : faces.map(faceName).join(' and ');
 				line(player, `${sideName(player)} nukes the ${TIER_NAME[tier ?? 'atom']} at ${coordName(position)} with ${dice} for +${force}.`, true);
-				break;
-			}
-			case 'Atom Burst': {
-				const { player, position, force } = e.payload;
-				line(player, `${sideName(player)}'s Atom on ${coordName(position)} bursts: +${force}.`, true);
 				break;
 			}
 			case 'Energy Drained':

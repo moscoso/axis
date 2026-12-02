@@ -283,13 +283,13 @@ export class EventPlayer {
         void this.w.fx.ringWave(origin, color, 0.9, a, 0.45);
         const byKey = new Map<number, Axis.GameEvent>();
         for (const e of effects) if ('position' in e.payload && e.payload.position) byKey.set(key(e.payload.position), e);
-        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey)));
+        await Promise.all(rays.map(ray => this.playRay(position, ray, byKey, !!wave.burst)));
         // Anything no ray reached (there shouldn't be any) still plays, so the scene stays honest.
         for (const e of byKey.values()) await this.playEvent(e);
     }
 
-    private async playRay(source: Position, ray: Axis.WaveRay, effects: Map<number, Axis.GameEvent>): Promise<void> {
-        const color = rayColor(ray);
+    private async playRay(source: Position, ray: Axis.WaveRay, effects: Map<number, Axis.GameEvent>, burst = false): Promise<void> {
+        const color = rayColor(ray, burst);
         const through = conducted(ray);
         const strong = ray.end === 'effect' || ray.end === 'blocked' || through > 0;
         // A ray that wraps runs in stretches: off one edge, back in at the other.

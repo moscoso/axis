@@ -235,7 +235,8 @@ export const OPTION_GROUPS = [
                     { value: 'trade', label: 'Step + 2', title: 'Your Forcebreak comes a step sooner for good (never below 4), and the Atom gives 2 Force' },
                 ],
             },
-            { key: 'growByTier', label: 'Grow by tier: a Rune just rises, a Spar sends + rays, a Core + and ×, an Atom bursts for 2 Force (draft)', choices: ON_OFF },
+            { key: 'growByTier', label: 'Grow by tier: a Rune just rises, a Spar sends + rays, a Core + and ×, an Atom bursts on all eight around (draft)', choices: ON_OFF },
+            { key: 'directHack', label: 'A die can target their pieces (Hack)', choices: ON_OFF },
             { key: 'fusion', label: 'Fusion Seed: allies on other elements pay a tier (bots only for now)', choices: ON_OFF },
             { key: 'storms', label: 'Storms: doubles fire an element, no Nuke (bots only for now)', choices: ON_OFF },
             {

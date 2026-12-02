@@ -144,6 +144,8 @@ export function dieUses(state: State, player: PlayerSide, face: Face, cell: Cell
 	if (state.options.energy) {
 		if (!cell.piece || !matchesSquare(face, cell)) return [];
 		if (cell.piece.owner === player) return ['grow'];
+		// Without `directHack` no die targets their pieces.
+		if (!state.options.directHack) return [];
 		// With `wildHack: 'off'` a Wild only builds: only an element strikes.
 		return face === 'wild' && state.options.wildHack === 'off' ? [] : ['hack'];
 	}
@@ -335,8 +337,8 @@ export function nukeDrain(state: State, player: PlayerSide, position: Position):
  */
 export function nukeForceOf(state: State, player: PlayerSide, position: Position): number {
 	const piece = state.board[position.row][position.col].piece;
-	// With the broken step's trade, an Atom gives 2 Force (and a step).
-	if (state.options.energy && piece?.tier === 'atom' && state.options.nukeStep === 'trade') return 2;
+	// With the broken step's trade, or Grow by tier, an Atom gives 2 Force (and a step).
+	if (state.options.energy && piece?.tier === 'atom' && (state.options.nukeStep === 'trade' || state.options.growByTier)) return 2;
 	if (state.options.energy) return piece ? RANK[piece.tier] : 0;
 	return 1 + nukeDrain(state, player, position).length;
 }
@@ -511,6 +513,7 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 				const mine = !cell.piece || cell.piece.owner === player;
 				if (action.type === 'grow' && !mine) return seeds(state) ? 'Grow one of your own pieces.' : 'Grow on an empty square or one of your own pieces.';
 				if (action.type === 'hack' && mine) return 'Hack one of their pieces.';
+				if (action.type === 'hack' && !state.options.directHack) return "In these rules no die targets their pieces: strike with your pieces' rays.";
 				if (action.type === 'hack' && die.face === 'wild' && state.options.wildHack === 'off') return "A Wild can't Hack in these rules: only an element strikes.";
 				return whyMoveClosed(state, player, action.type);
 			}
@@ -673,7 +676,11 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'grow', tier });
 			if (tier !== 'atom') emit(s, 'Piece Grown', { player, position, to: tierUp(s.options, tier) as Exclude<Tier, 'rune'>, cause: 'direct' });
 			if (s.options.growByTier && s.options.energy) {
-				growByTier(s, player, position, tier, die.face === 'wild' && s.options.wildHack !== 'full');
+				// A Wild's Grow drops none of theirs (unless a Wild's Hack keeps its rays).
+				const gentle = die.face === 'wild' && s.options.wildHack !== 'full';
+				if (tier === 'spar') fireWave(s, player, position, 'plus');
+				else if (tier === 'core') fireWave(s, player, position, gentle ? 'plus' : 'all');
+				else if (tier === 'atom') fireWave(s, player, position, gentle ? 'burst-mine' : 'burst');
 				return;
 			}
 			fireWave(s, player, position, build);
@@ -714,7 +721,9 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			const { tier } = cell.piece!;
 			const drained = nukeDrain(s, player, position);
 			const force = nukeForceOf(s, player, position);
-			const blast = traceWave(s, player, position, { crossOnly: true });
+			// Grow by tier: an Atom Nuke bursts on all eight squares around (yours rise, theirs drop) before it goes.
+			const bursts = s.options.growByTier && tier === 'atom';
+			const blast = traceWave(s, player, position, bursts ? { burst: 'all' } : { crossOnly: true });
 			emit(s, 'Atom Nuked', {
 				player,
 				dieIds: dice.map(d => d.id),
@@ -728,8 +737,8 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 				emit(s, 'Energy Drained', { player, position: { ...p }, into: position, tier: cellAt(s, p)!.piece!.tier, chipped: false });
 			}
 			// The piece's × rays, as its wave: what they hack moves no Force (the Nuke's own Force is all it gives).
-			emit(s, 'Wave Fired', { player, position, rays: blast.rays, tier, blast: true });
-			for (const target of blast.hits.values()) hit(s, player, target.cell, tier, 'wave', false);
+			emit(s, 'Wave Fired', { player, position, rays: blast.rays, tier, blast: true, ...(bursts ? { burst: true as const } : {}) });
+			applyHits(s, player, blast.hits, tier, false);
 			moveForce(s, player, force, position, 'nuke');
 			// The broken step: an Atom Nuke breaks a step off your side of the track, down to 4 at the least
 			// (none when its Force has already won: the Force stands on that step).
@@ -754,19 +763,26 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
  * any effect, so applying the effects in turn is the same as applying them at
  * once: pieces a wave changes never wave in turn.
  */
-export function fireWave(s: State, player: PlayerSide, source: Position, which: 'all' | 'plus' | 'cross' = 'all', as?: Tier): void {
-	const { rays, hits, tier } = traceWave(s, player, source, { plusOnly: which === 'plus', crossOnly: which === 'cross', tier: as });
-	emit(s, 'Wave Fired', { player, position: { ...source }, rays, tier });
+export function fireWave(s: State, player: PlayerSide, source: Position, which: 'all' | 'plus' | 'cross' | 'burst' | 'burst-mine' = 'all', as?: Tier): void {
+	const burst = which === 'burst' ? 'all' : which === 'burst-mine' ? 'mine' : undefined;
+	const { rays, hits, tier } = traceWave(s, player, source, { plusOnly: which === 'plus', crossOnly: which === 'cross', burst, tier: as });
+	emit(s, 'Wave Fired', { player, position: { ...source }, rays, tier, ...(burst ? { burst: true as const } : {}) });
+	const breaks = applyHits(s, player, hits, tier, true);
+	// `per-wave`: one Force step for the whole wave, if it broke anything.
+	if (breaks > 0 && s.options.knockForce === 'per-wave') moveForce(s, player, s.options.hackForce, source, 'hack');
+}
+
+/** What a wave changes, in turn: your pieces grow or heal, theirs are hit (moving the Force by its rules, unless `force` is false). Returns how many it broke. */
+function applyHits(s: State, player: PlayerSide, hits: Map<number, { cell: Cell; use: 'grow' | 'heal' | 'hack' }>, tier: Tier, force: boolean): number {
 	let breaks = 0;
 	for (const { cell, use } of hits.values()) {
 		const position = { ...cell.position };
 		const { tier: from } = cell.piece!;
 		if (use === 'grow') emit(s, 'Piece Grown', { player, position, to: tierUp(s.options, from) as Exclude<Tier, 'rune'>, cause: 'wave' });
 		else if (use === 'heal') emit(s, 'Piece Healed', { player, position, tier: from, cause: 'wave' });
-		else if (hit(s, player, cell, tier, 'wave')) breaks++;
+		else if (hit(s, player, cell, tier, 'wave', force)) breaks++;
 	}
-	// `per-wave`: one Force step for the whole wave, if it broke anything.
-	if (breaks > 0 && s.options.knockForce === 'per-wave') moveForce(s, player, s.options.hackForce, source, 'hack');
+	return breaks;
 }
 
 /**
@@ -788,7 +804,7 @@ function plusEffect(options: Pick<Options, 'healFirst' | 'plusReach'>, piece: Pi
  * may be empty by then (a v3.15 Hack that voided a Rune); otherwise the
  * piece's there. With `rayReach: 'beside'` each ray goes one square.
  */
-function traceWave(s: State, player: PlayerSide, source: Position, opts: { crossOnly?: boolean; plusOnly?: boolean; conduction?: boolean; tier?: Tier } = {}) {
+function traceWave(s: State, player: PlayerSide, source: Position, opts: { crossOnly?: boolean; plusOnly?: boolean; burst?: 'all' | 'mine'; conduction?: boolean; tier?: Tier } = {}) {
 	const rays: WaveRay[] = [];
 	const hits = new Map<number, { cell: Cell; use: 'grow' | 'heal' | 'hack' }>();
 	const tier = opts.tier ?? cellAt(s, source)!.piece!.tier;
@@ -829,7 +845,11 @@ function traceWave(s: State, player: PlayerSide, source: Position, opts: { cross
 		const target = cell.piece;
 		path.push(p);
 		let use: 'grow' | 'heal' | 'hack' | null = null;
-		if (target?.owner === player) use = orthogonal ? plusEffect(s.options, target, tier) : null;
+		// A burst (Grow by tier) works every way: yours rise on all eight squares, theirs drop (unless only `mine`).
+		if (opts.burst) {
+			if (target?.owner === player) use = plusEffect(s.options, target, tier);
+			else if (target && opts.burst === 'all' && waveReaches(s.options, tier, target.tier)) use = 'hack';
+		} else if (target?.owner === player) use = orthogonal ? plusEffect(s.options, target, tier) : null;
 		else if (target && !orthogonal && waveReaches(s.options, tier, target.tier)) use = 'hack';
 		let end: WaveRay['end'];
 		if (!target) end = 'empty';
@@ -947,24 +967,7 @@ export function pullDice(s: State, player: PlayerSide, dice: Die[]): void {
 }
 
 /** Moves the Force `steps` toward `player`, held at its ends. */
-/** The Force an Atom's burst gives (`growByTier`): half an Atom Nuke's, for one die where a Nuke takes two. */
-export const BURST_FORCE = 2;
-
-/**
- * Grow by tier, after the piece has risen: a Rune sends nothing; a Spar
- * sends its + rays; a Core its + and × rays; an Atom its + and × rays, then
- * bursts, leaving the board for `BURST_FORCE` toward its side. `noCross`: a
- * Wild's Grow (unless its Hack keeps its rays) sends no × rays.
- */
-function growByTier(s: State, player: PlayerSide, position: Position, from: Tier, noCross: boolean): void {
-	if (from === 'rune') return;
-	fireWave(s, player, position, from === 'spar' || noCross ? 'plus' : 'all');
-	if (from !== 'atom') return;
-	emit(s, 'Atom Burst', { player, position: { ...position }, force: BURST_FORCE });
-	moveForce(s, player, BURST_FORCE, position, 'burst');
-}
-
-export function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'hack' | 'pull' | 'nuke' | 'drift' | 'burst'): void {
+export function moveForce(s: State, player: PlayerSide, steps: number, position: Position | undefined, cause: 'hack' | 'pull' | 'nuke' | 'drift'): void {
 	if (steps <= 0) return;
 	// The Force stops at the end of the mover's side: its last step, past any broken off.
 	const limit = forceTargetOf(s, player);
