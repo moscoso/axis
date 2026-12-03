@@ -44,6 +44,8 @@ export interface Die {
 	used: boolean;
 	/** It was used for a Pull. */
 	pulled?: boolean;
+	/** The tier of the piece it Pulled off the board (`pull: piece`). */
+	pulledTier?: Tier;
 	/** It Seeded or Grew a piece, or Spun a quadrant. */
 	use?: 'seed' | 'grow' | 'spin';
 }

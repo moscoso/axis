@@ -19,6 +19,7 @@ import { cellKey, GameChange, GameController, TapBy } from '../game.controller';
 import { moveSquare } from '../moves';
 import type { CellMark } from './world/board-view';
 import { ForceNotice, HudForceStatus } from './hud/hud-force-status';
+import { HudSquareChooser } from './hud/hud-square-chooser';
 import { forceTuning } from './world/force-tuning';
 import { SEED_COLOR, MARKS, Mark } from './world/mark-colors';
 import { setWorldTheme, ThemeId } from './world/theme';
@@ -47,7 +48,7 @@ const toWorldChange = (change: GameChange): WorldChange => ({
 @Component({
     selector: 'app-game-stage',
     standalone: true,
-    imports: [HudForceStatus],
+    imports: [HudForceStatus, HudSquareChooser],
     template: `
         <canvas #canvas aria-label="AXIS board in 3D" role="img"></canvas>
         @if (game.state(); as s) {
@@ -64,6 +65,7 @@ const toWorldChange = (change: GameChange): WorldChange => ({
                 [notice]="notice()">
             </app-hud-force-status>
         }
+        <app-hud-square-chooser #chooser></app-hud-square-chooser>
     `,
     styles: `
         :host { position: fixed; inset: 0; z-index: 0; display: block; }
@@ -103,6 +105,8 @@ export class GameStage {
     /** Hidden until the label has been placed once. */
     readonly placed = signal(false);
     private readonly status = viewChild('status', { read: ElementRef<HTMLElement> });
+    /** The move chooser, hung over the staged square. */
+    private readonly chooserEl = viewChild('chooser', { read: ElementRef<HTMLElement> });
     private noticeTimer: ReturnType<typeof setTimeout> | undefined;
     private lastAnchor: ForceAnchor | null = null;
     private slotRect: DOMRect | null = null;
@@ -161,7 +165,9 @@ export class GameStage {
             clickableDice,
             litDice: [...g.litDice()],
             pick: s?.phase === 'pick' && g.pickDie() ? { side: s.turn, dieId: g.pickDie()!.id } : null,
-            pullDrop: s && g.dragPull() ? s.turn : null,
+            pullDrop: s && (g.dragPull() || g.piecePull()) ? s.turn : null,
+            pullPieces: g.pullTargets(),
+            anchor: g.chooser()?.target ?? null,
             preview:
                 s && action && preview
                     ? {
@@ -202,6 +208,10 @@ export class GameStage {
                         dragEnd: (p, onTray, onForce) => this.game.dropDie(p, onTray, onForce),
                         dragOverForce: over => this.game.dragOverForce.set(over),
                         tapForce: by => this.game.onForceTrack(by),
+                        pieceDragStart: p => this.game.startPieceDrag(p),
+                        pieceOverSocket: over => this.game.dragPieceOverSocket.set(over),
+                        pieceDrop: (p, onSocket) => this.game.dropPiece(p, onSocket),
+                        squareAnchor: at => this.placeChooser(at),
                         narrate: text => this.narration.emit(text),
                         banner: (title, subtitle) => this.banner.emit({ title, subtitle }),
                         forceShown: value => this.forceShown.set(value),
@@ -331,6 +341,14 @@ export class GameStage {
         }
         el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
         if (!this.placed()) this.placed.set(true);
+    }
+
+    /** Hangs the move chooser over the staged square (hidden with none). Called from the render loop, so it writes the style directly. */
+    private placeChooser(at: { x: number; y: number } | null): void {
+        const el = this.chooserEl()?.nativeElement;
+        if (!el) return;
+        el.style.visibility = at ? 'visible' : 'hidden';
+        if (at) el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
     }
 
     private showNotice(text: string, side: 'light' | 'dark' | null): void {

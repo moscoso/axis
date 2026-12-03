@@ -21,6 +21,14 @@ export interface WorldCallbacks {
     dragOverForce(over: boolean): void;
     /** A tap or click on the Force track (a Pull). */
     tapForce(by: 'mouse' | 'touch'): void;
+    /** A press held on your piece lifts it to drag to its Pull socket (`pull: piece`); false when no Pull could spend it. */
+    pieceDragStart?(position: Position): boolean;
+    /** While a piece is dragged: whether it is held over the Pull socket (or the Force track). */
+    pieceOverSocket?(over: boolean): void;
+    /** The dragged piece is let go, over the socket or not; true when that made a Pull (otherwise it goes back). */
+    pieceDrop?(position: Position, onSocket: boolean): boolean;
+    /** Where the move chooser hangs, over the staged square, in canvas pixels (null: none); called when it moves. */
+    squareAnchor?(at: { x: number; y: number } | null): void;
     /** A short line describing what is being animated ('' when idle). */
     narrate(text: string): void;
     /** A large, brief title such as "Cycle 2". */
@@ -90,6 +98,10 @@ export interface Interaction {
      * is the bright guide; the squares it could play are only a faint hint.
      */
     pick?: { side: PlayerSide; dieId: number } | null;
-    /** While a die that can Pull is dragged: the side pulling. The Force track is a drop target. */
+    /** While a die that can Pull is dragged (or a piece, `pull: piece`): the side pulling. The Force track and its socket are drop targets. */
     pullDrop?: PlayerSide | null;
+    /** The squares whose piece a Pull could spend now (`pull: piece`): a press held there lifts it to drag. */
+    pullPieces?: ReadonlySet<number>;
+    /** The staged square, when another move could be made there: the move chooser hangs over it. */
+    anchor?: Position | null;
 }

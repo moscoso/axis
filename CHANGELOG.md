@@ -52,8 +52,15 @@ face, and no draft.
   any square) takes it off the board, and the Force moves 1, 2 or 3 by its
   tier. An Atom can't be Pulled, there are no Nukes, and a ray at your Atom
   pulls nothing. In the app the Pull becomes a square move like a Grow:
-  choose Pull, then the piece; the piece breaks into light that streams
-  into the Force.
+  choose Pull, then the piece. Or hold your piece a moment and it lifts:
+  drag it to your Pull socket, beside your end of the Force track, which
+  lights with what it gives. The piece flies into the socket, and the
+  socket keeps a ghost of each piece your side Pulled this cycle, so both
+  players see what was spent.
+- **A move chooser:** a tapped square that offers more than one move (your
+  piece's Grow, Spin or Pull) hangs a row of them over it, each saying what
+  it gives ("Grow → Core · Fire", "Pull +3 · Spin"). The staged one is lit
+  and makes the move; another stages that one instead.
 - Games and rule sets saved under v3.19 move aside (to
   `axis.playtests.before-v3.20`), since its dice rolled other faces; from
   now on each save names its draft. v3.19 is at the git tag `v3.19-final`,

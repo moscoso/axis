@@ -21,6 +21,7 @@ import { RayLine, RayPreview } from './ray-preview';
 import { ForceView } from './force-view';
 import { forceTuning } from './force-tuning';
 import { RuneKit, RuneToken } from './rune-view';
+import { PullSockets } from './pull-sockets';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
 import { glowTexture, markerTexture, ringTexture } from './textures';
 import { Animator, ease } from './tween';
@@ -35,6 +36,8 @@ export type { ForceAnchor, Interaction, Preview, WaveShape, WorldCallbacks, Worl
 const DRAG_Y = TILE_TOP + 1.0;
 /** How far (px) a press on a die must travel before it becomes a drag. */
 const DRAG_START = 10;
+/** How long a press on your piece is held before it lifts to drag to its Pull socket (`pull: piece`), in ms. */
+const HOLD_MS = 320;
 const NO_KEYS: ReadonlySet<number> = new Set();
 
 /**
@@ -154,6 +157,9 @@ export class GameWorld {
     private readonly runes = new THREE.Group();
     private readonly tokens = new Map<number, RuneToken>();
     private readonly ghosts = new Map<string, RuneToken>();
+    /** The Pull sockets by the Force track's ends (`pull: piece`), holding ghosts of the pieces Pulled this cycle. */
+    private readonly sockets = new PullSockets(this.kit);
+    private readonly socketScratch = new THREE.Vector3();
     private readonly markers: THREE.Sprite[] = [];
     /** Chip textures by mark, or by mark and words (a Nuke's "☢ +4"). */
     private readonly markerTextures = new Map<string, THREE.Texture>();
@@ -240,6 +246,14 @@ export class GameWorld {
     private dragging: number | null = null;
     /** The dragged die is held over the Force track. */
     private dragOverForce = false;
+    /** A press on your piece that a Pull could spend (`pull: piece`): held long enough, it lifts to drag. */
+    private hold: { key: number; position: Position; x: number; y: number; pointerId: number; timer: ReturnType<typeof setTimeout> } | null = null;
+    /** The piece lifted and dragged toward its Pull socket, and where it rests. */
+    private pieceDrag: { key: number; position: Position; home: THREE.Vector3; pointerId: number } | null = null;
+    /** The dragged piece is held over the socket (or the Force track). */
+    private pieceOverSocket = false;
+    /** Where the move chooser hangs over the staged square, as last reported. */
+    private squareAt: { x: number; y: number } | null = null;
     private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DRAG_Y);
     private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     private readonly dragPoint = new THREE.Vector3();
@@ -306,6 +320,7 @@ export class GameWorld {
             this.board.group,
             this.dice.group,
             this.force.group,
+            this.sockets.group,
             this.runes,
             this.atoms.group,
             this.ghostAtoms.group,
@@ -588,6 +603,8 @@ export class GameWorld {
         this.rayPreview.tick(dt, still);
         this.fx.tick(dt);
         for (const token of this.tokens.values()) token.tick(this.time, still);
+        this.sockets.place(side => this.force.endPosition(side, this.socketScratch));
+        this.sockets.tick(this.time, dt, still);
         for (const ghost of this.ghosts.values()) {
             if (ghost.group.visible) {
                 ghost.tick(this.time, still);
@@ -640,6 +657,7 @@ export class GameWorld {
         if (this.composer) this.composer.render(dt);
         else this.renderer.render(this.scene, this.camera);
         this.reportForceAnchor();
+        this.reportSquareAnchor();
         this.adaptQuality(raw);
     };
 
@@ -657,6 +675,26 @@ export class GameWorld {
         if (Math.abs(a.x - x) < 0.5 && Math.abs(a.y - y) < 0.5 && Math.abs(a.farX - farX) < 0.5 && Math.abs(a.farY - farY) < 0.5) return;
         Object.assign(a, { x, y, farX, farY });
         this.callbacks.forceAnchor({ ...a });
+    }
+
+    /** Tells the HUD where the move chooser hangs (over the staged square), when that has moved by half a pixel or more. */
+    private reportSquareAnchor(): void {
+        if (!this.callbacks.squareAnchor) return;
+        const square = this.interaction?.anchor ?? null;
+        if (!square) {
+            if (this.squareAt) {
+                this.squareAt = null;
+                this.callbacks.squareAnchor(null);
+            }
+            return;
+        }
+        // High enough to clear the chips a preview stands over the square.
+        const p = cellCenter(square, 2.1).project(this.camera);
+        const x = ((p.x + 1) / 2) * this.width;
+        const y = ((1 - p.y) / 2) * this.height;
+        if (this.squareAt && Math.abs(this.squareAt.x - x) < 0.5 && Math.abs(this.squareAt.y - y) < 0.5) return;
+        this.squareAt = { x, y };
+        this.callbacks.squareAnchor({ x, y });
     }
 
     /**
@@ -776,6 +814,12 @@ export class GameWorld {
             this.orbiting.y = e.clientY;
             return;
         }
+        // A press on your piece that moves before it lifts was no hold.
+        if (this.hold && e.pointerId === this.hold.pointerId && Math.hypot(e.clientX - this.hold.x, e.clientY - this.hold.y) > DRAG_START) this.cancelHold();
+        if (this.pieceDrag) {
+            if (e.pointerId === this.pieceDrag.pointerId) this.dragPieceTo(e);
+            return;
+        }
         // A press on a die turns into a drag once it moves far enough, with a mouse or a finger.
         if (this.press && this.dragging === null && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > DRAG_START) {
             const id = this.press.dieId;
@@ -817,6 +861,8 @@ export class GameWorld {
             if (this.touches.size === 2) {
                 // A second finger: orbit instead of tapping or dragging.
                 if (this.dragging !== null) this.endDrag(null);
+                if (this.pieceDrag) this.endPieceDrag(null);
+                this.cancelHold();
                 this.press = null;
                 this.pointerDown = null;
                 this.twoFinger = this.touchMidpoint();
@@ -841,7 +887,92 @@ export class GameWorld {
         this.pointerDown = { x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
         const { die } = this.pick(e);
         this.press = die !== null && this.interaction?.clickableDice.has(die) ? { dieId: die, x: e.clientX, y: e.clientY } : null;
+        if (!this.press && die === null) this.startHold(e);
     };
+
+    /** A press on your piece that a Pull could spend (`pull: piece`): held still long enough, it lifts. */
+    private startHold(e: PointerEvent): void {
+        this.cancelHold();
+        const cell = this.cellUnder(e);
+        if (!cell || !this.interaction?.pullPieces?.has(key(cell)) || !this.tokens.has(key(cell))) return;
+        const pointerId = e.pointerId;
+        this.hold = { key: key(cell), position: cell, x: e.clientX, y: e.clientY, pointerId, timer: setTimeout(() => this.liftPiece(), HOLD_MS) };
+    }
+
+    private cancelHold(): void {
+        if (!this.hold) return;
+        clearTimeout(this.hold.timer);
+        this.hold = null;
+    }
+
+    /** The held piece lifts off its square to be dragged to its Pull socket. */
+    private liftPiece(): void {
+        const hold = this.hold;
+        this.hold = null;
+        const token = hold && this.tokens.get(hold.key);
+        if (!hold || !token || this.running || !this.callbacks.pieceDragStart?.(hold.position)) return;
+        this.pieceDrag = { key: hold.key, position: hold.position, home: token.group.position.clone(), pointerId: hold.pointerId };
+        // The release is no tap.
+        this.pointerDown = null;
+        try {
+            this.canvas.setPointerCapture?.(hold.pointerId);
+        } catch {
+            /* no capture */
+        }
+        this.canvas.style.cursor = 'grabbing';
+        this.sound.play('die-select');
+        navigator.vibrate?.(12);
+        token.group.position.y = DRAG_Y;
+        this.showPullDrop();
+    }
+
+    /** Moves the lifted piece to the pointer, held over the table, and says whether it is over the socket. */
+    private dragPieceTo(e: PointerEvent): void {
+        const drag = this.pieceDrag;
+        if (!drag) return;
+        this.raycaster.setFromCamera(this.ndc(e), this.camera);
+        const token = this.tokens.get(drag.key);
+        if (token && this.raycaster.ray.intersectPlane(this.dragPlane, this.dragPoint)) token.group.position.copy(this.dragPoint);
+        const over = this.overPullDrop();
+        if (over !== this.pieceOverSocket) {
+            this.pieceOverSocket = over;
+            this.callbacks.pieceOverSocket?.(over);
+            this.showPullDrop();
+        }
+    }
+
+    /** Whether the raycaster's current ray meets a Pull socket or the Force track. */
+    private overPullDrop(): boolean {
+        return this.raycaster.intersectObjects(this.sockets.targets, false).length > 0 || this.overForce();
+    }
+
+    /** Lets the lifted piece go: over the socket it is Pulled; anywhere else it goes back to its square. */
+    private endPieceDrag(e: PointerEvent | null): void {
+        const drag = this.pieceDrag;
+        if (!drag) return;
+        // Let go while the socket is lit, it Pulls (the view may have drifted a little since the last move).
+        let over = this.pieceOverSocket;
+        if (e && !over) {
+            this.raycaster.setFromCamera(this.ndc(e), this.camera);
+            over = this.overPullDrop();
+        }
+        this.pieceDrag = null;
+        this.pieceOverSocket = false;
+        try {
+            this.canvas.releasePointerCapture?.(drag.pointerId);
+        } catch {
+            /* not captured */
+        }
+        this.canvas.style.cursor = '';
+        this.showPullDrop();
+        const pulled = this.callbacks.pieceDrop?.(drag.position, over) ?? false;
+        if (pulled) return;
+        const token = this.tokens.get(drag.key);
+        if (!token) return;
+        const from = token.group.position.clone();
+        const home = drag.home;
+        void this.animator.tween(this.reducedMotion ? 0.05 : 0.22, k => token.group.position.lerpVectors(from, home, k), ease.outQuad);
+    }
 
     /**
      * Whether the raycaster's current ray (set by `pick` or `cellUnder`)
@@ -859,10 +990,13 @@ export class GameWorld {
         return !tile || hit.distance < tile.distance;
     }
 
-    /** The Force track as a drop target: outlined while a die that can Pull is dragged, bright while it is held over the track. */
+    /** The Force track (and its Pull socket) as a drop target: outlined while a die that can Pull, or a piece, is dragged; bright while held over it. */
     private showPullDrop(): void {
         const side = this.interaction?.pullDrop ?? null;
-        this.force.setDropTarget(side && this.dragging !== null ? (this.dragOverForce ? 2 : 1) : 0, side);
+        const dragging = this.dragging !== null || this.pieceDrag !== null;
+        const over = this.dragOverForce || this.pieceOverSocket;
+        this.force.setDropTarget(side && dragging ? (over ? 2 : 1) : 0, side);
+        this.sockets.setLit(side && dragging ? side : null, over ? 2 : 1);
     }
 
     /** Ends a drag: lets the die go and tells the controller where (a cancelled drag drops nowhere). */
@@ -929,6 +1063,8 @@ export class GameWorld {
     private readonly onPointerCancel = (e: PointerEvent) => {
         this.liftTouch(e.pointerId);
         this.endOrbit();
+        this.cancelHold();
+        if (this.pieceDrag) this.endPieceDrag(null);
         if (this.dragging !== null) this.endDrag(null);
         this.press = null;
     };
@@ -943,6 +1079,11 @@ export class GameWorld {
             this.endDrag(e);
             return;
         }
+        if (this.pieceDrag) {
+            this.endPieceDrag(e);
+            return;
+        }
+        this.cancelHold();
         this.press = null;
         const down = this.pointerDown;
         this.pointerDown = null;
@@ -1195,6 +1336,7 @@ export class GameWorld {
             set demoing(v) { w.demoing = v; },
             get focusGoal() { return w.focusGoal; },
             set focusGoal(v) { w.focusGoal = v; },
+            get sockets() { return w.sockets; },
             get forceFed() { return w.forceFed; },
             set forceFed(v) { w.forceFed = v; },
             shake(amount: number) { w.shake(amount); },
@@ -1224,6 +1366,8 @@ export class GameWorld {
             this.callbacks.forceShown?.(state.force);
         }
         this.atoms.setBoard(state.board);
+        this.sockets.setVisible(Axis.pullsPieces(state));
+        this.sockets.setFromState(state);
 
         for (const row of state.board) {
             for (const cell of row) {
@@ -1278,6 +1422,8 @@ export class GameWorld {
         this.ghostAtoms.dispose();
         this.unDemo();
         this.force.dispose();
+        this.sockets.dispose();
+        this.cancelHold();
         this.rayPreview.dispose();
         this.scene.traverse(o => {
             if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {

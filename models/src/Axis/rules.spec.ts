@@ -608,6 +608,7 @@ describe('AXIS v3.20', () => {
 				expect(['A1', 'B1', 'A2'].map(n => after(n).force)).to.deep.equal([1, 2, 3]);
 				const s = after('A2');
 				expect(piece(s, 'A2')).to.equal(null);
+				expect(s.dice[0]).to.include({ used: true, pulled: true, pulledTier: 'core' });
 				expect(only(s, 'Dice Pulled')[0]).to.deep.equal({ player: 'light', dieIds: [0], faces: ['fire'], force: 3, position: at('A2'), tier: 'core' });
 				expect(text(s)).to.equal(`Light pulls the Core off ${sq('A2')} +3 with Fire. Force Light 3.`);
 				expect(s.lost.light).to.equal(0);

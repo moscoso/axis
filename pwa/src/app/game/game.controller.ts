@@ -153,6 +153,10 @@ export class GameController {
     readonly dragDie = signal<number | null>(null);
     /** While a die is dragged: the pointer is over the Force track, where letting go Pulls. */
     readonly dragOverForce = signal(false);
+    /** A piece of yours lifted (a press held on it) to drag to its Pull socket (`pull: piece`). */
+    readonly dragPiece = signal<Position | null>(null);
+    /** The lifted piece is held over its Pull socket (or the Force track). */
+    readonly dragPieceOverSocket = signal(false);
 
     /**
      * Counts the player's commits of a staged move or pick pick, whichever
@@ -349,8 +353,67 @@ export class GameController {
             .filter((m): m is Move => !!m);
     });
 
-    /** The Pulls open now: one for each die held. */
+    /** The Pulls open now: one for each die held (spending pieces, one for each piece each die can reach). */
     readonly pullMoves = computed(() => this.moves().filter(m => m.kind === 'pull'));
+
+    /** The squares whose piece a Pull could spend now (`pull: piece`): a press held there lifts it. */
+    readonly pullTargets = computed<ReadonlySet<number>>(() => new Set(this.pullMoves().flatMap(m => (m.target ? [cellKey(m.target)] : []))));
+
+    /**
+     * The Pull that spends the piece on `p`: with the chosen die when it can,
+     * else an element's die before a Wild, and a Wild before a Spin (so the
+     * die that can do least elsewhere pays).
+     */
+    pullAt(p: Position): Move | null {
+        const s = this.state();
+        if (!s) return null;
+        const k = cellKey(p);
+        const here = this.pullMoves().filter(m => m.target && cellKey(m.target) === k);
+        const fit = here.filter(m => fitsDice(m, this.chosenDice()));
+        const rank = (m: Move) => {
+            const face = s.dice.find(d => d.id === m.dice[0])?.face;
+            return face === 'spin' ? 2 : face === 'wild' ? 1 : 0;
+        };
+        return [...(fit.length ? fit : here)].sort((a, b) => rank(a) - rank(b) || a.dice[0] - b.dice[0])[0] ?? null;
+    }
+
+    /** The Pull the lifted piece makes when it is let go on its socket. */
+    readonly piecePull = computed<Move | null>(() => {
+        const p = this.dragPiece();
+        return p ? this.pullAt(p) : null;
+    });
+
+    /** A press held on your piece lifts it to drag to its Pull socket: false when no Pull could spend it. */
+    startPieceDrag(p: Position): boolean {
+        if (!this.pullAt(p)) return false;
+        this.staged.set(null);
+        this.hovered.set(null);
+        this.dragPiece.set(p);
+        return true;
+    }
+
+    /** The lifted piece is let go: on its socket, its Pull is made (true); anywhere else, nothing (false), and it goes back. */
+    dropPiece(p: Position, onSocket: boolean): boolean {
+        const move = onSocket ? this.pullAt(p) : null;
+        this.dragPiece.set(null);
+        this.dragPieceOverSocket.set(false);
+        if (!move) return false;
+        this.commit(move.action);
+        return true;
+    }
+
+    /**
+     * The move chooser over the staged square: the staged move and every
+     * other move that square offers (a Grow or a Pull of your piece, a Spin),
+     * in the order a tap tries them. Null with nothing else to choose.
+     */
+    readonly chooser = computed<{ target: Position; moves: Move[]; staged: Move } | null>(() => {
+        const s = this.state();
+        const staged = this.stagedMove();
+        const others = this.alternatives();
+        if (!s || !staged?.target || !others.length) return null;
+        return { target: staged.target, staged, moves: [staged, ...others].sort((a, b) => compareMoves(s, a, b)) };
+    });
 
     /**
      * The Pull the context button and the Force track offer: with the chosen
@@ -496,9 +559,11 @@ export class GameController {
 
     /** The move the hovered square (or button, or move name) would make, if it makes one. */
     readonly hoveredAction = computed<Axis.Action | null>(() => {
-        // A die held over the Force track previews the Pull it would make there.
+        // A die held over the Force track previews the Pull it would make there; so does a piece held over its socket.
         const pull = this.dragOverForce() ? this.dragPull() : null;
         if (pull) return pull.action;
+        const spent = this.dragPieceOverSocket() ? this.piecePull() : null;
+        if (spent) return spent.action;
         const move = this.hoveredMove();
         if (move && this.moves().some(m => m.id === moveId(move))) return move;
         const h = this.hovered();

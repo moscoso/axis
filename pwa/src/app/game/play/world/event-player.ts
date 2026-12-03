@@ -10,7 +10,8 @@ import { CELL, cellCenter, Layout, RACK_TOP, RUNE_Y, TILE_TOP } from './layout';
 import { FACE_GLOW } from './piece-textures';
 import { ForceView } from './force-view';
 import { ForceDemo, forceTuning } from './force-tuning';
-import { RuneKit, RuneToken } from './rune-view';
+import { RuneKit, RuneToken, StoneTier } from './rune-view';
+import { PullSockets } from './pull-sockets';
 import { PlayOptions, SoundBank, SoundCue } from './sound';
 import { FX_COLOR, PALETTE } from './textures';
 import { Animator, ease } from './tween';
@@ -47,6 +48,8 @@ export interface Stage {
     readonly environment: WorldEnvironment;
     readonly force: ForceView;
     readonly fx: Fx;
+    /** The Pull sockets (`pull: piece`). */
+    readonly sockets: PullSockets;
     readonly kit: RuneKit;
     readonly runes: THREE.Group;
     readonly sound: SoundBank;
@@ -761,20 +764,40 @@ export class EventPlayer {
                 return;
             case 'Dice Pulled': {
                 const { player, dieIds, faces, force, element, position, tier } = e.payload;
-                if (position && tier) {
-                    // Spending a piece (`pull: piece`): the die flies into it, it swells and breaks into
-                    // light, and the Force Moved that follows streams that light into the Force.
-                    const at = cellCenter(position, RUNE_Y + 0.25);
+                if (position && tier && tier !== 'atom') {
+                    // Spending a piece (`pull: piece`): the die flies into it (where it rests, or where a drag
+                    // let it go), the piece flies to its side's Pull socket and stays there as a ghost, and its
+                    // light streams from the socket into the Force.
+                    const k = key(position);
+                    const token = this.w.tokens.get(k);
+                    const reduced = this.w.reducedMotion;
+                    const at = (token ? token.group.position.clone() : cellCenter(position, RUNE_Y)).add(new THREE.Vector3(0, 0.25, 0));
                     this.w.callbacks.narrate(`${side(player)} pulls the ${TIER_NAME[tier]} off ${Axis.coordName(position)}: +${force} Force.`);
                     await Promise.all(
                         dieIds.map((dieId, i) =>
-                            this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.5 + i * 0.08).then(ok => {
+                            this.w.dice.spend(dieId, at, a, reduced, 0.5 + i * 0.08).then(ok => {
                                 if (ok) this.w.fx.flash(at, FACE_GLOW[faces[i]], 1.1, 0.3);
                             })
                         )
                     );
                     sfx('force-gain');
-                    await this.implodeToken(key(position), this.w.reducedMotion, () => this.w.fx.flash(at, FORCE_COLOR, 1.8, 0.4));
+                    const socket = this.w.sockets.position(player);
+                    if (token) {
+                        void token.burst(a, 1.6);
+                        const start = token.group.position.clone();
+                        await a.tween(reduced ? 0.12 : 0.55, (u, t) => {
+                            token.group.position.lerpVectors(start, socket, u);
+                            token.group.position.y += reduced ? 0 : Math.sin(t * Math.PI) * 0.8;
+                            token.group.scale.setScalar(1 - 0.4 * u);
+                        }, ease.inOutCubic);
+                        token.group.removeFromParent();
+                        token.dispose();
+                        this.w.tokens.delete(k);
+                    }
+                    this.w.fx.flash(socket, FORCE_COLOR, 1.6, 0.4);
+                    this.w.sockets.addGhost(player, tier as StoneTier);
+                    await this.w.fx.mote(socket, this.w.force.orbPosition(), FORCE_COLOR, a, 0.45);
+                    this.w.forceFed = true;
                     return;
                 }
                 // The die flies into the Force's marble, is absorbed, and pulls it toward its side.
