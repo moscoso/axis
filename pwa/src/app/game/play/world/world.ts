@@ -214,6 +214,8 @@ export class GameWorld {
     private fast = false;
     private time = 0;
     private frameTimes: number[] = [];
+    /** Seconds the frames in `frameTimes` took. */
+    private frameSpan = 0;
     private slowWindows = 0;
     private quality = 2;
     private disposed = false;
@@ -659,18 +661,25 @@ export class GameWorld {
 
     /**
      * Steps quality down (pixel ratio, then bloom) after two slow stretches in a
-     * row. Frames from a hidden tab, or stalls such as a dice simulation, don't count.
+     * row: 120 frames, or 3 seconds of them on a device too slow for that. It
+     * judges by the median frame, so a lone stall (a dice simulation, a tab
+     * coming back) doesn't count, while a device whose every frame is slow
+     * still steps down. Frames from a hidden tab don't count.
      */
     private adaptQuality(raw: number): void {
         if (this.time < 2.5 || this.quality <= 0) return;
-        if (document.hidden || raw > 0.25) {
+        if (document.hidden) {
             this.frameTimes = [];
+            this.frameSpan = 0;
             return;
         }
-        this.frameTimes.push(raw);
-        if (this.frameTimes.length < 120) return;
+        const frame = Math.min(raw, 1);
+        this.frameTimes.push(frame);
+        this.frameSpan += frame;
+        if (this.frameTimes.length < 120 && (this.frameSpan < 3 || this.frameTimes.length < 8)) return;
         const sorted = [...this.frameTimes].sort((a, b) => a - b);
         this.frameTimes = [];
+        this.frameSpan = 0;
         const median = sorted[sorted.length >> 1];
         this.slowWindows = median > 1 / 40 ? this.slowWindows + 1 : 0;
         if (this.slowWindows >= 2) {
