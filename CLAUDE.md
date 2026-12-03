@@ -33,6 +33,12 @@ npm run build:pwa
 
 `npm run develop:pwa` serves the app on port 4200.
 
+Keep checks quick: the tests, lint and build above are enough for most
+changes. Don't run browser tests that play whole games: the container renders
+without a GPU, so they take half an hour or more. To check how something
+looks, screenshot the one screen that changed. Keep bot runs to a few minutes,
+and run them in the background.
+
 ## The engine (`models/src/Axis/`)
 
 - `applyAction` (in `rules.ts`) validates an action and emits events;
