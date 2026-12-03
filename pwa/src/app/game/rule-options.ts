@@ -98,19 +98,6 @@ export const OPTION_GROUPS = [
         ],
     },
     {
-        title: 'Rays',
-        fields: [
-            {
-                key: 'conduct',
-                label: 'A ray through your Core',
-                choices: [
-                    { value: 'rise', label: 'Lifts it', title: 'v3.20: a + ray lifts the Core to an Atom as it passes on' },
-                    { value: 'pass', label: 'Passes on', title: 'Variant B: the Core passes the ray on and stays a Core' },
-                ],
-            },
-        ],
-    },
-    {
         title: 'The cycle',
         fields: [
             {

@@ -79,7 +79,7 @@ greedy, and `chooseSearchAction` at depth 1–4, which sees to the cycle's end
 and never past it), each seed twice with the sides swapped:
 
 ```sh
-node models/scripts/ladder.cjs 200            # or --rules B, --set dice=draft, --pairs greedy:s4, --stats
+node models/scripts/ladder.cjs 200            # or --rules C, --set dice=draft, --pairs greedy:s4, --stats
 ```
 
 When you report bot numbers, say what each column means unless it is

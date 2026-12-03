@@ -148,20 +148,21 @@ describe('AXIS on the Dealer', () => {
 		const broadcaster = { to: () => ({ emit: (event: string, payload: any) => sent.push({ event, payload }) }) };
 		const dealer = new Dealer('room', broadcaster, AXIS_ARBITER, AXIS_TABLE);
 		dealer.executeTableCommand(clientTableCommand('JoinTable', { user: { id: 'ana', name: 'Ana', photoURL: '' } }));
-		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, conduct: 'rise' } }));
+		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, nuke: 'atom' } }));
 		await seat(dealer);
 		const update = sent.find(s => s.event === 'GameUpdate')!.payload;
 		expect(update.game.rngSeed).to.equal(0);
 		expect(update.events[0].type).to.equal('Game Started');
 		expect(update.events[0].payload.seed).to.equal(0);
 		expect(dealer.clientEvents[0].payload).to.include({ seed: 0 });
-		expect(dealer.clientState.options).to.include({ forceTarget: 5, conduct: 'rise' });
+		expect(dealer.clientState.options).to.include({ forceTarget: 5, nuke: 'atom' });
 		// The server keeps the seed: the game still rolls from it.
 		expect(dealer.gameEvents[0].payload).to.have.property('seed', dealer.gameState.rngSeed);
 	});
 
 	it('keeps a table to real options with values of the right type', () => {
-		expect(tableOptions({ forceTarget: 6, conduct: 'rise', wrap: 'atoms', bogus: 1, supply: '9', sparSeed: true, pull: 'population', leadRule: 'chaos', orbit: 'pieces' })).to.deep.equal({ forceTarget: 6, conduct: 'rise' });
+		// `conduct` is gone (a Core a ray passes always rises): an old table's is dropped.
+		expect(tableOptions({ forceTarget: 6, nuke: 'atom', conduct: 'pass', wrap: 'atoms', bogus: 1, supply: '9', sparSeed: true, pull: 'population', leadRule: 'chaos', orbit: 'pieces' })).to.deep.equal({ forceTarget: 6, nuke: 'atom' });
 		expect(tableOptions(null)).to.deep.equal({});
 		expect(tableOptions('forceTarget')).to.deep.equal({});
 	});

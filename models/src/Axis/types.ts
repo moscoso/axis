@@ -83,13 +83,6 @@ export interface Options {
 	 * once, a draw). `off`: the board keeps still.
 	 */
 	orbit: 'ring' | 'off';
-	/**
-	 * What a ray does at your Core: your Cores and Atoms conduct your rays,
-	 * passing them on to the next square. `rise`: a + ray lifts the Core to
-	 * an Atom as it passes. `pass`: the Core passes the ray on and stays a
-	 * Core (v3.19's rule).
-	 */
-	conduct: 'rise' | 'pass';
 	/** Who leads each cycle after the first (Light leads it): `alternate`, or the side the Force favors (`force`; an even Force alternates). */
 	leadRule: 'alternate' | 'force';
 	/**
@@ -155,7 +148,6 @@ export const PRESETS: Record<'v3.20', Options> = {
 		cycleCap: 24,
 		layout: 'random',
 		orbit: 'off',
-		conduct: 'rise',
 		leadRule: 'alternate',
 		dice: 'snake',
 		nuke: 'any',
@@ -171,9 +163,9 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
  * The current draft's playtest variants, each with one change, to compare in
- * playtests and simulations (A is the draft itself). B passes rays through
- * your Cores without lifting them (v3.19's conduct); C turns the ring at each cycle's end (Orbit) as
- * well; D keeps each element to a quadrant; E gives each cycle's lead to the
+ * playtests and simulations (A is the draft itself). B is gone (it passed
+ * rays through your Cores without lifting them); the others keep their
+ * letters. C turns the ring at each cycle's end (Orbit) as well; D keeps each element to a quadrant; E gives each cycle's lead to the
  * side the Force favors; F wins by Forcebreak at 9; G picks all four dice
  * before anyone plays (v3.19's draft); H Nukes only Atoms; I moves the
  * Force by Pulls alone, each spending a piece of yours for its tier (no
@@ -181,7 +173,6 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  */
 export const VARIANTS = {
 	'A · As drafted': {},
-	'B · Cores pass': { conduct: 'pass' },
 	'C · Orbit': { orbit: 'ring' },
 	'D · Quadrants': { layout: 'quadrants' },
 	'E · Force leads': { leadRule: 'force' },
@@ -197,7 +188,6 @@ export type VariantName = keyof typeof VARIANTS;
 export const OPTION_CHOICES = {
 	layout: ['random', 'quadrants'],
 	orbit: ['ring', 'off'],
-	conduct: ['rise', 'pass'],
 	leadRule: ['alternate', 'force'],
 	dice: ['snake', 'draft'],
 	nuke: ['any', 'atom'],

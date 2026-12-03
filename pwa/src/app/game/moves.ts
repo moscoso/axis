@@ -48,7 +48,7 @@ const MOVE_TABLE = {
         icon: 'keyboard_double_arrow_up',
         mark: 'grow-rune',
         pick: 'pick a lit square.',
-        brief: o => growText(o),
+        brief: () => growText(),
     },
     /** Your piece's quadrant turns, and the piece acts from where it lands (a half turn with a second Spin or a Wild). */
     spin: {
@@ -204,10 +204,9 @@ export function seedCountText(made: { allies: readonly unknown[] }): string {
     return `${n} ${n === 1 ? 'ally' : 'allies'}`;
 }
 
-/** What a Grow does, in a line: more as the piece's tier rises (`conduct: pass`: the Cores a ray passes stay Cores). */
-export function growText(o: Pick<Axis.Options, 'conduct'> = { conduct: 'rise' }): string {
-    const through = o.conduct === 'pass' ? 'Your Cores and Atoms pass rays on' : 'Your Cores and Atoms pass rays on, and a + ray lifts your Core to an Atom as it passes';
-    return `One die on your piece of its element: it rises a tier and sends rays by the tier it was. A Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop); an Atom stays one, and its rays warp through the edges. ${through}; a ray at your Atom pulls the Force 1.`;
+/** What a Grow does, in a line: more as the piece's tier rises. */
+export function growText(): string {
+    return 'One die on your piece of its element: it rises a tier and sends rays by the tier it was. A Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop); an Atom stays one, and its rays warp through the edges. Your Cores and Atoms pass rays on, and a + ray lifts your Core to an Atom as it passes; a ray at your Atom pulls the Force 1.';
 }
 
 /** What a Nuke does, in a line, under these rules (`nuke: atom`: only your Atoms). */

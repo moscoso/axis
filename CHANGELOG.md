@@ -40,11 +40,11 @@ face, and no draft.
 - **Cores rise:** a + ray that passes through your Core lifts it to an
   Atom, and still carries on past it (v3.19's variant B). Before, the Core
   passed the ray on and stayed a Core, so a Grow beside your Core couldn't
-  make it an Atom, which felt wrong in play. Passing it on unchanged is now
-  variant B · Cores pass.
+  make it an Atom, which felt wrong in play. Passing it on unchanged is no
+  longer an option at all, and variant B is gone (the other variants keep
+  their letters). Games saved under it may replay only part way.
 - **Orbit is off:** the ring stands still, and turning it is now variant C.
-  The variants are A · As drafted, B · Cores pass, C · Orbit, D ·
-  Quadrants, E · Force leads, F · Long, G · Draft first (the pick, then
+  The variants are A · As drafted, C · Orbit, D · Quadrants, E · Force leads, F · Long, G · Draft first (the pick, then
   act, as in v3.19), H · Atom Nukes (only your Atoms can be Nuked) and
   I · Pull pieces (below). v3.19's rolled dice option is gone.
 - **Variant I · Pull pieces**, to playtest a Force made only by Pulls: one

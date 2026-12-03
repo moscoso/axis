@@ -16,7 +16,7 @@
 > - **A Nuke gives less:** a Rune 0, a Spar 1, a Core 2, an Atom 2 (and
 >   its broken step). Every Nuke still goes nova.
 > - **Cores rise:** a + ray that passes through your Core lifts it to an
->   Atom (v3.19's variant B). Passing it on unchanged is now variant B.
+>   Atom, always (it was v3.19's variant B).
 > - **The ring stands still.** Orbit is now a playtest option (variant C).
 >
 > The draft (pick first, then act) stays as variant G. The v3.19 option for
@@ -192,8 +192,8 @@ A Pull with one die moves the Force toward you, 4 at the most:
 
 ## Options
 
-The setup keeps ten choices for playtests; everything else above is
-fixed.
+The setup keeps nine choices for playtests; everything else above is
+fixed. A Core a + ray passes always rises: that is not a choice.
 
 | Option | Choices |
 | --- | --- |
@@ -201,17 +201,17 @@ fixed.
 | A Nuke takes | **any piece** of yours (as above), or **Atoms only** |
 | A Pull | **counts your pieces** on the die's element (as above; or, milder, your lead there, or half), or **spends a piece**: one die on your Rune, Spar or Core (on the die's element; a Wild or a Spin, any square) takes it off the board for 1, 2 or 3. An Atom can't be Pulled. Then only Pulls move the Force: no Nukes, and Atoms don't pull |
 | A ray at your Atom | **pulls the Force 1** (as above), or **pulls nothing** |
-| A ray through your Core | **lifts it** to an Atom as it passes (as above), or **passes on**: the Core stays a Core |
 | The board | **random**, or **quadrants** (an element to each) |
 | Orbit | **still** (as above), or **the ring turns**: at each cycle's end the outer twelve squares turn one place clockwise with their elements and pieces (a line it makes for both sides at once is a draw) |
 | Who leads | **alternate** each cycle, or **the Force** (the side it favours leads; an even Force alternates) |
 | Forcebreak | 8 (any number) |
 | The cycle limit | 24 |
 
-The draft's variants are one change each: **A · As drafted**, **B · Cores
-pass**, **C · Orbit**, **D · Quadrants**, **E · Force leads**, **F · Long**
-(Forcebreak at 9), **G · Draft first**, **H · Atom Nukes** and **I · Pull
-pieces** (a Pull spends a piece, as above).
+The draft's variants are one change each: **A · As drafted**, **C · Orbit**,
+**D · Quadrants**, **E · Force leads**, **F · Long** (Forcebreak at 9),
+**G · Draft first**, **H · Atom Nukes** and **I · Pull pieces** (a Pull
+spends a piece, as above). There is no B: it let a Core pass a ray on
+unchanged, and that is gone.
 
 Bot studies informed this draft. Their numbers stay outside the rulebook, so
 the rules can keep changing with playtests.

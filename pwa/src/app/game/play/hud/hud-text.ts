@@ -69,7 +69,6 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const now = Axis.pullOf(s, s.turn, face);
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
     const second = face === 'wild' ? "with any second die of the piece's element, or another Wild" : `with a second ${faceName(face)} die or a Wild`;
-    const conduct = o.conduct === 'rise' ? ' (a + ray lifts your Core to an Atom as it passes)' : '';
     // Spending pieces, Pulls alone move the Force: no Nukes, and Atoms don't pull.
     const pieces = Axis.pullsPieces(s);
     const forceLine = plain(`Force: ${pieces ? 'only Pulls move it' : 'Pulls, Atoms pulling and Nukes move it'}. ${o.forceTarget} on your side wins (Forcebreak).`);
@@ -105,7 +104,7 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
                   ),
               ]),
         ...(face === 'wild' ? [spin] : []),
-        plain(`No die goes on their pieces: you strike with your pieces' rays. Your Cores and Atoms pass rays on to the next square${conduct}. Only an Atom's rays warp.`),
+        plain(`No die goes on their pieces: you strike with your pieces' rays. Your Cores and Atoms pass rays on to the next square (a + ray lifts your Core to an Atom as it passes). Only an Atom's rays warp.`),
         ...(pieces || o.atomPull === 'off' ? [] : [plain('Atoms pull: a lifting ray at your Atom pulls the Force 1 toward you as it passes through, once for each Atom.')]),
         plain(`Pull: ${pullText(o)}${nowText}`),
         forceLine,

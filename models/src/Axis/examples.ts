@@ -437,26 +437,6 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		},
 	},
 	{
-		id: 'conduct-pass',
-		topic: 'rays',
-		rule: 'Played with Cores passing rays on (variant B), the ray still reaches the square beyond, but your Core stays a Core.',
-		options: { conduct: 'pass' },
-		pieces: [
-			['A3', 'light', 'rune'],
-			['B3', 'light', 'core'],
-			['C3', 'light', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'A3' },
-		after: {
-			pieces: [
-				['A3', 'light', 'spar'],
-				['B3', 'light', 'core'],
-				['C3', 'light', 'spar'],
-			],
-		},
-	},
-	{
 		id: 'warp',
 		topic: 'rays',
 		rule: "Only an Atom's rays warp: off one edge of the board, they come back in at the other, so an Atom on the edge still reaches all eight squares around it.",

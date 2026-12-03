@@ -78,7 +78,7 @@ describe('AXIS v3.20', () => {
 			expect(Object.keys(PRESETS)).to.deep.equal(['v3.20']);
 			expect(CURRENT_DRAFT).to.equal('v3.20');
 			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.20']);
-			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', conduct: 'rise', leadRule: 'alternate', dice: 'snake', nuke: 'any', pull: 'count', atomPull: 'on' });
+			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', leadRule: 'alternate', dice: 'snake', nuke: 'any', pull: 'count', atomPull: 'on' });
 			expect(createGame(1).options).to.deep.equal(DEFAULT_OPTIONS);
 		});
 
@@ -93,9 +93,9 @@ describe('AXIS v3.20', () => {
 		it('keeps options to the seven: anything else dropped, a bad value back to its default, numbers in range', () => {
 			const old = { sparSeed: true, wrapWaves: false, wrap: 'atoms', growByTier: false, pickOrder: 'alternate' } as unknown as Partial<Options>;
 			expect(normalizeOptions(old)).to.deep.equal(DEFAULT_OPTIONS);
-			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', conduct: 'sideways', dice: 'roll', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
+			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', dice: 'roll', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
 			expect(normalizeOptions(bad)).to.deep.equal(DEFAULT_OPTIONS);
-			const all = { conduct: 'pass', layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom', pull: 'net', atomPull: 'off' } as const;
+			const all = { layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom', pull: 'net', atomPull: 'off' } as const;
 			expect(normalizeOptions(all)).to.include(all);
 			expect([0, 7.6, 500].map(forceTarget => normalizeOptions({ forceTarget }).forceTarget)).to.deep.equal([1, 8, 99]);
 			expect([0, 5, 30, 1000].map(cycleCap => normalizeOptions({ cycleCap }).cycleCap)).to.deep.equal([256, 12, 30, 256]);
@@ -320,11 +320,12 @@ describe('AXIS v3.20', () => {
 			expect(['B2', 'C2'].map(n => piece(theirs, n)?.tier)).to.deep.equal(['core', 'rune']);
 		});
 
-		it('lifts the Core it passes to an Atom, and with `conduct: pass` leaves it a Core', () => {
+		it('lifts the Core it passes to an Atom, and goes on past it; a Cores-pass option is gone', () => {
 			const line: Piece[] = [['A2', 'light', 'rune'], ['B2', 'light', 'core'], ['C2', 'light', 'rune']];
-			const after = (conduct: Options['conduct']) => ['B2', 'C2'].map(n => piece(applyAction(lightWith('fire', line, { conduct }), on('grow', 'A2')), n)?.tier);
-			expect(after('pass')).to.deep.equal(['core', 'spar']);
-			expect(after('rise')).to.deep.equal(['atom', 'spar']);
+			const s = applyAction(lightWith('fire', line), on('grow', 'A2'));
+			expect(['B2', 'C2'].map(n => piece(s, n)?.tier)).to.deep.equal(['atom', 'spar']);
+			// An old save's `conduct: pass` is dropped: the Core still rises.
+			expect(normalizeOptions({ conduct: 'pass' } as unknown as Partial<Options>)).to.deep.equal(DEFAULT_OPTIONS);
 		});
 
 		it("warps only an Atom's rays through the board's edges", () => {
@@ -335,10 +336,11 @@ describe('AXIS v3.20', () => {
 		});
 
 		it('stops a ray that comes all the way round at its source', () => {
-			const s = applyAction(lightWith('fire', [['A2', 'light', 'atom'], ['B2', 'light', 'core'], ['C2', 'light', 'core'], ['D2', 'light', 'core']], { conduct: 'pass' }), on('grow', 'A2'));
+			// The Atom's ray warps right round row 2, lifting each Core it passes, and ends back at A2.
+			const s = applyAction(lightWith('fire', [['A2', 'light', 'atom'], ['B2', 'light', 'core'], ['C2', 'light', 'core'], ['D2', 'light', 'core']]), on('grow', 'A2'));
 			expect(right(s).path.map(p => 'ABCD'[p.col] + (p.row + 1))).to.deep.equal(['B2', 'C2', 'D2', 'A2']);
 			expect(right(s).end).to.equal('unaffected');
-			expect(['B2', 'C2', 'D2'].map(n => piece(s, n)?.tier)).to.deep.equal(['core', 'core', 'core']);
+			expect(['B2', 'C2', 'D2'].map(n => piece(s, n)?.tier)).to.deep.equal(['atom', 'atom', 'atom']);
 		});
 
 		it("warps a Nuke's nova only from an Atom, and never conducts it", () => {
@@ -774,7 +776,6 @@ describe('AXIS v3.20', () => {
 	describe('full games', () => {
 		const variants: Partial<Options>[] = [
 			{},
-			{ conduct: 'pass' },
 			VARIANTS['I · Pull pieces'],
 			{ dice: 'draft' },
 			{ orbit: 'ring' },
