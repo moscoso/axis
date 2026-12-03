@@ -82,69 +82,76 @@ export interface Options {
 	 */
 	orbit: 'ring' | 'off';
 	/**
-	 * Round the board's edges, as on a torus: a ray leaving one edge comes
-	 * back in at the other, and a Seed counts the squares across an edge as
-	 * around it. `all`: every wave wraps. `atoms`: only an Atom's waves (its
-	 * nova, an Atom's Nuke) wrap; a Seed still counts across the edges.
-	 * `none`: nothing wraps. Atommate's lines never wrap.
+	 * What a ray does at your Core: your Cores and Atoms conduct your rays,
+	 * passing them on to the next square. `pass`: the Core passes the ray on
+	 * as it is. `rise`: a + ray lifts the Core to an Atom as it passes.
 	 */
-	wrap: 'all' | 'atoms' | 'none';
+	conduct: 'pass' | 'rise';
 	/** Who leads each cycle after the first (Light leads it): `alternate`, or the side the Force favors (`force`; an even Force alternates). */
 	leadRule: 'alternate' | 'force';
+	/**
+	 * How each cycle's four dice reach the sides. `draft`: they are rolled
+	 * into a pool and picked, lead, other, other, lead. `roll`: no pick: each
+	 * side plays the two rolled for it.
+	 */
+	dice: 'draft' | 'roll';
 }
 
 /** The cycle limit's range. */
 export const CYCLE_CAP = { min: 12, max: 256 } as const;
 
 /**
- * The rules. `v3.18` is the current draft, and the only one the engine
+ * The rules. `v3.19` is the current draft, and the only one the engine
  * plays (the drafts before it are in git history and their rulebooks in
- * docs/): Seed draws in, Grow by tier, Atoms pull, the ring turns.
+ * docs/): the tier ladder, conduction, Atoms warp.
  *
  * A die plays only on its element's squares (a Wild anywhere). Seed an empty
  * square: its tier by your pieces on the eight squares around (0–1 a Rune, 2
- * a Spar, 3 a Core, 4+ an Atom). Grow your own piece by its tier: a Rune
- * just rises; a Spar rises and sends + rays; a Core rises and sends + and ×
- * rays; an Atom goes nova on all eight squares around, yours rising and
- * theirs dropping, and stays (a Wild's Grow drops none of theirs). Rays reach
- * only the square beside them. Pull: the Force moves by your pieces on the
- * die's element, at most 4 (a Wild 1). Nuke a piece of yours with a pair of
- * its element: it goes nova, then is gone, for Force by its tier (a Rune 1, a
- * Spar 2, a Core 3, an Atom 3 and a broken step). No die targets their
- * pieces. A lifting ray that reaches your own Atom pulls the Force 1 instead.
- * Forcebreak at 8, Atommate, or the most Atoms after 24 cycles.
+ * a Spar, 3 a Core, 4+ an Atom); across the board's edges only your Atoms
+ * count. Grow your own piece: it rises a tier (an Atom stays one) and sends
+ * rays by the tier it was: a Rune + rays; a Spar or a Core + and × rays; an
+ * Atom + and × rays that warp round the edges. + rays lift your pieces, ×
+ * rays drop theirs. A ray reaches the square beside it, and your Cores and
+ * Atoms conduct it on to the next. A lifting ray at your Atom pulls the Force
+ * 1. Pull: the Force moves by your pieces on the die's element (a Wild 1).
+ * Nuke a piece of yours with a pair of its element: it goes nova, then is
+ * gone, for Force by its tier (a Rune 1, a Spar 2, a Core 3, an Atom 3 and a
+ * broken step). No die targets their pieces. Forcebreak at 8, Atommate, or
+ * the most Atoms after 24 cycles.
  */
-export const PRESETS: Record<'v3.18', Options> = {
-	'v3.18': {
+export const PRESETS: Record<'v3.19', Options> = {
+	'v3.19': {
 		forceTarget: 8,
 		cycleCap: 24,
 		layout: 'random',
 		orbit: 'ring',
-		wrap: 'all',
+		conduct: 'pass',
 		leadRule: 'alternate',
+		dice: 'draft',
 	},
 };
 
 /** The current rules draft: the default for new games, and what the variants change. */
-export const CURRENT_DRAFT = 'v3.18' as const;
+export const CURRENT_DRAFT = 'v3.19' as const;
 
 export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
  * The current draft's playtest variants, each with one change, to compare in
- * playtests and simulations (A is the draft itself). B wraps only an Atom's
- * waves round the edges; C wraps nothing; D keeps the ring still (no Orbit);
- * E keeps each element to a quadrant; F gives each cycle's lead to the side
- * the Force favors; G wins by Forcebreak at 9.
+ * playtests and simulations (A is the draft itself). B lifts your Cores as
+ * rays pass through them; C keeps the ring still (no Orbit); D keeps each
+ * element to a quadrant; E gives each cycle's lead to the side the Force
+ * favors; F wins by Forcebreak at 9; G skips the pick, each side playing the
+ * two dice rolled for it.
  */
 export const VARIANTS = {
 	'A · As drafted': {},
-	'B · Atoms wrap': { wrap: 'atoms' },
-	'C · No wrap': { wrap: 'none' },
-	'D · Still': { orbit: 'off' },
-	'E · Quadrants': { layout: 'quadrants' },
-	'F · Force leads': { leadRule: 'force' },
-	'G · Long': { forceTarget: 9 },
+	'B · Cores rise': { conduct: 'rise' },
+	'C · Still': { orbit: 'off' },
+	'D · Quadrants': { layout: 'quadrants' },
+	'E · Force leads': { leadRule: 'force' },
+	'F · Long': { forceTarget: 9 },
+	'G · Rolled': { dice: 'roll' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -153,8 +160,9 @@ export type VariantName = keyof typeof VARIANTS;
 export const OPTION_CHOICES = {
 	layout: ['random', 'quadrants'],
 	orbit: ['ring', 'off'],
-	wrap: ['all', 'atoms', 'none'],
+	conduct: ['pass', 'rise'],
 	leadRule: ['alternate', 'force'],
+	dice: ['draft', 'roll'],
 } as const satisfies { [K in keyof Options]?: readonly Options[K][] };
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(n)));

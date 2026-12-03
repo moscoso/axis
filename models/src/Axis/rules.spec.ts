@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { PlayerSide } from '../Player/Player';
 import { mulberry32 } from '../Utility/rng';
 import { chooseBotAction } from './bot';
-import { effectsOf, GAME_EVENT_TYPES, GameEventOf, GameEventType } from './events';
+import { effectsOf, GAME_EVENT_TYPES, GameEventOf, GameEventType, passedThrough } from './events';
 import { evolve, replay } from './evolve';
 import { logOf } from './log';
 import { forceTargetOf, pullOf, RING, seedTier, tierDown, tierUp } from './moves';
@@ -10,7 +10,7 @@ import { actOrder, applyAction, coordName, createGame, legalActions, validateAct
 import { Action, CURRENT_DRAFT, DEFAULT_OPTIONS, Element, ELEMENTS, Face, normalizeOptions, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
 /**
- * v3.18, the only draft: its moves' edges, the cycle, the six options and
+ * v3.19, the only draft: its moves' edges, the cycle, the seven options and
  * whole games. The codex's examples (examples.spec.ts) show each rule on a
  * board. Squares go by internal test names: "B2" is { row: 1, col: 1 },
  * rows from the top (players see A1 at Light's bottom left; `sq` converts).
@@ -66,13 +66,13 @@ const has = (s: State, a: Action) => legalActions(s).some(x => JSON.stringify(x)
 const names = (list: Position[]) => list.map(p => 'ABCD'[p.col] + (p.row + 1)).sort();
 const text = (s: State) => logOf(s.lastEvents)[0].text;
 
-describe('AXIS v3.18', () => {
+describe('AXIS v3.19', () => {
 	describe('the rules', () => {
-		it('are one draft, v3.18, with six options for the table', () => {
-			expect(Object.keys(PRESETS)).to.deep.equal(['v3.18']);
-			expect(CURRENT_DRAFT).to.equal('v3.18');
-			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.18']);
-			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'ring', wrap: 'all', leadRule: 'alternate' });
+		it('are one draft, v3.19, with seven options for the table', () => {
+			expect(Object.keys(PRESETS)).to.deep.equal(['v3.19']);
+			expect(CURRENT_DRAFT).to.equal('v3.19');
+			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.19']);
+			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'ring', conduct: 'pass', leadRule: 'alternate', dice: 'draft' });
 			expect(createGame(1).options).to.deep.equal(DEFAULT_OPTIONS);
 		});
 
@@ -84,12 +84,13 @@ describe('AXIS v3.18', () => {
 			}
 		});
 
-		it('keeps options to the six: anything else dropped, a bad value back to its default, numbers in range', () => {
-			const old = { sparSeed: true, wrapWaves: false, growByTier: false, pickOrder: 'alternate' } as unknown as Partial<Options>;
+		it('keeps options to the seven: anything else dropped, a bad value back to its default, numbers in range', () => {
+			const old = { sparSeed: true, wrapWaves: false, wrap: 'atoms', growByTier: false, pickOrder: 'alternate' } as unknown as Partial<Options>;
 			expect(normalizeOptions(old)).to.deep.equal(DEFAULT_OPTIONS);
-			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', wrap: 'sideways', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
+			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', conduct: 'sideways', dice: 'pick', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
 			expect(normalizeOptions(bad)).to.deep.equal(DEFAULT_OPTIONS);
-			expect(normalizeOptions({ wrap: 'atoms', layout: 'quadrants', orbit: 'off', leadRule: 'force' })).to.include({ wrap: 'atoms', layout: 'quadrants', orbit: 'off', leadRule: 'force' });
+			const all = { conduct: 'rise', layout: 'quadrants', orbit: 'off', leadRule: 'force', dice: 'roll' } as const;
+			expect(normalizeOptions(all)).to.include(all);
 			expect([0, 7.6, 500].map(forceTarget => normalizeOptions({ forceTarget }).forceTarget)).to.deep.equal([1, 8, 99]);
 			expect([0, 5, 30, 1000].map(cycleCap => normalizeOptions({ cycleCap }).cycleCap)).to.deep.equal([256, 12, 30, 256]);
 		});
@@ -155,6 +156,16 @@ describe('AXIS v3.18', () => {
 			const s = applyAction(distinct(createGame(1)), { type: 'pick', dieId: 0 });
 			expect(validateAction(s, { type: 'pick', dieId: 0 })).to.match(/not in the pool/);
 		});
+
+		it('is skipped with the dice rolled: each side plays the two rolled for it, lead first', () => {
+			for (const seed of [1, 2, 3]) {
+				const s = createGame(seed, { dice: 'roll' });
+				expect(s.phase).to.equal('act');
+				expect(s.dice.map(d => d.owner)).to.deep.equal(['light', 'dark', 'dark', 'light']);
+				expect(only(s, 'Die Picked').map(d => d.forced)).to.deep.equal([true, true, true, true]);
+				expect(legalActions(s).some(a => a.type === 'pick')).to.equal(false);
+			}
+		});
 	});
 
 	describe('Seed', () => {
@@ -178,10 +189,14 @@ describe('AXIS v3.18', () => {
 			expect(after.force).to.equal(0);
 		});
 
-		it("reaches round the board's edges, with Atoms only wrapping too; with no wrapping a corner has three squares around it", () => {
-			const corner: Piece[] = [['D4', 'light', 'rune'], ['A4', 'light', 'rune'], ['D1', 'light', 'rune'], ['B2', 'light', 'rune']];
-			const seedA1 = (wrap: Options['wrap']) => piece(applyAction(lightWith('fire', corner, { wrap }), on('seed', 'A1')), 'A1')?.tier;
-			expect([seedA1('all'), seedA1('atoms'), seedA1('none')]).to.deep.equal(['atom', 'atom', 'rune']);
+		it("counts across the board's edges only your Atoms, which warp", () => {
+			const seedA1 = (across: Tier) => {
+				const corner: Piece[] = [['D4', 'light', across], ['A4', 'light', across], ['D1', 'light', 'rune'], ['B2', 'light', 'rune']];
+				const after = applyAction(lightWith('fire', corner), on('seed', 'A1'));
+				return [piece(after, 'A1')?.tier, names(only(after, 'Piece Seeded')[0].allies).join(' ')];
+			};
+			expect(seedA1('rune')).to.deep.equal(['rune', 'B2']);
+			expect(seedA1('atom')).to.deep.equal(['core', 'A4 B2 D4']);
 		});
 
 		it('plays on an empty square of its element, a Wild on any', () => {
@@ -214,33 +229,34 @@ describe('AXIS v3.18', () => {
 		});
 	});
 
-	describe('Grow, by tier', () => {
+	describe('Grow, the tier ladder', () => {
 		// B2 is Fire. Light's Runes beside it (A2, C2) and on a diagonal (A3); Dark's on its diagonals (A1 a Rune, C3 a Spar) and beside it (B1 a Rune).
 		const around: Piece[] = [['A2', 'light', 'rune'], ['C2', 'light', 'rune'], ['A3', 'light', 'rune'], ['A1', 'dark', 'rune'], ['C3', 'dark', 'spar'], ['B1', 'dark', 'rune']];
 		const grow = (tier: Tier, face: Face = 'fire') => applyAction(lightWith(face, [['B2', 'light', tier], ...around]), on('grow', 'B2'));
 		const look = (s: State) => ['B2', 'A2', 'C2', 'A3', 'A1', 'C3', 'B1'].map(n => piece(s, n)?.tier ?? null);
 
-		it('a Rune just rises; a Spar rises and sends + rays; a Core rises and sends + and × rays', () => {
+		it('a Rune rises and sends + rays; a Spar or a Core rises and sends + and × rays', () => {
 			const rune = grow('rune');
-			expect(look(rune)).to.deep.equal(['spar', 'rune', 'rune', 'rune', 'rune', 'spar', 'rune']);
-			expect(types(rune)).to.not.include('Wave Fired');
-			expect(look(grow('spar'))).to.deep.equal(['core', 'spar', 'spar', 'rune', 'rune', 'spar', 'rune']);
+			expect(look(rune)).to.deep.equal(['spar', 'spar', 'spar', 'rune', 'rune', 'spar', 'rune']);
+			expect(only(rune, 'Wave Fired')[0].rays).to.have.length(4);
+			expect(look(grow('spar'))).to.deep.equal(['core', 'spar', 'spar', 'rune', null, 'rune', 'rune']);
 			expect(look(grow('core'))).to.deep.equal(['atom', 'spar', 'spar', 'rune', null, 'rune', 'rune']);
-			expect(only(grow('core'), 'Piece Hacked').map(h => h.cause)).to.deep.equal(['wave', 'wave']);
+			expect(only(grow('spar'), 'Piece Hacked').map(h => h.cause)).to.deep.equal(['wave', 'wave']);
 		});
 
-		it('an Atom goes nova on all eight squares around it, yours rising and theirs dropping; it stays, and the Force stays', () => {
+		it('an Atom stays an Atom and sends + and × rays; the Force stays', () => {
 			const s = grow('atom');
-			expect(look(s)).to.deep.equal(['atom', 'spar', 'spar', 'spar', null, 'rune', null]);
+			expect(look(s)).to.deep.equal(['atom', 'spar', 'spar', 'rune', null, 'rune', 'rune']);
 			expect(s.force).to.equal(0);
-			expect(only(s, 'Wave Fired')[0]).to.include({ tier: 'atom', nova: true });
+			expect(only(s, 'Wave Fired')[0]).to.deep.include({ tier: 'atom' });
+			expect(only(s, 'Wave Fired')[0]).to.not.have.property('nova');
 			expect(only(s, 'Wave Fired')[0].rays).to.have.length(8);
-			expect(text(s)).to.match(/^Light sends the Atom on \w\d nova with Fire: all eight squares around\./);
+			expect(text(s)).to.match(/^Light fires the Atom on \w\d with Fire: its rays warp\./);
 		});
 
-		it("a Wild's Grow drops none of theirs: a Core's sends only + rays, an Atom's nova only lifts", () => {
-			expect(look(grow('core', 'wild'))).to.deep.equal(['atom', 'spar', 'spar', 'rune', 'rune', 'spar', 'rune']);
-			expect(look(grow('atom', 'wild'))).to.deep.equal(['atom', 'spar', 'spar', 'spar', 'rune', 'spar', 'rune']);
+		it("a Wild's Grow strikes like any die's", () => {
+			expect(look(grow('spar', 'wild'))).to.deep.equal(look(grow('spar')));
+			expect(look(grow('atom', 'wild'))).to.deep.equal(look(grow('atom')));
 		});
 
 		it('takes a die of its element (a Wild on any), on your own piece only: no die targets their pieces', () => {
@@ -268,9 +284,9 @@ describe('AXIS v3.18', () => {
 			expect(only(spar, 'Force Moved')).to.deep.equal([{ player: 'light', from: 0, to: 2, position: at('B2'), cause: 'pull' }]);
 			// The rays go up, right, down, left: C2's Atom pulls before A2's.
 			expect(text(spar)).to.equal(`Light grows ${sq('B2')} with Fire. ${sq('C2')} pulls; ${sq('A2')} pulls; Force Light 2.`);
-			// A nova reaches your Atom on a diagonal too; their Atom there only drops.
-			const nova = applyAction(lightWith('fire', [['B2', 'light', 'atom'], ['A3', 'light', 'atom'], ['C3', 'dark', 'atom']]), on('grow', 'B2'));
-			expect([nova.force, piece(nova, 'C3')?.tier]).to.deep.equal([1, 'core']);
+			// An Atom's + ray pulls at your Atom beside it; their Atom on a diagonal only drops.
+			const atom = applyAction(lightWith('fire', [['B2', 'light', 'atom'], ['A2', 'light', 'atom'], ['C3', 'dark', 'atom']]), on('grow', 'B2'));
+			expect([atom.force, piece(atom, 'C3')?.tier]).to.deep.equal([1, 'core']);
 			// A × ray never pulls: a Core's diagonal Atom of yours just stands.
 			expect(applyAction(lightWith('fire', [['B2', 'light', 'core'], ['A1', 'light', 'atom']]), on('grow', 'B2')).force).to.equal(0);
 		});
@@ -281,21 +297,52 @@ describe('AXIS v3.18', () => {
 		});
 	});
 
-	describe('wrapping', () => {
-		// A2 is on the edge: its + ray to the left comes back in at D2.
-		const edge = (tier: Tier, wrap: Options['wrap']) =>
-			piece(applyAction(lightWith('fire', [['A2', 'light', tier], ['D2', 'light', 'rune']], { wrap }), on('grow', 'A2')), 'D2')?.tier;
+	describe('conduct and warp', () => {
+		const wave = (s: State) => only(s, 'Wave Fired')[0];
+		const right = (s: State) => wave(s).rays.find(r => r.direction.row === 0 && r.direction.col === 1)!;
 
-		it("sends every ray round the board's edges; with `atoms`, only an Atom's; with `none`, none", () => {
-			expect([edge('spar', 'all'), edge('spar', 'atoms'), edge('spar', 'none')]).to.deep.equal(['spar', 'rune', 'rune']);
-			expect([edge('atom', 'all'), edge('atom', 'atoms'), edge('atom', 'none')]).to.deep.equal(['spar', 'spar', 'rune']);
-			const ray = only(applyAction(lightWith('fire', [['A2', 'light', 'spar']], { wrap: 'none' }), on('grow', 'A2')), 'Wave Fired')[0].rays.find(r => r.direction.col === -1)!;
-			expect(ray).to.deep.equal({ direction: { row: 0, col: -1 }, path: [], end: 'edge' });
+		it('passes a ray through your Cores and Atoms to the next square, on along a line of them', () => {
+			// A2's + ray runs right through B2's Core and C2's Atom (which pulls) to D2's Rune.
+			const s = applyAction(lightWith('fire', [['A2', 'light', 'rune'], ['B2', 'light', 'core'], ['C2', 'light', 'atom'], ['D2', 'light', 'rune']]), on('grow', 'A2'));
+			expect(['A2', 'B2', 'C2', 'D2'].map(n => piece(s, n)?.tier)).to.deep.equal(['spar', 'core', 'atom', 'spar']);
+			expect(names(right(s).path)).to.deep.equal(['B2', 'C2', 'D2']);
+			expect([right(s).end, passedThrough(right(s))]).to.deep.equal(['effect', 2]);
+			expect(s.force).to.equal(1);
 		});
 
-		it("judges a Nuke's nova by its piece: an Atom's wraps with `atoms`, a lesser piece's doesn't", () => {
-			const nukeA2 = (tier: Tier, wrap: Options['wrap']) => piece(applyAction(lightPair('fire', 'fire', [['A2', 'light', tier], ['D2', 'light', 'rune']], 0, { wrap }), nuke('A2')), 'D2')?.tier;
-			expect([nukeA2('spar', 'all'), nukeA2('spar', 'atoms'), nukeA2('atom', 'atoms'), nukeA2('atom', 'none')]).to.deep.equal(['spar', 'rune', 'spar', 'rune']);
+		it('conducts × rays to their pieces beyond, and never through theirs', () => {
+			const cross = applyAction(lightWith('fire', [['A1', 'light', 'spar'], ['B2', 'light', 'core'], ['C3', 'dark', 'atom']]), on('grow', 'A1'));
+			expect(piece(cross, 'C3')?.tier).to.equal('core');
+			const theirs = applyAction(lightWith('fire', [['A2', 'light', 'rune'], ['B2', 'dark', 'core'], ['C2', 'light', 'rune']]), on('grow', 'A2'));
+			expect(['B2', 'C2'].map(n => piece(theirs, n)?.tier)).to.deep.equal(['core', 'rune']);
+		});
+
+		it('lifts the Core it passes with `conduct: rise`', () => {
+			const line: Piece[] = [['A2', 'light', 'rune'], ['B2', 'light', 'core'], ['C2', 'light', 'rune']];
+			const after = (conduct: Options['conduct']) => ['B2', 'C2'].map(n => piece(applyAction(lightWith('fire', line, { conduct }), on('grow', 'A2')), n)?.tier);
+			expect(after('pass')).to.deep.equal(['core', 'spar']);
+			expect(after('rise')).to.deep.equal(['atom', 'spar']);
+		});
+
+		it("warps only an Atom's rays through the board's edges", () => {
+			// A2 is on the edge: its + ray to the left comes back in at D2, an Atom's only.
+			const edge = (tier: Tier) => applyAction(lightWith('fire', [['A2', 'light', tier], ['D2', 'light', 'rune']]), on('grow', 'A2'));
+			expect([piece(edge('spar'), 'D2')?.tier, piece(edge('atom'), 'D2')?.tier]).to.deep.equal(['rune', 'spar']);
+			expect(wave(edge('spar')).rays.find(r => r.direction.col === -1)).to.deep.equal({ direction: { row: 0, col: -1 }, path: [], end: 'edge' });
+		});
+
+		it('stops a ray that comes all the way round at its source', () => {
+			const s = applyAction(lightWith('fire', [['A2', 'light', 'atom'], ['B2', 'light', 'core'], ['C2', 'light', 'core'], ['D2', 'light', 'core']]), on('grow', 'A2'));
+			expect(right(s).path.map(p => 'ABCD'[p.col] + (p.row + 1))).to.deep.equal(['B2', 'C2', 'D2', 'A2']);
+			expect(right(s).end).to.equal('unaffected');
+			expect(['B2', 'C2', 'D2'].map(n => piece(s, n)?.tier)).to.deep.equal(['core', 'core', 'core']);
+		});
+
+		it("warps a Nuke's nova only from an Atom, and never conducts it", () => {
+			const nukeA2 = (tier: Tier) => piece(applyAction(lightPair('fire', 'fire', [['A2', 'light', tier], ['D2', 'light', 'rune']]), nuke('A2')), 'D2')?.tier;
+			expect([nukeA2('spar'), nukeA2('atom')]).to.deep.equal(['rune', 'spar']);
+			const through = applyAction(lightPair('fire', 'fire', [['A2', 'light', 'spar'], ['B2', 'light', 'core'], ['C2', 'light', 'rune']]), nuke('A2'));
+			expect(['B2', 'C2'].map(n => piece(through, n)?.tier)).to.deep.equal(['atom', 'rune']);
 		});
 	});
 
@@ -537,8 +584,8 @@ describe('AXIS v3.18', () => {
 	describe('full games', () => {
 		const variants: Partial<Options>[] = [
 			{},
-			{ wrap: 'atoms' },
-			{ wrap: 'none' },
+			{ conduct: 'rise' },
+			{ dice: 'roll' },
 			{ orbit: 'off' },
 			{ layout: 'quadrants' },
 			{ leadRule: 'force' },

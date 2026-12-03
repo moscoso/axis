@@ -23,7 +23,7 @@ function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options:
     return s;
 }
 
-describe('the moves the HUD offers (v3.18)', () => {
+describe('the moves the HUD offers (v3.19)', () => {
     // Light's Rune on A1, Spar on B1, Core on A2 and Atom on D4; Dark's Rune on C3.
     const board: [string, 'light' | 'dark', Axis.Tier][] = [
         ['A1', 'light', 'rune'],
@@ -50,20 +50,20 @@ describe('the moves the HUD offers (v3.18)', () => {
     it('says what each Grow does by the tier it Grows', () => {
         const s = lightWithFire(board);
         const grow = (name: string) => toMove(s, { type: 'grow', dieId: 0, target: at(name) })!;
-        expect(moveResult(s, grow('A1'))).toBe('Rune → Spar');
-        expect(moveResult(s, grow('B1'))).toBe('Spar → Core · + rays');
+        expect(moveResult(s, grow('A1'))).toBe('Rune → Spar · + rays');
+        expect(moveResult(s, grow('B1'))).toBe('Spar → Core · + and × rays');
         expect(moveResult(s, grow('A2'))).toBe('Core → Atom · + and × rays');
-        expect(moveResult(s, grow('D4'))).toBe('goes nova');
-        expect(moveTitle(s, grow('D4'))).toBe('Grow D4 · goes nova');
+        expect(moveResult(s, grow('D4'))).toBe('+ and × rays, warping');
+        expect(moveTitle(s, grow('D4'))).toBe('Grow D4 · + and × rays, warping');
     });
 
     it('says what a Seed draws on, and that it sends no rays', () => {
         const o = Axis.DEFAULT_OPTIONS;
-        expect(MOVE_UI.seed.brief(o)).toContain('eight squares around it, any element, round the edges');
+        expect(MOVE_UI.seed.brief(o)).toContain('eight squares around it, any element, and your Atoms across the edges');
         expect(MOVE_UI.seed.brief(o)).toContain('3 a Core, 4+ an Atom');
         expect(MOVE_UI.seed.brief(o)).toContain('no rays');
-        expect(MOVE_UI.seed.brief({ ...o, wrap: 'none' })).not.toContain('round the edges');
-        expect(MOVE_UI.grow.brief(o)).toContain('nova');
+        expect(MOVE_UI.grow.brief(o)).toContain('A Rune + rays');
+        expect(MOVE_UI.grow.brief(o)).toContain('warp');
         expect(MOVE_UI.nuke.brief(o)).toContain('an Atom 3 and a broken step');
     });
 });

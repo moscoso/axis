@@ -62,8 +62,8 @@ const MARK_TABLE = {
     'grow-spar': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Spar → Core' },
     /** A climb that makes an Atom, from a Core. */
     'grow-core': { color: GROW_COLOR, chip: '◆ Grow', badge: 'Grow', result: 'Core → Atom' },
-    /** A Grow on your Atom, the top tier: it stays, and goes nova. */
-    'grow-atom': { color: NOVA_COLOR, chip: '✺ Nova', badge: 'Nova' },
+    /** A Grow on your Atom, the top tier: it stays, and its rays warp. */
+    'grow-atom': { color: NOVA_COLOR, chip: '✺ Warp', badge: 'Grow', result: 'rays that warp' },
     'hack-atom': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Atom → Core' },
     'hack-core': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Core → Spar' },
     'hack-spar': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Spar → Rune' },

@@ -88,7 +88,7 @@ function tally(name, options) {
 	const t = {
 		rules: name, games: GAMES, light: 0, dark: 0, draw: 0, forcebreak: 0, atommate: 0, atoms: 0, cycles: 0,
 		pulls: 0, pullForce: 0, maxPull: 0, blockedPulls: 0, forceByPull: 0, forceByAtoms: 0, forceByNuke: 0, atomPulls: 0,
-		waveBreaks: 0, growsByDie: 0, growsByRay: 0, novas: 0,
+		waveBreaks: 0, growsByDie: 0, growsByRay: 0, conducted: 0,
 		atomsMade: 0, atomsDowngraded: 0, runesLost: 0, multiWaves: 0, largestWave: 0, passes: 0,
 		comebacks: 0, firstLeadWins: 0, atomsAtEnd: 0, brokenSteps: 0,
 		nukes: 0, nukeForce: 0, maxNuke: 0, nukeChances: 0, nukeDenials: 0, finishers: 0, midgame: 0,
@@ -131,7 +131,8 @@ function tally(name, options) {
 				case 'Wave Fired':
 					closeWave();
 					wave = { enemy: 0 };
-					if (p.nova && !p.blast) t.novas++;
+					// The squares its rays passed through: your Cores and Atoms conducting them.
+					if (!p.blast) for (const ray of p.rays) t.conducted += Axis.passedThrough(ray);
 					break;
 				case 'Dice Pulled':
 					closeWave();
@@ -240,8 +241,8 @@ table(
 	results.map(t => [t.rules, per(t.pulls, t.games), t.pulls ? (t.pullForce / t.pulls).toFixed(2) : '–', per(t.blockedPulls, t.games), per(t.atomPulls, t.games), `${per(t.forceByPull, t.games)} / ${per(t.forceByAtoms, t.games)} / ${per(t.forceByNuke, t.games)}`, per(t.passes, t.games)])
 );
 table(
-	['Rules', 'Grows (die / ray)', 'Novas', 'Hacks', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target waves', 'Largest wave', 'Atoms at end'],
-	results.map(t => [t.rules, `${per(t.growsByDie, t.games)} / ${per(t.growsByRay, t.games)}`, per(t.novas, t.games), per(t.waveBreaks, t.games), per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiWaves, t.games), t.largestWave, per(t.atomsAtEnd, t.games)])
+	['Rules', 'Grows (die / ray)', 'Squares conducted', 'Hacks', 'Cores made', 'Atoms made', 'Atoms downgraded', 'Runes lost', 'Multi-target waves', 'Largest wave', 'Atoms at end'],
+	results.map(t => [t.rules, `${per(t.growsByDie, t.games)} / ${per(t.growsByRay, t.games)}`, per(t.conducted, t.games), per(t.waveBreaks, t.games), per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiWaves, t.games), t.largestWave, per(t.atomsAtEnd, t.games)])
 );
 table(
 	['Rules', 'A game: Seeds / Grows', 'Pulls', 'Nukes', 'Passes', 'Force changes hands', 'Force at the end', 'Over by cycle 8 / 12', 'Light of decided', 'First lead of decided'],

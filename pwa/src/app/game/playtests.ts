@@ -24,8 +24,8 @@ export interface PlaytestCounts {
     atomSeeds: number;
     /** Dice spent on a Grow. */
     grows: number;
-    /** Atoms Grown: each went nova. */
-    novas: number;
+    /** Atoms Grown: each fired rays that warp. */
+    atomGrows: number;
     /** Pieces a ray lifted a tier. */
     raisedByRays: number;
     /** Their pieces a ray dropped a tier (not Void). */
@@ -101,10 +101,14 @@ export const STORAGE = {
     playtests: 'axis.playtests',
 } as const;
 
-/** Where games and rule sets saved under drafts before v3.18 are set aside (the git tag `v3.17-final` plays them). */
+/**
+ * Where games and rule sets saved under drafts before v3.19 are set aside
+ * (the git tags `v3.17-final` and `v3.18-final` play them). Those set aside
+ * before v3.18 stay under `axis.playtests.before-v3.18`.
+ */
 const ARCHIVE = {
-    ruleSets: 'axis.rulesets.before-v3.18',
-    playtests: 'axis.playtests.before-v3.18',
+    ruleSets: 'axis.rulesets.before-v3.19',
+    playtests: 'axis.playtests.before-v3.19',
 } as const;
 
 /** Old records are dropped past this many, so storage stays small. */
@@ -119,7 +123,7 @@ export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
     return records.length > MAX_RECORDS ? records.slice(records.length - MAX_RECORDS) : records;
 }
 
-/** Saved under a draft before v3.18: its options name rules the engine no longer has. */
+/** Saved under an earlier draft: its options name rules the engine no longer has. */
 const isEarlierDraft = (saved: { options?: unknown }): boolean =>
     !saved.options || typeof saved.options !== 'object' || Object.keys(saved.options).some(k => !(k in Axis.DEFAULT_OPTIONS));
 
@@ -154,7 +158,7 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
         seeds: 0,
         atomSeeds: 0,
         grows: 0,
-        novas: 0,
+        atomGrows: 0,
         raisedByRays: 0,
         hacks: 0,
         voids: 0,
@@ -175,7 +179,7 @@ export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
                 break;
             case 'Die Used':
                 c.grows++;
-                if (e.payload.tier === 'atom') c.novas++;
+                if (e.payload.tier === 'atom') c.atomGrows++;
                 break;
             case 'Piece Grown':
                 if (e.payload.cause === 'wave') c.raisedByRays++;

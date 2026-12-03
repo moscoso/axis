@@ -17,7 +17,7 @@ interface GuideShape {
     mark: 'plus' | 'nova' | 'pull' | 'seed';
 }
 
-/** A Grow is drawn as a Spar's (+ rays); a Nuke goes nova, its energy out to all eight squares around, the Seed's arrows turned outward. */
+/** A Grow is drawn as a Rune's (+ rays); a Nuke goes nova, its energy out to all eight squares around, the Seed's arrows turned outward. */
 const SHAPES: Record<MoveKind, GuideShape> = {
     seed: { color: SEED_COLOR, reach: AROUND, mark: 'seed' },
     grow: { color: GROW_COLOR, reach: PLUS, mark: 'plus' },

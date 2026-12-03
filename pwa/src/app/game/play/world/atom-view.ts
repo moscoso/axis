@@ -306,6 +306,8 @@ export class AtomView {
     /** Your Atoms a Nuke could take (they breathe), and the one it would take (it flickers). */
     private highlight: ReadonlySet<number> = new Set();
     private consumed: number | null = null;
+    /** Atoms a previewed wave would pass through (they glow steadily). */
+    private conduct: ReadonlySet<number> = new Set();
     /** Counts `appear` calls, so a cancelled intro leaves a newer one alone. */
     private intro = 0;
     private time = 0;
@@ -577,6 +579,11 @@ export class AtomView {
         this.consumed = consumed;
     }
 
+    /** Atoms the hovered move's wave would pass through. */
+    setConduct(keys: ReadonlySet<number>): void {
+        this.conduct = keys;
+    }
+
     // ─── Animation ──────────────────────────────────────────────────────────
 
     /**
@@ -695,6 +702,7 @@ export class AtomView {
             // Light: a slow breath at rest, plus whatever is happening to it.
             const breathe = reducedMotion ? 1 : 1 + 0.1 * Math.sin(t * 1.3 + slot.phase);
             let glow = breathe + slot.flare + slot.wave;
+            if (this.conduct.has(slot.key)) glow += 0.55 + (reducedMotion ? 0 : 0.15 * Math.sin(t * 5 + slot.phase));
             if (this.highlight.has(slot.key)) glow += 0.5 + (reducedMotion ? 0.3 : 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2)));
             if (this.consumed === slot.key) glow += reducedMotion ? 1.2 : 1 + 0.8 * Math.abs(Math.sin(t * 9));
             // Strong light rises more gently in the atom itself, so a flare doesn't blow it out to a blob.

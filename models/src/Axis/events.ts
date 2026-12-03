@@ -37,14 +37,20 @@ export type EffectCause = 'wave' | 'direct';
 export type DieUse = 'grow';
 
 /**
- * One ray of a wave. `path` runs outward from the source: the square it
- * stopped on (empty when it ran off the board). `end` says why it stopped.
+ * One ray of a wave. `path` runs outward from the source: the squares of
+ * the player's Cores and Atoms that conducted it, then the square it stopped
+ * on (none when it ran off the board; its own source when it came all the way
+ * round). An Atom's rays warp: a step off one edge comes back in at the
+ * other. `end` says why it stopped.
  */
 export interface WaveRay {
 	direction: { row: number; col: number };
 	path: Position[];
 	end: 'edge' | 'empty' | 'blocked' | 'unaffected' | 'effect';
 }
+
+/** How many squares a ray passed through (the Cores and Atoms that conducted it) before it stopped. */
+export const passedThrough = (ray: WaveRay): number => (ray.end === 'edge' ? ray.path.length : Math.max(0, ray.path.length - 1));
 
 interface Payloads {
 	/**
@@ -67,7 +73,7 @@ interface Payloads {
 	'Dice Rolled': { cycle: number; faces: Face[]; rngCursor: number };
 	/** The next decision: `player` picks or acts at `step` of that phase's order. */
 	'Turn Started': { player: PlayerSide; phase: 'pick' | 'act'; step: number };
-	/** `forced`: a pick with no choice (the last die, or every die left alike), handed to the player whose pick it was. */
+	/** `forced`: a pick with no choice (the last die, every die left alike, or every die when the dice are rolled, not drafted), handed to the player whose pick it was. */
 	'Die Picked': { player: PlayerSide; dieId: number; face: Face; forced: boolean };
 	/**
 	 * A new piece on an empty square, of `tier`, set by `allies`: the
@@ -85,16 +91,16 @@ interface Payloads {
 	};
 	/**
 	 * A wave from a piece of `tier`: `+` rays lift the source's pieces, `×`
-	 * rays drop enemy pieces. `rays`: each ray's square and why it stopped.
-	 * Effects follow. `nova`: the rays went to all eight squares around, each
-	 * lifting yours and dropping theirs (an Atom's). `blast`: a Nuke's.
+	 * rays drop enemy pieces. `rays`: each ray's squares and why it stopped.
+	 * Effects follow. `blast`: a Nuke's, a `nova`: its rays went to all
+	 * eight squares around, each lifting yours and dropping theirs.
 	 */
 	'Wave Fired': { player: PlayerSide; position: Position; rays: WaveRay[]; tier: Tier; blast?: true; nova?: true };
-	/** A ray of the wave from `from` reached `player`'s Atom at `position`, which can't rise, and pulled the Force 1. After a wave's pulls, one Force Moved (cause `pull`) for them all, unless the Force is at its end. */
+	/** A lifting ray of the wave from `from` reached (or passed through) `player`'s Atom at `position`, which can't rise, and pulled the Force 1. After a wave's pulls, one Force Moved (cause `pull`) for them all, unless the Force is at its end. */
 	'Atom Pulled': { player: PlayerSide; position: Position; from: Position };
 	/**
 	 * A die used to Grow the player's own piece of `tier`: a Piece Grown
-	 * follows, unless it is an Atom; then the wave its tier sends, if any.
+	 * follows, unless it is an Atom; then the wave its tier sends.
 	 */
 	'Die Used': {
 		player: PlayerSide;

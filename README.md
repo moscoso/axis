@@ -26,7 +26,7 @@ CommonJS in `models/dist` for Node (the server, the tests) and ES modules in
 
 ## AXIS
 
-AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.18, Power by tier](./docs/AXIS_Rulebook_v3.18.md). A die Seeds an empty square (a new piece, its tier by your pieces around it), Grows a piece of yours (more as its tier rises: + rays, then × rays, then an Atom's nova on all eight squares around), or Pulls the Force; a pair Nukes any piece of yours. Your Atoms pull the Force when your rays reach them, and the board's outer ring turns at every cycle's end. [v3.17](./docs/AXIS_Rulebook_v3.17.md) and [v3.16](./docs/AXIS_Rulebook_v3.16.md) stay to read. Its rules engine and bot live
+AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.19, The tier ladder](./docs/AXIS_Rulebook_v3.19.md). A die Seeds an empty square (a new piece, its tier by your pieces around it), Grows a piece of yours (it sends rays by its tier: a Rune + rays, a Spar or a Core + and × rays, an Atom rays that warp through the board's edges), or Pulls the Force; a pair Nukes any piece of yours. Your Cores and Atoms conduct your rays on, your Atoms pull the Force when your rays reach them, and the board's outer ring turns at every cycle's end. [v3.18](./docs/AXIS_Rulebook_v3.18.md) and [v3.17](./docs/AXIS_Rulebook_v3.17.md) stay to read. Its rules engine and bot live
 in `models/src/Axis/`. To play it locally against the bot or
 pass-and-play, with no server or login needed:
 

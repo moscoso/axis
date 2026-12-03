@@ -16,7 +16,7 @@ import { FX_COLOR, PALETTE } from './textures';
 import { Animator, ease } from './tween';
 import { cellKey as key, tierChange } from '../../moves';
 import type { ForceMoved, WaveShape, WorldCallbacks } from './world-types';
-import { rayColor, rayLegs } from './ray-geometry';
+import { conducted, rayColor, rayLegs } from './ray-geometry';
 
 
 /** What ended a game decided by Atoms, as the banner says it. */
@@ -250,16 +250,30 @@ export class EventPlayer {
 
     private async playRay(source: Position, ray: Axis.WaveRay, effects: Map<number, Axis.GameEvent>, nova = false): Promise<void> {
         const color = rayColor(ray, nova);
-        const strong = ray.end === 'effect' || ray.end === 'blocked';
+        const through = conducted(ray);
+        const strong = ray.end === 'effect' || ray.end === 'blocked' || through > 0;
         // A ray that wraps runs in stretches: off one edge, back in at the other.
         const legs = rayLegs(source, ray);
         const { from, to } = legs[legs.length - 1];
+        // How far along the ray its head reaches each Core or Atom it passes through.
+        const step = Math.hypot(ray.direction.row, ray.direction.col) * CELL;
+        const marks = ray.path.slice(0, through).map((_, i) => (i + 1) * step);
+        let next = 0;
         for (const leg of legs) {
             const arrived = await this.w.fx.ray(leg.from, leg.to, color, this.w.animator, {
                 seconds: (legs.length > 1 ? 0.03 : 0.06) + 0.13 * (leg.length / CELL),
                 width: strong ? 0.085 : 0.055,
                 strength: strong ? 1 : 0.55,
                 fade: strong ? 0.3 : 0.14,
+                onHead: k => {
+                    // Each piece that conducts it lights as the ray's head passes.
+                    const along = leg.start + k * leg.length;
+                    while (next < marks.length && along >= marks[next] - 1e-6) {
+                        const p = ray.path[next++];
+                        this.w.atoms.energize(key(p), 1.8);
+                        this.w.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 0.9, 0.28);
+                    }
+                },
             });
             if (!arrived) return;
         }
@@ -502,7 +516,7 @@ export class EventPlayer {
                 // A die used on your piece flies into it and is absorbed; the Grow, and the rays its tier sends, follow.
                 const { player, dieId, face, position, use, tier } = e.payload;
                 const mark = useMark(use, tier);
-                const what = tier === 'atom' ? 'the Atom goes nova' : tierChange('grow', tier);
+                const what = tier === 'atom' ? 'the Atom fires rays that warp' : tierChange('grow', tier);
                 this.w.callbacks.narrate(`${side(player)} grows ${Axis.coordName(position)} with ${Axis.faceName(face)}: ${what}.`);
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('wave', { rate: 1.35, volume: 0.7 });

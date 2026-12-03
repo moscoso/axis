@@ -102,18 +102,13 @@ function exposure(state: State, side: PlayerSide): number {
 	return total;
 }
 
-/**
- * Pairs of `side`'s Spars side by side. With wrapping the board's edges
- * meet, so squares across an edge are side by side too.
- */
+/** Pairs of `side`'s Spars side by side (only Atoms warp, so never across an edge). */
 function sparSetups(state: State, side: PlayerSide): number {
-	const wrap = state.options.wrap !== 'none';
 	let pairs = 0;
 	for (const cell of state.board.flat()) {
 		if (!holds(cell, side, 'spar')) continue;
 		const { row, col } = cell.position;
-		for (const p of [{ row, col: col + 1 }, { row: row + 1, col }]) {
-			const q = wrap ? { row: p.row % 4, col: p.col % 4 } : p;
+		for (const q of [{ row, col: col + 1 }, { row: row + 1, col }]) {
 			if (inBounds(q) && holds(state.board[q.row][q.col], side, 'spar')) pairs++;
 		}
 	}

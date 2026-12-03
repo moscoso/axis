@@ -52,8 +52,8 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			}
 			case 'Die Used': {
 				const { player, face, position, tier } = e.payload;
-				// An Atom can't rise: a Grow on one sends it nova.
-				if (tier === 'atom') line(player, `${sideName(player)} sends the Atom on ${coordName(position)} nova with ${faceName(face)}: all eight squares around.`, true);
+				// An Atom can't rise: a Grow on one fires its rays, which warp.
+				if (tier === 'atom') line(player, `${sideName(player)} fires the Atom on ${coordName(position)} with ${faceName(face)}: its rays warp.`, true);
 				else line(player, `${sideName(player)} grows ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}

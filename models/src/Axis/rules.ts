@@ -144,13 +144,14 @@ function pick(s: State, player: PlayerSide, dieId: number): void {
 /**
  * Hands the pick to whoever picks at `step`, unless there is no choice left:
  * when every die in the pool shows the same face (four of a kind at the roll,
- * three alike after a pick, the last die), they are handed out in pick order,
- * each a forced pick, and the acting starts.
+ * three alike after a pick, the last die), or there is no pick (`dice:
+ * 'roll'`), they are handed out in pick order, each a forced pick, and the
+ * acting starts.
  */
 function pickFrom(s: State, step: number): void {
 	const order = pickOrder(s);
 	const pool = s.dice.filter(d => d.owner === null);
-	if (pool.some(d => d.face !== pool[0].face)) {
+	if (s.options.dice === 'draft' && pool.some(d => d.face !== pool[0].face)) {
 		emit(s, 'Turn Started', { player: order[step], phase: 'pick', step });
 		return;
 	}

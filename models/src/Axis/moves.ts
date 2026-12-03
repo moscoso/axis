@@ -5,24 +5,28 @@ import { DieUse, WaveRay } from './events';
 import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Position, State, Tier } from './types';
 
 /**
- * Rules draft v3.18: the moves with dice, their waves, the Pull and the
+ * Rules draft v3.19: the moves with dice, their waves, the Pull and the
  * board's helpers. (`rules.ts` runs the cycle around them.)
  *
  * - A die plays only on its element's squares, a Wild anywhere. One die
  *   Seeds an empty square (`seedOf`) or Grows your own piece; a pair of a
  *   piece's element Nukes it; any die can Pull instead. No die targets their
  *   pieces.
- * - A Grow lifts your piece a tier and acts by the tier it Grew from: a Rune
- *   just rises; a Spar sends its + rays; a Core its + and × rays; an Atom
- *   (which stays one) goes nova. A Wild's Grow drops none of theirs.
- * - A ray reaches only the square beside its source (round the edges, by
- *   `wrap`). + rays lift your pieces a tier (an Atom can't rise: a lifting
- *   ray that reaches your Atom pulls the Force 1 instead); × rays drop
- *   theirs a tier, any tier (a Rune is Void). A nova reaches all eight
- *   squares around, lifting yours and dropping theirs. A wave changes each
- *   piece at most once, and pieces it changes never wave in turn.
- * - A Nuke goes nova from its piece, which is then gone, for Force by its
- *   tier; an Atom's also breaks a step off your side of the Force track.
+ * - A Grow lifts your piece a tier (an Atom stays one) and sends rays by the
+ *   tier it Grew from, the tier ladder: a Rune + rays; a Spar and a Core +
+ *   and × rays; an Atom + and × rays that warp.
+ * - A ray reaches the square beside its source. Your Cores and Atoms conduct
+ *   it: it passes through them to the next square (with `conduct: 'rise'`, a
+ *   + ray lifts the Core to an Atom as it passes). + rays lift your pieces a
+ *   tier (a lifting ray at your Atom pulls the Force 1); × rays drop theirs a
+ *   tier, any tier (a Rune is Void). A wave changes each piece at most once,
+ *   and pieces it changes never wave in turn.
+ * - Warp: only an Atom's rays pass through the board's edges, coming back in
+ *   at the other side; and only your Atoms count across an edge for a Seed.
+ * - A Nuke goes nova from its piece (all eight squares around, yours rising
+ *   and theirs dropping), which is then gone, for Force by its tier; an
+ *   Atom's nova warps, and an Atom Nuke breaks a step off your side of the
+ *   Force track.
  * - The Force wins at once at your Force target (Forcebreak), and so do
  *   four of a side's Atoms in a line (Atommate). Otherwise the most Atoms
  *   wins after the last cycle.
@@ -103,20 +107,25 @@ export const nukeable = (player: PlayerSide, cell: Cell): boolean => cell.piece?
 /** Whether two dice showing `a` and `b` Nuke a piece on `cell`: a pair of its element (two of it, it and a Wild, or two Wilds). */
 export const nukeFits = (a: Face, b: Face, cell: Cell): boolean => pairFits(pairOf(a, b), cell);
 
-/** Whether rays wrap round the board's edges: every wave with `wrap: 'all'`, only an Atom's (`atomWave`) with `wrap: 'atoms'`. */
-const wraps = (state: Pick<State, 'options'>, atomWave: boolean): boolean => state.options.wrap === 'all' || (state.options.wrap === 'atoms' && atomWave);
-
-/** One step from `p` in `direction`: round to the other edge when `wrap`, otherwise null off the board. */
-function stepFrom(p: Position, direction: { row: number; col: number }, wrap: boolean): Position | null {
+/** One step from `p` in `direction`: through the edge to the other side when it may `warp`, otherwise null off the board. */
+function stepFrom(p: Position, direction: { row: number; col: number }, warp: boolean): Position | null {
 	const next = { row: p.row + direction.row, col: p.col + direction.col };
-	if (!wrap) return inBounds(next) ? next : null;
+	if (!warp) return inBounds(next) ? next : null;
 	return { row: (next.row + 4) % 4, col: (next.col + 4) % 4 };
 }
 
-/** The eight squares around `position`, round the edges unless `wrap` is `none` (fewer at an edge then). A Seed counts these. */
-export function aroundOf(state: Pick<State, 'options'>, position: Position): Position[] {
-	const wrap = state.options.wrap !== 'none';
-	return DIRECTIONS.flatMap(d => stepFrom(position, d, wrap) ?? []);
+/**
+ * The squares around `position` that `player`'s pieces count from for a
+ * Seed: the eight beside it on the board, and across an edge (warping) the
+ * squares that hold `player`'s Atom.
+ */
+export function aroundOf(state: Pick<State, 'board'>, player: PlayerSide, position: Position): Position[] {
+	return DIRECTIONS.flatMap(d => {
+		const inside = stepFrom(position, d, false);
+		if (inside) return [inside];
+		const across = stepFrom(position, d, true)!;
+		return hasAtomOf(state.board[across.row][across.col], player) ? [across] : [];
+	});
 }
 
 /** The tier a Seed drawing on `allies` pieces makes: none or one, a Rune; two, a Spar; three, a Core; four or more, an Atom. */
@@ -126,9 +135,9 @@ export function seedTier(allies: number): Tier {
 	return allies === 2 ? 'spar' : 'rune';
 }
 
-/** What a Seed by `player` on `position` would make: its tier, and the allies it draws on, `player`'s pieces of any tier and element on the eight squares around (`aroundOf`). */
+/** What a Seed by `player` on `position` would make: its tier, and the allies it draws on, `player`'s pieces of any tier and element on the eight squares around, and their Atoms across an edge (`aroundOf`). */
 export function seedOf(state: State, player: PlayerSide, position: Position): { tier: Tier; allies: Position[] } {
-	const allies = aroundOf(state, position).filter(p => state.board[p.row][p.col].piece?.owner === player);
+	const allies = aroundOf(state, player, position).filter(p => state.board[p.row][p.col].piece?.owner === player);
 	return { tier: seedTier(allies.length), allies };
 }
 
@@ -253,16 +262,13 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			return;
 		}
 		case 'grow': {
-			// Your piece rises a tier (an Atom stays one), then acts by the tier it Grew from.
+			// Your piece rises a tier (an Atom stays one), then sends rays by the tier it Grew from:
+			// a Rune + rays, anything higher + and × rays; an Atom's warp.
 			const die = dieById(s, action.dieId);
 			const tier = cell.piece!.tier;
 			emit(s, 'Die Used', { player, dieId: die.id, face: die.face, position, use: 'grow', tier });
 			if (tier !== 'atom') emit(s, 'Piece Grown', { player, position, to: tierUp(tier) as Exclude<Tier, 'rune'>, cause: 'direct' });
-			// A Wild's Grow drops none of theirs.
-			const gentle = die.face === 'wild';
-			if (tier === 'spar') fireWave(s, player, position, 'plus', false);
-			else if (tier === 'core') fireWave(s, player, position, gentle ? 'plus' : 'all', false);
-			else if (tier === 'atom') fireWave(s, player, position, gentle ? 'nova-mine' : 'nova', true);
+			fireWave(s, player, position, tier, tier === 'rune' ? 'plus' : 'all');
 			return;
 		}
 		case 'nuke': {
@@ -270,7 +276,7 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 			const dice = action.dieIds.map(id => dieById(s, id));
 			const { tier } = cell.piece!;
 			const force = nukeForceOf(s, position);
-			const blast = traceWave(s, player, position, 'nova', wraps(s, tier === 'atom'));
+			const blast = traceWave(s, player, position, tier, 'nova');
 			emit(s, 'Atom Nuked', {
 				player,
 				dieIds: dice.map(d => d.id),
@@ -296,17 +302,13 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 	}
 }
 
-/** What a wave sends: + rays only (`plus`), + and × rays (`all`), or a nova on all eight squares, dropping theirs (`nova`) or not (`nova-mine`, a Wild's). */
-type WaveKind = 'plus' | 'all' | 'nova' | 'nova-mine';
+/** What a wave sends: + rays only (`plus`, a Rune's), + and × rays (`all`), or a Nuke's nova on all eight squares, lifting yours and dropping theirs (`nova`). */
+type WaveKind = 'plus' | 'all' | 'nova';
 
-/**
- * Sends a wave from `source` for `player`, as the tier of the piece there
- * (see `traceWave`). `atomWave`: an Atom's wave, which wraps round the edges
- * even with `wrap: 'atoms'`.
- */
-function fireWave(s: State, player: PlayerSide, source: Position, kind: WaveKind, atomWave: boolean): void {
-	const { rays, hits, tier, pulls } = traceWave(s, player, source, kind, wraps(s, atomWave));
-	emit(s, 'Wave Fired', { player, position: { ...source }, rays, tier, ...(kind === 'nova' || kind === 'nova-mine' ? { nova: true as const } : {}) });
+/** Sends a wave of `kind` from `source` for `player`, from a piece of `tier` (see `traceWave`). */
+function fireWave(s: State, player: PlayerSide, source: Position, tier: Tier, kind: WaveKind): void {
+	const { rays, hits, pulls } = traceWave(s, player, source, tier, kind);
+	emit(s, 'Wave Fired', { player, position: { ...source }, rays, tier });
 	applyHits(s, player, hits);
 	pullAtoms(s, player, source, pulls);
 }
@@ -331,48 +333,89 @@ function applyHits(s: State, player: PlayerSide, hits: { cell: Cell; use: 'grow'
 /**
  * A wave's rays and what they would change, read from the board as it stands
  * before any effect, so applying the effects in turn is the same as applying
- * them at once: pieces a wave changes never wave in turn. Each ray reaches
- * only the square beside its source, round the edges with `wrap`. A + ray
- * lifts your piece a tier; your Atom can't rise, so it pulls the Force
- * instead. A × ray drops their piece a tier. A nova sends all eight rays
- * both ways: yours rise and (unless `nova-mine`) theirs drop.
+ * them at once: pieces a wave changes never wave in turn. `tier` is the
+ * source's tier before the move: an Atom's rays warp through the board's
+ * edges.
+ *
+ * Each ray reaches the square beside its source. Your Cores and Atoms there
+ * conduct it on to the next square, and the next, until it meets anything
+ * else (or the edge, or its own source again). A + ray lifts your Rune or
+ * Spar a tier, and with `conduct: 'rise'` your Core as it passes; at your
+ * Atom it pulls the Force 1. A × ray drops their piece a tier. Their pieces
+ * never conduct. A nova (a Nuke's) reaches the eight squares around and is
+ * not conducted: yours there rise (your Atoms pull) and theirs drop. A wave
+ * changes each piece at most once, and each Atom pulls at most once.
  */
-function traceWave(s: State, player: PlayerSide, source: Position, kind: WaveKind, wrap: boolean) {
+function traceWave(s: State, player: PlayerSide, source: Position, tier: Tier, kind: WaveKind) {
 	const rays: WaveRay[] = [];
 	const hits: { cell: Cell; use: 'grow' | 'hack' }[] = [];
 	const pulls: Position[] = [];
-	const tier = cellAt(s, source)!.piece!.tier;
-	const nova = kind === 'nova' || kind === 'nova-mine';
+	const warp = tier === 'atom';
+	const nova = kind === 'nova';
+	const riseThrough = s.options.conduct === 'rise';
+	const changed = new Set<Cell>();
+	const pulled = new Set<Cell>();
+	const hit = (cell: Cell, use: 'grow' | 'hack') => {
+		changed.add(cell);
+		hits.push({ cell, use });
+	};
+	const pull = (cell: Cell) => {
+		if (pulled.has(cell)) return;
+		pulled.add(cell);
+		pulls.push({ ...cell.position });
+	};
 	for (const direction of DIRECTIONS) {
 		const orthogonal = direction.row === 0 || direction.col === 0;
 		if (!orthogonal && kind === 'plus') continue;
-		const p = stepFrom(source, direction, wrap);
-		if (!p) {
-			rays.push({ direction: { ...direction }, path: [], end: 'edge' });
-			continue;
-		}
-		const cell = s.board[p.row][p.col];
-		const target = cell.piece;
-		// A + ray (or a nova's) lifts; a × ray (or a nova's, but a Wild's) drops.
+		// A + ray (or a nova's) lifts yours; a × ray (or a nova's) drops theirs.
 		const lifts = nova || orthogonal;
-		const drops = kind === 'nova' || (!nova && !orthogonal);
-		let use: 'grow' | 'hack' | null = null;
-		if (target?.owner === player) use = lifts && target.tier !== 'atom' ? 'grow' : null;
-		else if (target && drops) use = 'hack';
-		// A lifting ray that reaches your Atom: it pulls the Force instead.
-		if (lifts && target?.owner === player && target.tier === 'atom') pulls.push({ ...p });
-		let end: WaveRay['end'];
-		if (!target) end = 'empty';
-		else if (use) {
-			end = 'effect';
-			hits.push({ cell, use });
+		const drops = nova || !orthogonal;
+		const path: Position[] = [];
+		let end: WaveRay['end'] = 'edge';
+		let at: Position = source;
+		for (;;) {
+			const p = stepFrom(at, direction, warp);
+			if (!p) break;
+			path.push(p);
+			const cell = s.board[p.row][p.col];
+			const target = cell.piece;
+			if (!target) {
+				end = 'empty';
+				break;
+			}
+			// Round the board and back to its source: the ray ends there.
+			if (p.row === source.row && p.col === source.col) {
+				end = 'unaffected';
+				break;
+			}
+			const mine = target.owner === player;
+			const conducts = !nova && mine && (target.tier === 'core' || target.tier === 'atom');
+			if (conducts) {
+				// Your Core or Atom passes the ray on: a + ray pulls at your Atom, and lifts your Core with `conduct: 'rise'`.
+				if (lifts && target.tier === 'atom') pull(cell);
+				if (lifts && target.tier === 'core' && riseThrough && !changed.has(cell)) hit(cell, 'grow');
+				at = p;
+				continue;
+			}
+			if (changed.has(cell)) end = 'unaffected';
+			else if (mine && lifts && target.tier !== 'atom') {
+				hit(cell, 'grow');
+				end = 'effect';
+			} else if (mine && lifts) {
+				// A nova at your Atom: it pulls the Force.
+				pull(cell);
+				end = 'unaffected';
+			} else if (!mine && drops) {
+				hit(cell, 'hack');
+				end = 'effect';
+			}
+			// Their Atom stops a ray that can't drop it.
+			else end = !mine && target.tier === 'atom' ? 'blocked' : 'unaffected';
+			break;
 		}
-		// An Atom no ray can change stops it.
-		else if (target.tier === 'atom') end = 'blocked';
-		else end = 'unaffected';
-		rays.push({ direction: { ...direction }, path: [p], end });
+		rays.push({ direction: { ...direction }, path, end });
 	}
-	return { rays, hits, tier, pulls };
+	return { rays, hits, pulls };
 }
 
 /** Each element's pieces, by side: what a Pull counts. */

@@ -1,11 +1,11 @@
 // The bot ladder: how much does thinking further ahead win?
 //
-//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.18 | B] [--set wrap=none,cycleCap=256] [--stats] [--workers 4]
+//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.19 | B] [--set conduct=rise,cycleCap=256] [--stats] [--workers 4]
 //
 // The rungs: random (any legal move), greedy (the app's bot, one move deep)
 // and s1–s4 (`chooseSearchAction` looking 1–4 moves with dice ahead; s4 sees
 // to the cycle's end). `--rules` takes the preset (v3.18) or a variant
-// of the current draft by its letter (B for B · Atoms wrap), and `--set`
+// of the current draft by its letter (B for B · Cores rise), and `--set`
 // changes any option on top of it. `--stats` adds what each bot
 // chose: its picks, what each die went to, its Pulls, Nukes and pairs, the
 // tiers it Seeded and Grew, and the most Atoms it held. Each pairing plays `games` seeds twice, sides swapped

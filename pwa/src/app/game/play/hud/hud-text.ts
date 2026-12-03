@@ -1,5 +1,5 @@
 import { Axis, PlayerSide } from 'axis-models';
-import { pullText, seedSource, SEED_TIERS, TIER_LADDER } from '../../moves';
+import { pullText, SEED_SOURCE, SEED_TIERS, TIER_LADDER } from '../../moves';
 import { HACK_COLOR, SEED_COLOR, GROW_COLOR, FORCE_COLOR, NUKE_COLOR, NOVA_COLOR } from '../world/mark-colors';
 
 /**
@@ -65,15 +65,14 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const now = Axis.pullOf(s, s.turn, face);
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
     const second = face === 'wild' ? "with any second die of the piece's element, or another Wild" : `with a second ${faceName(face)} die or a Wild`;
-    const wrap =
-        o.wrap === 'all' ? ' Rays wrap round the edges.' : o.wrap === 'atoms' ? " Only an Atom's waves wrap round the edges; every other wave stops at them." : ' Rays stop at the edges.';
+    const conduct = o.conduct === 'rise' ? ' (a + ray lifts the Core as it passes)' : '';
     return [
-        line(SEED_COLOR, 'Seed', `an empty square${where} takes a new piece, its tier by ${seedSource(o)}: ${SEED_TIERS}. It draws energy in: no rays, no Force.`),
-        line(GROW_COLOR, 'Grow', `your piece${where} rises a tier (${TIER_LADDER}), and sends rays by its tier: a Rune none; a Spar + rays (yours beside it rise); a Core + and × rays (theirs on the diagonals drop, a Rune is Void).`),
-        line(NOVA_COLOR, 'Nova', `Grow your Atom${where}: it stays, and goes nova on all eight squares around it, yours rising and theirs dropping. A Wild's Grow drops none of theirs.`),
+        line(SEED_COLOR, 'Seed', `an empty square${where} takes a new piece, its tier by ${SEED_SOURCE}: ${SEED_TIERS}. It draws energy in: no rays, no Force.`),
+        line(GROW_COLOR, 'Grow', `your piece${where} rises a tier (${TIER_LADDER}), and sends rays by the tier it was: a Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop, a Rune is Void).`),
+        line(NOVA_COLOR, 'Warp', `Grow your Atom${where}: it stays, and sends + and × rays that warp: off one edge, in at the other.`),
         line(NUKE_COLOR, 'Nuke', `${second}: any piece of yours${where} goes nova, then it is gone, for Force by its tier (a Rune 1, a Spar 2, a Core 3, an Atom 3 and a broken step off your side of the track, never below 4).`),
-        plain(`No die goes on their pieces: you strike with your pieces' rays.${wrap}`),
-        plain('Atoms pull: a ray that would lift your piece but reaches your Atom pulls the Force 1 toward you instead, once for each Atom.'),
+        plain(`No die goes on their pieces: you strike with your pieces' rays. Your Cores and Atoms pass rays on to the next square${conduct}. Only an Atom's rays warp.`),
+        plain('Atoms pull: a lifting ray at your Atom pulls the Force 1 toward you as it passes through, once for each Atom.'),
         plain(`Pull: ${pullText()}${nowText}`),
         plain(`Force: Pulls, Atoms pulling and Nukes move it. ${o.forceTarget} on your side wins (Forcebreak).`),
         ...(o.orbit === 'off' ? [] : [plain("Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate.")]),
@@ -131,8 +130,8 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
             case 'Die Used': {
                 const { player: who, face, position, tier } = e.payload;
                 decide(who, `Grows ${coordName(position)} with ${faceName(face)}`);
-                // An Atom can't rise: a Grow on it goes nova.
-                if (tier === 'atom') chips.push({ text: 'Atom · nova, all eight around', color: NOVA_COLOR });
+                // An Atom can't rise: a Grow on it fires rays that warp.
+                if (tier === 'atom') chips.push({ text: 'Atom · rays warp', color: NOVA_COLOR });
                 break;
             }
             case 'Piece Grown': {

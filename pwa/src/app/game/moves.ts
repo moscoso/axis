@@ -38,7 +38,7 @@ const MOVE_TABLE = {
         icon: 'psychiatry',
         mark: 'seed-rune',
         pick: 'pick a lit empty square.',
-        brief: o => seedText(o),
+        brief: () => seedText(),
     },
     grow: {
         action: 'grow',
@@ -109,7 +109,7 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     let mark: Mark = MOVE_UI[kind].mark;
     // A Seed is marked by the piece it would make, from the allies around it.
     if (action.type === 'seed') mark = `seed-${Axis.seedOf(s, s.turn, action.target).tier}`;
-    // A Grow is marked by the piece's tier: from a Rune, …, a Core's wears the ◆ (it makes an Atom), an Atom's goes nova.
+    // A Grow is marked by the piece's tier: from a Rune, …, a Core's wears the ◆ (it makes an Atom), an Atom's warps.
     if (action.type === 'grow') {
         const piece = s.board[action.target.row][action.target.col].piece;
         if (!piece) return null;
@@ -170,13 +170,13 @@ export const pullForce = (s: Axis.State, move: Move): number => pullOfMove(s, mo
 /** The square a move is made on (none for a Pull). */
 export const moveSquare = (move: Move): Position | null => move.target;
 
-/** What a Seed does under `o`, in a line: a new piece whose tier is set by your pieces around it, drawing energy in. */
-export function seedText(o: Axis.Options): string {
-    return `One die on an empty square of its element: a new piece, its tier by ${seedSource(o)} (${SEED_TIERS}). It draws energy in: no rays, no Force.`;
+/** What a Seed does, in a line: a new piece whose tier is set by your pieces around it, drawing energy in. */
+export function seedText(): string {
+    return `One die on an empty square of its element: a new piece, its tier by ${SEED_SOURCE} (${SEED_TIERS}). It draws energy in: no rays, no Force.`;
 }
 
-/** Whose energy a Seed draws on under `o`: "your pieces on the eight squares around it, any element, round the edges". */
-export const seedSource = (o: Axis.Options): string => `your pieces on the eight squares around it, any element${o.wrap === 'none' ? '' : ', round the edges'}`;
+/** Whose energy a Seed draws on: your pieces around it, and your Atoms across an edge (only Atoms warp). */
+export const SEED_SOURCE = 'your pieces on the eight squares around it, any element, and your Atoms across the edges';
 
 /** The tiers a Seed makes. */
 export const SEED_TIERS = '0–1 a Rune, 2 a Spar, 3 a Core, 4+ an Atom';
@@ -189,7 +189,7 @@ export function seedCountText(made: { allies: readonly unknown[] }): string {
 
 /** What a Grow does, in a line: more as the piece's tier rises. */
 export function growText(): string {
-    return 'One die on your piece of its element: it rises a tier, and does more as it rises. A Rune just rises; a Spar sends + rays (yours beside it rise); a Core + and × rays (theirs on the diagonals drop); an Atom stays and goes nova on all eight squares around. A ray reaching your Atom pulls the Force 1.';
+    return 'One die on your piece of its element: it rises a tier and sends rays by the tier it was. A Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop); an Atom stays one, and its rays warp through the edges. Your Cores and Atoms pass rays on; a ray at your Atom pulls the Force 1.';
 }
 
 /** What a Nuke does, in a line. */
@@ -225,13 +225,12 @@ export function moveTitle(s: Axis.State, move: Move): string {
     }
 }
 
-/** What a Grow does: "Rune → Spar", "Spar → Core · + rays", "Core → Atom · + and × rays", "goes nova". Empty for any other move. */
+/** What a Grow does: "Rune → Spar · + rays", "Spar → Core · + and × rays", "Core → Atom · + and × rays", "+ and × rays, warping". Empty for any other move. */
 export function moveResult(s: Axis.State, move: Move): string {
     const piece = move.target ? s.board[move.target.row][move.target.col].piece : null;
     if (!piece || move.kind !== 'grow') return '';
-    if (piece.tier === 'atom') return 'goes nova';
-    const change = tierChange('grow', piece.tier);
-    return piece.tier === 'rune' ? change : `${change} · ${piece.tier === 'spar' ? '+ rays' : '+ and × rays'}`;
+    if (piece.tier === 'atom') return '+ and × rays, warping';
+    return `${tierChange('grow', piece.tier)} · ${piece.tier === 'rune' ? '+ rays' : '+ and × rays'}`;
 }
 
 /** The tiers a piece climbs. */

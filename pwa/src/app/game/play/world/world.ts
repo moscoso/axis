@@ -26,7 +26,7 @@ import { glowTexture, markerTexture, ringTexture } from './textures';
 import { Animator, ease } from './tween';
 import { cellKey as key } from '../../moves';
 import { EventPlayer, sideColor, Stage } from './event-player';
-import { rayColor, rayLegs } from './ray-geometry';
+import { conducted, rayColor, rayLegs } from './ray-geometry';
 import type { ForceAnchor, Interaction, Preview, WaveShape, WorldCallbacks, WorldChange } from './world-types';
 
 export type { ForceAnchor, Interaction, Preview, WaveShape, WorldCallbacks, WorldChange } from './world-types';
@@ -1054,8 +1054,9 @@ export class GameWorld {
     }
 
     /**
-     * The hovered move's wave as faint paths. Rays that act or are blocked
-     * are drawn; the rest would only add noise. A Seed's allies send theirs
+     * The hovered move's wave as faint paths. Rays that act, pass through
+     * your Cores and Atoms or are blocked are drawn; the rest would only add
+     * noise. The Atoms a ray would pass through glow. A Seed's allies send theirs
      * the other way: from each one in to its square, round the edges as rays
      * go, with an arrowhead where it arrives.
      */
@@ -1073,9 +1074,12 @@ export class GameWorld {
                 lines.push({ from: i === 0 ? leg.to.clone().lerp(to, 0.18) : leg.to, to, color: SEED_COLOR, strength: 0.9, wall: false, arrow: i === legs.length - 1 });
             });
         }
+        const conduct = new Set<number>();
         if (wave) {
             for (const ray of wave.rays) {
-                if (ray.end !== 'effect' && ray.end !== 'blocked') continue;
+                const through = conducted(ray);
+                for (let i = 0; i < through; i++) conduct.add(key(ray.path[i]));
+                if (ray.end !== 'effect' && ray.end !== 'blocked' && through === 0) continue;
                 // A ray that wraps is drawn in stretches, coming back in at the opposite edge.
                 const legs = rayLegs(wave.position, ray);
                 legs.forEach((leg, i) =>
@@ -1090,6 +1094,7 @@ export class GameWorld {
             }
         }
         this.rayPreview.set(lines);
+        this.atoms.setConduct(conduct);
     }
 
     // ─── Changes ────────────────────────────────────────────────────────────

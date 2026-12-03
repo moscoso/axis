@@ -1,5 +1,11 @@
 # AXIS — Rules Draft v3.18: Power by tier
 
+> **Superseded.** [v3.19, The tier ladder](./AXIS_Rulebook_v3.19.md) is now
+> the only rule set the engine plays: every Grow sends rays (a Rune + rays,
+> a Spar or a Core + and ×, an Atom rays that warp), your Cores and Atoms
+> conduct rays, only Atoms warp, and a Wild strikes like any die. v3.18 is
+> kept to read; to play it, check out the git tag `v3.18-final`.
+
 > **Build note.** This is the rules source for the engine's `v3.18` preset,
 > the default for every new game and the only rule set the engine plays. It
 > is [v3.17, The ring turns](./AXIS_Rulebook_v3.17.md) with Grow by tier:

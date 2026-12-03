@@ -44,41 +44,53 @@ export const OPTION_GROUPS = [
         title: 'The board',
         fields: [
             {
-                key: 'wrap',
-                label: 'Rays wrap round the edges',
-                choices: [
-                    { value: 'all', label: 'All waves', title: 'v3.18: every ray reaches round the edges, so every square has eight around it' },
-                    { value: 'atoms', label: "Only an Atom's", title: "Variant B: an Atom's nova or Nuke wraps; other waves stop at the edges, and Seeds still count round them" },
-                    { value: 'none', label: 'None', title: 'Variant C: rays and Seeds stop at the edges (a corner has three squares around it, an edge five)' },
-                ],
-            },
-            {
                 key: 'orbit',
                 label: "The ring turns at each cycle's end",
                 choices: [
-                    { value: 'ring', label: 'The ring', title: 'v3.18: the outer twelve squares turn one place clockwise with their pieces' },
-                    { value: 'off', label: 'Still', title: 'Variant D: the board stays still' },
+                    { value: 'ring', label: 'The ring', title: 'v3.19: the outer twelve squares turn one place clockwise with their pieces' },
+                    { value: 'off', label: 'Still', title: 'Variant C: the board stays still' },
                 ],
             },
             {
                 key: 'layout',
                 label: 'Elements',
                 choices: [
-                    { value: 'random', label: 'Random', title: "v3.18: each element's four squares scattered, a new board each game" },
-                    { value: 'quadrants', label: 'Quadrants', title: 'Variant E: a quadrant to each element' },
+                    { value: 'random', label: 'Random', title: "v3.19: each element's four squares scattered, a new board each game" },
+                    { value: 'quadrants', label: 'Quadrants', title: 'Variant D: a quadrant to each element' },
                 ],
             },
         ],
     },
     {
-        title: 'Lead',
+        title: 'Rays',
         fields: [
+            {
+                key: 'conduct',
+                label: 'A ray through your Core',
+                choices: [
+                    { value: 'pass', label: 'Passes on', title: 'v3.19: the Core passes the ray on and stays a Core' },
+                    { value: 'rise', label: 'Lifts it', title: 'Variant B: a + ray lifts the Core to an Atom as it passes' },
+                ],
+            },
+        ],
+    },
+    {
+        title: 'The cycle',
+        fields: [
+            {
+                key: 'dice',
+                label: 'The dice',
+                choices: [
+                    { value: 'draft', label: 'Drafted', title: 'v3.19: picked from the pool, lead, other, other, lead' },
+                    { value: 'roll', label: 'Rolled', title: 'Variant G: no pick: each side plays the two rolled for it' },
+                ],
+            },
             {
                 key: 'leadRule',
                 label: 'Each cycle, lead goes to',
                 choices: [
                     { value: 'alternate', label: 'Alternate' },
-                    { value: 'force', label: 'The Force', title: 'Variant F: the side the Force favors (an even Force alternates)' },
+                    { value: 'force', label: 'The Force', title: 'Variant E: the side the Force favors (an even Force alternates)' },
                 ],
             },
         ],

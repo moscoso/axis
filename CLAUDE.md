@@ -44,13 +44,15 @@ npm run build:pwa
   variants. Every option needs a field in `pwa/src/app/game/rule-options.ts`
   (the compiler checks). Keep the options few: when a draft settles, fold or
   cut the options it no longer needs, and tag the commit before cutting old
-  rules (`v3.17-final` holds every draft before v3.18).
+  rules (`v3.17-final` holds every draft before v3.18, `v3.18-final` v3.18).
 - `examples.ts` is the rules by example, checked by `examples.spec.ts` and
   shown in the app's Rules screen; update them with the rules.
-- The words: PICK, SEED, GROW, NOVA (an Atom's Grow, or a Nuke: all eight
-  squares around), HACK (a × ray or a nova dropping their piece), VOID,
-  PULL, NUKE, ORBIT, PASS; the tiers Rune → Spar → Core → Atom. SEED is the
-  only word for a new piece on an empty square, in code and docs.
+- The words: PICK, SEED, GROW, CONDUCT (your Core or Atom passing a ray
+  on), WARP (passing through the board's edge: an Atom's alone), NOVA (a
+  Nuke: all eight squares around), HACK (a × ray or a nova dropping their
+  piece), VOID, PULL, NUKE, ORBIT, PASS; the tiers Rune → Spar → Core →
+  Atom. SEED is the only word for a new piece on an empty square, in code
+  and docs.
 
 ## Bot simulations
 

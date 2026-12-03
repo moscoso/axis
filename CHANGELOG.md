@@ -5,13 +5,43 @@ designed, so older entries call it that), newest first: its rules (the engine
 in `models/src/Axis/`), the board that plays them (`pwa/`) and the
 online server. Each rules draft has a rulebook that explains it in full
 (the last three are in [`docs/`](./docs); the earlier ones, with the engine
-that played them, are at the git tag `v3.17-final`); this file says what
-changed and what it means for play.
+that played them, are at the git tags `v3.17-final` and `v3.18-final`);
+this file says what changed and what it means for play.
 
 There are no releases yet, so entries are grouped by date. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+
+### Rules draft v3.19: The tier ladder
+
+Rules draft v3.19 ([rulebook](./docs/AXIS_Rulebook_v3.19.md)) replaces
+v3.18 as the only rule set the engine plays. Every Grow now sends rays,
+further as a piece rises:
+
+- **The tier ladder:** Growing a Rune sends + rays (yours beside it rise);
+  a Spar or a Core + and × rays (theirs on the diagonals drop); an Atom,
+  which stays one, + and × rays that warp. The Atom's nova is gone; a Nuke
+  still goes nova.
+- **Conduct:** a ray that reaches your own Core or Atom passes through it
+  to the next square, and on along a line of them. Their pieces never
+  conduct. A + ray passing your Atom still pulls the Force 1.
+- **Warp,** the word for passing through the board's edge, is now an
+  Atom's alone: only an Atom's rays warp (and an Atom's Nuke), and only
+  your Atoms count across an edge for a Seed. The option for wrapping rays
+  is gone.
+- **A Wild strikes like any die:** its Grow drops their pieces again.
+- **Two new options for playtests:** a ray through your Core can lift it to
+  an Atom as it passes (variant B · Cores rise), and the dice can be rolled
+  to each side with no pick (variant G · Rolled). The variants are now A ·
+  As drafted, B · Cores rise, C · Still, D · Quadrants, E · Force leads, F
+  · Long and G · Rolled.
+- Games saved under v3.18 no longer load; the app moves them aside, as it
+  did for the drafts before. v3.18 is at the git tag `v3.18-final`, and the
+  v3.16 rulebook left `docs/`.
+- In the app, a ray that passes through your Cores and Atoms lights each
+  one as it goes, and the preview draws it and makes those Atoms glow. An
+  Atom's Grow is marked "✺ Warp".
 
 ### Rules draft v3.18: Power by tier
 
@@ -220,7 +250,7 @@ piece rises:
 
 ### v3.16: Seed receives, Grow radiates
 
-Rules draft v3.16 ([rulebook](./docs/AXIS_Rulebook_v3.16.md)), the default for
+Rules draft v3.16 (its rulebook is at the git tag `v3.17-final`), the default for
 new games, adds a fifth action. v3.15 and v3.14 stay as rule sets to compare.
 
 - **Seed:** a die on an empty square of its element (a Wild on any) makes a

@@ -50,18 +50,14 @@ describe('AXIS rule examples', () => {
 	});
 
 	it('tells when another setup changes a rule: the example no longer holds there', () => {
-		// Off the edges (variant C) a ray runs off the board, and a corner has three squares around it.
-		expect(under('rays-beside', { wrap: 'none' }).holds).to.equal(false);
-		expect(under('seed-edges', { wrap: 'none' }).holds).to.equal(false);
-		// With only an Atom's waves wrapping (variant B), a Spar's + ray stops at the edge; a Seed still counts across it.
-		expect(under('rays-beside', { wrap: 'atoms' }).holds).to.equal(false);
-		expect(under('seed-edges', { wrap: 'atoms' }).holds).to.equal(true);
-		// The ring turns in the standard rules; a still board (variant D) leaves its pieces where they were.
+		// With Cores rising (variant B), the Core a ray passes becomes an Atom.
+		expect(under('conduct', { conduct: 'rise' }).holds).to.equal(false);
+		// The ring turns in the standard rules; a still board (variant C) leaves its pieces where they were.
 		expect(under('orbit', { orbit: 'off' }).holds).to.equal(false);
-		// Forcebreak at 9 (variant G): 8 is a step short.
+		// Forcebreak at 9 (variant F): 8 is a step short.
 		expect(under('forcebreak', { forceTarget: 9 }).holds).to.equal(false);
 		// Rules the setup leaves alone still hold.
-		expect(under('grow-nova', { wrap: 'none' }).holds).to.equal(true);
+		expect(under('warp', { conduct: 'rise', dice: 'roll' }).holds).to.equal(true);
 		expect(under('seed-rune', { layout: 'quadrants', leadRule: 'force', cycleCap: 12 }).holds).to.equal(true);
 		expect(under('nuke-atom', { orbit: 'off' }).holds).to.equal(true);
 	});
