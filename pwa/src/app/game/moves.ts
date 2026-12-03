@@ -50,6 +50,17 @@ const MOVE_TABLE = {
         pick: 'pick a lit square.',
         brief: () => growText(),
     },
+    /** Your piece's quadrant turns, and the piece acts from where it lands (a half turn with a second Spin or a Wild). */
+    spin: {
+        action: 'spin',
+        name: 'Spin',
+        short: 'Spin',
+        verb: 'Spin',
+        icon: 'rotate_right',
+        mark: 'spin',
+        pick: 'pick your lit piece: its quadrant turns.',
+        brief: () => spinText(),
+    },
     nuke: {
         action: 'nuke',
         name: 'Nuke',
@@ -115,6 +126,8 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
         if (!piece) return null;
         mark = piece.tier === 'core' ? 'grow-core' : useMark('grow', piece.tier);
     }
+    // A double Spin turns the quadrant a half turn.
+    if (action.type === 'spin' && action.dieIds.length === 2) mark = 'spin-half';
     return { action, kind, mark, dice, target, id: moveId(action) };
 }
 
@@ -197,9 +210,14 @@ export function nukeText(): string {
     return 'Both dice, a pair of its element (a Wild stands in for either): any piece of yours goes nova, then it is gone, for Force by its tier (a Rune 1, a Spar 2, a Core 3, an Atom 3 and a broken step).';
 }
 
+/** What a Spin does, in a line. */
+export function spinText(): string {
+    return "A Spin die on any of your pieces: its quadrant turns a quarter turn clockwise, squares and pieces together, and your piece acts from where it lands, by its tier, without rising. With a second Spin or a Wild, both at once: a half turn. It never Nukes, and Pulls 1.";
+}
+
 /** What a Pull does, in a line. */
 export function pullText(): string {
-    return `One die Pulls (a Wild a flat 1): the Force moves by your pieces on its element, ${PULL_CAP} at most. None when that is 0.`;
+    return `One die Pulls: the Force moves by your pieces on its element, ${PULL_CAP} at most (none when that is 0). A Wild counts your best element, 1 at the least; a Spin Pulls 1.`;
 }
 
 /** The most a Pull moves the Force. */
@@ -222,7 +240,19 @@ export function moveTitle(s: Axis.State, move: Move): string {
             return `Nuke ${at} · +${move.target ? Axis.nukeForceOf(s, move.target) : 0} Force`;
         case 'grow':
             return `Grow ${at} · ${moveResult(s, move)}`.replace(/ · $/, '');
+        case 'spin': {
+            const { to, tier } = spinLanding(s, move);
+            return `Spin ${at} · ${move.dice.length === 2 ? 'a half turn' : 'a quarter turn'} · the ${TIER_NAME[tier]} acts from ${Axis.coordName(to)}`;
+        }
     }
+}
+
+/** Where a Spin's piece lands, and its tier: the square its quadrant's turn carries it to. */
+export function spinLanding(s: Axis.State, move: Move): { to: Position; tier: Axis.Tier } {
+    const at = move.target!;
+    const squares = Axis.quadrantOf(at);
+    const i = squares.findIndex(p => p.row === at.row && p.col === at.col);
+    return { to: squares[(i + move.dice.length) % 4], tier: s.board[at.row][at.col].piece?.tier ?? 'rune' };
 }
 
 /** What a Grow does: "Rune → Spar · + rays", "Spar → Core · + and × rays", "Core → Atom · + and × rays", "+ and × rays, warping". Empty for any other move. */

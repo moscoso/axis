@@ -29,7 +29,7 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 		if (open) effects.push(text);
 	};
 
-	for (const e of events) {
+	for (const [i, e] of events.entries()) {
 		switch (e.type) {
 			case 'Cycle Started':
 				cycle = e.payload.cycle;
@@ -40,7 +40,19 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				break;
 			case 'Die Picked': {
 				const { player, face, forced } = e.payload;
-				line(player, forced ? `${sideName(player)} takes ${faceName(face)}: no choice left.` : `${sideName(player)} picks ${faceName(face)}.`);
+				// Played straight off the roll, a die is taken as it is played: the play's own line says so.
+				const next = events[i + 1];
+				const drafted = !next || next.type === 'Turn Started' || (next.type === 'Die Picked' && next.payload.forced);
+				if (forced) line(player, `${sideName(player)} takes ${faceName(face)}: no choice left.`);
+				else if (drafted) line(player, `${sideName(player)} picks ${faceName(face)}.`);
+				break;
+			}
+			case 'Quadrant Spun': {
+				const { player, faces, squares, turns, to, tier } = e.payload;
+				const names = squares.map(coordName).sort();
+				const dice = faces.map(faceName).join(' and ');
+				const rays = tier === 'atom' ? ': its rays warp' : '';
+				line(player, `${sideName(player)} spins ${names[0]}–${names[3]} ${turns === 2 ? 'a half turn' : 'a quarter turn'} with ${dice}; the ${TIER_NAME[tier]} fires from ${coordName(to)}${rays}.`, true);
 				break;
 			}
 			case 'Piece Seeded': {

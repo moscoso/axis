@@ -5,8 +5,12 @@
         <div class="flow">
             <section class="topic">
                 <p>
-                    <b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air and two Wilds).
-                    Pick lead, other, other, lead; then act lead, other, lead, other.
+                    <b>Each cycle</b> roll 4 dice (each: Fire, Water, Earth, Air, Wild and Spin).
+                    @if (o.dice === 'snake') {
+                        Play them straight off the roll, lead, other, other, lead, taking a die as you play it. Your first die of the cycle may go with a second (a Nuke, a double Spin): a lead who plays two at once is done for the cycle.
+                    } @else {
+                        Pick lead, other, other, lead; then act lead, other, lead, other.
+                    }
                     {{ o.leadRule === 'force' ? 'The side the Force favors leads the next cycle (alternate while it is even).' : 'The lead alternates.' }}
                 </p>
                 <p><b>Four tiers:</b> Rune → Spar → Core → Atom. Runes are the lowest, Atoms the highest. Atoms are your points. A Hack drops a piece a tier; a Rune Hacked is Void, gone.</p>

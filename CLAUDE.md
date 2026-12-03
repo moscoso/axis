@@ -44,14 +44,16 @@ npm run build:pwa
   variants. Every option needs a field in `pwa/src/app/game/rule-options.ts`
   (the compiler checks). Keep the options few: when a draft settles, fold or
   cut the options it no longer needs, and tag the commit before cutting old
-  rules (`v3.17-final` holds every draft before v3.18, `v3.18-final` v3.18).
+  rules (`v3.17-final` holds every draft before v3.18, `v3.18-final` v3.18,
+  `v3.19-final` v3.19).
 - `examples.ts` is the rules by example, checked by `examples.spec.ts` and
   shown in the app's Rules screen; update them with the rules.
-- The words: PICK, SEED, GROW, CONDUCT (your Core or Atom passing a ray
-  on), WARP (passing through the board's edge: an Atom's alone), NOVA (a
-  Nuke: all eight squares around), HACK (a × ray or a nova dropping their
-  piece), VOID, PULL, NUKE, ORBIT, PASS; the tiers Rune → Spar → Core →
-  Atom. SEED is the only word for a new piece on an empty square, in code
+- The words: PICK, SEED, GROW, SPIN (a Spin die turning your piece's
+  quadrant; the piece then acts where it lands), CONDUCT (your Core or Atom
+  passing a ray on), WARP (passing through the board's edge: an Atom's
+  alone), NOVA (a Nuke: all eight squares around), HACK (a × ray or a nova
+  dropping their piece), VOID, PULL, NUKE, ORBIT, PASS; the tiers Rune →
+  Spar → Core → Atom. SEED is the only word for a new piece on an empty square, in code
   and docs.
 
 ## Bot simulations
@@ -71,5 +73,5 @@ greedy, and `chooseSearchAction` at depth 1–4, which sees to the cycle's end
 and never past it), each seed twice with the sides swapped:
 
 ```sh
-node models/scripts/ladder.cjs 200            # or --rules B, --set wrap=none, --pairs greedy:s4, --stats
+node models/scripts/ladder.cjs 200            # or --rules B, --set dice=draft, --pairs greedy:s4, --stats
 ```

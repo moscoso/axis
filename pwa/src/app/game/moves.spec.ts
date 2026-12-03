@@ -4,8 +4,8 @@ import { MOVE_UI, moveResult, moveTitle, toMove } from './moves';
 /** A square by its name, as the game shows it ("A1" is the bottom left). */
 const at = (name: string): Axis.Position => ({ row: 4 - Number(name[1]), col: 'ABCD'.indexOf(name[0]) });
 
-/** Light to act with one Fire die, on a board of Fire squares, with `pieces` placed by name ("B2") and nothing else, under `options`. */
-function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options: Partial<Axis.Options> = {}): Axis.State {
+/** Light to act with one die off the roll (Fire unless `face` says), on a board of Fire squares, with `pieces` placed by name ("B2") and nothing else, under `options`. */
+function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options: Partial<Axis.Options> = {}, face: Axis.Face = 'fire'): Axis.State {
     const s = Axis.createGame(1, { ...Axis.DEFAULT_OPTIONS, ...options });
     for (const cell of s.board.flat()) Object.assign(cell, { element: 'fire', piece: null });
     for (const [name, owner, tier] of pieces) {
@@ -15,7 +15,7 @@ function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options:
     s.phase = 'act';
     s.turn = 'light';
     s.dice = [
-        { id: 0, face: 'fire', owner: 'light', used: false },
+        { id: 0, face, owner: null, used: false },
         { id: 1, face: 'fire', owner: 'dark', used: true },
         { id: 2, face: 'fire', owner: 'light', used: true },
         { id: 3, face: 'fire', owner: 'dark', used: true },
@@ -23,7 +23,7 @@ function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options:
     return s;
 }
 
-describe('the moves the HUD offers (v3.19)', () => {
+describe('the moves the HUD offers (v3.20)', () => {
     // Light's Rune on A1, Spar on B1, Core on A2 and Atom on D4; Dark's Rune on C3.
     const board: [string, 'light' | 'dark', Axis.Tier][] = [
         ['A1', 'light', 'rune'],
@@ -55,6 +55,16 @@ describe('the moves the HUD offers (v3.19)', () => {
         expect(moveResult(s, grow('A2'))).toBe('Core → Atom · + and × rays');
         expect(moveResult(s, grow('D4'))).toBe('+ and × rays, warping');
         expect(moveTitle(s, grow('D4'))).toBe('Grow D4 · + and × rays, warping');
+    });
+
+    it("offers a Spin on each of your pieces, saying where it lands and acts", () => {
+        const s = lightWithFire(board, {}, 'spin');
+        const spins = Axis.legalActions(s).map(a => toMove(s, a)!).filter(m => m?.kind === 'spin');
+        expect(spins.map(m => Axis.coordName(m.target!)).sort()).toEqual(['A1', 'A2', 'B1', 'D4']);
+        expect(spins.every(m => m.mark === 'spin')).toBe(true);
+        // A1's quadrant turns clockwise: A2 → B2 → B1 → A1 → A2.
+        expect(moveTitle(s, spins.find(m => Axis.coordName(m.target!) === 'A1')!)).toBe('Spin A1 · a quarter turn · the Rune acts from A2');
+        expect(MOVE_UI.spin.brief(Axis.DEFAULT_OPTIONS)).toContain('without rising');
     });
 
     it('says what a Seed draws on, and that it sends no rays', () => {

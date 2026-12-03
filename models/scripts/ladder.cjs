@@ -86,12 +86,15 @@ const newStats = () => ({
 	firstWildOffered: 0,
 	firstWildTaken: 0,
 	forced: 0,
-	uses: { wild: {}, element: {} },
+	uses: { wild: {}, spin: {}, element: {} },
 	pulls: 0,
 	pullForce: 0,
 	wildPulls: 0,
 	nukes: 0,
 	nukeForce: 0,
+	spins: 0,
+	doubleSpins: 0,
+	spun: {},
 	pairsHeld: 0,
 	pairsNuked: 0,
 	seeded: {},
@@ -99,13 +102,22 @@ const newStats = () => ({
 	mostAtoms: 0,
 });
 const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
+/** How the stats sort a face: a Wild, a Spin, or an element. */
+const kind = face => (face === 'wild' || face === 'spin' ? face : 'element');
+/** The dice an action plays. */
+const diceOf = action => (action.dieIds ?? (action.dieId !== undefined ? [action.dieId] : []));
 
-/** A pick with a choice: whether a Wild was on offer and taken, and whether it was the cycle's first. */
+/**
+ * A pick with a choice: whether a Wild was on offer and taken, and whether it
+ * was the cycle's first. Played straight off the roll, a play is the pick.
+ */
 function notePick(st, before, action, pickIndex) {
-	if (before.phase === 'pick' && action.type === 'pick') {
-		const pool = before.dice.filter(d => d.owner === null);
+	const snake = before.options.dice === 'snake';
+	if ((before.phase === 'pick' && action.type === 'pick') || (snake && before.phase === 'act')) {
+		const pool = before.dice.filter(d => d.owner === null && !d.used);
 		if (new Set(pool.map(d => d.face)).size < 2) return;
-		const wild = pool.find(d => d.id === action.dieId).face === 'wild';
+		const taken = action.type === 'pick' ? [action.dieId] : diceOf(action);
+		const wild = pool.some(d => d.face === 'wild' && taken.includes(d.id));
 		const offered = pool.some(d => d.face === 'wild');
 		st.picks++;
 		if (offered) st.wildOffered++;
@@ -116,10 +128,10 @@ function notePick(st, before, action, pickIndex) {
 			if (wild) st.firstWildTaken++;
 		}
 	}
-	if (before.phase === 'act') {
-		// A pair in hand (one element twice, or two Wilds): whether it went into a Nuke.
-		const held = Axis.heldDice(before, before.turn);
-		if (held.length === 2 && Axis.pairOf(held[0].face, held[1].face)) {
+	if (before.phase === 'act' && Axis.pairsOpen(before, before.turn)) {
+		// A pair to hand (one element twice, or two Wilds): whether it went into a Nuke.
+		const held = Axis.playableDice(before, before.turn);
+		if (held.some((a, i) => held.slice(i + 1).some(b => Axis.pairOf(a.face, b.face)))) {
 			st.pairsHeld++;
 			if (action.type === 'nuke') st.pairsNuked++;
 		}
@@ -139,15 +151,21 @@ function noteEvents(stats, before, action, s, pickIndex) {
 				pickIndex = 0;
 				break;
 			case 'Die Used':
-				bump(st.uses[e.payload.face === 'wild' ? 'wild' : 'element'], e.payload.use);
+				bump(st.uses[kind(e.payload.face)], e.payload.use);
 				bump(st.grown, e.payload.tier);
 				break;
 			case 'Piece Seeded':
 				bump(st.uses[e.payload.wild ? 'wild' : 'element'], 'seed');
 				bump(st.seeded, e.payload.tier);
 				break;
+			case 'Quadrant Spun':
+				for (const f of e.payload.faces) bump(st.uses[kind(f)], 'spin');
+				st.spins++;
+				if (e.payload.turns === 2) st.doubleSpins++;
+				bump(st.spun, e.payload.tier);
+				break;
 			case 'Dice Pulled':
-				for (const f of e.payload.faces) bump(st.uses[f === 'wild' ? 'wild' : 'element'], 'pull');
+				for (const f of e.payload.faces) bump(st.uses[kind(f)], 'pull');
 				st.pulls++;
 				st.pullForce += e.payload.force;
 				if (e.payload.faces.includes('wild')) st.wildPulls++;
@@ -155,7 +173,7 @@ function noteEvents(stats, before, action, s, pickIndex) {
 			case 'Atom Nuked':
 				st.nukes++;
 				st.nukeForce += e.payload.force;
-				for (const f of e.payload.faces) bump(st.uses[f === 'wild' ? 'wild' : 'element'], 'nuke');
+				for (const f of e.payload.faces) bump(st.uses[kind(f)], 'nuke');
 				break;
 		}
 	}
@@ -291,10 +309,11 @@ function reportStats() {
 			const held = c.atomsHeld ?? [];
 			const atMost = k => held.filter(n => (k === 4 ? n >= 4 : n === k)).length;
 			console.log(`  ${a}:${b} ${name}${a === b ? ', each side' : ''}:`);
-			console.log(`    Wild dice went to: ${share(c.uses.wild ?? {})}; elemental dice: ${share(c.uses.element ?? {})}`);
+			console.log(`    Wild dice went to: ${share(c.uses.wild ?? {})}; Spin dice: ${share(c.uses.spin ?? {})}; elemental dice: ${share(c.uses.element ?? {})}`);
 			console.log(`    Picks: a Wild taken ${pct(c.wildTaken, c.wildOffered)} of the times one was on offer; first pick of a cycle a Wild ${pct(c.firstWildTaken, c.firstWildOffered)} of the times one was on offer; forced picks ${per(c.forced)} a game`);
 			console.log(`    Pulls ${per(c.pulls)} a game, +${c.pulls ? (c.pullForce / c.pulls).toFixed(2) : 0} each, ${pct(c.wildPulls, c.pulls)} with a Wild; Nukes ${per(c.nukes)} a game, +${c.nukes ? (c.nukeForce / c.nukes).toFixed(1) : 0} each; a pair in hand ${per(c.pairsHeld)} times a game, Nuked ${pct(c.pairsNuked, c.pairsHeld)}`);
 			console.log(`    Seeded: ${tiers(c.seeded ?? {})}; Grown from: ${tiers(c.grown ?? {})}`);
+			console.log(`    Spins ${per(c.spins)} a game (${per(c.doubleSpins)} double), fired from: ${tiers(c.spun ?? {})}`);
 			console.log(`    Most Atoms held at once, by game: 0–1 ${pct(atMost(0) + atMost(1), held.length)}, 2 ${pct(atMost(2), held.length)}, 3 ${pct(atMost(3), held.length)}, 4+ ${pct(atMost(4), held.length)}`);
 		}
 	}

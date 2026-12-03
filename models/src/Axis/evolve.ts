@@ -61,6 +61,19 @@ export function applyEvent(s: State, e: GameEvent): void {
 			});
 			return;
 		}
+		case 'Quadrant Spun': {
+			// The quadrant's four squares turn clockwise, each with its element and its piece.
+			const { squares, turns, dieIds } = e.payload;
+			const pieces = squares.map(p => s.board[p.row][p.col].piece);
+			const elements = squares.map(p => s.board[p.row][p.col].element);
+			squares.forEach((p, i) => {
+				const from = (i + 4 - turns) % 4;
+				s.board[p.row][p.col].piece = pieces[from];
+				s.board[p.row][p.col].element = elements[from];
+			});
+			for (const id of dieIds) Object.assign(die(s, id), { used: true, use: 'spin' });
+			return;
+		}
 		case 'Die Used':
 			Object.assign(die(s, e.payload.dieId), { used: true, use: e.payload.use });
 			return;

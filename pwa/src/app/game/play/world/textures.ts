@@ -12,6 +12,8 @@ export const PALETTE = {
     dark: '#b19cff',
     /** v3.5's Wild (yin-yang): pale gold, so it reads as neither side's color. */
     wild: '#e9dcb8',
+    /** v3.20's Spin: a turn's brass (`SPIN_COLOR`). */
+    spin: '#f0a95e',
     bg0: '#050810',
     bg1: '#0b1020',
     bg2: '#141a33',
@@ -173,7 +175,28 @@ const GLYPHS: Record<Glyph, GlyphPainter> = {
             ctx.stroke();
         }
     },
+    // A turn clockwise: most of a circle, and its arrowhead.
+    spin: ctx => spinArrow(ctx, 0.72, 0.3),
 };
+
+/** A clockwise arrow round the centre: an arc of radius `r` (in the glyph box) with a head `head` long. */
+export function spinArrow(ctx: CanvasRenderingContext2D, r: number, head: number): void {
+    const start = -Math.PI / 2 + 0.45;
+    const end = start + Math.PI * 1.55;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, start, end, false);
+    ctx.stroke();
+    // The head points along the turn (clockwise, y down), its barbs either side of the arc.
+    const [x, y] = [r * Math.cos(end), r * Math.sin(end)];
+    const [tx, ty] = [-Math.sin(end), Math.cos(end)];
+    const [nx, ny] = [Math.cos(end), Math.sin(end)];
+    const tip = [x + tx * head * 0.5, y + ty * head * 0.5];
+    ctx.beginPath();
+    ctx.moveTo(x - tx * head * 0.5 + nx * head * 0.7, y - ty * head * 0.5 + ny * head * 0.7);
+    ctx.lineTo(tip[0], tip[1]);
+    ctx.lineTo(x - tx * head * 0.5 - nx * head * 0.7, y - ty * head * 0.5 - ny * head * 0.7);
+    ctx.stroke();
+}
 
 /** Strokes `face`'s glyph centred at (cx, cy), `size` px across. */
 export function drawGlyph(

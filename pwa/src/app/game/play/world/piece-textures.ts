@@ -470,6 +470,7 @@ export const FACE_GLOW: Record<Axis.Face, string> = {
     earth: PALETTE.earth,
     air: PALETTE.air,
     wild: PALETTE.wild,
+    spin: PALETTE.spin,
 };
 
 /** Relative luminance of a color in linear light, for evening out glow across elements. */

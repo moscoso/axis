@@ -38,14 +38,14 @@ import { faceColor, ICON } from './hud-text';
             @if (hasControls()) {
                 <div class="controls">
                     @if (pickChips().length && !(narrow() && context()?.mode === 'confirm')) {
-                        <div class="moves" role="group" aria-label="Dice to pick">
+                        <div class="moves" role="group" [attr.aria-label]="game.offTheRoll() ? 'Dice to play' : 'Dice to pick'">
                             @for (d of pickChips(); track d.id) {
                                 <button
                                     type="button"
                                     class="btn chip"
                                     [style.--el]="faceColor(d.face)"
-                                    [attr.aria-pressed]="game.stagedPick()?.dieId === d.id"
-                                    [attr.aria-label]="'Pick the ' + faceName(d.face) + ' die'"
+                                    [attr.aria-pressed]="game.stagedPick()?.dieId === d.id || game.isDieSelected(d)"
+                                    [attr.aria-label]="(game.offTheRoll() ? 'Choose the ' : 'Pick the ') + faceName(d.face) + ' die'"
                                     (click)="game.onPoolDie(d, by($event))"
                                     (mouseenter)="game.peekDie.set(d.id)"
                                     (focus)="game.peekDie.set(d.id)"
@@ -130,7 +130,13 @@ export class HudActionBar {
     /** While the scene animates, say what is happening; otherwise what to do next. */
     readonly prompt = computed(() => (this.game.busy() && this.narration() ? this.narration() : this.game.prompt()));
 
-    readonly pickChips = computed(() => (this.game.state()?.phase === 'pick' && this.game.canAct() ? this.game.pool() : []));
+    /** The pool's dice to pick, or, played straight off the roll, to choose for a move. */
+    readonly pickChips = computed(() => {
+        const phase = this.game.state()?.phase;
+        if (!this.game.canAct()) return [];
+        if (phase === 'pick') return this.game.pool();
+        return phase === 'act' && this.game.offTheRoll() ? this.game.heldNow() : [];
+    });
 
     /** The side whose decision it is, which colors the bar. Null while animating or once the game ends. */
     readonly barSide = computed<PlayerSide | null>(() => {

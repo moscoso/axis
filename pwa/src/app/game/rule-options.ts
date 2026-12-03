@@ -47,15 +47,15 @@ export const OPTION_GROUPS = [
                 key: 'orbit',
                 label: "The ring turns at each cycle's end",
                 choices: [
-                    { value: 'ring', label: 'The ring', title: 'v3.19: the outer twelve squares turn one place clockwise with their pieces' },
-                    { value: 'off', label: 'Still', title: 'Variant C: the board stays still' },
+                    { value: 'off', label: 'Still', title: 'v3.20: the board stays still (a Spin die turns a quadrant)' },
+                    { value: 'ring', label: 'The ring', title: 'Variant C: the outer twelve squares turn one place clockwise with their pieces' },
                 ],
             },
             {
                 key: 'layout',
                 label: 'Elements',
                 choices: [
-                    { value: 'random', label: 'Random', title: "v3.19: each element's four squares scattered, a new board each game" },
+                    { value: 'random', label: 'Random', title: "v3.20: each element's four squares scattered, a new board each game" },
                     { value: 'quadrants', label: 'Quadrants', title: 'Variant D: a quadrant to each element' },
                 ],
             },
@@ -68,7 +68,7 @@ export const OPTION_GROUPS = [
                 key: 'conduct',
                 label: 'A ray through your Core',
                 choices: [
-                    { value: 'pass', label: 'Passes on', title: 'v3.19: the Core passes the ray on and stays a Core' },
+                    { value: 'pass', label: 'Passes on', title: 'v3.20: the Core passes the ray on and stays a Core' },
                     { value: 'rise', label: 'Lifts it', title: 'Variant B: a + ray lifts the Core to an Atom as it passes' },
                 ],
             },
@@ -81,8 +81,8 @@ export const OPTION_GROUPS = [
                 key: 'dice',
                 label: 'The dice',
                 choices: [
-                    { value: 'draft', label: 'Drafted', title: 'v3.19: picked from the pool, lead, other, other, lead' },
-                    { value: 'roll', label: 'Rolled', title: 'Variant G: no pick: each side plays the two rolled for it' },
+                    { value: 'snake', label: 'Off the roll', title: 'v3.20: no pick: lead, other, other, lead, each taking a die as they play it; your first die may go with a second' },
+                    { value: 'draft', label: 'Drafted', title: 'Variant G: picked from the pool first (lead, other, other, lead), then played lead, other, lead, other' },
                 ],
             },
             {

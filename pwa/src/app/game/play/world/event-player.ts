@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { FORCE_COLOR, markColor, NUKE_COLOR, ORBIT_COLOR, SEED_COLOR, useMark } from './mark-colors';
+import { FORCE_COLOR, markColor, NUKE_COLOR, ORBIT_COLOR, SEED_COLOR, SPIN_COLOR, useMark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
@@ -184,6 +184,66 @@ export class EventPlayer {
      * flung out past the track's edge to float there for the rest of the
      * game; the side's emblem moves in to the new end.
      */
+    /**
+     * Turns a run of squares (`squares`, in turning order) `steps` squares on:
+     * their tiles and pieces move together, then each tile goes home and its
+     * square takes the element that turned onto it. The ring slides along its
+     * squares; a quadrant rotates about its centre.
+     */
+    private async turnSquares(
+        squares: readonly Position[],
+        steps: number,
+        moves: readonly { from: Position; to: Position }[],
+        color: string,
+        a: Animator,
+        how: 'slide' | 'rotate'
+    ): Promise<void> {
+        // Runes, Spars and Cores are stones the world keeps by square: rekey them all first, then move them.
+        const stones = moves.flatMap(m => {
+            const token = this.w.tokens.get(key(m.from));
+            return token ? [{ token, from: cellCenter(m.from, RUNE_Y), to: cellCenter(m.to, RUNE_Y), k: key(m.to) }] : [];
+        });
+        for (const m of moves) this.w.tokens.delete(key(m.from));
+        for (const s of stones) this.w.tokens.set(s.k, s.token);
+        const tiles = squares.map(p => this.w.board.tiles[key(p)]);
+        const home = tiles.map(tile => tile.position.clone());
+        const n = home.length;
+        this.w.board.hideOutlines();
+        // A rotation about the squares' centre, in whichever sense carries each square to the next.
+        const centre = home.reduce((c, p) => c.add(p), new THREE.Vector3()).divideScalar(n);
+        const v0 = home[0].clone().sub(centre);
+        const v1 = home[1 % n].clone().sub(centre);
+        const sense = Math.sign(v0.z * v1.x - v0.x * v1.z) || 1;
+        const turn = (from: THREE.Vector3, t: number, out: THREE.Vector3) => {
+            const angle = sense * (Math.PI / 2) * steps * t;
+            const [x, z] = [from.x - centre.x, from.z - centre.z];
+            out.set(centre.x + x * Math.cos(angle) + z * Math.sin(angle), from.y, centre.z - x * Math.sin(angle) + z * Math.cos(angle));
+        };
+        const place = (t: number) => {
+            if (how === 'rotate') {
+                for (const s of stones) turn(s.from, t, s.token.group.position);
+                tiles.forEach((tile, i) => turn(home[i], t, tile.position));
+            } else {
+                for (const s of stones) s.token.group.position.lerpVectors(s.from, s.to, t);
+                tiles.forEach((tile, i) => tile.position.lerpVectors(home[i], home[(i + steps) % n], t));
+            }
+        };
+        const moved = this.w.reducedMotion ? Promise.resolve(true) : a.tween(0.5 + 0.15 * (steps - 1), place, ease.inOutCubic);
+        // Atoms slide in their own view (it skips the squares without one).
+        await Promise.all([moved, this.w.atoms.slide(moves.map(m => [key(m.from), key(m.to)]), a, this.w.reducedMotion)]);
+        place(1);
+        for (const s of stones) s.token.group.position.copy(s.to);
+        // Each tile goes home to its square, and the square takes the element that has turned onto it.
+        tiles.forEach((tile, i) => tile.position.copy(home[i]));
+        const regions = this.w.shown?.board.map(row => row.map(c => c.element));
+        if (regions) {
+            const turned = squares.map(p => regions[p.row][p.col]);
+            squares.forEach((p, i) => (regions[p.row][p.col] = turned[(i + n - steps) % n]));
+            this.w.board.setRegions(regions);
+        }
+        for (const m of moves) this.w.fx.sparks(cellCenter(m.to, RUNE_Y + 0.2), color, 4, 0.6, 0.3);
+    }
+
     private async playBreak(b: Axis.GameEventPayload<'Force Step Broken'>): Promise<void> {
         const a = this.w.animator;
         const generation = a.generation;
@@ -442,8 +502,12 @@ export class EventPlayer {
             }
             case 'Die Picked': {
                 const { player, dieId, face, forced } = e.payload;
+                // Straight off the roll, a die is taken as it is played.
+                const played = this.w.shown?.options.dice === 'snake';
                 this.w.callbacks.narrate(
-                    forced ? `${side(player)} takes ${Axis.faceName(face)}: no choice left.` : `${side(player)} picks ${Axis.faceName(face)}.`
+                    forced
+                        ? `${side(player)} takes ${Axis.faceName(face)}: no choice left.`
+                        : `${side(player)} ${played ? 'plays' : 'picks'} ${Axis.faceName(face)}.`
                 );
                 sfx('die-pick');
                 await this.w.dice.pick(dieId, player, a, this.w.reducedMotion);
@@ -582,7 +646,6 @@ export class EventPlayer {
             case 'Ring Orbited': {
                 // The ring turns: a light runs round it clockwise, and its tiles turn one square on, carrying their pieces;
                 // the territories are drawn again where they land.
-                const { moves } = e.payload;
                 this.w.callbacks.narrate('The ring turns.');
                 sfx('warp', { rate: 0.55, volume: 0.7 });
                 Axis.RING.forEach((p, i) => {
@@ -590,33 +653,17 @@ export class EventPlayer {
                         if (ok) this.w.fx.flash(cellCenter(p, TILE_TOP + 0.05), ORBIT_COLOR, 0.95, 0.4);
                     });
                 });
-                // Runes, Spars and Cores are stones the world keeps by square: rekey them all first, then slide them.
-                const stones = moves.flatMap(m => {
-                    const token = this.w.tokens.get(key(m.from));
-                    return token ? [{ token, from: cellCenter(m.from, RUNE_Y), to: cellCenter(m.to, RUNE_Y), k: key(m.to) }] : [];
-                });
-                for (const m of moves) this.w.tokens.delete(key(m.from));
-                for (const s of stones) this.w.tokens.set(s.k, s.token);
-                const ring = Axis.RING.map(p => this.w.board.tiles[key(p)]);
-                const home = ring.map(tile => tile.position.clone());
-                this.w.board.hideOutlines();
-                const place = (t: number) => {
-                    for (const s of stones) s.token.group.position.lerpVectors(s.from, s.to, t);
-                    ring.forEach((tile, i) => tile.position.lerpVectors(home[i], home[(i + 1) % home.length], t));
-                };
-                const slid = this.w.reducedMotion ? Promise.resolve(true) : a.tween(0.5, place, ease.inOutCubic);
-                // Atoms slide in their own view (it skips the squares without one).
-                await Promise.all([slid, this.w.atoms.slide(moves.map(m => [key(m.from), key(m.to)]), a, this.w.reducedMotion)]);
-                place(1);
-                // Each tile goes home to its square, and the square takes the element that has turned onto it.
-                ring.forEach((tile, i) => tile.position.copy(home[i]));
-                const regions = this.w.shown?.board.map(row => row.map(c => c.element));
-                if (regions) {
-                    const turned = Axis.RING.map(p => regions[p.row][p.col]);
-                    Axis.RING.forEach((p, i) => (regions[p.row][p.col] = turned[(i + turned.length - 1) % turned.length]));
-                    this.w.board.setRegions(regions);
-                }
-                for (const m of moves) this.w.fx.sparks(cellCenter(m.to, RUNE_Y + 0.2), ORBIT_COLOR, 4, 0.6, 0.3);
+                await this.turnSquares(Axis.RING, 1, e.payload.moves, ORBIT_COLOR, a, 'slide');
+                return;
+            }
+            case 'Quadrant Spun': {
+                // A Spin: the quadrant's four tiles turn about its centre, a quarter or a half turn, carrying their pieces;
+                // the piece's wave (the next event) goes out from where it lands.
+                const { player, squares, turns, moves, to, tier } = e.payload;
+                this.w.callbacks.narrate(`${Axis.sideName(player)} spins: the ${TIER_NAME[tier]} acts from ${Axis.coordName(to)}.`);
+                sfx('warp', { rate: turns === 2 ? 0.5 : 0.65, volume: 0.7 });
+                for (const p of squares) this.w.fx.flash(cellCenter(p, TILE_TOP + 0.05), SPIN_COLOR, 0.9, 0.35);
+                await this.turnSquares(squares, turns, moves, SPIN_COLOR, a, 'rotate');
                 return;
             }
             case 'Atom Pulled': {

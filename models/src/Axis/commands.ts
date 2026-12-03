@@ -26,6 +26,7 @@ export const MOVES = {
 	Grow: { action: 'grow', fields: ['dieId', 'target'] },
 	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [2, 2] },
 	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 1] },
+	Spin: { action: 'spin', fields: ['dieIds', 'target'], dice: [1, 2] },
 } as const satisfies Record<string, MoveSpec>;
 
 export type MoveCommandName = keyof typeof MOVES;

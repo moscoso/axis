@@ -5,13 +5,48 @@ designed, so older entries call it that), newest first: its rules (the engine
 in `models/src/Axis/`), the board that plays them (`pwa/`) and the
 online server. Each rules draft has a rulebook that explains it in full
 (the last three are in [`docs/`](./docs); the earlier ones, with the engine
-that played them, are at the git tags `v3.17-final` and `v3.18-final`);
+that played them, are at the git tags `v3.17-final`, `v3.18-final` and
+`v3.19-final`);
 this file says what changed and what it means for play.
 
 There are no releases yet, so entries are grouped by date. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+
+### Rules draft v3.20: Spin, off the roll
+
+Rules draft v3.20 ([rulebook](./docs/AXIS_Rulebook_v3.20.md)) replaces
+v3.19 as the only rule set the engine plays. The dice change twice: a new
+face, and no draft.
+
+- **The Spin face** replaces one of the two Wilds (the faces are Fire,
+  Water, Earth, Air, Wild and Spin). A Spin die on any piece of yours turns
+  its quadrant (a 2×2 corner) a quarter turn clockwise, squares and pieces
+  together, then your piece acts from where it lands by its tier, as a Grow
+  would, without rising. A Spin with a second Spin or a Wild, both at once,
+  turns it a half turn. A Spin never Nukes, and it can carry Atoms into an
+  Atommate (theirs too; a line for both wins for the mover).
+- **Straight off the roll:** no pick. The lead plays a die, the other side
+  two in a row, the lead the last, each taking a die as they play it. Your
+  first die of the cycle may go with a second (a Nuke, a double Spin); a
+  lead who plays two at once is done for the cycle.
+- **Pulls:** a Wild Pulls by your best element, 1 at the least; a Spin
+  Pulls 1. An element's die is as before.
+- **Orbit is off:** the ring stands still, and turning it is now variant C.
+  The variants are A · As drafted, B · Cores rise, C · Orbit, D ·
+  Quadrants, E · Force leads, F · Long and G · Draft first (the pick, then
+  act, as in v3.19). v3.19's rolled dice option is gone.
+- Games and rule sets saved under v3.19 move aside (to
+  `axis.playtests.before-v3.20`), since its dice rolled other faces; from
+  now on each save names its draft. v3.19 is at the git tag `v3.19-final`,
+  and the v3.17 rulebook left `docs/`.
+- In the app the Spin die wears a turning arrow in brass, the quadrant
+  rotates on the board with its tiles and pieces, and a spent die shows ↻.
+  Off the roll, the pool's dice are tapped directly (or as chips in the
+  action bar), and the dice already played sit by their side as ghosts.
+- The bot scripts count Spins, and the ladder's stats read a play off the
+  roll as the pick.
 
 ### Rules draft v3.19: The tier ladder
 

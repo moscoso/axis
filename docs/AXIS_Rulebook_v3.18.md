@@ -8,7 +8,7 @@
 
 > **Build note.** This is the rules source for the engine's `v3.18` preset,
 > the default for every new game and the only rule set the engine plays. It
-> is [v3.17, The ring turns](./AXIS_Rulebook_v3.17.md) with Grow by tier:
+> is v3.17, The ring turns (its rulebook is at the git tag `v3.18-final`) with Grow by tier:
 >
 > - **A piece's tier decides what Growing it does:** a Rune just rises; a
 >   Spar sends + rays; a Core + and × rays; an Atom goes **nova** on all

@@ -35,7 +35,7 @@ describe('AXIS rule examples', () => {
 			expect(after.winReason, 'the way it was won').to.equal(e.after.reason ?? null);
 			for (const [square, element] of e.after.elements ?? []) expect(after.board[squareOf(square).row][squareOf(square).col].element, square).to.equal(element);
 			// A move that does not end the game hands the turn to Dark in the same cycle (or, ending the cycle, starts the next).
-			if (!e.after.winner) expect([after.phase === 'act', after.cycle]).to.deep.equal(e.endsCycle ? [false, 2] : [true, 1]);
+			if (!e.after.winner) expect([after.cycle, after.turn]).to.deep.equal(e.endsCycle ? [2, 'dark'] : [1, 'dark']);
 			expect(playExample(e).holds).to.equal(true);
 		});
 	}
@@ -52,13 +52,14 @@ describe('AXIS rule examples', () => {
 	it('tells when another setup changes a rule: the example no longer holds there', () => {
 		// With Cores rising (variant B), the Core a ray passes becomes an Atom.
 		expect(under('conduct', { conduct: 'rise' }).holds).to.equal(false);
-		// The ring turns in the standard rules; a still board (variant C) leaves its pieces where they were.
-		expect(under('orbit', { orbit: 'off' }).holds).to.equal(false);
 		// Forcebreak at 9 (variant F): 8 is a step short.
 		expect(under('forcebreak', { forceTarget: 9 }).holds).to.equal(false);
+		// Drafted first (variant G), the dice are held, and the moves are the same.
+		expect(under('spin-double', { dice: 'draft' }).holds).to.equal(true);
+		expect(under('nuke-tier', { dice: 'draft' }).holds).to.equal(true);
 		// Rules the setup leaves alone still hold.
-		expect(under('warp', { conduct: 'rise', dice: 'roll' }).holds).to.equal(true);
+		expect(under('warp', { conduct: 'rise', dice: 'draft' }).holds).to.equal(true);
 		expect(under('seed-rune', { layout: 'quadrants', leadRule: 'force', cycleCap: 12 }).holds).to.equal(true);
-		expect(under('nuke-atom', { orbit: 'off' }).holds).to.equal(true);
+		expect(under('nuke-atom', { orbit: 'ring' }).holds).to.equal(true);
 	});
 });

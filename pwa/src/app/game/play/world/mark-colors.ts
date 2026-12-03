@@ -13,6 +13,7 @@ import type { Axis } from 'axis-models';
  * | Nova   | gold `#ffd36e` (an Atom's rays, every way)        |
  * | Nuke   | reactor magenta `#ff4fd8`                         |
  * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
+ * | Spin   | brass `#f0a95e` (a quadrant turning, like Orbit's ring) |
  *
  * Grow is one mint for every climb (Rune → Spar → Core → Atom). Hack is one
  * crimson for every knock-down (Atom → Core → Spar → Rune, a Rune broken), kept
@@ -28,6 +29,8 @@ export const NUKE_COLOR = '#ff4fd8';
 export const FORCE_COLOR = '#ffd25a';
 /** The ring turning (Orbit): an orrery's brass, apart from the Force's gold and every element's color. */
 export const ORBIT_COLOR = '#f0a95e';
+/** A Spin: the same brass, a quadrant turning as the ring does; also the Spin die's own color. */
+export const SPIN_COLOR = ORBIT_COLOR;
 /** A nova (an Atom's Grow, or a Nuke): its rays go every way, lifting yours and dropping theirs, in one gold. */
 export const NOVA_COLOR = '#ffd36e';
 
@@ -70,6 +73,9 @@ const MARK_TABLE = {
     'hack-rune': { color: HACK_COLOR, chip: '∅ Void', badge: 'Void', result: 'Rune voided' },
     nuke: { color: NUKE_COLOR, chip: '☢ Nuke', badge: 'Nuke' },
     pull: { color: FORCE_COLOR, chip: '', badge: '' },
+    /** A Spin: the quadrant turns a quarter turn (a half turn with a second Spin or a Wild). */
+    spin: { color: SPIN_COLOR, chip: '↻ Spin', badge: 'Spin', result: 'a quarter turn' },
+    'spin-half': { color: SPIN_COLOR, chip: '↻ ½ turn', badge: 'Spin', result: 'a half turn' },
     /** Your Atom a ray reached, which pulls the Force instead of rising. */
     'pull-atom': { color: FORCE_COLOR, chip: '↗ Pull', badge: 'Pull', result: 'pulls the Force 1' },
 } satisfies Record<string, MarkLook>;
@@ -102,5 +108,7 @@ export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark
             return 'nuke';
         case 'pulled':
             return 'pull-atom';
+        case 'spun':
+            return 'spin';
     }
 }

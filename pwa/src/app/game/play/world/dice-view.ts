@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
 import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
 import { DIE, Layout, RACK_TOP, rackSlot } from './layout';
-import { GROW_COLOR, NUKE_COLOR, SEED_COLOR } from './mark-colors';
+import { GROW_COLOR, NUKE_COLOR, SEED_COLOR, SPIN_COLOR } from './mark-colors';
 import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geometry';
+import { spinArrow } from './textures';
 import { contactTexture, dieFaceMaps, disposeMaps, FACE_GLOW, luminance, poolTexture, RUNE_GLOW, sigilTexture, SurfaceMaps, trayFloorMaps } from './piece-textures';
 import type { SoundBank } from './sound';
 import { Animator, ease } from './tween';
@@ -50,11 +51,11 @@ const POOL = { clickable: 0.16, hovered: 0.3, selected: 0.42 };
 /** Where a die is: in the tray, or in its owner's rack. */
 type Place = 'tray' | 'rack';
 
-/** What a spent die did, as its ghost shows it: a Seed (◇), a Grow (+) or a Nuke. */
-export type SpentAs = 'seed' | 'grow' | 'nuke';
+/** What a spent die did, as its ghost shows it: a Seed (◇), a Grow (+), a Spin (↻) or a Nuke. */
+export type SpentAs = 'seed' | 'grow' | 'spin' | 'nuke';
 
 /** Each spent kind's color: its action's, from `mark-colors.ts`. */
-const SPENT_COLOR: Record<SpentAs, string> = { seed: SEED_COLOR, grow: GROW_COLOR, nuke: NUKE_COLOR };
+const SPENT_COLOR: Record<SpentAs, string> = { seed: SEED_COLOR, grow: GROW_COLOR, spin: SPIN_COLOR, nuke: NUKE_COLOR };
 
 /** What a die in `state` did, as its ghost shows it: its Seed or Grow; a die spent on neither (and not Pulled) went into a Nuke. */
 function spentAs(d: Axis.Die): SpentAs | null {
@@ -96,6 +97,18 @@ class DiceKit {
         g.shadowColor = '#ffffff';
         g.shadowBlur = 12;
         g.translate(S / 2, S / 2);
+        if (as === 'spin') {
+            // A Spin's turning arrow.
+            g.save();
+            g.scale(S * 0.36, S * 0.36);
+            g.lineWidth = 15 / (S * 0.36);
+            spinArrow(g, 0.8, 0.42);
+            g.restore();
+            texture = new THREE.CanvasTexture(c);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            this.marks.set(as, texture);
+            return texture;
+        }
         // A Seed's ◇ (with its dot, below), a Grow's +, a Nuke's burst.
         const strokes: number[][] =
             as === 'seed'

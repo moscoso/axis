@@ -5,13 +5,19 @@ import { DieUse, WaveRay } from './events';
 import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Position, State, Tier } from './types';
 
 /**
- * Rules draft v3.19: the moves with dice, their waves, the Pull and the
+ * Rules draft v3.20: the moves with dice, their waves, the Pull and the
  * board's helpers. (`rules.ts` runs the cycle around them.)
  *
- * - A die plays only on its element's squares, a Wild anywhere. One die
- *   Seeds an empty square (`seedOf`) or Grows your own piece; a pair of a
- *   piece's element Nukes it; any die can Pull instead. No die targets their
- *   pieces.
+ * - The faces: Fire, Water, Earth, Air, Wild and Spin. An element die plays
+ *   only on its element's squares, a Wild anywhere. One die Seeds an empty
+ *   square (`seedOf`) or Grows your own piece; a pair of a piece's element
+ *   Nukes it; any die can Pull instead. No die targets their pieces.
+ * - A Spin die plays on any of your pieces: its quadrant turns a quarter
+ *   turn clockwise, each square with its piece and element, and then your
+ *   piece acts from where it lands, by its tier, without rising. A Spin with
+ *   a second Spin or a Wild turns it a half turn. A Spin never Nukes.
+ * - A Pull moves the Force toward you by your pieces on the die's element;
+ *   a Wild counts your best element (1 at the least), and a Spin Pulls 1.
  * - A Grow lifts your piece a tier (an Atom stays one) and sends rays by the
  *   tier it Grew from, the tier ladder: a Rune + rays; a Spar and a Core +
  *   and × rays; an Atom + and × rays that warp.
@@ -33,7 +39,7 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Position
  */
 
 /** An action that uses dice on the board. */
-export type DiceAction = Extract<Action, { type: 'seed' | 'grow' | 'nuke' }>;
+export type DiceAction = Extract<Action, { type: 'seed' | 'grow' | 'nuke' | 'spin' }>;
 
 /** The eight directions: the four beside first (+ rays), then the four diagonals (× rays). */
 const DIRECTIONS: ReadonlyArray<{ row: number; col: number }> = [
@@ -148,6 +154,30 @@ export const RING: Position[] = [
 	{ row: 2, col: 3 }, { row: 3, col: 3 }, { row: 3, col: 2 }, { row: 3, col: 1 },
 ];
 
+/** The four quadrants, each its four squares clockwise from its top left (as the board is stored; clockwise as either side sees it). */
+export const QUADRANTS: Position[][] = [
+	[0, 0],
+	[0, 2],
+	[2, 0],
+	[2, 2],
+].map(([r, c]) => [
+	{ row: r, col: c },
+	{ row: r, col: c + 1 },
+	{ row: r + 1, col: c + 1 },
+	{ row: r + 1, col: c },
+]);
+
+/** The quadrant holding `position`: its four squares, clockwise from its top left. */
+export const quadrantOf = (position: Position): Position[] => QUADRANTS[(position.row >> 1) * 2 + (position.col >> 1)];
+
+/** Where each piece goes when its quadrant turns `turns` quarter turns clockwise. */
+export function spinMoves(state: Pick<State, 'board'>, squares: Position[], turns: number): { from: Position; to: Position }[] {
+	return squares.flatMap((from, i) => (state.board[from.row][from.col].piece ? [{ from: { ...from }, to: { ...squares[(i + turns) % 4] } }] : []));
+}
+
+/** Whether two dice make a double Spin: a Spin with a second Spin or a Wild. */
+export const spinPair = (a: Face, b: Face): boolean => (a === 'spin' && (b === 'spin' || b === 'wild')) || (b === 'spin' && a === 'wild');
+
 /** Where each piece on the ring goes when it turns (Orbit): one square on, clockwise. */
 export function orbitMoves(state: State): { from: Position; to: Position }[] {
 	return RING.flatMap((from, i) => (state.board[from.row][from.col].piece ? [{ from: { ...from }, to: { ...RING[(i + 1) % RING.length] } }] : []));
@@ -185,10 +215,16 @@ export function pairOf(a: Face, b: Face): Element | 'any' | null {
 /** Whether a pair that fits `pair` can be used on `cell` (its square's element, or any square for two Wilds). */
 export const pairFits = (pair: Element | 'any' | null, cell: Cell): boolean => pair !== null && (pair === 'any' || cell.element === pair);
 
-/** Every board action `player` could take with `dice` (a Nuke needs two of them). Pulls are added by `playsFor`. */
-export function diceActions(state: State, player: PlayerSide, dice: Die[]): DiceAction[] {
+/**
+ * Every board action `player` could take with `dice`: each die's Seeds,
+ * Grows and Spins, and with `pairs` the doubles of any two of them (a Nuke,
+ * a double Spin). Pulls are added by `playsFor`.
+ */
+export function diceActions(state: State, player: PlayerSide, dice: Die[], pairs = dice.length === 2): DiceAction[] {
 	const out: DiceAction[] = [];
 	const cells = state.board.flat();
+	// A Spin plays on any of your pieces, whatever its square.
+	const mine = cells.filter(c => c.piece?.owner === player).map(c => c.position);
 	for (const die of dice) {
 		for (const cell of cells) {
 			if (isEmptySquare(cell) && matchesSquare(die.face, cell)) out.push({ type: 'seed', dieId: die.id, target: cell.position });
@@ -196,18 +232,26 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[]): Dice
 		for (const cell of cells) {
 			for (const use of dieUses(player, die.face, cell)) out.push({ type: use, dieId: die.id, target: cell.position });
 		}
+		if (die.face === 'spin') for (const p of mine) out.push({ type: 'spin', dieIds: [die.id], target: { ...p } });
 	}
-	if (dice.length === 2) {
-		const dieIds: [number, number] = [dice[0].id, dice[1].id];
-		for (const cell of cells) {
-			if (nukeable(player, cell) && nukeFits(dice[0].face, dice[1].face, cell)) out.push({ type: 'nuke', dieIds, target: cell.position });
+	if (!pairs) return out;
+	for (let i = 0; i < dice.length; i++) {
+		for (let j = i + 1; j < dice.length; j++) {
+			const [a, b] = [dice[i], dice[j]];
+			const dieIds: [number, number] = [a.id, b.id];
+			for (const cell of cells) {
+				if (nukeable(player, cell) && nukeFits(a.face, b.face, cell)) out.push({ type: 'nuke', dieIds, target: cell.position });
+			}
+			// The Spin first, so a double Spin names its Spin die first.
+			const spinIds: [number, number] = a.face === 'spin' ? dieIds : [b.id, a.id];
+			if (spinPair(a.face, b.face)) for (const p of mine) out.push({ type: 'spin', dieIds: spinIds, target: { ...p } });
 		}
 	}
 	return out;
 }
 
-/** Why an action is illegal for `player` holding `held`, or null when it is legal. */
-export function validateDiceAction(state: State, player: PlayerSide, held: Die[], action: Action): string | null {
+/** Why an action is illegal for `player` with `held` (the dice they may play now; with `pairs`, two at once), or null when it is legal. */
+export function validateDiceAction(state: State, player: PlayerSide, held: Die[], action: Action, pairs = held.length === 2): string | null {
 	const own = (id: number) => held.find(d => d.id === id);
 	switch (action.type) {
 		case 'seed': {
@@ -226,10 +270,22 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			if (!cell.piece) return 'Seed an empty square; Grow one of your own pieces.';
 			return cell.piece.owner === player ? null : 'Grow one of your own pieces.';
 		}
+		case 'spin': {
+			const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
+			const dice = ids.map(own);
+			if (!ids.length || ids.length > 2 || dice.some(d => !d) || new Set(ids).size !== ids.length) return 'You do not hold that die.';
+			if (ids.length === 1 && dice[0]!.face !== 'spin') return 'Only a Spin die Spins.';
+			if (ids.length === 2 && !pairs) return 'A double Spin takes two dice at once: only with your first die of the cycle.';
+			if (ids.length === 2 && !spinPair(dice[0]!.face, dice[1]!.face)) return 'A double Spin takes a Spin and a second Spin or a Wild.';
+			const cell = cellAt(state, action.target);
+			if (!cell) return 'There is no such square.';
+			return cell.piece?.owner === player ? null : 'Spin one of your own pieces.';
+		}
 		case 'nuke': {
 			const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
 			const [a, b] = ids.map(own);
 			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Nuke takes both of your dice.';
+			if (!pairs) return 'A Nuke takes two dice at once: only with your first die of the cycle.';
 			const cell = cellAt(state, action.target);
 			if (!cell || !nukeable(player, cell)) return 'Nuke one of your own pieces.';
 			if (nukeFits(a.face, b.face, cell)) return null;
@@ -246,6 +302,28 @@ export function resolveDiceAction(s: State, player: PlayerSide, action: DiceActi
 	const position = { ...action.target };
 	const cell = cellAt(s, action.target)!;
 	switch (action.type) {
+		case 'spin': {
+			// The quadrant turns, squares and pieces together; then your piece acts from where it lands,
+			// by its tier, without rising: a Rune + rays, anything higher + and × rays; an Atom's warp.
+			const squares = quadrantOf(position);
+			const turns = action.dieIds.length === 2 ? 2 : 1;
+			const dice = action.dieIds.map(id => dieById(s, id));
+			const tier = cell.piece!.tier;
+			const to = { ...squares[(squares.findIndex(p => p.row === position.row && p.col === position.col) + turns) % 4] };
+			emit(s, 'Quadrant Spun', {
+				player,
+				dieIds: dice.map(d => d.id),
+				faces: dice.map(d => d.face),
+				squares: squares.map(p => ({ ...p })),
+				turns,
+				moves: spinMoves(s, squares, turns),
+				position,
+				to,
+				tier,
+			});
+			fireWave(s, player, to, tier, tier === 'rune' ? 'plus' : 'all');
+			return;
+		}
 		case 'seed': {
 			// The new piece takes its tier from the allies around it. It draws energy in: no rays, no Force, and the pieces around stay as they are.
 			const die = dieById(s, action.dieId);
@@ -429,12 +507,19 @@ export function territory(state: State): Record<Element, Record<PlayerSide, numb
  * What a Pull with one die showing `face` would do for `player`: how far it
  * moves the Force, and the element it counts. An element's die counts their
  * pieces on its squares, whatever their tiers (4 at most: an element has
- * four squares, wherever Orbit carries them); a Wild Pulls a flat 1 and
- * counts none. Null when an element's die would Pull 0.
+ * four squares, wherever the board turns them); a Wild counts their best
+ * element, and Pulls at least 1; a Spin Pulls a flat 1. Null when an
+ * element's die would Pull 0.
  */
 export function pullOf(state: State, player: PlayerSide, face: Face): { force: number; element?: Element } | null {
-	if (!isElement(face)) return { force: 1 };
-	const force = territory(state)[face][player];
+	if (face === 'spin') return { force: 1 };
+	const counts = territory(state);
+	if (face === 'wild') {
+		const best = ELEMENTS.reduce((top, e) => (counts[e][player] > counts[top][player] ? e : top), ELEMENTS[0]);
+		const force = counts[best][player];
+		return force > 0 ? { force, element: best } : { force: 1 };
+	}
+	const force = counts[face][player];
 	return force > 0 ? { force, element: face } : null;
 }
 

@@ -14,6 +14,8 @@ export interface RuleSet {
     name: string;
     options: Axis.Options;
     savedAt: string;
+    /** The rules draft it was saved under (from v3.20; an earlier one's options read differently now). */
+    draft?: string;
 }
 
 /** How often each kind of move and effect happened in a game. The names are the CSV's columns. */
@@ -75,6 +77,8 @@ export interface PlaytestRecord {
     /** Every action in order: with `seed` and `options` it rebuilds the game. */
     actions: Axis.Action[];
     note: string;
+    /** The rules draft it was played under (from v3.20): only this draft's engine replays it. */
+    draft?: string;
 }
 
 /** One rule set's results, for the Playtests table. */
@@ -102,13 +106,14 @@ export const STORAGE = {
 } as const;
 
 /**
- * Where games and rule sets saved under drafts before v3.19 are set aside
- * (the git tags `v3.17-final` and `v3.18-final` play them). Those set aside
- * before v3.18 stay under `axis.playtests.before-v3.18`.
+ * Where games and rule sets saved under drafts before v3.20 are set aside
+ * (the git tags `v3.17-final`, `v3.18-final` and `v3.19-final` play them).
+ * Those set aside earlier stay under `axis.playtests.before-v3.18` and
+ * `axis.playtests.before-v3.19`.
  */
 const ARCHIVE = {
-    ruleSets: 'axis.rulesets.before-v3.19',
-    playtests: 'axis.playtests.before-v3.19',
+    ruleSets: 'axis.rulesets.before-v3.20',
+    playtests: 'axis.playtests.before-v3.20',
 } as const;
 
 /** Old records are dropped past this many, so storage stays small. */
@@ -123,16 +128,15 @@ export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
     return records.length > MAX_RECORDS ? records.slice(records.length - MAX_RECORDS) : records;
 }
 
-/** Saved under an earlier draft: its options name rules the engine no longer has. */
-const isEarlierDraft = (saved: { options?: unknown }): boolean =>
-    !saved.options || typeof saved.options !== 'object' || Object.keys(saved.options).some(k => !(k in Axis.DEFAULT_OPTIONS));
+/** Saved under an earlier draft (anything saved before v3.20 has no stamp): this engine plays its moves and options differently. */
+export const isEarlierDraft = (saved: { draft?: unknown }): boolean => saved.draft !== Axis.CURRENT_DRAFT;
 
 /**
  * The entries saved under `key` from this draft. Those from earlier drafts
  * can't be replayed by this engine: they are moved, once, to `archive`, so
  * nothing is lost.
  */
-function readCurrent<T extends { options?: unknown }>(key: string, archive: string): T[] {
+function readCurrent<T extends { draft?: unknown }>(key: string, archive: string): T[] {
     const saved = readJson<T[]>(key, []);
     const earlier = saved.filter(isEarlierDraft);
     if (!earlier.length) return saved;

@@ -1,5 +1,12 @@
 # AXIS — Rules Draft v3.19: The tier ladder
 
+> **Superseded.** [v3.20, Spin, off the roll](./AXIS_Rulebook_v3.20.md) is
+> now the only rule set the engine plays: a Spin face replaces one Wild (it
+> turns your piece's quadrant, and the piece acts from where it lands), the
+> dice are played straight off the roll with no pick, a Wild Pulls by your
+> best element and a Spin Pulls 1, and the ring stands still. v3.19 is kept
+> to read; to play it, check out the git tag `v3.19-final`.
+
 > **Build note.** This is the rules source for the engine's `v3.19` preset,
 > the default for every new game and the only rule set the engine plays. It
 > is [v3.18, Power by tier](./AXIS_Rulebook_v3.18.md) with a new ladder:

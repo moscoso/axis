@@ -131,10 +131,19 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 	}
 }
 
+/** Turns a quadrant with a Spin die: a quarter turn, or a half turn with a second Spin or a Wild. */
+export class Spin implements GameCommand<MoveCommandParams<'Spin'>> {
+	constructor(public name: string, public params: MoveCommandParams<'Spin'>) {}
+
+	execute(): GameCommandResult {
+		return decide('Spin', this.params);
+	}
+}
+
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Pick, Seed, Grow, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Pick, Seed, Grow, Nuke, Pull, Spin } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };

@@ -22,7 +22,7 @@ export class PlaytestRecords {
     saveRuleSet(name: string, options: Axis.Options): void {
         const trimmed = name.trim();
         if (!trimmed) return;
-        const set: RuleSet = { name: trimmed, options: { ...options }, savedAt: new Date().toISOString() };
+        const set: RuleSet = { name: trimmed, options: { ...options }, savedAt: new Date().toISOString(), draft: Axis.CURRENT_DRAFT };
         this.ruleSets.update(list => [...list.filter(r => r.name !== trimmed), set]);
         writeJson(STORAGE.ruleSets, this.ruleSets());
     }

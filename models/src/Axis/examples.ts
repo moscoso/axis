@@ -18,7 +18,7 @@ export type Square = string;
 /** A piece in an example: where, whose and its tier. */
 export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier];
 
-export type RuleTopic = 'seed' | 'grow' | 'hack' | 'rays' | 'cycle' | 'nuke' | 'pull' | 'win';
+export type RuleTopic = 'seed' | 'grow' | 'hack' | 'rays' | 'spin' | 'cycle' | 'nuke' | 'pull' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
@@ -26,14 +26,15 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'grow', title: 'Grow +' },
 	{ id: 'hack', title: 'Hack ×' },
 	{ id: 'rays', title: 'Conduct and warp' },
+	{ id: 'spin', title: 'Spin' },
 	{ id: 'cycle', title: 'Your two dice' },
 	{ id: 'nuke', title: 'Nuke' },
 	{ id: 'pull', title: 'Pull' },
 	{ id: 'win', title: 'Winning' },
 ];
 
-/** The move an example makes: a die (or both, for a Nuke) on a square, or a Pull. */
-export type ExampleMove = { type: 'seed' | 'grow' | 'nuke'; on: Square } | { type: 'pull' };
+/** The move an example makes: a die (or both, for a Nuke or a double Spin) on a square, or a Pull. */
+export type ExampleMove = { type: 'seed' | 'grow' | 'nuke'; on: Square } | { type: 'spin'; on: Square; double?: boolean } | { type: 'pull' };
 
 export interface RuleExample {
 	id: string;
@@ -89,9 +90,11 @@ export function ruleText(example: RuleExample): string {
 
 /**
  * The position an example starts from: cycle 1, Light to act with the
- * example's dice. Dark holds one Wild, so the cycle goes on to Dark after the
- * move (unless `endsCycle`). It is set up by hand, so it is not a position a
- * game's events replay to.
+ * example's dice. Played straight off the roll, they lie in the pool with a
+ * Wild for Dark to play next; drafted, Light holds them and Dark holds the
+ * Wild. Either way the cycle goes on to Dark after the move (unless
+ * `endsCycle`). It is set up by hand, so it is not a position a game's
+ * events replay to.
  */
 export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIONS): State {
 	const s = createGame(1, exampleOptions(example, base));
@@ -103,17 +106,20 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 		const { row, col } = squareOf(square);
 		s.board[row][col].piece = { owner, tier };
 	}
-	const faces: { face: Face; owner: PlayerSide; used: boolean; use?: 'seed' | 'grow'; pulled?: boolean }[] = [
-		...example.dice.map(face => ({ face, owner: 'light' as const, used: false })),
-		{ face: 'wild', owner: 'dark', used: !!example.endsCycle },
+	const snake = s.options.dice === 'snake';
+	const faces: { face: Face; owner: PlayerSide | null; used: boolean; use?: 'seed' | 'grow'; pulled?: boolean }[] = [
+		...example.dice.map(face => ({ face, owner: snake ? null : ('light' as const), used: false })),
+		{ face: 'wild', owner: snake && !example.endsCycle ? null : 'dark', used: !!example.endsCycle },
 		...(example.spent ?? []).map(use => ({ face: 'wild' as const, owner: 'light' as const, used: true, ...(use === 'pull' ? { pulled: true } : { use }) })),
 	];
-	while (faces.length < 4) faces.push({ face: 'wild', owner: 'dark', used: true });
+	// The dice left over are out of play: off the roll, set aside (so neither side's count of dice is full).
+	while (faces.length < 4) faces.push({ face: 'wild', owner: snake ? null : 'dark', used: true });
 	s.dice = faces.map((d, id) => ({ id, ...d }));
 	s.phase = 'act';
 	s.lead = 'light';
 	s.turn = 'light';
-	s.step = 0;
+	// Straight off the roll, a die Light already played makes this Light's last turn of the snake.
+	s.step = snake && example.spent?.length ? 3 : 0;
 	s.cycle = 1;
 	s.force = example.force ?? 0;
 	s.lastEvents = [];
@@ -127,6 +133,7 @@ export function exampleAction(example: RuleExample): Action {
 	if (move.type === 'pull') return { type: 'pull', dieIds: [0] };
 	const target = squareOf(move.on);
 	if (move.type === 'nuke') return { type: 'nuke', dieIds: [0, 1], target };
+	if (move.type === 'spin') return { type: 'spin', dieIds: move.double ? [0, 1] : [0], target };
 	return { type: move.type, dieId: 0, target };
 }
 
@@ -468,12 +475,70 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		},
 	},
 
+	// ─── Spin ───────────────────────────────────────────────────────────────
+	{
+		id: 'spin',
+		topic: 'spin',
+		rule: 'A Spin die plays on any of your pieces: its quadrant turns a quarter turn clockwise, each square with its piece and its element. Then your piece acts from where it lands, by its tier, but does not rise. This Rune sends + rays from B4.',
+		pieces: [
+			['A4', 'light', 'rune'],
+			['B3', 'dark', 'spar'],
+			['C4', 'light', 'spar'],
+		],
+		dice: ['spin'],
+		move: { type: 'spin', on: 'A4' },
+		after: {
+			pieces: [
+				['B4', 'light', 'rune'],
+				['A3', 'dark', 'spar'],
+				['C4', 'light', 'core'],
+			],
+		},
+	},
+	{
+		id: 'spin-double',
+		topic: 'spin',
+		rule: 'A Spin with a second Spin or a Wild turns it a half turn, both dice at once (only with your first die of the cycle). The Atom and their Rune trade corners, and the Atom\'s × ray Voids it.',
+		pieces: [
+			['C2', 'light', 'atom'],
+			['D1', 'dark', 'rune'],
+		],
+		dice: ['spin', 'wild'],
+		move: { type: 'spin', on: 'C2', double: true },
+		after: { pieces: [['D1', 'light', 'atom']] },
+	},
+	{
+		id: 'spin-atommate',
+		topic: 'spin',
+		rule: 'A Spin can complete a line of four Atoms: Atommate, at once.',
+		pieces: [
+			['B2', 'light', 'atom'],
+			['B1', 'light', 'atom'],
+			['C1', 'light', 'atom'],
+			['D1', 'light', 'atom'],
+		],
+		dice: ['spin'],
+		move: { type: 'spin', on: 'B2' },
+		after: {
+			pieces: [
+				['A1', 'light', 'atom'],
+				['B1', 'light', 'atom'],
+				['C1', 'light', 'atom'],
+				['D1', 'light', 'atom'],
+			],
+			force: 3,
+			winner: 'light',
+			reason: 'atommate',
+		},
+	},
+
 	// ─── Your two dice ──────────────────────────────────────────────────────
 	{
 		id: 'twice',
 		topic: 'cycle',
 		rule: 'Each die does what you like with it: Grown already, your other die can Grow again (or Seed, or Pull).',
 		spent: ['grow'],
+		endsCycle: true,
 		pieces: [['C3', 'light', 'rune']],
 		dice: ['water'],
 		move: { type: 'grow', on: 'C3' },
@@ -482,7 +547,8 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'orbit',
 		topic: 'cycle',
-		rule: "At each cycle's end the outer ring turns one square clockwise (Orbit): its twelve squares move on together, each carrying its piece and its element; the four in the centre stay. A piece keeps its element; the board's pattern of elements turns.",
+		rule: "With Orbit on (variant C), at each cycle's end the outer ring turns one square clockwise: its twelve squares move on together, each carrying its piece and its element; the four in the centre stay.",
+		options: { orbit: 'ring' },
 		pieces: [
 			['A1', 'light', 'rune'],
 			['B1', 'dark', 'core'],
@@ -497,7 +563,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['A2', 'light', 'rune'],
 				['B2', 'light', 'spar'],
 			],
-			force: 1,
+			force: 2,
 			// Where the turn carries a square across an element's border: A2's Air to A3, B4's Fire to C4, D3's Water to D2, C1's Earth to B1.
 			elements: [
 				['A3', 'air'],
@@ -572,7 +638,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'pull-wild',
 		topic: 'pull',
-		rule: 'A Wild Pulls a flat 1, whatever the board: an elemental die is the one that counts your territory.',
+		rule: 'A Wild Pulls by your best element, here Water: 3. With no pieces at all it still Pulls 1.',
 		pieces: [
 			['B3', 'light', 'rune'],
 			['C3', 'light', 'rune'],
@@ -590,8 +656,17 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['C4', 'light', 'spar'],
 				['C2', 'dark', 'rune'],
 			],
-			force: 1,
+			force: 3,
 		},
+	},
+	{
+		id: 'pull-spin',
+		topic: 'pull',
+		rule: 'A Spin Pulls a flat 1, whatever the board.',
+		pieces: [['C2', 'dark', 'core']],
+		dice: ['spin'],
+		move: { type: 'pull' },
+		after: { pieces: [['C2', 'dark', 'core']], force: 1 },
 	},
 	{
 		id: 'atoms-pull',

@@ -1,6 +1,6 @@
 import { Axis, PlayerSide } from 'axis-models';
 import { pullText, SEED_SOURCE, SEED_TIERS, TIER_LADDER } from '../../moves';
-import { HACK_COLOR, SEED_COLOR, GROW_COLOR, FORCE_COLOR, NUKE_COLOR, NOVA_COLOR } from '../world/mark-colors';
+import { HACK_COLOR, SEED_COLOR, GROW_COLOR, FORCE_COLOR, NUKE_COLOR, NOVA_COLOR, SPIN_COLOR } from '../world/mark-colors';
 
 /**
  * Words and summaries for the 3D HUD, derived only from engine state and
@@ -16,12 +16,14 @@ export const ICON: Record<Axis.Face | PlayerSide, string> = {
     earth: 'landscape',
     air: 'air',
     wild: 'contrast',
+    spin: 'rotate_right',
     light: 'light_mode',
     dark: 'dark_mode',
 };
 
-/** A face's color as a CSS value, for `--el`. The Wild is a pale gold, neither side's color. */
-export const faceColor = (face: Axis.Face): string => (face === 'wild' ? 'var(--color-wild, #e9dcb8)' : `var(--color-${face})`);
+/** A face's color as a CSS value, for `--el`. The Wild is a pale gold, neither side's color; the Spin, a turn's brass. */
+export const faceColor = (face: Axis.Face): string =>
+    face === 'wild' ? 'var(--color-wild, #e9dcb8)' : face === 'spin' ? `var(--color-spin, ${SPIN_COLOR})` : `var(--color-${face})`;
 
 /** A side's color as a CSS value. */
 const sideColor = (side: PlayerSide): string => `var(--color-${side})`;
@@ -38,6 +40,7 @@ const TIER_NAME = Axis.TIER_NAME;
 
 /** One line on what a die does, for lists of dice. */
 export function dieBrief(_s: Axis.State, face: Axis.Face): string {
+    if (face === 'spin') return 'Spin your piece’s quadrant · Pull 1 · with a Spin or a Wild: a half turn';
     const on = Axis.isElement(face) ? `on ${faceName(face)}` : 'anywhere';
     return `Seed an empty square · Grow yours ${on} · Pull · pair: Nuke`;
 }
@@ -66,11 +69,28 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
     const second = face === 'wild' ? "with any second die of the piece's element, or another Wild" : `with a second ${faceName(face)} die or a Wild`;
     const conduct = o.conduct === 'rise' ? ' (a + ray lifts the Core as it passes)' : '';
+    const spin = line(
+        SPIN_COLOR,
+        'Spin',
+        face === 'spin'
+            ? 'any piece of yours: its quadrant turns a quarter turn clockwise, squares and pieces together, and the piece acts from where it lands, by its tier, without rising. With a second Spin or a Wild (both at once, your first dice of the cycle): a half turn.'
+            : 'with a Spin die (both at once, your first dice of the cycle): any piece of yours turns its quadrant a half turn, and acts from where it lands.'
+    );
+    if (face === 'spin') {
+        return [
+            spin,
+            plain('A Spin never Nukes, and it Seeds and Grows nothing. It can complete an Atommate.'),
+            plain(`Pull: ${pullText()}${nowText}`),
+            plain(`Force: Pulls, Atoms pulling and Nukes move it. ${o.forceTarget} on your side wins (Forcebreak).`),
+            plain('Atommate: four of your Atoms in a row, column or long diagonal win.'),
+        ];
+    }
     return [
         line(SEED_COLOR, 'Seed', `an empty square${where} takes a new piece, its tier by ${SEED_SOURCE}: ${SEED_TIERS}. It draws energy in: no rays, no Force.`),
         line(GROW_COLOR, 'Grow', `your piece${where} rises a tier (${TIER_LADDER}), and sends rays by the tier it was: a Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop, a Rune is Void).`),
         line(NOVA_COLOR, 'Warp', `Grow your Atom${where}: it stays, and sends + and × rays that warp: off one edge, in at the other.`),
         line(NUKE_COLOR, 'Nuke', `${second}: any piece of yours${where} goes nova, then it is gone, for Force by its tier (a Rune 1, a Spar 2, a Core 3, an Atom 3 and a broken step off your side of the track, never below 4).`),
+        ...(face === 'wild' ? [spin] : []),
         plain(`No die goes on their pieces: you strike with your pieces' rays. Your Cores and Atoms pass rays on to the next square${conduct}. Only an Atom's rays warp.`),
         plain('Atoms pull: a lifting ray at your Atom pulls the Force 1 toward you as it passes through, once for each Atom.'),
         plain(`Pull: ${pullText()}${nowText}`),
@@ -159,6 +179,13 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
             case 'Ring Orbited':
                 chips.push({ text: `The ring turns · ${e.payload.moves.length} moved` });
                 break;
+            case 'Quadrant Spun': {
+                const { player: who, faces, squares, turns, to, tier } = e.payload;
+                const names = squares.map(coordName).sort();
+                decide(who, `Spins ${names[0]}–${names[3]} ${turns === 2 ? 'a half turn' : 'a quarter turn'} with ${faces.map(faceName).join(' and ')}`);
+                chips.push({ text: `↻ the ${TIER_NAME[tier]} acts from ${coordName(to)}${tier === 'atom' ? ' · rays warp' : ''}`, color: SPIN_COLOR });
+                break;
+            }
             case 'Force Step Broken':
                 chips.push({ text: `Breaks a Force step · wins at ${e.payload.target}`, color: NUKE_COLOR, strong: true });
                 break;

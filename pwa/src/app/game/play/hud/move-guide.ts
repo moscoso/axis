@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { FORCE_COLOR, GROW_COLOR, NUKE_COLOR, SEED_COLOR } from '../world/mark-colors';
+import { FORCE_COLOR, GROW_COLOR, NUKE_COLOR, SEED_COLOR, SPIN_COLOR } from '../world/mark-colors';
 import type { MoveKind } from '../../moves';
 
 /** A cell of the guide's 3×3: column and row, 0 to 2. */
@@ -14,13 +14,14 @@ const AROUND: Cell[] = [...PLUS, ...CROSS];
 interface GuideShape {
     color: string;
     reach: Cell[];
-    mark: 'plus' | 'nova' | 'pull' | 'seed';
+    mark: 'plus' | 'nova' | 'pull' | 'seed' | 'spin';
 }
 
 /** A Grow is drawn as a Rune's (+ rays); a Nuke goes nova, its energy out to all eight squares around, the Seed's arrows turned outward. */
 const SHAPES: Record<MoveKind, GuideShape> = {
     seed: { color: SEED_COLOR, reach: AROUND, mark: 'seed' },
     grow: { color: GROW_COLOR, reach: PLUS, mark: 'plus' },
+    spin: { color: SPIN_COLOR, reach: [], mark: 'spin' },
     nuke: { color: NUKE_COLOR, reach: AROUND, mark: 'nova' },
     pull: { color: FORCE_COLOR, reach: [], mark: 'pull' },
 };
@@ -69,6 +70,11 @@ const at = (i: number): number => i * (CELL + GAP) + CELL / 2;
                 <circle class="core" [attr.cx]="center" [attr.cy]="center" [attr.r]="mini() ? 15 : 14" />
                 <circle class="glyph-dot" cx="46" cy="46" r="3.5" />
                 <path class="glyph" d="M 46 37 V 40 M 46 52 V 55 M 37 46 H 40 M 52 46 H 55" />
+            } @else if (g.mark === 'spin') {
+                <!-- A Spin: the turn, clockwise round the piece. -->
+                <path class="ray" d="M 54.2 21.4 A 26 26 0 1 1 25.3 30.2" fill="none" />
+                <path class="ray" d="M 16 31 L 25.3 30.2 L 26.5 20.8" fill="none" />
+                <circle class="core" [attr.cx]="center" [attr.cy]="center" [attr.r]="mini() ? 12 : 11" />
             } @else if (g.mark === 'pull') {
                 <path class="ray" d="M 70 22 L 26 66" />
                 <path class="ray" d="M 26 36 L 26 66 L 56 66" fill="none" />

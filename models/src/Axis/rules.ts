@@ -20,11 +20,34 @@ export function pickOrder(state: Pick<State, 'lead'>): PlayerSide[] {
 	return [lead, other, other, lead];
 }
 
-/** The order of play for acting: whoever picked first also acts first, alternating (lead, other, lead, other). */
-export function actOrder(state: Pick<State, 'lead'>): PlayerSide[] {
+/**
+ * The order of play for acting. Played straight off the roll (`dice:
+ * snake`), it is the snake: lead, other, other, lead. Drafted first, the
+ * lead acts first and the sides alternate: lead, other, lead, other.
+ */
+export function actOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
-	return [lead, other, lead, other];
+	return state.options.dice === 'snake' ? [lead, other, other, lead] : [lead, other, lead, other];
+}
+
+/**
+ * The dice `player` may play now. Drafted, the ones they hold. Straight off
+ * the roll, every die still in the pool.
+ */
+export function playableDice(state: State, player: PlayerSide): Die[] {
+	return state.options.dice === 'snake' ? state.dice.filter(d => d.owner === null && !d.used) : heldDice(state, player);
+}
+
+/**
+ * Whether `player` may play two dice at once now (a Nuke, a double Spin).
+ * Drafted, when they hold both. Straight off the roll, only as their first
+ * die of the cycle, with two or more in the pool.
+ */
+export function pairsOpen(state: State, player: PlayerSide): boolean {
+	const dice = playableDice(state, player);
+	if (state.options.dice !== 'snake') return dice.length === 2;
+	return dice.length >= 2 && !state.dice.some(d => d.owner === player);
 }
 
 /** Deals a new game. `players` names who plays each side when the game is hosted at a table. */
@@ -57,14 +80,14 @@ export function legalActions(state: State): Action[] {
 		return state.dice.filter(d => d.owner === null).map(d => ({ type: 'pick', dieId: d.id }));
 	}
 	if (state.phase !== 'act') return [];
-	return playsFor(state, state.turn, heldDice(state, state.turn));
+	return playsFor(state, state.turn, playableDice(state, state.turn), pairsOpen(state, state.turn));
 }
 
-/** Every action `player` could take with `dice`: their board actions, and a Pull with each die that can Pull. */
-export function playsFor(state: State, player: PlayerSide, dice: Die[]): Play[] {
+/** Every action `player` could take with `dice`: their board actions (with `pairs`, the doubles too), and a Pull with each die that can Pull. */
+export function playsFor(state: State, player: PlayerSide, dice: Die[], pairs = dice.length === 2): Play[] {
 	const pulls: Play[] = [];
 	for (const d of dice) if (pullOf(state, player, d.face)) pulls.push({ type: 'pull', dieIds: [d.id] });
-	return [...diceActions(state, player, dice), ...pulls];
+	return [...diceActions(state, player, dice, pairs), ...pulls];
 }
 
 /** Why `player` can't Pull with a die showing `face` right now (an element they have no pieces on), or null when they can. */
@@ -83,7 +106,7 @@ export function validateAction(state: State, action: Action): string | null {
 	}
 	if (state.phase !== 'act') return 'It is not time to act.';
 	const player = state.turn;
-	const held = heldDice(state, player);
+	const held = playableDice(state, player);
 	if (action.type === 'pull') {
 		const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
 		if (ids.length !== 1) return 'Pull with one die.';
@@ -91,7 +114,7 @@ export function validateAction(state: State, action: Action): string | null {
 		if (!die) return 'You do not hold that die.';
 		return whyNoPull(state, player, die.face);
 	}
-	return validateDiceAction(state, player, held, action);
+	return validateDiceAction(state, player, held, action, pairsOpen(state, player));
 }
 
 /**
@@ -107,6 +130,11 @@ export function applyAction(state: State, action: Action): State {
 	if (action.type === 'pick') {
 		pick(s, player, action.dieId);
 	} else {
+		// Straight off the roll, a die is taken from the pool as it is played.
+		for (const id of 'dieIds' in action ? action.dieIds : [action.dieId]) {
+			const die = dieById(s, id);
+			if (die.owner === null) emit(s, 'Die Picked', { player, dieId: id, face: die.face, forced: false });
+		}
 		resolvePlay(s, player, action);
 		if (!checkForcebreak(s, player) && !checkAtommate(s, player)) advanceAct(s, s.step + 1);
 	}
@@ -133,7 +161,9 @@ function startCycle(s: State, cycle: number, lead: PlayerSide): void {
 	const faces = draws(s.rngSeed, s.rngCursor, DICE_PER_CYCLE).map(x => FACES[Math.floor(x * FACES.length)]);
 	emit(s, 'Cycle Started', { cycle, lead });
 	emit(s, 'Dice Rolled', { cycle, faces, rngCursor: s.rngCursor + DICE_PER_CYCLE });
-	pickFrom(s, 0);
+	// Straight off the roll there is no pick: the lead plays first.
+	if (s.options.dice === 'snake') advanceAct(s, 0);
+	else pickFrom(s, 0);
 }
 
 function pick(s: State, player: PlayerSide, dieId: number): void {
@@ -162,15 +192,19 @@ function pickFrom(s: State, step: number): void {
 /**
  * Hands the next action to whoever's slot it is, from `step` on: empty slots
  * are passed over, and so is a player whose dice have no move (there is no
- * Discard): a Turn Passed says so, and they keep their dice for a later slot.
+ * Discard): a Turn Passed says so, and drafted, they keep their dice for a
+ * later slot. Straight off the roll, each side plays two dice a cycle: a
+ * side that has played both (a double counts two) has no more slots.
  */
 function advanceAct(s: State, step: number): void {
 	const order = actOrder(s);
+	const snake = s.options.dice === 'snake';
 	for (; step < order.length; step++) {
 		const player = order[step];
-		const held = heldDice(s, player);
+		if (snake && s.dice.filter(d => d.owner === player).length >= 2) continue;
+		const held = playableDice(s, player);
 		if (held.length === 0) continue;
-		if (playsFor(s, player, held).length === 0) {
+		if (playsFor(s, player, held, pairsOpen(s, player)).length === 0) {
 			emit(s, 'Turn Passed', { player, step });
 			continue;
 		}
@@ -210,9 +244,9 @@ function checkForcebreak(s: State, player: PlayerSide): boolean {
 }
 
 /**
- * Atommate: four of a side's Atoms in a line win at once. Only the actor's own
- * move can complete one (an opponent's move never adds your Atoms), but both
- * sides are checked in case setup dealt one.
+ * Atommate: four of a side's Atoms in a line win at once. A Spin can carry
+ * either side's Atoms into a line, so both sides are checked, the mover's
+ * first: a move that makes a line for both wins for the side that made it.
  */
 function checkAtommate(s: State, player: PlayerSide): boolean {
 	for (const side of [player, opponent(player)]) {

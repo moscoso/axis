@@ -1,6 +1,6 @@
 import { Axis, PlayerSide } from 'axis-models';
 import type { GameController } from './game.controller';
-import { Move, MOVE_UI, MoveKind, moveResult, seedCountText } from './moves';
+import { Move, MOVE_UI, MoveKind, moveResult, seedCountText, spinLanding } from './moves';
 
 /**
  * What the primary action button says and does, from the game's live
@@ -102,6 +102,13 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
         case 'grow':
             detail = join(at, result, force);
             break;
+        case 'spin': {
+            // Where the piece lands, and what its wave does from there.
+            const { to, tier } = spinLanding(s, move);
+            const hits = (after?.lastEvents ?? []).filter(e => e.type === 'Piece Hacked').length;
+            detail = join(`${Axis.TIER_NAME[tier]} → ${Axis.coordName(to)}`, hits ? `${hits} ${hits === 1 ? 'hit' : 'hits'}` : '', force);
+            break;
+        }
         case 'nuke': {
             // What its nova hits, from the engine's preview.
             const hits = (after?.lastEvents ?? []).filter(e => e.type === 'Piece Hacked').length;

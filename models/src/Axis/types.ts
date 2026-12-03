@@ -11,10 +11,10 @@ export interface Position {
 export type Element = 'fire' | 'water' | 'earth' | 'air';
 export const ELEMENTS: Element[] = ['fire', 'water', 'earth', 'air'];
 
-/** A die face: one of the four elements, or the Wild, which counts as any element. */
-export type Face = Element | 'wild';
-/** The six faces of a die: one of each element and two Wilds. */
-export const FACES: Face[] = ['fire', 'water', 'earth', 'air', 'wild', 'wild'];
+/** A die face: one of the four elements, the Wild, which counts as any element, or the Spin, which turns a quadrant. */
+export type Face = Element | 'wild' | 'spin';
+/** The six faces of a die: one of each element, a Wild and a Spin. */
+export const FACES: Face[] = ['fire', 'water', 'earth', 'air', 'wild', 'spin'];
 
 export const isElement = (face: Face): face is Element => (ELEMENTS as Face[]).includes(face);
 
@@ -44,8 +44,8 @@ export interface Die {
 	used: boolean;
 	/** It was used for a Pull. */
 	pulled?: boolean;
-	/** It Seeded or Grew a piece. */
-	use?: 'seed' | 'grow';
+	/** It Seeded or Grew a piece, or Spun a quadrant. */
+	use?: 'seed' | 'grow' | 'spin';
 }
 
 /** `setup`: no game dealt yet (a hosted table waiting for players). `act`: players use the dice they picked. */
@@ -90,21 +90,30 @@ export interface Options {
 	/** Who leads each cycle after the first (Light leads it): `alternate`, or the side the Force favors (`force`; an even Force alternates). */
 	leadRule: 'alternate' | 'force';
 	/**
-	 * How each cycle's four dice reach the sides. `draft`: they are rolled
-	 * into a pool and picked, lead, other, other, lead. `roll`: no pick: each
-	 * side plays the two rolled for it.
+	 * How each cycle's four dice are played. `snake`: no pick: the side to
+	 * play takes a die from the roll and plays it at once, lead, other,
+	 * other, lead; a side's first die may be played with a second as a double
+	 * (the lead's double ends their cycle). `draft`: the four are picked
+	 * first, lead, other, other, lead, then played lead, other, lead, other.
 	 */
-	dice: 'draft' | 'roll';
+	dice: 'snake' | 'draft';
 }
 
 /** The cycle limit's range. */
 export const CYCLE_CAP = { min: 12, max: 256 } as const;
 
 /**
- * The rules. `v3.19` is the current draft, and the only one the engine
+ * The rules. `v3.20` is the current draft, and the only one the engine
  * plays (the drafts before it are in git history and their rulebooks in
- * docs/): the tier ladder, conduction, Atoms warp.
+ * docs/): the tier ladder, conduction, Atoms warp, the Spin, and dice played
+ * straight off the roll.
  *
+ * Each cycle four dice are rolled (Fire, Water, Earth, Air, Wild, Spin), and
+ * the sides take them one at a time and play each at once, lead, other,
+ * other, lead; a side's first die may go with a second as a double (a Nuke,
+ * a double Spin), and the lead's double ends their cycle. A Spin turns a
+ * quadrant a quarter turn clockwise, squares and pieces together (Spin and
+ * Spin, or Spin and a Wild, a half turn); the quadrant must hold a piece.
  * A die plays only on its element's squares (a Wild anywhere). Seed an empty
  * square: its tier by your pieces on the eight squares around (0–1 a Rune, 2
  * a Spar, 3 a Core, 4+ an Atom); across the board's edges only your Atoms
@@ -113,45 +122,46 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
  * Atom + and × rays that warp round the edges. + rays lift your pieces, ×
  * rays drop theirs. A ray reaches the square beside it, and your Cores and
  * Atoms conduct it on to the next. A lifting ray at your Atom pulls the Force
- * 1. Pull: the Force moves by your pieces on the die's element (a Wild 1).
+ * 1. Pull: the Force moves by your pieces on the die's element (a Wild by
+ * your best element, at least 1; a Spin 1). The ring stands still.
  * Nuke a piece of yours with a pair of its element: it goes nova, then is
  * gone, for Force by its tier (a Rune 1, a Spar 2, a Core 3, an Atom 3 and a
  * broken step). No die targets their pieces. Forcebreak at 8, Atommate, or
  * the most Atoms after 24 cycles.
  */
-export const PRESETS: Record<'v3.19', Options> = {
-	'v3.19': {
+export const PRESETS: Record<'v3.20', Options> = {
+	'v3.20': {
 		forceTarget: 8,
 		cycleCap: 24,
 		layout: 'random',
-		orbit: 'ring',
+		orbit: 'off',
 		conduct: 'pass',
 		leadRule: 'alternate',
-		dice: 'draft',
+		dice: 'snake',
 	},
 };
 
 /** The current rules draft: the default for new games, and what the variants change. */
-export const CURRENT_DRAFT = 'v3.19' as const;
+export const CURRENT_DRAFT = 'v3.20' as const;
 
 export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
  * The current draft's playtest variants, each with one change, to compare in
  * playtests and simulations (A is the draft itself). B lifts your Cores as
- * rays pass through them; C keeps the ring still (no Orbit); D keeps each
- * element to a quadrant; E gives each cycle's lead to the side the Force
- * favors; F wins by Forcebreak at 9; G skips the pick, each side playing the
- * two dice rolled for it.
+ * rays pass through them; C turns the ring at each cycle's end (Orbit) as
+ * well; D keeps each element to a quadrant; E gives each cycle's lead to the
+ * side the Force favors; F wins by Forcebreak at 9; G picks all four dice
+ * before anyone plays (v3.19's draft).
  */
 export const VARIANTS = {
 	'A · As drafted': {},
 	'B · Cores rise': { conduct: 'rise' },
-	'C · Still': { orbit: 'off' },
+	'C · Orbit': { orbit: 'ring' },
 	'D · Quadrants': { layout: 'quadrants' },
 	'E · Force leads': { leadRule: 'force' },
 	'F · Long': { forceTarget: 9 },
-	'G · Rolled': { dice: 'roll' },
+	'G · Draft first': { dice: 'draft' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -162,7 +172,7 @@ export const OPTION_CHOICES = {
 	orbit: ['ring', 'off'],
 	conduct: ['pass', 'rise'],
 	leadRule: ['alternate', 'force'],
-	dice: ['draft', 'roll'],
+	dice: ['snake', 'draft'],
 } as const satisfies { [K in keyof Options]?: readonly Options[K][] };
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(n)));
@@ -193,10 +203,10 @@ export function normalizeOptions(options: Partial<Options> = {}): Options {
 /**
  * What happened to a square, for highlights: a piece was `seeded`, `grown` a
  * tier, `hacked` down a tier, `voided` (a Rune knocked down), `nuked` (a
- * piece sacrificed in a Nuke), or `pulled` (an Atom a ray reached, which
- * pulled the Force).
+ * piece sacrificed in a Nuke), `pulled` (an Atom a ray reached, which
+ * pulled the Force), or `spun` (a piece a Spin moved there).
  */
-export type EffectKind = 'seeded' | 'grown' | 'hacked' | 'voided' | 'nuked' | 'pulled';
+export type EffectKind = 'seeded' | 'grown' | 'hacked' | 'voided' | 'nuked' | 'pulled' | 'spun';
 
 /** One thing that happened to one square during the latest action (for UI highlights). */
 export interface CellEffect {
@@ -261,4 +271,6 @@ export type Action =
 	/** Nuke: a pair of its element sacrifices your piece on `target` for Force; it goes nova as it goes. */
 	| { type: 'nuke'; dieIds: [number, number]; target: Position }
 	/** Pull: one die pulls the Force toward you. */
-	| { type: 'pull'; dieIds: [number] };
+	| { type: 'pull'; dieIds: [number] }
+	/** Spin: a Spin die turns the quadrant holding `target` a quarter turn; a Spin with a second Spin or a Wild, a half turn. */
+	| { type: 'spin'; dieIds: [number] | [number, number]; target: Position };

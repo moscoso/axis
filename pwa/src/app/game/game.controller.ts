@@ -15,6 +15,8 @@ export interface Setup {
     /** The human's side when playing the bot; online, the side they ask the table for. */
     humanSide: PlayerSide;
     options: Axis.Options;
+    /** The rules draft the options were chosen under: under an earlier one, the setup starts again from this draft's. */
+    draft?: string;
 }
 
 /** What clicking a highlighted square does. */
@@ -63,7 +65,8 @@ function storedSetup(): Setup {
     return {
         mode: saved?.mode === 'local' || saved?.mode === 'online' ? saved.mode : 'bot',
         humanSide: saved?.humanSide === 'dark' ? 'dark' : 'light',
-        options: withDefaults(saved?.options),
+        options: withDefaults(saved?.draft === Axis.CURRENT_DRAFT ? saved.options : undefined),
+        draft: Axis.CURRENT_DRAFT,
     };
 }
 
@@ -235,11 +238,14 @@ export class GameController {
         return this.state()?.dice.filter(d => d.owner === side) ?? [];
     }
 
-    /** Dice the acting human can still use this cycle. */
+    /** Dice the acting human can use now: straight off the roll, the pool's; drafted, the ones they hold. */
     readonly heldNow = computed(() => {
         const s = this.state();
-        return s && s.phase === 'act' && this.canAct() ? Axis.heldDice(s, s.turn) : [];
+        return s && s.phase === 'act' && this.canAct() ? Axis.playableDice(s, s.turn) : [];
     });
+
+    /** Whether the dice are played straight off the roll (the snake), not drafted first. */
+    readonly offTheRoll = computed(() => this.state()?.options.dice === 'snake');
 
     /** The chosen dice still in hand. */
     private readonly chosenHeld = computed(() => this.heldNow().filter(d => this.chosenDice().includes(d.id)));
@@ -611,20 +617,25 @@ export class GameController {
         const dice = pair ? (fits ? ' with the pair' : ' with both dice') : die ? ` with the ${Axis.faceName(die.face)} die` : '';
         if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${MOVE_UI[kind].pick}`;
         if (pair) {
-            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke.
-            const nukes = this.moves().filter(m => m.kind === 'nuke' && fitsDice(m, pair.map(d => d.id)) && m.target);
+            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke, or a double Spin.
+            const both = this.moves().filter(m => fitsDice(m, pair.map(d => d.id)) && m.target);
+            const nukes = both.filter(m => m.kind === 'nuke');
             const strongest = Math.max(0, ...nukes.map(m => Axis.nukeForceOf(s, m.target!)));
-            const moves = [nukes.length ? `Nuke a lit piece (up to +${strongest})` : ''].filter(Boolean);
-            const name = fits ? `${fits === 'any' ? 'Wild' : Axis.faceName(fits)} pair` : pair.map(d => Axis.faceName(d.face)).join(' and ');
+            const spins = both.some(m => m.kind === 'spin');
+            const moves = [nukes.length ? `Nuke a lit piece (up to +${strongest})` : '', spins ? "turn a piece's quadrant a half turn" : ''].filter(Boolean);
+            const spinPair = Axis.spinPair(pair[0].face, pair[1].face);
+            const name = spinPair ? pair.map(d => Axis.faceName(d.face)).join(' and ') : fits ? `${fits === 'any' ? 'Wild' : Axis.faceName(fits)} pair` : pair.map(d => Axis.faceName(d.face)).join(' and ');
             return `${who}: ${name}: ${moves.join(', or ') || 'nothing takes both'}. Tap a die to let it go.`;
         }
         if (die) {
             const pull = this.pullHint(s, die);
             const name = Axis.faceName(die.face);
+            if (die.face === 'spin') return `${who}: Spin: pick one of your pieces. Its quadrant turns a quarter turn, and it acts from where it lands.${pull}`;
             const where = die.face === 'wild' ? 'anywhere' : `on ${name} squares`;
             // The square decides: an empty one is Seeded, yours Grows.
             return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Seed an empty square or Grow yours, ${where}.${pull}`;
         }
+        if (this.offTheRoll() && Axis.pairsOpen(s, s.turn)) return `${who}: pick a die to light its squares, or two at once for a Nuke or a double Spin, or try any square.`;
         return `${who}: pick a move or a die to light its squares, or try any square.`;
     }
 
@@ -670,8 +681,16 @@ export class GameController {
 
     // ─── Interaction ────────────────────────────────────────────────────────
 
-    /** A tap on a pool die stages it as the pick, lighting its squares; a second tap on it picks it. */
+    /**
+     * A tap on a pool die stages it as the pick, lighting its squares; a second
+     * tap on it picks it. Played straight off the roll, it chooses the die, as
+     * a tap on a die in hand does.
+     */
     onPoolDie(die: Axis.Die, by: TapBy = 'touch'): void {
+        if (this.state()?.phase === 'act') {
+            this.onHandDie(die);
+            return;
+        }
         if (!this.isPoolDieClickable(die)) return;
         if (this.stagedPick()?.dieId === die.id) this.commit({ type: 'pick', dieId: die.id });
         else this.play({ type: 'pick', dieId: die.id }, by);
@@ -714,15 +733,15 @@ export class GameController {
     }
 
     /**
-     * Each tap on a die toggles it. Tapped while your other die is chosen, it
-     * joins it when the two make a pair (two of an element, an element and a
-     * Wild, or two Wilds) that can Nuke. Tapping a chosen die lets it go.
+     * Each tap on a die toggles it. Tapped while another die is chosen, it
+     * joins it when a move takes the two together (a Nuke, or a double Spin),
+     * and switches to it otherwise. Tapping a chosen die lets it go.
      */
     onHandDie(die: Axis.Die): void {
         const s = this.state();
         if (!s || !this.heldNow().some(d => d.id === die.id)) return;
         const chosen = this.chosenHeld();
-        // Two dice go together only when a move takes both (a Nuke); otherwise the tap switches dice.
+        // Two dice go together only when a move takes both (a Nuke, a double Spin); otherwise the tap switches dice.
         const together = (a: number, b: number) => this.moves().some(m => m.dice.length === 2 && m.dice.includes(a) && m.dice.includes(b));
         let next: number[];
         if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);
@@ -1052,6 +1071,7 @@ export class GameController {
         const previous = this.records.find(game.id);
         const record: PlaytestRecord = {
             ...game,
+            draft: Axis.CURRENT_DRAFT,
             finishedAt: new Date().toISOString(),
             winner: s.winner ?? 'draw',
             reason: s.winReason ?? 'atoms',

@@ -7,9 +7,9 @@ import { chooseBotAction } from '../Axis/bot';
 import { actionOf, commandFor, MOVES } from '../Axis/commands';
 import { toEngineEvent } from '../Axis/events';
 import { replay } from '../Axis/evolve';
-import { applyAction } from '../Axis/rules';
+import { applyAction, legalActions } from '../Axis/rules';
 import { Action, State } from '../Axis/types';
-import { AXIS_ARBITER, Pick, gameCommand, moveCommand, tableOptions } from './AxisArbiter';
+import { AXIS_ARBITER, Seed, gameCommand, moveCommand, tableOptions } from './AxisArbiter';
 
 /** Lets the Dealer's deferred broadcasts and triggers run. */
 const settle = async () => {
@@ -26,16 +26,8 @@ async function seat<D extends AnyDealer>(dealer: D): Promise<D> {
 	return dealer;
 }
 
-/**
- * A seated table whose game starts with a pick. The deal is random, and a roll
- * of four alike (about one deal in 65) deals itself out with no pick to make:
- * deal again until there is one.
- */
-async function dealtWithPick() {
-	let dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
-	for (let i = 0; i < 10 && dealer.gameState.phase !== 'pick'; i++) dealer = await seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
-	return dealer;
-}
+/** A seated table: the game is dealt, and the lead plays straight off the roll. */
+const dealt = () => seat(new Dealer('room', undefined, AXIS_ARBITER, AXIS_TABLE));
 
 const act = (player: State['turn'], action: Action) => moveCommand(player, action);
 
@@ -44,9 +36,9 @@ const position = (s: State) => ({ ...s, lastEvents: [], lastEffects: [] });
 
 describe('AXIS on the Dealer', () => {
 	it('deals a game with sides from the seats once both are filled', async () => {
-		const dealer = await dealtWithPick();
+		const dealer = await dealt();
 		const s = dealer.gameState;
-		expect(s.phase).to.equal('pick');
+		expect(s.phase).to.equal('act');
 		expect(s.players).to.deep.equal({ light: 'ana', dark: 'bo' });
 		expect(dealer.gameEvents.map(e => e.type).slice(0, 4)).to.deep.equal([
 			'Game Started',
@@ -82,13 +74,13 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('rebuilds commands from their wire form', async () => {
-		const dealer = await dealtWithPick();
+		const dealer = await dealt();
 		const s = dealer.gameState;
-		const die = s.dice.find(d => d.owner === null)!;
-		const wire = JSON.parse(JSON.stringify({ name: 'Pick', params: { player: s.turn, dieId: die.id } }));
+		const seed = legalActions(s).find((a): a is Extract<Action, { type: 'seed' }> => a.type === 'seed')!;
+		const wire = JSON.parse(JSON.stringify({ name: 'Seed', params: { player: s.turn, dieId: seed.dieId, target: seed.target } }));
 		const command = gameCommand(wire.name, wire.params);
-		expect(command).to.be.instanceOf(Pick);
-		expect(command.name).to.equal('Pick');
+		expect(command).to.be.instanceOf(Seed);
+		expect(command.name).to.equal('Seed');
 		expect(dealer.executeGameCommand(command).isSuccess).to.equal(true);
 	});
 
@@ -100,6 +92,8 @@ describe('AXIS on the Dealer', () => {
 			{ type: 'grow', dieId: 1, target: at },
 			{ type: 'nuke', dieIds: [0, 2], target: at },
 			{ type: 'pull', dieIds: [3] },
+			{ type: 'spin', dieIds: [2], target: at },
+			{ type: 'spin', dieIds: [2, 0], target: at },
 		];
 		expect(new Set(actions.map(a => a.type))).to.have.length(Object.keys(MOVES).length);
 		for (const action of actions) {
@@ -142,10 +136,9 @@ describe('AXIS on the Dealer', () => {
 			reason: dealer.gameState.winReason,
 		});
 
-		// A new deal, random again: a roll of four alike skips the pick, so restart until there is one.
+		// A new deal, random again, played straight off the roll.
 		dealer.restartGame();
-		for (let i = 0; i < 10 && dealer.gameState.phase !== 'pick'; i++) dealer.restartGame();
-		expect(dealer.gameState.phase).to.equal('pick');
+		expect(dealer.gameState.phase).to.equal('act');
 		expect(dealer.gameState.cycle).to.equal(1);
 	});
 	it("shows clients the game without its seed, and deals with the table's rules", async () => {

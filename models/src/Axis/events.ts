@@ -19,6 +19,7 @@ export const GAME_EVENT_TYPES = [
 	'Piece Hacked',
 	'Force Moved',
 	'Ring Orbited',
+	'Quadrant Spun',
 	'Force Step Broken',
 	'Atom Pulled',
 	'Atom Nuked',
@@ -136,6 +137,25 @@ interface Payloads {
 		position?: Position;
 		cause: 'pull' | 'nuke';
 	};
+	/**
+	 * Spin: `player`'s dice (`faces`: a Spin, or a Spin with a second Spin or
+	 * a Wild) turned the quadrant of `squares` (clockwise from its top left,
+	 * as the board is stored) `turns` quarter turns clockwise, each square
+	 * moving with its element and its piece. `moves`: where each piece went.
+	 * Nothing else follows but a win, if it made a line of four Atoms.
+	 */
+	/** A Spin: the quadrant's `squares` turn `turns` quarter turns clockwise, carrying `moves`; then the piece of `tier` on `position` fires from `to` (its Wave Fired follows). */
+	'Quadrant Spun': {
+		player: PlayerSide;
+		dieIds: number[];
+		faces: Face[];
+		squares: Position[];
+		turns: 1 | 2;
+		moves: { from: Position; to: Position }[];
+		position: Position;
+		to: Position;
+		tier: Tier;
+	};
 	/** Orbit: at the cycle's end the outer ring turned one step clockwise, its squares (their elements) and every piece on them (`moves`) together. */
 	'Ring Orbited': { cycle: number; moves: { from: Position; to: Position }[] };
 	/** `player`'s Atom Nuke broke a step off their side of the Force track; they now win at `target`. */
@@ -202,6 +222,9 @@ export function effectsOf(events: GameEvent[]): CellEffect[] {
 				break;
 			case 'Atom Pulled':
 				out.push({ position: { ...e.payload.position }, kind: 'pulled', tier: 'atom' });
+				break;
+			case 'Quadrant Spun':
+				for (const m of e.payload.moves) out.push({ position: { ...m.to }, kind: 'spun' });
 				break;
 		}
 	}

@@ -19,7 +19,7 @@ function positions(seed: number): State[] {
 
 describe('The search bot', function () {
 	this.timeout(60000);
-	const games = [1, 2, 3].map(positions);
+	const games = [1, 4, 6].map(positions);
 
 	it('makes a legal move at every depth, in the pick and the act', () => {
 		const sample = games.flat().filter((_, i) => i % 7 === 0);

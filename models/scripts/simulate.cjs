@@ -22,7 +22,6 @@ const RULE_ROWS = [
 	[`${draft} Forcebreak 10`, { ...current, forceTarget: 10 }],
 	[`${draft} cycle limit 16`, { ...current, cycleCap: 16 }],
 	[`${draft} cycle limit 32`, { ...current, cycleCap: 32 }],
-	[`${draft} quadrants, ring still`, { ...current, layout: 'quadrants', orbit: 'off' }],
 ];
 const ROWS_BY_NAME = { variants: VARIANT_ROWS, rules: RULE_ROWS, all: [...VARIANT_ROWS, ...RULE_ROWS.slice(1)] };
 const ROWS = ROWS_BY_NAME[only];
@@ -40,7 +39,7 @@ function mulberry32(a) {
 }
 
 const sign = side => (side === 'light' ? 1 : -1);
-const LABEL = { seed: 'Seed', grow: 'Grow', nuke: 'another Nuke', pull: 'Pull' };
+const LABEL = { seed: 'Seed', grow: 'Grow', nuke: 'another Nuke', pull: 'Pull', spin: 'Spin' };
 
 function playOne(seed, options, t) {
 	const rng = mulberry32(seed * 7919 + 13);
@@ -94,6 +93,7 @@ function tally(name, options) {
 		nukes: 0, nukeForce: 0, maxNuke: 0, nukeChances: 0, nukeDenials: 0, finishers: 0, midgame: 0,
 		rejected: 0, rejectGap: 0, rejections: {}, coresMade: 0, strongChances: 0, strongNukes: 0,
 		leadChanges: 0, by8: 0, by12: 0, forceAtEnd: 0,
+		spins: 0, doubleSpins: 0,
 		seeds: 0, seedAllies: 0, seedTier: { rune: 0, spar: 0, core: 0, atom: 0 },
 	};
 	for (let seed = 0; seed < GAMES; seed++) {
@@ -133,6 +133,11 @@ function tally(name, options) {
 					wave = { enemy: 0 };
 					// The squares its rays passed through: your Cores and Atoms conducting them.
 					if (!p.blast) for (const ray of p.rays) t.conducted += Axis.passedThrough(ray);
+					break;
+				case 'Quadrant Spun':
+					closeWave();
+					t.spins++;
+					if (p.turns === 2) t.doubleSpins++;
 					break;
 				case 'Dice Pulled':
 					closeWave();
@@ -245,10 +250,10 @@ table(
 	results.map(t => [t.rules, `${per(t.growsByDie, t.games)} / ${per(t.growsByRay, t.games)}`, per(t.conducted, t.games), per(t.waveBreaks, t.games), per(t.coresMade, t.games), per(t.atomsMade, t.games), per(t.atomsDowngraded, t.games), per(t.runesLost, t.games), per(t.multiWaves, t.games), t.largestWave, per(t.atomsAtEnd, t.games)])
 );
 table(
-	['Rules', 'A game: Seeds / Grows', 'Pulls', 'Nukes', 'Passes', 'Force changes hands', 'Force at the end', 'Over by cycle 8 / 12', 'Light of decided', 'First lead of decided'],
+	['Rules', 'A game: Seeds / Grows', 'Spins (double)', 'Pulls', 'Nukes', 'Passes', 'Force changes hands', 'Force at the end', 'Over by cycle 8 / 12', 'Light of decided', 'First lead of decided'],
 	results.map(t => {
 		const decided = t.light + t.dark;
-		return [t.rules, `${per(t.seeds, t.games)} / ${per(t.growsByDie, t.games)}`, per(t.pulls, t.games), per2(t.nukes, t.games), per(t.passes, t.games), per(t.leadChanges, t.games), per(t.forceAtEnd, t.games), `${pct(t.by8, t.games)} / ${pct(t.by12, t.games)}`, pct(t.light, decided), pct(t.firstLeadWins, decided)];
+		return [t.rules, `${per(t.seeds, t.games)} / ${per(t.growsByDie, t.games)}`, `${per(t.spins, t.games)} (${per2(t.doubleSpins, t.games)})`, per(t.pulls, t.games), per2(t.nukes, t.games), per(t.passes, t.games), per(t.leadChanges, t.games), per(t.forceAtEnd, t.games), `${pct(t.by8, t.games)} / ${pct(t.by12, t.games)}`, pct(t.light, decided), pct(t.firstLeadWins, decided)];
 	})
 );
 // Seeds, by the tier they made, and the allies each drew on.
