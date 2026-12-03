@@ -14,9 +14,14 @@ import { worldTheme } from './theme';
 /**
  * The canonical die: material slots 0–5 are the faces +X, −X, +Y, −Y, +Z, −Z
  * (slot 6 is the chamfered edges). Opposite faces pair up as on a real die:
- * Fire/Water, Earth/Air and the two Wilds.
+ * Fire/Water, Earth/Air and Wild/Spin. It must hold every face in
+ * `Axis.FACES`, or a die rolling the missing one would show slot 0's.
  */
-const SLOT_FACES: readonly Axis.Face[] = ['fire', 'water', 'earth', 'air', 'wild', 'wild'];
+const SLOT_FACES = ['fire', 'water', 'earth', 'air', 'wild', 'spin'] as const satisfies readonly Axis.Face[];
+// Every face the engine rolls has a side: the compiler names any that doesn't.
+type Sideless = Exclude<Axis.Face, (typeof SLOT_FACES)[number]>;
+const everyFaceHasASide: [Sideless] extends [never] ? true : Sideless = true;
+void everyFaceHasASide;
 const NORMALS: THREE.Vector3[] = [
     new THREE.Vector3(1, 0, 0),
     new THREE.Vector3(-1, 0, 0),
