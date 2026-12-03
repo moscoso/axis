@@ -81,3 +81,10 @@ and never past it), each seed twice with the sides swapped:
 ```sh
 node models/scripts/ladder.cjs 200            # or --rules B, --set dice=draft, --pairs greedy:s4, --stats
 ```
+
+When you report bot numbers, say what each column means unless it is
+obvious: Most Atoms (games that reached the cycle limit, won by whoever held
+more Atoms; equal Atoms is a draw), First lead wins (of decided games, the
+share won by the side that led cycle 1), Comebacks (of decided games, the
+share whose winner had been 3 or more behind on the Force), and which bots
+played (s4 looks ahead to the cycle's end; greedy looks one move ahead).
