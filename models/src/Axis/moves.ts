@@ -108,7 +108,8 @@ export function dieUses(player: PlayerSide, face: Face, cell: Cell): DieUse[] {
 }
 
 /** Whether `player` could Nuke the piece on `cell`: any piece of theirs. */
-export const nukeable = (player: PlayerSide, cell: Cell): boolean => cell.piece?.owner === player;
+export const nukeable = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
+	cell.piece?.owner === player && (state.options.nuke !== 'atom' || cell.piece.tier === 'atom');
 
 /** Whether two dice showing `a` and `b` Nuke a piece on `cell`: a pair of its element (two of it, it and a Wild, or two Wilds). */
 export const nukeFits = (a: Face, b: Face, cell: Cell): boolean => pairFits(pairOf(a, b), cell);
@@ -240,7 +241,7 @@ export function diceActions(state: State, player: PlayerSide, dice: Die[], pairs
 			const [a, b] = [dice[i], dice[j]];
 			const dieIds: [number, number] = [a.id, b.id];
 			for (const cell of cells) {
-				if (nukeable(player, cell) && nukeFits(a.face, b.face, cell)) out.push({ type: 'nuke', dieIds, target: cell.position });
+				if (nukeable(state, player, cell) && nukeFits(a.face, b.face, cell)) out.push({ type: 'nuke', dieIds, target: cell.position });
 			}
 			// The Spin first, so a double Spin names its Spin die first.
 			const spinIds: [number, number] = a.face === 'spin' ? dieIds : [b.id, a.id];
@@ -287,7 +288,8 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Nuke takes both of your dice.';
 			if (!pairs) return 'A Nuke takes two dice at once: only with your first die of the cycle.';
 			const cell = cellAt(state, action.target);
-			if (!cell || !nukeable(player, cell)) return 'Nuke one of your own pieces.';
+			if (!cell || cell.piece?.owner !== player) return 'Nuke one of your own pieces.';
+			if (!nukeable(state, player, cell)) return 'Only an Atom can be Nuked.';
 			if (nukeFits(a.face, b.face, cell)) return null;
 			const pair = pairOf(a.face, b.face);
 			return pair ? `That piece is not on a ${faceName(pair as Element)} square.` : "A Nuke needs a pair: two of the piece's element, one with a Wild, or two Wilds.";

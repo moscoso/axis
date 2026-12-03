@@ -97,6 +97,8 @@ export interface Options {
 	 * first, lead, other, other, lead, then played lead, other, lead, other.
 	 */
 	dice: 'snake' | 'draft';
+	/** What a Nuke may take: `any` piece of yours, or only your Atoms (`atom`). */
+	nuke: 'any' | 'atom';
 }
 
 /** The cycle limit's range. */
@@ -138,6 +140,7 @@ export const PRESETS: Record<'v3.20', Options> = {
 		conduct: 'pass',
 		leadRule: 'alternate',
 		dice: 'snake',
+		nuke: 'any',
 	},
 };
 
@@ -162,6 +165,7 @@ export const VARIANTS = {
 	'E · Force leads': { leadRule: 'force' },
 	'F · Long': { forceTarget: 9 },
 	'G · Draft first': { dice: 'draft' },
+	'H · Atom Nukes': { nuke: 'atom' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -173,6 +177,7 @@ export const OPTION_CHOICES = {
 	conduct: ['pass', 'rise'],
 	leadRule: ['alternate', 'force'],
 	dice: ['snake', 'draft'],
+	nuke: ['any', 'atom'],
 } as const satisfies { [K in keyof Options]?: readonly Options[K][] };
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(n)));

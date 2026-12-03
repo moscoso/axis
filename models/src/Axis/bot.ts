@@ -48,7 +48,7 @@ const NUKE_REACH = 0.5;
 /** The Force a Nuke would give `side` now on each piece they could Nuke, strongest first. */
 function nukeForces(state: State, side: PlayerSide): number[] {
 	const out: number[] = [];
-	for (const cell of state.board.flat()) if (nukeable(side, cell)) out.push(nukeForceOf(state, cell.position));
+	for (const cell of state.board.flat()) if (nukeable(state, side, cell)) out.push(nukeForceOf(state, cell.position));
 	return out.sort((a, b) => b - a);
 }
 

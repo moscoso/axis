@@ -78,7 +78,7 @@ describe('AXIS v3.20', () => {
 			expect(Object.keys(PRESETS)).to.deep.equal(['v3.20']);
 			expect(CURRENT_DRAFT).to.equal('v3.20');
 			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.20']);
-			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', conduct: 'pass', leadRule: 'alternate', dice: 'snake' });
+			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', conduct: 'pass', leadRule: 'alternate', dice: 'snake', nuke: 'any' });
 			expect(createGame(1).options).to.deep.equal(DEFAULT_OPTIONS);
 		});
 
@@ -95,7 +95,7 @@ describe('AXIS v3.20', () => {
 			expect(normalizeOptions(old)).to.deep.equal(DEFAULT_OPTIONS);
 			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', conduct: 'sideways', dice: 'roll', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
 			expect(normalizeOptions(bad)).to.deep.equal(DEFAULT_OPTIONS);
-			const all = { conduct: 'rise', layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft' } as const;
+			const all = { conduct: 'rise', layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom' } as const;
 			expect(normalizeOptions(all)).to.include(all);
 			expect([0, 7.6, 500].map(forceTarget => normalizeOptions({ forceTarget }).forceTarget)).to.deep.equal([1, 8, 99]);
 			expect([0, 5, 30, 1000].map(cycleCap => normalizeOptions({ cycleCap }).cycleCap)).to.deep.equal([256, 12, 30, 256]);
@@ -483,6 +483,14 @@ describe('AXIS v3.20', () => {
 			expect(validateAction(lightPair('fire', 'water', mine), nuke('B2'))).to.equal("A Nuke needs a pair: two of the piece's element, one with a Wild, or two Wilds.");
 			expect(validateAction(lightWith('fire', mine), nuke('B2'))).to.equal('A Nuke takes both of your dice.');
 			expect(validateAction(fire([['B2', 'dark', 'spar']]), nuke('B2'))).to.equal('Nuke one of your own pieces.');
+		});
+
+		it('with `nuke: atom`, takes only your Atoms', () => {
+			const atoms = { nuke: 'atom' } as const;
+			const s = fire([['B2', 'light', 'core'], ['A1', 'light', 'atom']], 0, atoms);
+			expect(legalActions(s).filter(a => a.type === 'nuke').map(a => names([(a as { target: Position }).target])[0])).to.deep.equal(['A1']);
+			expect(validateAction(s, nuke('B2'))).to.equal('Only an Atom can be Nuked.');
+			expect(applyAction(s, nuke('A1')).force).to.equal(2);
 		});
 
 		it('takes any piece of yours, going nova as it goes, for Force by its tier: a Rune 0, a Spar 1, a Core 2', () => {

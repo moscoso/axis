@@ -188,12 +188,13 @@ A Pull with one die moves the Force toward you, 4 at the most:
 
 ## Options
 
-The setup keeps seven choices for playtests; everything else above is
+The setup keeps eight choices for playtests; everything else above is
 fixed.
 
 | Option | Choices |
 | --- | --- |
 | The dice | **off the roll** (as above), or **drafted**: pick lead, other, other, lead, then act lead, other, lead, other; your two dice may go together when you hold both |
+| A Nuke takes | **any piece** of yours (as above), or **Atoms only** |
 | A ray through your Core | **passes on** (as above), or **lifts it**: a + ray lifts your Core to an Atom as it passes |
 | The board | **random**, or **quadrants** (an element to each) |
 | Orbit | **still** (as above), or **the ring turns**: at each cycle's end the outer twelve squares turn one place clockwise with their elements and pieces (a line it makes for both sides at once is a draw) |
@@ -203,7 +204,7 @@ fixed.
 
 The draft's variants are one change each: **A · As drafted**, **B · Cores
 rise**, **C · Orbit**, **D · Quadrants**, **E · Force leads**, **F · Long**
-(Forcebreak at 9) and **G · Draft first**.
+(Forcebreak at 9), **G · Draft first** and **H · Atom Nukes**.
 
 Bot studies informed this draft. Their numbers stay outside the rulebook, so
 the rules can keep changing with playtests.

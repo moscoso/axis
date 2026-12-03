@@ -69,7 +69,7 @@ const MOVE_TABLE = {
         icon: 'flare',
         mark: 'nuke',
         pick: 'pick your lit piece (both dice).',
-        brief: () => nukeText(),
+        brief: o => nukeText(o),
     },
     pull: {
         action: 'pull',
@@ -205,9 +205,11 @@ export function growText(): string {
     return 'One die on your piece of its element: it rises a tier and sends rays by the tier it was. A Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop); an Atom stays one, and its rays warp through the edges. Your Cores and Atoms pass rays on; a ray at your Atom pulls the Force 1.';
 }
 
-/** What a Nuke does, in a line. */
-export function nukeText(): string {
-    return 'Both dice, a pair of its element (a Wild stands in for either): any piece of yours goes nova, then it is gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a broken step).';
+/** What a Nuke does, in a line, under these rules (`nuke: atom`: only your Atoms). */
+export function nukeText(o: Pick<Axis.Options, 'nuke'> = { nuke: 'any' }): string {
+    return o.nuke === 'atom'
+        ? 'Both dice, a pair of its element (a Wild stands in for either): your Atom goes nova, then it is gone, for 2 Force and a broken step off your side of the track. Only Atoms can be Nuked.'
+        : 'Both dice, a pair of its element (a Wild stands in for either): any piece of yours goes nova, then it is gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a broken step).';
 }
 
 /** What a Spin does, in a line. */

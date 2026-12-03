@@ -39,8 +39,9 @@ face, and no draft.
   lead can pair any two of four dice, so Nukes came far more often.
 - **Orbit is off:** the ring stands still, and turning it is now variant C.
   The variants are A · As drafted, B · Cores rise, C · Orbit, D ·
-  Quadrants, E · Force leads, F · Long and G · Draft first (the pick, then
-  act, as in v3.19). v3.19's rolled dice option is gone.
+  Quadrants, E · Force leads, F · Long, G · Draft first (the pick, then
+  act, as in v3.19) and H · Atom Nukes (only your Atoms can be Nuked).
+  v3.19's rolled dice option is gone.
 - Games and rule sets saved under v3.19 move aside (to
   `axis.playtests.before-v3.20`), since its dice rolled other faces; from
   now on each save names its draft. v3.19 is at the git tag `v3.19-final`,

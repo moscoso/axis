@@ -89,7 +89,13 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         line(SEED_COLOR, 'Seed', `an empty square${where} takes a new piece, its tier by ${SEED_SOURCE}: ${SEED_TIERS}. It draws energy in: no rays, no Force.`),
         line(GROW_COLOR, 'Grow', `your piece${where} rises a tier (${TIER_LADDER}), and sends rays by the tier it was: a Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop, a Rune is Void).`),
         line(NOVA_COLOR, 'Warp', `Grow your Atom${where}: it stays, and sends + and × rays that warp: off one edge, in at the other.`),
-        line(NUKE_COLOR, 'Nuke', `${second}: any piece of yours${where} goes nova, then it is gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a broken step off your side of the track, never below 4).`),
+        line(
+            NUKE_COLOR,
+            'Nuke',
+            o.nuke === 'atom'
+                ? `${second}: your Atom${where} goes nova, then it is gone, for 2 Force and a broken step off your side of the track (never below 4). Only Atoms can be Nuked.`
+                : `${second}: any piece of yours${where} goes nova, then it is gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a broken step off your side of the track, never below 4).`
+        ),
         ...(face === 'wild' ? [spin] : []),
         plain(`No die goes on their pieces: you strike with your pieces' rays. Your Cores and Atoms pass rays on to the next square${conduct}. Only an Atom's rays warp.`),
         plain('Atoms pull: a lifting ray at your Atom pulls the Force 1 toward you as it passes through, once for each Atom.'),

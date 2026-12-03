@@ -62,6 +62,19 @@ export const OPTION_GROUPS = [
         ],
     },
     {
+        title: 'Nuke',
+        fields: [
+            {
+                key: 'nuke',
+                label: 'A Nuke takes',
+                choices: [
+                    { value: 'any', label: 'Any piece', title: 'v3.20: any piece of yours, for Force by its tier' },
+                    { value: 'atom', label: 'Atoms only', title: 'Variant H: only your Atoms can be Nuked' },
+                ],
+            },
+        ],
+    },
+    {
         title: 'Rays',
         fields: [
             {
