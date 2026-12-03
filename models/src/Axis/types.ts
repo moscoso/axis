@@ -99,6 +99,15 @@ export interface Options {
 	dice: 'snake' | 'draft';
 	/** What a Nuke may take: `any` piece of yours, or only your Atoms (`atom`). */
 	nuke: 'any' | 'atom';
+	/**
+	 * How far a Pull moves the Force, by your pieces on the die's element (a
+	 * Wild counts your best element and Pulls 1 at least; a Spin Pulls 1).
+	 * `count`: one for each. `net`: one for each more than theirs there (none
+	 * when you aren't ahead). `half`: half of them, rounded up.
+	 */
+	pull: 'count' | 'net' | 'half';
+	/** Whether a lifting ray (or a nova) that reaches your Atom pulls the Force 1 (`on`), or passes it by (`off`). */
+	atomPull: 'on' | 'off';
 }
 
 /** The cycle limit's range. */
@@ -141,6 +150,8 @@ export const PRESETS: Record<'v3.20', Options> = {
 		leadRule: 'alternate',
 		dice: 'snake',
 		nuke: 'any',
+		pull: 'count',
+		atomPull: 'on',
 	},
 };
 
@@ -178,6 +189,8 @@ export const OPTION_CHOICES = {
 	leadRule: ['alternate', 'force'],
 	dice: ['snake', 'draft'],
 	nuke: ['any', 'atom'],
+	pull: ['count', 'net', 'half'],
+	atomPull: ['on', 'off'],
 } as const satisfies { [K in keyof Options]?: readonly Options[K][] };
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(n)));

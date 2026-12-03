@@ -78,7 +78,7 @@ describe('AXIS v3.20', () => {
 			expect(Object.keys(PRESETS)).to.deep.equal(['v3.20']);
 			expect(CURRENT_DRAFT).to.equal('v3.20');
 			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.20']);
-			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', conduct: 'pass', leadRule: 'alternate', dice: 'snake', nuke: 'any' });
+			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', conduct: 'pass', leadRule: 'alternate', dice: 'snake', nuke: 'any', pull: 'count', atomPull: 'on' });
 			expect(createGame(1).options).to.deep.equal(DEFAULT_OPTIONS);
 		});
 
@@ -95,7 +95,7 @@ describe('AXIS v3.20', () => {
 			expect(normalizeOptions(old)).to.deep.equal(DEFAULT_OPTIONS);
 			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', conduct: 'sideways', dice: 'roll', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
 			expect(normalizeOptions(bad)).to.deep.equal(DEFAULT_OPTIONS);
-			const all = { conduct: 'rise', layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom' } as const;
+			const all = { conduct: 'rise', layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom', pull: 'net', atomPull: 'off' } as const;
 			expect(normalizeOptions(all)).to.include(all);
 			expect([0, 7.6, 500].map(forceTarget => normalizeOptions({ forceTarget }).forceTarget)).to.deep.equal([1, 8, 99]);
 			expect([0, 5, 30, 1000].map(cycleCap => normalizeOptions({ cycleCap }).cycleCap)).to.deep.equal([256, 12, 30, 256]);
@@ -515,6 +515,11 @@ describe('AXIS v3.20', () => {
 			expect(logOf(s.lastEvents).map(l => l.text)).to.include('Light breaks a step off the Force: Light now wins at 7.');
 		});
 
+		it('pulls nothing for your Atoms with `atomPull: off`', () => {
+			const s = applyAction(fire([['B2', 'light', 'spar'], ['A1', 'light', 'atom'], ['C2', 'light', 'atom']], 0, { atomPull: 'off' }), nuke('B2'));
+			expect([only(s, 'Atom Pulled').length, s.force]).to.deep.equal([0, 1]);
+		});
+
 		it('pulls the Force for your Atoms its nova reaches, as well as its own', () => {
 			const s = applyAction(fire([['B2', 'light', 'spar'], ['A1', 'light', 'atom'], ['C2', 'light', 'atom']]), nuke('B2'));
 			// The Spar's own 1, and 1 for each Atom.
@@ -565,6 +570,9 @@ describe('AXIS v3.20', () => {
 			expect(pullOf(midCycle('fire', board), 'light', 'wild')).to.deep.equal({ force: 2, element: 'fire' });
 			expect(pullOf(midCycle('fire', []), 'light', 'wild')).to.deep.equal({ force: 1 });
 			expect(pullOf(midCycle('fire', []), 'light', 'spin')).to.deep.equal({ force: 1 });
+			// By your lead on Fire (Light 2, Dark 1: 1), or by half your 2, rounded up (1); none on an element you aren't ahead on.
+			const under = (pull: Options['pull']) => position({ step: 0, dice: [{ face: 'fire', owner: 'light' }, SPENT, SPENT, SPENT], pieces: board, options: { pull } });
+			expect([pullOf(under('net'), 'light', 'fire'), pullOf(under('net'), 'dark', 'fire'), pullOf(under('half'), 'light', 'fire')]).to.deep.equal([{ force: 1, element: 'fire' }, null, { force: 1, element: 'fire' }]);
 			const s = applyAction(midCycle('fire', board), pull());
 			expect(text(s)).to.equal('Light pulls +2 with Fire. Force Light 2.');
 			expect(only(s, 'Dice Pulled')[0]).to.deep.equal({ player: 'light', dieIds: [0], faces: ['fire'], force: 2, element: 'fire' });

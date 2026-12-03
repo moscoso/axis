@@ -440,7 +440,8 @@ function traceWave(s: State, player: PlayerSide, source: Position, tier: Tier, k
 		hits.push({ cell, use });
 	};
 	const pull = (cell: Cell) => {
-		if (pulled.has(cell)) return;
+		// With `atomPull: off`, the ray passes your Atom by.
+		if (s.options.atomPull === 'off' || pulled.has(cell)) return;
 		pulled.add(cell);
 		pulls.push({ ...cell.position });
 	};
@@ -516,12 +517,17 @@ export function territory(state: State): Record<Element, Record<PlayerSide, numb
 export function pullOf(state: State, player: PlayerSide, face: Face): { force: number; element?: Element } | null {
 	if (face === 'spin') return { force: 1 };
 	const counts = territory(state);
+	// What an element Pulls: your pieces on it (`count`), your lead over theirs (`net`), or half yours, rounded up (`half`).
+	const them = player === 'light' ? 'dark' : 'light';
+	const rule = state.options.pull;
+	const of = (e: Element): number =>
+		rule === 'net' ? counts[e][player] - counts[e][them] : rule === 'half' ? Math.ceil(counts[e][player] / 2) : counts[e][player];
 	if (face === 'wild') {
-		const best = ELEMENTS.reduce((top, e) => (counts[e][player] > counts[top][player] ? e : top), ELEMENTS[0]);
-		const force = counts[best][player];
+		const best = ELEMENTS.reduce((top, e) => (of(e) > of(top) ? e : top), ELEMENTS[0]);
+		const force = of(best);
 		return force > 0 ? { force, element: best } : { force: 1 };
 	}
-	const force = counts[face][player];
+	const force = of(face);
 	return force > 0 ? { force, element: face } : null;
 }
 

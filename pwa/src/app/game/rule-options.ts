@@ -41,6 +41,28 @@ export const OPTION_GROUPS = [
         ],
     },
     {
+        title: 'The Force',
+        fields: [
+            {
+                key: 'pull',
+                label: 'A Pull moves the Force',
+                choices: [
+                    { value: 'count', label: 'By your pieces', title: "v3.20: by your pieces on the die's element (a Wild your best, a Spin 1)" },
+                    { value: 'net', label: 'By your lead', title: "By how many more pieces you have than they do on the die's element (none when you aren't ahead)" },
+                    { value: 'half', label: 'By half', title: "By half your pieces on the die's element, rounded up" },
+                ],
+            },
+            {
+                key: 'atomPull',
+                label: 'A ray at your Atom',
+                choices: [
+                    { value: 'on', label: 'Pulls 1', title: 'v3.20: a lifting ray at your Atom pulls the Force 1' },
+                    { value: 'off', label: 'Passes by', title: 'Your Atoms pull nothing' },
+                ],
+            },
+        ],
+    },
+    {
         title: 'The board',
         fields: [
             {
