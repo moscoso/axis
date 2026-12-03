@@ -1,11 +1,17 @@
 import { Axis } from 'axis-models';
-import { MOVE_UI, moveResult, toMove } from './moves';
+import { MOVE_UI, moveResult, moveTitle, toMove } from './moves';
 
-/** Light to act with one Fire die, on a board of Fire squares, with `pieces` placed by name ("B2"), under v3.14 changed by `options`. */
-function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options: Partial<Axis.Options>): Axis.State {
-    const s = Axis.createGame(1, { ...Axis.PRESETS['v3.14'], startAtoms: 'none', startRune: false, firstLead: 'light', ...options });
+/** A square by its name, as the game shows it ("A1" is the bottom left). */
+const at = (name: string): Axis.Position => ({ row: 4 - Number(name[1]), col: 'ABCD'.indexOf(name[0]) });
+
+/** Light to act with one Fire die, on a board of Fire squares, with `pieces` placed by name ("B2") and nothing else, under `options`. */
+function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options: Partial<Axis.Options> = {}): Axis.State {
+    const s = Axis.createGame(1, { ...Axis.DEFAULT_OPTIONS, ...options });
     for (const cell of s.board.flat()) Object.assign(cell, { element: 'fire', piece: null });
-    for (const [name, owner, tier] of pieces) s.board[Number(name[1]) - 1]['ABCD'.indexOf(name[0])].piece = { owner, tier };
+    for (const [name, owner, tier] of pieces) {
+        const { row, col } = at(name);
+        s.board[row][col].piece = { owner, tier };
+    }
     s.phase = 'act';
     s.turn = 'light';
     s.dice = [
@@ -17,85 +23,47 @@ function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options:
     return s;
 }
 
-describe('split waves in the moves the HUD offers (v3.14)', () => {
+describe('the moves the HUD offers (v3.18)', () => {
+    // Light's Rune on A1, Spar on B1, Core on A2 and Atom on D4; Dark's Rune on C3.
     const board: [string, 'light' | 'dark', Axis.Tier][] = [
-        ['B2', 'light', 'rune'],
+        ['A1', 'light', 'rune'],
+        ['B1', 'light', 'spar'],
+        ['A2', 'light', 'core'],
+        ['D4', 'light', 'atom'],
         ['C3', 'dark', 'rune'],
     ];
 
-    it('marks a Hack from your own piece as one, and names what its × rays reach', () => {
-        const s = lightWithFire(board, { waves: 'split' });
-        const hack = Axis.legalActions(s).find(a => a.type === 'hack')!;
-        expect(hack).toEqual({ type: 'hack', dieId: 0, target: { row: 1, col: 1 } });
-        const move = toMove(s, hack)!;
-        expect(move.mark).toBe('hack-from');
-        expect(moveResult(s, move)).toBe(`Hacks ${Axis.coordName({ row: 2, col: 2 })}`);
-    });
-
-    it('says a Grow and a Seed send + rays, and a Hack comes from your own piece', () => {
-        const o = Axis.normalizeOptions({ ...Axis.PRESETS['v3.14'], waves: 'split' });
-        expect(MOVE_UI.grow.brief(o)).toContain('+ rays');
-        expect(MOVE_UI.seed.brief(o)).toContain('+ rays');
-        expect(MOVE_UI.hack.brief(o)).toContain('your own piece');
-    });
-
-    it('keeps whole waves as they were: a die Hacks their piece', () => {
-        const s = lightWithFire(board, {});
-        const hack = Axis.legalActions(s).find(a => a.type === 'hack')!;
-        expect(hack.type === 'hack' && hack.target).toEqual({ row: 2, col: 2 });
-        expect(toMove(s, hack)!.mark).toBe('hack-rune');
-    });
-});
-
-describe('v3.15 in the moves the HUD offers', () => {
-    const board: [string, 'light' | 'dark', Axis.Tier][] = [
-        ['B2', 'light', 'atom'],
-        ['C3', 'dark', 'rune'],
-    ];
-
-    it('offers a Grow on an empty square as a new Rune, on an Atom as + rays, and a Hack on their piece', () => {
-        const s = lightWithFire(board, Axis.PRESETS['v3.15']);
-        const moves = Axis.legalActions(s).map(a => toMove(s, a)!).filter(Boolean);
-        const at = (row: number, col: number) => moves.filter(m => m.target?.row === row && m.target.col === col).map(m => m.mark);
-        expect(at(0, 0)).toEqual(['grow-new']);
-        expect(at(1, 1)).toEqual(['grow-atom']);
-        expect(at(2, 2)).toEqual(['hack-rune']);
-        expect(moves.some(m => m.kind === 'seed' || m.kind === 'warp')).toBe(false);
-    });
-
-    it('says once a cycle only when the setup holds moves to it, and a Nuke on any piece by its tier', () => {
-        const o = Axis.PRESETS['v3.15'];
-        expect(MOVE_UI.grow.brief(o)).not.toContain('once a cycle');
-        expect(MOVE_UI.grow.brief({ ...o, moveLimit: 'each' })).toContain('once a cycle');
-        expect(MOVE_UI.hack.brief(o)).toContain('× rays');
-        expect(MOVE_UI.nuke.brief(o)).toContain('any piece of yours');
-    });
-});
-
-describe('v3.16 in the moves the HUD offers', () => {
     it('offers a Seed on an empty square, marked by the piece its allies make, and Grows only your own pieces', () => {
-        // Light's Runes on A1, B1, A2: three allies around B2 make a Core there.
-        const board: [string, 'light' | 'dark', Axis.Tier][] = [
-            ['A1', 'light', 'rune'],
-            ['B1', 'light', 'rune'],
-            ['A2', 'light', 'rune'],
-            ['C3', 'dark', 'rune'],
-        ];
-        const s = lightWithFire(board, Axis.PRESETS['v3.16']);
+        const s = lightWithFire(board);
         const moves = Axis.legalActions(s).map(a => toMove(s, a)!).filter(Boolean);
-        const at = (row: number, col: number) => moves.filter(m => m.target?.row === row && m.target.col === col).map(m => `${m.kind} ${m.mark}`);
-        expect(at(1, 1)).toEqual(['seed seed-core']);
-        expect(at(0, 0)).toEqual(['grow grow-rune']);
-        expect(at(2, 2)).toEqual(['hack hack-rune']);
-        expect(moves.filter(m => m.kind === 'grow').every(m => s.board[m.target!.row][m.target!.col].piece)).toBe(true);
+        const on = (name: string) => moves.filter(m => m.target && Axis.coordName(m.target) === name).map(m => `${m.kind} ${m.mark}`);
+        // A1, B1 and A2 are around B2: three allies make a Core.
+        expect(on('B2')).toEqual(['seed seed-core']);
+        expect(on('A1')).toEqual(['grow grow-rune']);
+        expect(on('A2')).toEqual(['grow grow-core']);
+        expect(on('D4')).toEqual(['grow grow-atom']);
+        // No die goes on their pieces.
+        expect(on('C3')).toEqual([]);
+        expect(moves.filter(m => m.kind === 'grow').every(m => s.board[m.target!.row][m.target!.col].piece?.owner === 'light')).toBe(true);
+    });
+
+    it('says what each Grow does by the tier it Grows', () => {
+        const s = lightWithFire(board);
+        const grow = (name: string) => toMove(s, { type: 'grow', dieId: 0, target: at(name) })!;
+        expect(moveResult(s, grow('A1'))).toBe('Rune → Spar');
+        expect(moveResult(s, grow('B1'))).toBe('Spar → Core · + rays');
+        expect(moveResult(s, grow('A2'))).toBe('Core → Atom · + and × rays');
+        expect(moveResult(s, grow('D4'))).toBe('goes nova');
+        expect(moveTitle(s, grow('D4'))).toBe('Grow D4 · goes nova');
     });
 
     it('says what a Seed draws on, and that it sends no rays', () => {
-        const o = Axis.PRESETS['v3.16'];
-        expect(MOVE_UI.seed.brief(o)).toContain('eight squares around it, any element');
+        const o = Axis.DEFAULT_OPTIONS;
+        expect(MOVE_UI.seed.brief(o)).toContain('eight squares around it, any element, round the edges');
         expect(MOVE_UI.seed.brief(o)).toContain('3 a Core, 4+ an Atom');
         expect(MOVE_UI.seed.brief(o)).toContain('no rays');
-        expect(MOVE_UI.seed.brief({ ...o, seedCount: 'difference' })).toContain('less theirs');
-        expect(MOVE_UI.grow.brief(o)).not.toContain('empty square');
+        expect(MOVE_UI.seed.brief({ ...o, wrap: 'none' })).not.toContain('round the edges');
+        expect(MOVE_UI.grow.brief(o)).toContain('nova');
+        expect(MOVE_UI.nuke.brief(o)).toContain('an Atom 3 and a broken step');
     });
 });

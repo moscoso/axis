@@ -30,6 +30,7 @@ describe('AXIS rule examples', () => {
 			const after = applyAction(before, action);
 			expect(piecesOf(after), 'the pieces after').to.deep.equal([...e.after.pieces].sort());
 			expect(after.force, 'the Force after').to.equal(e.after.force ?? 0);
+			expect(after.broken.light, 'the steps broken off Light\'s side').to.equal(e.after.broken ?? 0);
 			expect(after.winner, 'the winner').to.equal(e.after.winner ?? null);
 			expect(after.winReason, 'the way it was won').to.equal(e.after.reason ?? null);
 			for (const [square, element] of e.after.elements ?? []) expect(after.board[squareOf(square).row][squareOf(square).col].element, square).to.equal(element);
@@ -49,36 +50,19 @@ describe('AXIS rule examples', () => {
 	});
 
 	it('tells when another setup changes a rule: the example no longer holds there', () => {
-		expect(under('hack-tier', { hackForce: 2 }).holds).to.equal(false);
-		expect(under('hack-tier', { chips: true, dieHack: 'chip' }).holds).to.equal(false);
-		expect(under('grow-piece', { tiers: 3 }).holds).to.equal(false);
-		expect(under('hack-atom', { tiers: 3 }).holds).to.equal(false);
-		expect(under('hack-cross', { waveReach: 'equal' }).holds).to.equal(false);
-		expect(under('grow-plus', { plusReach: 'lower' }).holds).to.equal(false);
-		expect(under('rays-beside', { wrapWaves: false }).holds).to.equal(false);
-		expect(under('pull', { pull: 'advantage' }).holds).to.equal(false);
-		expect(under('pull', { pullTiers: true }).holds).to.equal(false);
-		expect(under('atommate', { atommate: false }).holds).to.equal(false);
-		// The ring turns in the standard rules; a still board leaves its pieces where they were.
+		// Off the edges (variant C) a ray runs off the board, and a corner has three squares around it.
+		expect(under('rays-beside', { wrap: 'none' }).holds).to.equal(false);
+		expect(under('seed-edges', { wrap: 'none' }).holds).to.equal(false);
+		// With only an Atom's waves wrapping (variant B), a Spar's + ray stops at the edge; a Seed still counts across it.
+		expect(under('rays-beside', { wrap: 'atoms' }).holds).to.equal(false);
+		expect(under('seed-edges', { wrap: 'atoms' }).holds).to.equal(true);
+		// The ring turns in the standard rules; a still board (variant D) leaves its pieces where they were.
 		expect(under('orbit', { orbit: 'off' }).holds).to.equal(false);
-		// With its × rays back (variant L), a Wild's Hack reaches the diagonals.
-		expect(under('hack-wild', { wildHack: 'full' }).holds).to.equal(false);
-		// With only the pieces turning, the squares keep their elements.
-		expect(under('orbit', { orbit: 'pieces' }).holds).to.equal(false);
-		expect(under('pull-wild', { wildPull: 'best' }).holds).to.equal(false);
-		// A Seed's reach: off the edges (variant B) a corner has three squares around it; contested (variant F) theirs count against; three tiers have no Core.
-		expect(under('seed-edges', { wrapWaves: false }).holds).to.equal(false);
-		expect(under('seed-tier', { seedCount: 'difference' }).holds).to.equal(false);
-		expect(under('seed-tier', { tiers: 3 }).holds).to.equal(false);
-		// v3.14's Seed is always a Rune (which waves), whatever stands around it.
-		expect(under('seed-tier', { energy: false }).holds).to.equal(false);
-		// A move the setup takes away is not legal at all: v3.15 Grows on empty squares instead, and v3.14 Nukes only Atoms.
-		expect(under('seed-rune', { seed: false }).after).to.equal(null);
-		expect(under('nuke-tier', { energy: false }).after).to.equal(null);
-		// Variant C holds Grow, Hack and Pull to once a cycle each: a second Grow is not legal.
-		expect(under('twice', { moveLimit: 'each' }).after).to.equal(null);
+		// Forcebreak at 9 (variant G): 8 is a step short.
+		expect(under('forcebreak', { forceTarget: 9 }).holds).to.equal(false);
 		// Rules the setup leaves alone still hold.
-		expect(under('seed-rune', { conduction: false, hackForce: 2 }).holds).to.equal(true);
-		expect(under('seed-atom', { moveLimit: 'each' }).holds).to.equal(true);
+		expect(under('grow-nova', { wrap: 'none' }).holds).to.equal(true);
+		expect(under('seed-rune', { layout: 'quadrants', leadRule: 'force', cycleCap: 12 }).holds).to.equal(true);
+		expect(under('nuke-atom', { orbit: 'off' }).holds).to.equal(true);
 	});
 });

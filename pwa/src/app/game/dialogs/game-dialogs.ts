@@ -28,15 +28,10 @@ export class GameDialogs {
     readonly draft = Axis.CURRENT_DRAFT;
     readonly firstVariant = Object.keys(Axis.VARIANTS)[0];
 
-    /**
-     * The setup's option cards: every group (v3.10's own rules only with that
-     * rule set, or while one is on), each without the options that don't
-     * matter under the others (a flat Pull's Force, say, under a territory Pull).
-     */
+    /** The setup's option cards: every group, each without the options that don't matter under the others. */
     readonly groups = computed(() => {
         const o = this.game.setup().options;
-        const legacy = o.pullBoth || o.earlyEndings || this.game.preset() === 'v3.10';
-        return OPTION_GROUPS.filter(g => !('legacy' in g) || legacy).map(g => ({
+        return OPTION_GROUPS.map(g => ({
             title: g.title,
             fields: (g.fields as readonly OptionField[]).filter(f => !f.when || f.when(o)),
         }));

@@ -39,9 +39,7 @@ export class RulesCodex {
     /** Each move these rules have, with its guide and what it does in a line (the HUD's side panel shows only the guides). */
     readonly moves = computed(() => {
         const o = this.options();
-        const has = (kind: (typeof MOVE_KINDS)[number]) =>
-            kind === 'seed' ? Axis.seeds({ options: o }) || !o.energy : kind === 'warp' ? !o.energy : kind === 'spar' ? o.sparSeed : kind === 'warpSquare' ? Axis.warpsSquares({ options: o }) : true;
-        return MOVE_KINDS.filter(has).map(kind => ({ kind, name: MOVE_UI[kind].name, brief: MOVE_UI[kind].brief(o) }));
+        return MOVE_KINDS.map(kind => ({ kind, name: MOVE_UI[kind].name, brief: MOVE_UI[kind].brief(o) }));
     });
 
     /** The examples by topic, each with its rule in words and whether this game's setup changes it. */

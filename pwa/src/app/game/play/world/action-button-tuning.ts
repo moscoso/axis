@@ -1,4 +1,4 @@
-import { HACK_COLOR, GROW_COLOR, FORCE_COLOR, WARP_COLOR } from './mark-colors';
+import { GROW_COLOR, FORCE_COLOR } from './mark-colors';
 import { TuningStore } from './tuning-store';
 
 /**
@@ -20,8 +20,6 @@ export interface ActionButtonTuning {
     /** Every animation's length, relative to the default (Fast mode halves it again). */
     speed: number;
     grow: string;
-    hack: string;
-    warp: string;
     pull: string;
     /** A Seed with no element (a Wild) and the idle state. */
     seed: string;
@@ -39,8 +37,6 @@ export const ACTION_BUTTON_DEFAULTS: Readonly<ActionButtonTuning> = {
     type: 1,
     speed: 1,
     grow: GROW_COLOR,
-    hack: HACK_COLOR,
-    warp: WARP_COLOR,
     pull: FORCE_COLOR,
     seed: '#dfe3f5',
     victory: '#ffd36b',
@@ -57,7 +53,7 @@ export const actionButtonTuning = new TuningStore<ActionButtonTuning>('axis.acti
         type: { min: 0.75, max: 1.4, step: 0.05, label: 'Type size' },
         speed: { min: 0.3, max: 2.5, step: 0.05, label: 'Animation length' },
     },
-    colors: { grow: 'Grow', hack: 'Hack', warp: 'Warp', pull: 'Pull', seed: 'Seed (no element)', victory: 'Victory' },
+    colors: { grow: 'Grow', pull: 'Pull', seed: 'Seed (no element)', victory: 'Victory' },
     choices: { sample: { label: 'Show a sample', options: ['off', 'ready', 'victory', 'idle', 'waiting'] } },
     transient: ['sample'],
 });

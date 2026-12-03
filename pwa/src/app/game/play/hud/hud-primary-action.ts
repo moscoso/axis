@@ -9,7 +9,7 @@ import { faceColor } from './hud-text';
 
 /** The debug panel's sample states, so the button can be tuned without playing to them. */
 const SAMPLES: Record<Exclude<ActionButtonTuning['sample'], 'off'>, PrimaryAction> = {
-    ready: { mode: 'ready', tone: 'warp', icon: { symbol: 'cyclone' }, verb: 'Warp', detail: 'A4 · +3 Force', element: null, win: false, action: null, key: 'sample-ready' },
+    ready: { mode: 'ready', tone: 'grow', icon: { symbol: 'keyboard_double_arrow_up' }, verb: 'Grow', detail: 'A4 · Core → Atom · + and × rays', element: null, win: false, action: null, key: 'sample-ready' },
     victory: { mode: 'ready', tone: 'victory', icon: { symbol: 'crown' }, verb: 'Claim victory', detail: 'Forcebreak · Pull', element: null, win: true, action: null, key: 'sample-win' },
     idle: { mode: 'idle', tone: 'idle', icon: { symbol: 'ads_click' }, verb: 'Select a move', detail: 'Pick a square or die', element: null, win: false, action: null, key: 'sample-idle' },
     waiting: { mode: 'waiting', tone: 'dark', icon: { symbol: 'dark_mode' }, verb: "Dark's turn", detail: 'Opponent acting…', element: null, win: false, action: null, key: 'sample-wait' },
@@ -132,8 +132,6 @@ export class HudPrimaryAction {
         if (v.element && v.element !== 'wild') return faceColor(v.element);
         switch (v.tone) {
             case 'grow':
-            case 'hack':
-            case 'warp':
             case 'pull':
                 return t[v.tone];
             case 'nuke':

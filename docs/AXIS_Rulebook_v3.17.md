@@ -1,5 +1,11 @@
 # AXIS — Rules Draft v3.17: The ring turns
 
+> **Superseded.** [v3.18, Power by tier](./AXIS_Rulebook_v3.18.md) is now
+> the only rule set the engine plays: a Grow does more as the piece's tier
+> rises, Atoms pull, no die targets their pieces, and a Nuke goes nova.
+> v3.17 is kept to read; to play it, or its variants below, check out the
+> git tag `v3.17-final`.
+
 > **Build note.** This is the rules source for the engine's `v3.17` preset,
 > the default for every new game. It is
 > [v3.16, Seed receives, Grow radiates](./AXIS_Rulebook_v3.16.md) with five

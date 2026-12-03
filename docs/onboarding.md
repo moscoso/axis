@@ -1,9 +1,11 @@
 # AXIS — Onboarding Plan (rules codex, tutorial, levels)
 
 Status: plan only, nothing built. Written 2026-11-27 against rules draft
-[v3.8](./AXIS_Rulebook_v3.8.md); updated 2026-11-28 after the engine was cut
-down to v3.8 only, the 2D page was removed, Warp returned and Pass was allowed
-on any turn.
+v3.8 (its rulebook is at the git tag `v3.17-final`); updated 2026-11-28 after
+the engine was cut down to v3.8 only, the 2D page was removed, Warp returned
+and Pass was allowed on any turn. The rules have since moved on to
+[v3.18](./AXIS_Rulebook_v3.18.md): the plan's order of work still holds, but
+its rule details are v3.8's.
 
 Goal: teach a new player the game inside the app. Three pieces were
 considered: a rules **codex** (a browsable reference with playable demos), a

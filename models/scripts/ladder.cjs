@@ -1,14 +1,14 @@
 // The bot ladder: how much does thinking further ahead win?
 //
-//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.16 | B] [--set drift=none,cycleCap=256] [--stats] [--workers 4]
+//   node models/scripts/ladder.cjs [games] [--pairs random:greedy,greedy:s1,…] [--rules v3.18 | B] [--set wrap=none,cycleCap=256] [--stats] [--workers 4]
 //
 // The rungs: random (any legal move), greedy (the app's bot, one move deep)
 // and s1–s4 (`chooseSearchAction` looking 1–4 moves with dice ahead; s4 sees
-// to the cycle's end). `--rules` takes a preset (v3.15, v3.16, …) or a
-// variant of the current draft by its letter (B for B · Readable), and
-// `--set` changes any option on top of it. `--stats` adds what each bot
+// to the cycle's end). `--rules` takes the preset (v3.18) or a variant
+// of the current draft by its letter (B for B · Atoms wrap), and `--set`
+// changes any option on top of it. `--stats` adds what each bot
 // chose: its picks, what each die went to, its Pulls, Nukes and pairs, the
-// tiers it Seeded, Grew and Hacked, and the most Atoms it held. Each pairing plays `games` seeds twice, sides swapped
+// tiers it Seeded and Grew, and the most Atoms it held. Each pairing plays `games` seeds twice, sides swapped
 // (a Duplicate match: same dice, each bot once as Light), so neither the dice
 // nor the first lead favours either bot; a bot against itself (s4:s4) plays
 // each seed once, and its row reads Light / draws / Dark. Build the engine first
@@ -47,7 +47,7 @@ function play({ light, dark, seed, options }) {
 	const bot = { light: BOTS[light], dark: BOTS[dark] };
 	const time = { light: 0, dark: 0 };
 	const moves = { light: 0, dark: 0 };
-	// The moves each side made with dice, by kind (a v3.16 Grow and Hack are both 'use' actions: told apart by their die's use).
+	// The moves each side made with dice, by kind.
 	const mix = { light: {}, dark: {} };
 	// How far each side has been behind on the Force, for comebacks.
 	const behind = { light: 0, dark: 0 };
@@ -67,11 +67,7 @@ function play({ light, dark, seed, options }) {
 		s = Axis.applyAction(s, action);
 		for (const side of ['light', 'dark']) behind[side] = Math.max(behind[side], -s.force * Axis.forceSign(side));
 		pickIndex = noteEvents(stats, before, action, s, pickIndex);
-		if (before.phase === 'act') {
-			const used = s.lastEvents.find(e => e.type === 'Die Used');
-			const kind = used ? used.payload.use : action.type;
-			mix[side][kind] = (mix[side][kind] ?? 0) + 1;
-		}
+		if (before.phase === 'act') mix[side][action.type] = (mix[side][action.type] ?? 0) + 1;
 	}
 	const ended = s.lastEvents.find(e => e.type === 'Game Ended');
 	const count = Axis.pieceCount(s);
@@ -100,7 +96,6 @@ const newStats = () => ({
 	pairsNuked: 0,
 	seeded: {},
 	grown: {},
-	hacked: {},
 	mostAtoms: 0,
 });
 const bump = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
@@ -145,7 +140,7 @@ function noteEvents(stats, before, action, s, pickIndex) {
 				break;
 			case 'Die Used':
 				bump(st.uses[e.payload.face === 'wild' ? 'wild' : 'element'], e.payload.use);
-				bump(e.payload.use === 'grow' ? st.grown : st.hacked, e.payload.tier);
+				bump(st.grown, e.payload.tier);
 				break;
 			case 'Piece Seeded':
 				bump(st.uses[e.payload.wild ? 'wild' : 'element'], 'seed');
@@ -209,11 +204,10 @@ function overrides(text) {
 	const out = {};
 	for (const pair of text ? text.split(',') : []) {
 		const [key, raw] = pair.split('=');
-		if (!(key in Axis.DEFAULT_OPTIONS)) throw new Error(`No option named ${key}.`);
+		if (!(key in Axis.DEFAULT_OPTIONS)) throw new Error(`No option named ${key}. The options: ${Object.keys(Axis.DEFAULT_OPTIONS).join(', ')}.`);
 		const kind = typeof Axis.DEFAULT_OPTIONS[key];
-		const value = kind === 'number' ? Number(raw) : kind === 'boolean' ? raw === 'true' : raw;
+		const value = kind === 'number' ? Number(raw) : raw;
 		if (kind === 'number' && !Number.isFinite(value)) throw new Error(`${key} takes a number.`);
-		if (kind === 'boolean' && raw !== 'true' && raw !== 'false') throw new Error(`${key} takes true or false.`);
 		const choices = Axis.OPTION_CHOICES[key];
 		if (choices && !choices.includes(value)) throw new Error(`${key} takes ${choices.join(', ')}.`);
 		out[key] = value;
@@ -300,7 +294,7 @@ function reportStats() {
 			console.log(`    Wild dice went to: ${share(c.uses.wild ?? {})}; elemental dice: ${share(c.uses.element ?? {})}`);
 			console.log(`    Picks: a Wild taken ${pct(c.wildTaken, c.wildOffered)} of the times one was on offer; first pick of a cycle a Wild ${pct(c.firstWildTaken, c.firstWildOffered)} of the times one was on offer; forced picks ${per(c.forced)} a game`);
 			console.log(`    Pulls ${per(c.pulls)} a game, +${c.pulls ? (c.pullForce / c.pulls).toFixed(2) : 0} each, ${pct(c.wildPulls, c.pulls)} with a Wild; Nukes ${per(c.nukes)} a game, +${c.nukes ? (c.nukeForce / c.nukes).toFixed(1) : 0} each; a pair in hand ${per(c.pairsHeld)} times a game, Nuked ${pct(c.pairsNuked, c.pairsHeld)}`);
-			console.log(`    Seeded: ${tiers(c.seeded ?? {})}; Grown from: ${tiers(c.grown ?? {})}; Hacked from: ${tiers(c.hacked ?? {})}`);
+			console.log(`    Seeded: ${tiers(c.seeded ?? {})}; Grown from: ${tiers(c.grown ?? {})}`);
 			console.log(`    Most Atoms held at once, by game: 0–1 ${pct(atMost(0) + atMost(1), held.length)}, 2 ${pct(atMost(2), held.length)}, 3 ${pct(atMost(3), held.length)}, 4+ ${pct(atMost(4), held.length)}`);
 		}
 	}

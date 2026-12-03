@@ -118,21 +118,21 @@ export class GameStage {
         const all = g.marksAll();
         const focus = new Set<number>();
         const staged = g.stagedMove();
-        for (const p of [staged ? moveSquare(staged) : null, g.hovered(), g.peekMove()?.target, g.warpFrom()]) if (p) focus.add(cellKey(p));
+        for (const p of [staged ? moveSquare(staged) : null, g.hovered(), g.peekMove()?.target]) if (p) focus.add(cellKey(p));
         const marks = new Map<number, CellMark>();
         for (const [k, kind] of g.targetKinds()) if (all || focus.has(k)) marks.set(k, markOf(kind));
-        // Your Atoms a Warp could take glow on the board.
-        const warps = new Set<number>();
-        for (const [k, list] of g.squareMoves()) if ((all || focus.has(k)) && list.some(m => m.kind === 'warp' || m.kind === 'nuke')) warps.add(k);
-        // Aiming a Nuke (its move chosen or pointed at, or one staged), each Atom it could take says its Force. Otherwise,
-        // in the pick or another move, those Atoms only glow.
+        // Your Atoms a Nuke could take glow on the board.
+        const nukeTargets = new Set<number>();
+        for (const [k, list] of g.squareMoves()) if ((all || focus.has(k)) && list.some(m => m.kind === 'nuke')) nukeTargets.add(k);
+        // Aiming a Nuke (its move chosen or pointed at, or one staged), each piece it could take says its Force. Otherwise,
+        // in the pick or another move, your Atoms it could take only glow.
         const aimingNuke =
             g.moveKind() === 'nuke' || g.peekKind() === 'nuke' || g.stagedMove()?.kind === 'nuke' || g.peekMove()?.kind === 'nuke';
         const labels: { position: Position; mark: Mark; text: string }[] = [];
         if (s && s.phase === 'act' && aimingNuke) {
             for (const list of g.squareMoves().values()) {
                 const nuke = list.find(m => m.kind === 'nuke');
-                if (nuke?.target) labels.push({ position: nuke.target, mark: 'nuke', text: `☢ +${Axis.nukeForceOf(s, s.turn, nuke.target)}` });
+                if (nuke?.target) labels.push({ position: nuke.target, mark: 'nuke', text: `☢ +${Axis.nukeForceOf(s, nuke.target)}` });
             }
         }
         // An empty square is a Seed, whatever the die, so it wears the Seed color.
@@ -143,20 +143,20 @@ export class GameStage {
 
         const action = g.previewAction();
         const preview = g.preview();
-        // The wave the hovered move fires, ray by ray, straight from the engine's result; a Seed's piece and (v3.16) the allies it draws on.
+        // The wave the hovered move fires, ray by ray, straight from the engine's result; a Seed's piece and the allies it draws on.
         let wave: WaveShape | null = null;
         let seeded: Extract<Axis.GameEvent, { type: 'Piece Seeded' }>['payload'] | null = null;
         for (const e of preview?.lastEvents ?? []) {
             if (e.type === 'Wave Fired' && !wave) wave = { player: e.payload.player, position: e.payload.position, rays: e.payload.rays, nova: !!e.payload.nova };
-            if (e.type === 'Piece Seeded' && !e.payload.grow && !seeded) seeded = e.payload;
+            if (e.type === 'Piece Seeded' && !seeded) seeded = e.payload;
         }
         return {
             marks,
-            warps,
+            nukeTargets,
             labels,
             markColor,
             // The staged move's square stays lit as if hovered, and so does the target a move's name previews.
-            hovered: (staged ? moveSquare(staged) : null) ?? g.hovered() ?? g.peekMove()?.target ?? g.warpFrom() ?? null,
+            hovered: (staged ? moveSquare(staged) : null) ?? g.hovered() ?? g.peekMove()?.target ?? null,
             armed: g.armedElement(),
             clickableDice,
             litDice: [...g.litDice()],
@@ -165,13 +165,13 @@ export class GameStage {
             preview:
                 s && action && preview
                     ? {
-                          // A Seed's piece, ghosted on its square: by the allies around it (v3.16), or a Rune from one die, a Spar from a pair.
+                          // A Seed's piece, ghosted on its square, by the allies around it.
                           ghost: seeded ? { position: seeded.position, owner: seeded.player, tier: seeded.tier } : null,
-                          inflow: seeded?.allies ? { player: seeded.player, position: seeded.position, allies: seeded.allies, enemies: seeded.enemies } : null,
+                          inflow: seeded ? { player: seeded.player, position: seeded.position, allies: seeded.allies } : null,
                           effects: preview.lastEffects,
                           force: g.previewForce(),
                           wave,
-                          consumed: action.type === 'warp' || action.type === 'nuke' ? action.target : null,
+                          consumed: action.type === 'nuke' ? action.target : null,
                       }
                     : null,
         };

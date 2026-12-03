@@ -18,41 +18,35 @@ export interface RuleSet {
 
 /** How often each kind of move and effect happened in a game. The names are the CSV's columns. */
 export interface PlaytestCounts {
-    /** Healthy pieces chipped (by a die or a wave). */
-    chips?: number;
-    /** Chipped pieces healed by a + ray. */
-    heals?: number;
-    /** Actions passed over: a player with dice but no move. */
-    passes?: number;
-    /** The Force moved by Pulls, in all. */
-    pullForce?: number;
-    nukes?: number;
-    shifts?: number;
-    /** Atoms Waved with a die. */
-    waves?: number;
-    /** The Force Nukes gave, in all. */
-    nukeForce?: number;
-    /** Every Seed: a new piece on an empty square (v3.15: a Grow there). */
+    /** New pieces on empty squares. */
     seeds: number;
-    /** Spars Seeded with a pair (also counted in `seeds`). */
-    sparSeeds: number;
-    /** Runes Grew to Spars by a die. */
-    runeGrowsByDie: number;
-    /** Spars Grew to Atoms by a die. */
-    sparGrowsByDie: number;
-    /** Spars Grew to Atoms by a wave. */
-    sparGrowsByRay: number;
-    /** Spars Hacked down to Runes by a die. */
-    sparHacksByDie: number;
-    /** Runes broken by a die. */
-    runeBreaksByDie: number;
-    /** Runes broken by a wave. */
-    runeBreaksByRay: number;
-    /** Atoms Hacked down to Spars. */
+    /** Atoms Seeded (also counted in `seeds`). */
+    atomSeeds: number;
+    /** Dice spent on a Grow. */
+    grows: number;
+    /** Atoms Grown: each went nova. */
+    novas: number;
+    /** Pieces a ray lifted a tier. */
+    raisedByRays: number;
+    /** Their pieces a ray dropped a tier (not Void). */
+    hacks: number;
+    /** Runes dropped out of the game. */
+    voids: number;
+    /** Atoms dropped to Cores. */
     atomHacks: number;
-    warps: number;
     /** Dice spent on a Pull. */
     pulls: number;
+    /** The Force moved by Pulls, in all. */
+    pullForce: number;
+    /** Atoms a ray reached that pulled the Force 1. */
+    atomPulls: number;
+    nukes: number;
+    /** The Force Nukes gave, in all. */
+    nukeForce: number;
+    /** Steps an Atom Nuke broke off the track. */
+    brokenSteps: number;
+    /** Actions passed over: a player with dice but no move. */
+    passes: number;
 }
 
 /** One finished game. */
@@ -107,228 +101,106 @@ export const STORAGE = {
     playtests: 'axis.playtests',
 } as const;
 
+/** Where games and rule sets saved under drafts before v3.18 are set aside (the git tag `v3.17-final` plays them). */
+const ARCHIVE = {
+    ruleSets: 'axis.rulesets.before-v3.18',
+    playtests: 'axis.playtests.before-v3.18',
+} as const;
+
 /** Old records are dropped past this many, so storage stays small. */
 const MAX_RECORDS = 500;
 
-/** Options saved before v3.11, which had no territory Pulls: their rules are v3.10's. */
-export const isBeforeV311 = (options: object): boolean => !('pull' in options);
-
-/**
- * Saved options, from this build or an earlier one, as a valid rule set: an
- * option keeps its saved value (when it is of the right type) and otherwise
- * takes its default, and options that no longer exist are dropped, so setups
- * and rule sets saved under earlier drafts still load. Options from before
- * v3.11 take v3.10's rules for what they don't say, so their games replay.
- */
+/** Saved options as a valid rule set: an option keeps its saved value when it is valid, and otherwise takes its default. */
 export function withDefaults(options: Partial<Axis.Options> | undefined): Axis.Options {
-    const defaults = Axis.DEFAULT_OPTIONS;
-    const old = renamed((options ?? {}) as Record<string, unknown>, OLD_OPTIONS);
-    if (old['leadRule'] === 'rift') old['leadRule'] = 'force';
-    // Values saved before the verb pass (cracks are chips, a break is a Hack, a pulse a wave).
-    if (old['dieHack'] === 'crack') old['dieHack'] = 'chip';
-    if (old['dieHack'] === 'break') old['dieHack'] = 'hack';
-    if (old['knockForce'] === 'pulses') old['knockForce'] = 'waves';
-    if (old['knockForce'] === 'per-pulse') old['knockForce'] = 'per-wave';
-    // A setup from before v3.9 (it has Pass options) with v3.8's two-dice Warp of 2 takes v3.9's one-die Warp of 3.
-    if (('passForce' in old || 'passAnytime' in old) && old['warpForce'] === 2) delete old['warpForce'];
-    // A setup from before v3.15 keeps its Seed (a Rune that waves), Warp and rays along their lines.
-    if (Object.keys(old).length && !('energy' in old)) Object.assign(old, { energy: false, rayReach: 'line' });
-    // A move limit of "one of them" is gone: `normalizeOptions` drops it, and the game plays freely.
-    // Orbit was on or off before it had settings: on moved only the pieces.
-    if (typeof old['orbit'] === 'boolean') old['orbit'] = old['orbit'] ? 'pieces' : 'off';
-    // Whether a Wild could Hack was on or off before it had settings.
-    if (typeof old['wildHacks'] === 'boolean') old['wildHack'] = old['wildHacks'] ? 'full' : 'off';
-    // A setup from before v3.16 keeps v3.15's Grow on an empty square (no Seed).
-    if (Object.keys(old).length && !('seed' in old)) old['seed'] = false;
-    const keys = (Object.keys(defaults) as (keyof Axis.Options)[]).filter(k => typeof old[k] === typeof defaults[k]);
-    const saved = Object.fromEntries(keys.map(k => [k, old[k]])) as Partial<Axis.Options>;
-    // Options saved as a preset (whatever its layout and pick order) stay that preset, with any rule it has gained since.
-    const rules = keys.filter(k => k !== 'layout' && k !== 'pickOrder');
-    const preset = Object.values(Axis.PRESETS).find(p => rules.every(k => p[k] === saved[k]));
-    return Axis.normalizeOptions({ ...(preset ?? defaults), ...saved });
+    return Axis.normalizeOptions({ ...Axis.DEFAULT_OPTIONS, ...options });
 }
 
 export function keepRecent(records: PlaytestRecord[]): PlaytestRecord[] {
     return records.length > MAX_RECORDS ? records.slice(records.length - MAX_RECORDS) : records;
 }
 
-// ─── Records saved before the engine took the rulebook's words ──────────────
-
-const OLD_OPTIONS: Record<string, string> = {
-    riftTarget: 'forceTarget',
-    strikeRift: 'hackForce',
-    alignmentWin: 'atommate',
-    transmuteRift: 'warpForce',
-    startCrystals: 'startAtoms',
-    roundCap: 'cycleCap',
-    // The verb pass (v3.14): Attack is HACK, a crack a CHIP, a pulse a WAVE, the draft a PICK, the Gem the Spar.
-    attackForce: 'hackForce',
-    dieAttack: 'dieHack',
-    pulseReach: 'waveReach',
-    wrapPulses: 'wrapWaves',
-    draftOrder: 'pickOrder',
-    gemCast: 'sparSeed',
-    // The Seed's options under their names from before v3.16.
-    castOnElement: 'seedOnElement',
-    sparCast: 'sparSeed',
-    cracks: 'chips',
-    cracksPersist: 'chipsPersist',
-    crackedConduct: 'chippedConduct',
-};
-/** Action types from before the verb pass, and the Seed's from before v3.16. */
-const RENAMED_ACTIONS: Record<string, string> = { evolve: 'grow', attack: 'hack', draft: 'pick', 'cast-gem': 'seed-spar', 'cast-rune': 'seed', 'cast-spar': 'seed-spar' };
-/** The Seed's counts and options under their names from before v3.16. */
-const PRE_SEED_COUNTS: Record<string, string> = { casts: 'seeds', sparCasts: 'sparSeeds' };
-const PRE_SEED_OPTIONS: Record<string, string> = { castOnElement: 'seedOnElement', sparCast: 'sparSeed' };
-const OLD_FIELDS: Record<string, string> = { rounds: 'cycles', crystals: 'atoms', rift: 'force' };
-const OLD_COUNTS: Record<string, string> = {
-    charges: 'runeGrowsByDie',
-    growsByDie: 'sparGrowsByDie',
-    growsByRay: 'sparGrowsByRay',
-    drains: 'sparHacksByDie',
-    breaksByDie: 'runeBreaksByDie',
-    breaksBySpike: 'runeBreaksByRay',
-    chips: 'atomHacks',
-    passedDice: 'pulls',
-};
-const OLD_REASONS: Record<string, Axis.WinReason> = { 'rift-break': 'forcebreak', alignment: 'atommate', crystals: 'atoms' };
-const OLD_ACTIONS: Record<string, string> = { place: 'seed', build: 'seed-spar', transmute: 'warp' };
-
-/** `source` with its old keys renamed; a key already under its new name wins. */
-function renamed(source: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(source)) if (!(key in names)) out[key] = value;
-    for (const [key, value] of Object.entries(source)) if (key in names && !(names[key] in out)) out[names[key]] = value;
-    return out;
-}
+/** Saved under a draft before v3.18: its options name rules the engine no longer has. */
+const isEarlierDraft = (saved: { options?: unknown }): boolean =>
+    !saved.options || typeof saved.options !== 'object' || Object.keys(saved.options).some(k => !(k in Axis.DEFAULT_OPTIONS));
 
 /**
- * A record from an earlier build, in today's names. Its old "a die on a
- * piece" actions did not say Grow or Hack, so the game is replayed to
- * find out; actions past a move that no longer replays are left as they were.
+ * The entries saved under `key` from this draft. Those from earlier drafts
+ * can't be replayed by this engine: they are moved, once, to `archive`, so
+ * nothing is lost.
  */
-function upgradeRecord(saved: Record<string, unknown>): PlaytestRecord {
-    const r = renamed(saved, OLD_FIELDS);
-    const options = withDefaults(r['options'] as Partial<Axis.Options>);
-    const old = (r['actions'] ?? []) as { type: string; target?: { row: number; col: number } }[];
-    const actions: unknown[] = [];
-    try {
-        let s = Axis.createGame(r['seed'] as number, options);
-        for (const a of old) {
-            const owner = a.target ? s.board[a.target.row]?.[a.target.col]?.piece?.owner : undefined;
-            const type = a.type === 'target' ? (owner === s.turn ? 'grow' : 'hack') : (OLD_ACTIONS[a.type] ?? a.type);
-            const action = { ...a, type } as Axis.Action;
-            s = Axis.applyAction(s, action);
-            actions.push(action);
-        }
-    } catch {
-        actions.push(...old.slice(actions.length));
-    }
-    return {
-        ...r,
-        options,
-        actions,
-        reason: OLD_REASONS[r['reason'] as string] ?? r['reason'],
-        ending: r['ending'] === 'round-cap' ? 'cycle-cap' : r['ending'],
-        counts: renamed((r['counts'] ?? {}) as Record<string, unknown>, OLD_COUNTS),
-    } as unknown as PlaytestRecord;
+function readCurrent<T extends { options?: unknown }>(key: string, archive: string): T[] {
+    const saved = readJson<T[]>(key, []);
+    const earlier = saved.filter(isEarlierDraft);
+    if (!earlier.length) return saved;
+    writeJson(archive, [...readJson<T[]>(archive, []), ...earlier]);
+    const current = saved.filter(r => !isEarlierDraft(r));
+    writeJson(key, current);
+    return current;
 }
 
-/** A Pull saved before v3.10 named one die (`dieId`); it now names its dice (`dieIds`). */
-const isOldPull = (a: unknown): boolean => !!a && typeof a === 'object' && (a as { type?: string }).type === 'pull' && 'dieId' in a;
-const withPullDice = (r: PlaytestRecord): PlaytestRecord => ({
-    ...r,
-    actions: r.actions.map(a => (isOldPull(a) ? ({ type: 'pull', dieIds: [(a as unknown as { dieId: number }).dieId] } as Axis.Action) : a)),
-});
-
-/** A record's actions, counts and options in today's names (Grow, Hack, Pick, Seed). */
-const withNewNames = (r: PlaytestRecord): PlaytestRecord => ({
-    ...r,
-    actions: r.actions.map(a => {
-        const type = RENAMED_ACTIONS[a.type as string];
-        return type ? ({ ...a, type } as Axis.Action) : a;
-    }),
-    counts: renamed((r.counts ?? {}) as unknown as Record<string, unknown>, PRE_SEED_COUNTS) as unknown as PlaytestCounts,
-    options: renamed((r.options ?? {}) as unknown as Record<string, unknown>, PRE_SEED_OPTIONS) as unknown as Axis.Options,
-});
-
-/** Every saved game, oldest first. Records from earlier builds are brought up to date once and saved back. */
+/** Every saved game from this draft, oldest first. */
 export function readPlaytests(): PlaytestRecord[] {
-    const saved = readJson<Record<string, unknown>[]>(STORAGE.playtests, []);
-    const isOld = (r: Record<string, unknown>) => 'rounds' in r || 'rift' in r || 'crystals' in r;
-    const hasOldPull = (r: Record<string, unknown>) => Array.isArray(r['actions']) && (r['actions'] as unknown[]).some(isOldPull);
-    const hasOldNames = (r: Record<string, unknown>) =>
-        (Array.isArray(r['actions']) && (r['actions'] as { type?: string }[]).some(a => !!a && typeof a.type === 'string' && a.type in RENAMED_ACTIONS)) ||
-        Object.keys((r['counts'] ?? {}) as object).some(k => k in PRE_SEED_COUNTS) ||
-        Object.keys((r['options'] ?? {}) as object).some(k => k in PRE_SEED_OPTIONS);
-    if (!saved.some(r => isOld(r) || hasOldPull(r) || hasOldNames(r))) return saved as unknown as PlaytestRecord[];
-    const records = saved.map(r => withNewNames(withPullDice(isOld(r) ? upgradeRecord(r) : (r as unknown as PlaytestRecord))));
-    writeJson(STORAGE.playtests, records);
-    return records;
+    return readCurrent<PlaytestRecord>(STORAGE.playtests, ARCHIVE.playtests);
+}
+
+/** Every saved rule set from this draft. */
+export function readRuleSets(): RuleSet[] {
+    return readCurrent<RuleSet>(STORAGE.ruleSets, ARCHIVE.ruleSets).map(r => ({ ...r, options: withDefaults(r.options) }));
 }
 
 /** Tallies a game's moves and effects from its events. */
 export function countEvents(events: Axis.GameEvent[]): PlaytestCounts {
     const c: PlaytestCounts = {
         seeds: 0,
-        sparSeeds: 0,
-        runeGrowsByDie: 0,
-        sparGrowsByDie: 0,
-        sparGrowsByRay: 0,
-        sparHacksByDie: 0,
-        runeBreaksByDie: 0,
-        runeBreaksByRay: 0,
+        atomSeeds: 0,
+        grows: 0,
+        novas: 0,
+        raisedByRays: 0,
+        hacks: 0,
+        voids: 0,
         atomHacks: 0,
-        warps: 0,
         pulls: 0,
-        chips: 0,
-        heals: 0,
-        passes: 0,
         pullForce: 0,
+        atomPulls: 0,
         nukes: 0,
         nukeForce: 0,
-        shifts: 0,
-        waves: 0,
+        brokenSteps: 0,
+        passes: 0,
     };
     for (const e of events) {
         switch (e.type) {
             case 'Piece Seeded':
                 c.seeds++;
-                if (e.payload.pairDieId !== undefined) c.sparSeeds++;
+                if (e.payload.tier === 'atom') c.atomSeeds++;
                 break;
-            case 'Piece Grown': {
-                const { to, cause } = e.payload;
-                if (to === 'atom') c[cause === 'direct' ? 'sparGrowsByDie' : 'sparGrowsByRay']++;
-                else if (cause === 'direct') c.runeGrowsByDie++;
+            case 'Die Used':
+                c.grows++;
+                if (e.payload.tier === 'atom') c.novas++;
                 break;
-            }
-            case 'Piece Hacked': {
-                const { from, cause } = e.payload;
-                if (from === 'atom') c.atomHacks++;
-                else if (from === 'rune') c[cause === 'direct' ? 'runeBreaksByDie' : 'runeBreaksByRay']++;
-                else if (cause === 'direct') c.sparHacksByDie++;
+            case 'Piece Grown':
+                if (e.payload.cause === 'wave') c.raisedByRays++;
                 break;
-            }
-            case 'Atom Warped':
-            case 'Square Warped':
-                c.warps++;
+            case 'Piece Hacked':
+                if (e.payload.to === null) c.voids++;
+                else c.hacks++;
+                if (e.payload.from === 'atom') c.atomHacks++;
                 break;
             case 'Dice Pulled':
                 c.pulls += e.payload.dieIds.length;
-                c.pullForce! += e.payload.force;
+                c.pullForce += e.payload.force;
                 break;
-            case 'Piece Chipped':
-                c.chips!++;
-                break;
-            case 'Piece Healed':
-                c.heals!++;
-                break;
-            case 'Turn Passed':
-                c.passes!++;
+            case 'Atom Pulled':
+                c.atomPulls++;
                 break;
             case 'Atom Nuked':
-                c.nukes!++;
-                c.nukeForce! += e.payload.force;
+                c.nukes++;
+                c.nukeForce += e.payload.force;
+                break;
+            case 'Force Step Broken':
+                c.brokenSteps++;
+                break;
+            case 'Turn Passed':
+                c.passes++;
                 break;
         }
     }

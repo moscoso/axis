@@ -1,27 +1,10 @@
 import { PlayerSide } from '../Player/Player';
 import { elementDraws, elementMap } from './board';
 import { dieById, draws, emit, faceName, heldDice, opponent, forceSign } from './core';
-import {
-	atommateOf,
-	canPull,
-	DiceAction,
-	diceActions,
-	atomCount,
-	endingOf,
-	dealSetup,
-	nextLead,
-	pullDice,
-	pullOf,
-	resolveDiceAction,
-	validateDiceAction,
-	driftOf,
-	moveForce,
-	orbitMoves,
-	forceTargetOf,
-} from './moves';
+import { atommateOf, atomCount, DiceAction, diceActions, dealSetup, endingOf, forceTargetOf, nextLead, orbitMoves, pullDie, pullOf, resolveDiceAction, validateDiceAction } from './moves';
 import { effectsOf } from './events';
 import { cloneState, emptyState } from './evolve';
-import { Action, Ending, Die, Face, FACES, isElement, normalizeOptions, Options, Position, State, WinReason } from './types';
+import { Action, Ending, Die, Face, FACES, normalizeOptions, Options, Position, State, WinReason } from './types';
 
 export { cellAt, coordName, faceName, heldDice, opponent, forceSign, sideName } from './core';
 
@@ -30,21 +13,18 @@ export type Play = Exclude<Action, { type: 'pick' }>;
 
 const DICE_PER_CYCLE = 4;
 
-export function pickOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
+/** The order of the pick, a snake: lead, other, other, lead. */
+export function pickOrder(state: Pick<State, 'lead'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
-	return state.options.pickOrder === 'snake' ? [lead, other, other, lead] : [lead, other, lead, other];
+	return [lead, other, other, lead];
 }
 
-/**
- * The order of play for acting. After an alternate pick it is the pick
- * reversed, so the lead picks first but acts second. After a snake pick
- * (lead, other, other, lead) whoever picked first also acts first, alternating.
- */
-export function actOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
+/** The order of play for acting: whoever picked first also acts first, alternating (lead, other, lead, other). */
+export function actOrder(state: Pick<State, 'lead'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
-	return state.options.pickOrder === 'snake' ? [lead, other, lead, other] : [other, lead, other, lead];
+	return [lead, other, lead, other];
 }
 
 /** Deals a new game. `players` names who plays each side when the game is hosted at a table. */
@@ -54,7 +34,7 @@ export function createGame(seed: number, options: Partial<Options> = {}, players
 	const count = elementDraws(opts.layout);
 	const elements = elementMap(opts.layout, draws(seed, rngCursor, count));
 	rngCursor += count;
-	const setup = dealSetup(seed, rngCursor, opts);
+	const setup = dealSetup(seed, rngCursor);
 	rngCursor += setup.used;
 	const state = emptyState();
 	emit(state, 'Game Started', {
@@ -62,11 +42,12 @@ export function createGame(seed: number, options: Partial<Options> = {}, players
 		options: { ...opts },
 		elements: elements.map(row => [...row]),
 		atoms: setup.atoms.map(c => ({ position: { ...c.position }, owner: c.owner })),
-		...(setup.runes.length ? { runes: setup.runes.map(c => ({ position: { ...c.position }, owner: c.owner })) } : {}),
+		runes: setup.runes.map(c => ({ position: { ...c.position }, owner: c.owner })),
 		rngCursor,
 		players: players ? { ...players } : null,
 	});
-	startCycle(state, 1, setup.lead);
+	// Light leads the first cycle.
+	startCycle(state, 1, 'light');
 	return state;
 }
 
@@ -79,28 +60,16 @@ export function legalActions(state: State): Action[] {
 	return playsFor(state, state.turn, heldDice(state, state.turn));
 }
 
-/**
- * Every action `player` could take with `dice`: their board actions, and a
- * Pull with each die that can Pull (v3.10: holding two, also both at once).
- */
+/** Every action `player` could take with `dice`: their board actions, and a Pull with each die that can Pull. */
 export function playsFor(state: State, player: PlayerSide, dice: Die[]): Play[] {
 	const pulls: Play[] = [];
-	if (canPull(state, player)) {
-		for (const d of dice) if (pullOf(state, player, d.face)) pulls.push({ type: 'pull', dieIds: [d.id] });
-		if (state.options.pullBoth && dice.length === 2 && pulls.length === 2) pulls.push({ type: 'pull', dieIds: [dice[0].id, dice[1].id] });
-	}
+	for (const d of dice) if (pullOf(state, player, d.face)) pulls.push({ type: 'pull', dieIds: [d.id] });
 	return [...diceActions(state, player, dice), ...pulls];
 }
 
-/** Why `player` can't Pull with a die showing `face` right now, or null when they can. */
+/** Why `player` can't Pull with a die showing `face` right now (an element they have no pieces on), or null when they can. */
 export function whyNoPull(state: State, player: PlayerSide, face: Face): string | null {
-	const o = state.options;
-	if (!canPull(state, player)) return 'You have already Pulled this cycle.';
-	if (pullOf(state, player, face)) return null;
-	if (o.pullDice === 'elemental' && face === 'wild') return "A Wild can't Pull in these rules.";
-	if (o.pullDice === 'wild' && face !== 'wild') return 'Only a Wild can Pull in these rules.';
-	const what = o.pull === 'population' ? 'no pieces' : 'no more pieces than they do';
-	return `You have ${what} on ${isElement(face) ? faceName(face) : 'any element'}.`;
+	return pullOf(state, player, face) ? null : `You have no pieces on ${faceName(face)}.`;
 }
 
 /** Why `action` is illegal for `state.turn`, or null when it is legal. */
@@ -117,15 +86,10 @@ export function validateAction(state: State, action: Action): string | null {
 	const held = heldDice(state, player);
 	if (action.type === 'pull') {
 		const ids: number[] = Array.isArray(action.dieIds) ? action.dieIds : [];
-		const most = state.options.pullBoth ? 2 : 1;
-		if (ids.length < 1 || ids.length > most || new Set(ids).size !== ids.length) return most === 2 ? 'Pull with one die, or both.' : 'Pull with one die.';
-		const dice = ids.map(id => held.find(d => d.id === id));
-		if (dice.some(d => !d)) return 'You do not hold that die.';
-		for (const d of dice) {
-			const why = whyNoPull(state, player, d!.face);
-			if (why) return why;
-		}
-		return null;
+		if (ids.length !== 1) return 'Pull with one die.';
+		const die = held.find(d => d.id === ids[0]);
+		if (!die) return 'You do not hold that die.';
+		return whyNoPull(state, player, die.face);
 	}
 	return validateDiceAction(state, player, held, action);
 }
@@ -217,21 +181,13 @@ function advanceAct(s: State, step: number): void {
 
 function endCycle(s: State): void {
 	emit(s, 'Cycle Ended', { cycle: s.cycle });
-	// The board's drift: the Force moves toward the side ahead on the board, and can win by Forcebreak.
-	const drift = driftOf(s);
-	if (drift) {
-		moveForce(s, drift.player, drift.steps, undefined, 'drift');
-		if (checkForcebreak(s, drift.player)) return;
-	}
 	// Orbit: the ring turns, and can make (or break) a line of four Atoms for either side.
-	if (s.options.orbit !== 'off') {
-		emit(s, 'Ring Orbited', { cycle: s.cycle, moves: orbitMoves(s), squares: s.options.orbit === 'ring' });
-		if (s.options.atommate) {
-			const lines = { light: atommateOf(s, 'light'), dark: atommateOf(s, 'dark') };
-			if (lines.light && lines.dark) return endGame(s, 'draw', 'atommate');
-			if (lines.light) return endGame(s, 'light', 'atommate', undefined, lines.light);
-			if (lines.dark) return endGame(s, 'dark', 'atommate', undefined, lines.dark);
-		}
+	if (s.options.orbit === 'ring') {
+		emit(s, 'Ring Orbited', { cycle: s.cycle, moves: orbitMoves(s) });
+		const lines = { light: atommateOf(s, 'light'), dark: atommateOf(s, 'dark') };
+		if (lines.light && lines.dark) return endGame(s, 'draw', 'atommate');
+		if (lines.light) return endGame(s, 'light', 'atommate', undefined, lines.light);
+		if (lines.dark) return endGame(s, 'dark', 'atommate', undefined, lines.dark);
 	}
 	const ending = endingOf(s);
 	if (ending) endByAtoms(s, ending);
@@ -258,7 +214,6 @@ function checkForcebreak(s: State, player: PlayerSide): boolean {
  * sides are checked in case setup dealt one.
  */
 function checkAtommate(s: State, player: PlayerSide): boolean {
-	if (!s.options.atommate) return false;
 	for (const side of [player, opponent(player)]) {
 		const line = atommateOf(s, side);
 		if (line) {
@@ -282,7 +237,7 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, endin
 
 function resolvePlay(s: State, player: PlayerSide, action: Play): void {
 	if (action.type === 'pull') {
-		pullDice(s, player, action.dieIds.map(id => dieById(s, id)));
+		pullDie(s, player, dieById(s, action.dieIds[0]));
 		return;
 	}
 	resolveDiceAction(s, player, action as DiceAction);

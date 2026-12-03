@@ -352,7 +352,7 @@ export class BoardView {
         this.armed = element;
     }
 
-    /** An element event (a Warp on its square): energy sweeps across its territory. */
+    /** An element event: energy sweeps across its territory. */
     async flare(element: Axis.Element, animator: Animator): Promise<void> {
         const t = this.territories[element];
         await animator.tween(
@@ -399,7 +399,7 @@ export class BoardView {
 
             const mark = this.marks.get(k);
             const hovered = this.hovered === k;
-            // An action with its own color (Grow, Hack, Warp) keeps it; a Seed wears the selection's color.
+            // An action with its own color (Grow, Nuke, Pull) keeps it; a Seed wears the selection's color.
             const kind = mark ? this.kindColor[mark] : undefined;
             let markGoal = 0;
             let hoverGoal = hovered ? 0.3 : 0;

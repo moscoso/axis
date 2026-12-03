@@ -13,7 +13,7 @@ import { faceColor, ICON } from './hud-text';
  * (or what the scene is animating), then the moves open now. In the pick,
  * a chip per die in the pool: pointing at one shows its squares on the board,
  * and a tap stages it as the pick. In the act phase, a chip per move by name
- * (Grow, Hack, Rune, Spar, Warp) that narrows the board to its targets;
+ * (Seed, Grow, Nuke) that narrows the board to its targets;
  * pointing at one previews its first target, as pointing at a square does.
  * Then the Pull button; pointing at it previews its Force move. Moves are
  * committed with the primary action button, on the right on wide screens;

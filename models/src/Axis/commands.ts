@@ -1,7 +1,7 @@
 import { Action, Position } from './types';
 
-/** A field a move carries: one die, a pair or more of dice, or the square it targets. */
-type MoveField = 'dieId' | 'dieIds' | 'target' | 'to';
+/** A field a move carries: one die, dice by their ids, or the square it targets. */
+type MoveField = 'dieId' | 'dieIds' | 'target';
 
 interface MoveSpec {
 	/** The engine action the move makes. */
@@ -23,15 +23,9 @@ interface MoveSpec {
 export const MOVES = {
 	Pick: { action: 'pick', fields: ['dieId'] },
 	Seed: { action: 'seed', fields: ['dieId', 'target'] },
-	SeedSpar: { action: 'seed-spar', fields: ['dieIds', 'target'], dice: [2, 2] },
-	WarpSquare: { action: 'warp-square', fields: ['dieId', 'target'] },
 	Grow: { action: 'grow', fields: ['dieId', 'target'] },
-	Hack: { action: 'hack', fields: ['dieId', 'target'] },
-	Warp: { action: 'warp', fields: ['dieId', 'target', 'to'] },
-	Swap: { action: 'swap', fields: ['dieId', 'target', 'to'] },
 	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [2, 2] },
-	Storm: { action: 'storm', fields: ['dieIds', 'target'], dice: [2, 2] },
-	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 2] },
+	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 1] },
 } as const satisfies Record<string, MoveSpec>;
 
 export type MoveCommandName = keyof typeof MOVES;
@@ -72,9 +66,8 @@ const isPosition = (v: unknown): v is Position =>
 const READ: Record<MoveField, (value: unknown, move: MoveSpec) => unknown> = {
 	dieId: v => (Number.isInteger(v) ? v : null),
 	target: v => (isPosition(v) ? { row: v.row, col: v.col } : null),
-	to: v => (isPosition(v) ? { row: v.row, col: v.col } : null),
 	dieIds: (v, move) => {
-		const [least, most] = move.dice ?? [1, 2];
+		const [least, most] = move.dice ?? [1, 1];
 		const fits = Array.isArray(v) && v.length >= least && v.length <= most && v.every(d => Number.isInteger(d));
 		return fits ? [...v] : null;
 	},

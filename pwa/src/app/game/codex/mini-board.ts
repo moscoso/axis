@@ -21,7 +21,7 @@ const TIER_NAME = Axis.TIER_NAME;
                     <div class="cell" [style.--el]="'var(--color-' + cell.element + ')'" [class.target]="isTarget(cell)" aria-hidden="true">
                         <span class="at">{{ name(cell) }}</span>
                         @if (cell.piece; as p) {
-                            <span class="signal" [class.broken]="p.chipped"><i class="piece" [attr.data-tier]="p.tier" [attr.data-side]="p.owner"></i></span>
+                            <span class="signal"><i class="piece" [attr.data-tier]="p.tier" [attr.data-side]="p.owner"></i></span>
                         }
                         @if (badges().get(name(cell)); as b) {
                             <b class="badge" [style.--mark]="b.color">{{ b.text }}</b>
@@ -56,17 +56,8 @@ const TIER_NAME = Axis.TIER_NAME;
         .piece[data-tier='spar'] { background: currentColor; clip-path: polygon(50% 0, 88% 50%, 50% 100%, 12% 50%); }
         .piece[data-tier='core'] { border: 2px solid currentColor; border-radius: 22%; background: radial-gradient(circle, currentColor 0 30%, transparent 34%); transform: rotate(45deg) scale(0.86); }
         .piece[data-tier='atom'] { width: 26%; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px #0b0d1c, 0 0 0 6px currentColor; }
-        /* Holds a piece, so a chipped one can glitch as a whole (a Spar's hexagon would clip its own shadows). */
+        /* Holds a piece, centred in its square. */
         .signal { display: grid; place-items: center; width: 100%; height: 100%; }
-        /* A chipped piece, as on the 3D board: a broken signal, its red and cyan pulled apart, jumping now and then. */
-        .signal.broken { filter: drop-shadow(2px 0 0 #ff3355) drop-shadow(-2px 0 0 #33f0ff); animation: glitch 1.7s steps(1, end) infinite; }
-        @keyframes glitch {
-            0%, 82%, 100% { transform: none; }
-            84% { transform: translateX(2px) skewX(-8deg); }
-            88% { transform: translateX(-3px); }
-            92% { transform: translateX(1px) skewX(6deg); }
-        }
-        @media (prefers-reduced-motion: reduce) { .signal.broken { animation: none; } }
         .key .signal { display: inline-grid; width: auto; height: auto; }
         .badge {
             position: absolute;
@@ -112,7 +103,7 @@ export class MiniBoard {
         const pieces = this.board()
             .flat()
             .filter(cell => cell.piece)
-            .map(cell => `${Axis.sideName(cell.piece!.owner)} ${cell.piece!.chipped ? 'chipped ' : ''}${TIER_NAME[cell.piece!.tier]} on ${Axis.coordName(cell.position)}`);
+            .map(cell => `${Axis.sideName(cell.piece!.owner)} ${TIER_NAME[cell.piece!.tier]} on ${Axis.coordName(cell.position)}`);
         return pieces.length ? `Board: ${pieces.join(', ')}.` : 'An empty board.';
     });
 

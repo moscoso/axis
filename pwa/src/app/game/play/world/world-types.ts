@@ -53,13 +53,13 @@ export interface WorldChange {
 export interface Preview {
     /** A Seed's new piece, ghosted on its square (an Atom too). */
     ghost: { position: Position; owner: PlayerSide; tier: Axis.Tier } | null;
-    /** v3.16: the allies a Seed draws on, their energy shown flowing in to its square (contested: the enemies around that count against it). */
-    inflow?: { player: PlayerSide; position: Position; allies: Position[]; enemies?: Position[] } | null;
+    /** The allies a Seed draws on, their energy shown flowing in to its square. */
+    inflow?: { player: PlayerSide; position: Position; allies: Position[] } | null;
     effects: Axis.CellEffect[];
     force: number | null;
     /** The wave the move would fire, ray by ray. */
     wave?: WaveShape | null;
-    /** The Atom a Warp or a Nuke would sacrifice. */
+    /** The piece a Nuke would sacrifice. */
     consumed?: Position | null;
 }
 
@@ -81,9 +81,9 @@ export interface Interaction {
     /** The dice chosen, and the ones the previewed move would spend: they rise and glow. */
     litDice: number[];
     preview: Preview | null;
-    /** Your Atoms a Warp or a Nuke could sacrifice. */
-    warps?: ReadonlySet<number>;
-    /** Chips over squares before anything is pointed at: each Atom a Nuke could take, with its Force ("☢ +4"). */
+    /** Your pieces a Nuke could sacrifice. */
+    nukeTargets?: ReadonlySet<number>;
+    /** Chips over squares before anything is pointed at: each piece a Nuke could take, with its Force ("☢ +3"). */
     labels?: { position: Position; mark: Mark; text: string }[];
     /**
      * In the pick, the pool die in focus and the side picking it. Its rack

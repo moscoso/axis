@@ -12,12 +12,11 @@
 }
 
 @if (game.setupOpen()) {
-    @let o = game.setup().options;
     <div class="overlay">
         <div class="dialog sheet setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
             <header class="head">
                 <h2 id="setup-title">New game</h2>
-                <p class="muted">AXIS playtest build of the v3.16 rules draft: Seed receives, Grow radiates. Pick your dice, then act one at a time; the square decides. SEED an empty square: a new piece whose tier comes from your pieces on the eight squares around it (0–1 a Rune, 2 a Spar, 3 a Core, 4+ an Atom); it draws energy in, so no rays go out. GROW your piece a tier (Rune → Spar → Core → Atom), and + rays lift yours beside it. HACK their piece a tier down (a Rune hacked is VOID), and × rays drop theirs on the diagonals. Or PULL the Force by your pieces on the die's element. Rays reach the squares around, round the edges. A pair NUKEs any piece of yours for Force by its tier. 8 on your side wins. Win by Forcebreak or Atommate, or with the most Atoms when the last cycle ends. v3.15 (a Grow on an empty square) and v3.14 (Warp) stay as rule sets to compare. The options below change the rest of the rules, for experiments.</p>
+                <p class="muted">AXIS playtest build of the v3.18 rules draft: Power by tier. Pick your dice, then act one at a time; the square decides. SEED an empty square: a new piece whose tier comes from your pieces on the eight squares around it (0–1 a Rune, 2 a Spar, 3 a Core, 4+ an Atom). GROW your piece a tier, and it does more as it rises: a Rune just rises; a Spar sends + rays (yours beside it rise); a Core + and × rays (theirs on the diagonals drop, a Rune is VOID); an Atom stays and goes NOVA on all eight squares around. A ray that reaches your Atom PULLs the Force 1. Or PULL the Force by your pieces on the die's element. No die goes on their pieces. A pair NUKEs any piece of yours: it goes nova, for Force by its tier. 8 on your side wins. Win by Forcebreak or Atommate, or with the most Atoms when the last cycle ends. The ring turns at each cycle's end. The options below are the draft's playtest variants.</p>
             </header>
             <div class="body">
                 <div class="groups">
@@ -105,7 +104,7 @@
                             <div class="field">
                                 <span class="label">You play</span>
                                 <div class="seg">
-                                    <button type="button" [class.on]="game.setup().humanSide === 'light'" (click)="game.setHumanSide('light')">Light{{ o.firstLead === 'random' ? '' : ' (leads cycle 1)' }}</button>
+                                    <button type="button" [class.on]="game.setup().humanSide === 'light'" (click)="game.setHumanSide('light')">Light (leads cycle 1)</button>
                                     <button type="button" [class.on]="game.setup().humanSide === 'dark'" (click)="game.setHumanSide('dark')">Dark</button>
                                 </div>
                             </div>

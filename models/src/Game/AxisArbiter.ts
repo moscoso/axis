@@ -95,25 +95,7 @@ export class Pick implements GameCommand<MoveCommandParams<'Pick'>> {
 	}
 }
 
-/** Warps a square of another element to the die's element (with the Warp option). */
-export class WarpSquare implements GameCommand<MoveCommandParams<'WarpSquare'>> {
-	constructor(public name: string, public params: MoveCommandParams<'WarpSquare'>) {}
-
-	execute(): GameCommandResult {
-		return decide('WarpSquare', this.params);
-	}
-}
-
-/** Seeds a Spar with a pair of dice on an empty square (with the Spar Seed option). */
-export class SeedSpar implements GameCommand<MoveCommandParams<'SeedSpar'>> {
-	constructor(public name: string, public params: MoveCommandParams<'SeedSpar'>) {}
-
-	execute(): GameCommandResult {
-		return decide('SeedSpar', this.params);
-	}
-}
-
-/** Seeds a piece on an empty square with one die: v3.16, its tier from your pieces around it; v3.14, a Rune. */
+/** Seeds a piece on an empty square with one die, its tier from your pieces around it. */
 export class Seed implements GameCommand<MoveCommandParams<'Seed'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Seed'>) {}
 
@@ -122,7 +104,7 @@ export class Seed implements GameCommand<MoveCommandParams<'Seed'>> {
 	}
 }
 
-/** Grows your healthy Rune or Spar a tier with one die; it waves. */
+/** Grows your piece with one die: it rises a tier (an Atom stays one) and acts by its tier. */
 export class Grow implements GameCommand<MoveCommandParams<'Grow'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Grow'>) {}
 
@@ -131,34 +113,7 @@ export class Grow implements GameCommand<MoveCommandParams<'Grow'>> {
 	}
 }
 
-/** Hits an enemy piece with one die. */
-export class Hack implements GameCommand<MoveCommandParams<'Hack'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Hack'>) {}
-
-	execute(): GameCommandResult {
-		return decide('Hack', this.params);
-	}
-}
-
-/** Moves your Atom to an empty square beside it with one die of its element; it waves there. */
-export class Warp implements GameCommand<MoveCommandParams<'Warp'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Warp'>) {}
-
-	execute(): GameCommandResult {
-		return decide('Warp', this.params);
-	}
-}
-
-/** Swap (with `swap`): one die moves your piece to a square around it of the die's element, trading places with any piece there. */
-export class Swap implements GameCommand<MoveCommandParams<'Swap'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Swap'>) {}
-
-	execute(): GameCommandResult {
-		return decide('Swap', this.params);
-	}
-}
-
-/** Sacrifices your Atom with a pair of its element: Force from the pieces beside it, and a blast along its diagonals. */
+/** Sacrifices your piece with a pair of its element, for Force by its tier: it goes nova as it goes. */
 export class Nuke implements GameCommand<MoveCommandParams<'Nuke'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Nuke'>) {}
 
@@ -167,7 +122,7 @@ export class Nuke implements GameCommand<MoveCommandParams<'Nuke'>> {
 	}
 }
 
-/** Pulls the Force toward you with one die (v3.10: or both). */
+/** Pulls the Force toward you with one die. */
 export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 	constructor(public name: string, public params: MoveCommandParams<'Pull'>) {}
 
@@ -176,19 +131,10 @@ export class Pull implements GameCommand<MoveCommandParams<'Pull'>> {
 	}
 }
 
-/** Storm (with `storms`): doubles fire every square of an element, named by one of its squares. */
-export class Storm implements GameCommand<MoveCommandParams<'Storm'>> {
-	constructor(public name: string, public params: MoveCommandParams<'Storm'>) {}
-
-	execute(): GameCommandResult {
-		return decide('Storm', this.params);
-	}
-}
-
 type CommandClass = new (name: string, params: never) => GameCommand;
 
 /** The commands players may send: one per move in `MOVES` (the compiler checks they match). */
-export const PLAYER_COMMANDS = { Pick, Seed, SeedSpar, WarpSquare, Grow, Hack, Warp, Swap, Nuke, Storm, Pull } satisfies Record<MoveCommandName, CommandClass>;
+export const PLAYER_COMMANDS = { Pick, Seed, Grow, Nuke, Pull } satisfies Record<MoveCommandName, CommandClass>;
 
 /** The commands only the server issues: the deal. */
 export const SERVER_COMMANDS = { StartGame };

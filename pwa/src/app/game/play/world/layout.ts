@@ -27,8 +27,6 @@ export interface Layout {
     portrait: boolean;
     tray: { center: THREE.Vector3; halfX: number; halfZ: number };
     rack: Record<PlayerSide, THREE.Vector3>;
-    /** Each side's Pull dock: a one-die socket at its own end of the Force track, in line with the racks. */
-    pull: Record<PlayerSide, THREE.Vector3>;
     /** Everything that must stay on screen while dice are in the tray. */
     bounds: THREE.Box3;
     /** The board, the Force track and both racks: what to frame while the tray is empty. */
@@ -42,14 +40,12 @@ export function computeLayout(aspect: number): Layout {
     const minX = -4.7;
     const focus = new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, 4.25));
     const rack = { dark: new THREE.Vector3(0.2, 0, -rackZ), light: new THREE.Vector3(0.2, 0, rackZ) };
-    const pull = { dark: new THREE.Vector3(FORCE_X, 0, -rackZ), light: new THREE.Vector3(FORCE_X, 0, rackZ) };
     if (portrait) {
         const trayZ = rackZ + 0.5 + 0.4 + 0.95;
         return {
             portrait,
             tray: { center: new THREE.Vector3(0.0, 0, trayZ), halfX: 2.5, halfZ: 0.95 },
             rack,
-            pull,
             bounds: new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(3.0, 1.0, trayZ + 1.2)),
             focus,
         };
@@ -58,7 +54,6 @@ export function computeLayout(aspect: number): Layout {
         portrait,
         tray: { center: new THREE.Vector3(5.0, 0, 0), halfX: 1.45, halfZ: 2.5 },
         rack,
-        pull,
         bounds: new THREE.Box3(new THREE.Vector3(minX, 0, -4.25), new THREE.Vector3(6.6, 1.0, 4.25)),
         focus,
     };
@@ -68,10 +63,4 @@ export function computeLayout(aspect: number): Layout {
 export function rackSlot(layout: Layout, side: PlayerSide, slot: number): THREE.Vector3 {
     const base = layout.rack[side];
     return new THREE.Vector3(base.x + (slot - 0.5) * 1.05, RACK_TOP + DIE / 2, base.z);
-}
-
-/** World position of a die resting in `side`'s Pull dock, as in a rack's socket. */
-export function pullDock(layout: Layout, side: PlayerSide): THREE.Vector3 {
-    const base = layout.pull[side];
-    return new THREE.Vector3(base.x, RACK_TOP + DIE / 2, base.z);
 }

@@ -15,10 +15,10 @@ import { Action, DEFAULT_OPTIONS, Element, Face, Options, Position, State, Tier,
 /** A square as players name it: "B3". */
 export type Square = string;
 
-/** A piece in an example: where, whose, its tier, and `'chipped'` when it is chipped. */
-export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier, chipped?: 'chipped'];
+/** A piece in an example: where, whose and its tier. */
+export type PieceSpec = [square: Square, owner: PlayerSide, tier: Tier];
 
-export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'warp' | 'swap' | 'storm' | 'win';
+export type RuleTopic = 'seed' | 'grow' | 'hack' | 'cycle' | 'nuke' | 'pull' | 'win';
 
 /** The topics in the order the rules are read. */
 export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
@@ -28,21 +28,18 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 	{ id: 'cycle', title: 'Your two dice' },
 	{ id: 'nuke', title: 'Nuke' },
 	{ id: 'pull', title: 'Pull' },
-	{ id: 'warp', title: 'Warp (variants G, H)' },
-	{ id: 'swap', title: 'Swap (an option)' },
-	{ id: 'storm', title: 'Storms (an option)' },
 	{ id: 'win', title: 'Winning' },
 ];
 
-/** The move an example makes: a die (or both, for a Spar or a Nuke) on a square, or a Pull (with both dice when `both`). */
-export type ExampleMove = { type: 'seed' | 'seed-spar' | 'grow' | 'hack' | 'nuke' | 'storm' | 'warp-square'; on: Square } | { type: 'warp' | 'swap'; on: Square; to: Square } | { type: 'pull'; both?: boolean };
+/** The move an example makes: a die (or both, for a Nuke) on a square, or a Pull. */
+export type ExampleMove = { type: 'seed' | 'grow' | 'nuke'; on: Square } | { type: 'pull' };
 
 export interface RuleExample {
 	id: string;
 	topic: RuleTopic;
 	/**
 	 * The rule as players read it. An option's name in braces, such as
-	 * `{forceTarget}` or `{hackForce}`, stands for its value.
+	 * `{forceTarget}`, stands for its value.
 	 */
 	rule: string;
 	/** Options this example needs, on top of the defaults. */
@@ -56,10 +53,14 @@ export interface RuleExample {
 	move: ExampleMove;
 	/** The move ends the cycle (Dark holds no die), so what a cycle's end does follows it. */
 	endsCycle?: boolean;
-	/** What Light's other dice already did this cycle (for the once-a-cycle rule). */
-	spent?: ('seed' | 'grow' | 'hack' | 'pull')[];
-	/** After the move: every piece on the board, the Force, the win if it ends the game, and any square whose element it changed (a Warp). */
-	after: { pieces: PieceSpec[]; force?: number; winner?: PlayerSide; reason?: WinReason; elements?: [Square, Element][] };
+	/** What Light's other dice already did this cycle. */
+	spent?: ('seed' | 'grow' | 'pull')[];
+	/**
+	 * After the move: every piece on the board, the Force, the steps broken off
+	 * Light's side of the track, the win if it ends the game, and any square
+	 * whose element it changed (the ring's turn).
+	 */
+	after: { pieces: PieceSpec[]; force?: number; broken?: number; winner?: PlayerSide; reason?: WinReason; elements?: [Square, Element][] };
 }
 
 /**
@@ -92,16 +93,16 @@ export function ruleText(example: RuleExample): string {
  * game's events replay to.
  */
 export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIONS): State {
-	const s = createGame(1, { ...exampleOptions(example, base), startAtoms: 'none', firstLead: 'light', pickOrder: 'snake' });
+	const s = createGame(1, exampleOptions(example, base));
 	for (const cell of s.board.flat()) {
 		cell.element = EXAMPLE_ELEMENTS[cell.position.row][cell.position.col];
 		cell.piece = null;
 	}
-	for (const [square, owner, tier, chipped] of example.pieces) {
+	for (const [square, owner, tier] of example.pieces) {
 		const { row, col } = squareOf(square);
-		s.board[row][col].piece = { owner, tier, ...(chipped ? { chipped: true } : {}) };
+		s.board[row][col].piece = { owner, tier };
 	}
-	const faces: { face: Face; owner: PlayerSide; used: boolean; use?: 'seed' | 'grow' | 'hack'; pulled?: boolean }[] = [
+	const faces: { face: Face; owner: PlayerSide; used: boolean; use?: 'seed' | 'grow'; pulled?: boolean }[] = [
 		...example.dice.map(face => ({ face, owner: 'light' as const, used: false })),
 		{ face: 'wild', owner: 'dark', used: !!example.endsCycle },
 		...(example.spent ?? []).map(use => ({ face: 'wild' as const, owner: 'light' as const, used: true, ...(use === 'pull' ? { pulled: true } : { use }) })),
@@ -119,13 +120,12 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 	return s;
 }
 
-/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Spar Seed, a Nuke). */
+/** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Nuke). */
 export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
-	if (move.type === 'pull') return { type: 'pull', dieIds: move.both ? [0, 1] : [0] };
+	if (move.type === 'pull') return { type: 'pull', dieIds: [0] };
 	const target = squareOf(move.on);
-	if (move.type === 'warp' || move.type === 'swap') return { type: move.type, dieId: 0, target, to: squareOf(move.to) };
-	if (move.type === 'seed-spar' || move.type === 'nuke' || move.type === 'storm') return { type: move.type, dieIds: [0, 1], target };
+	if (move.type === 'nuke') return { type: 'nuke', dieIds: [0, 1], target };
 	return { type: move.type, dieId: 0, target };
 }
 
@@ -134,10 +134,7 @@ export const piecesOf = (state: State): PieceSpec[] =>
 	state.board
 		.flat()
 		.filter(cell => cell.piece)
-		.map((cell): PieceSpec => {
-			const { owner, tier, chipped } = cell.piece!;
-			return chipped ? [coordName(cell.position), owner, tier, 'chipped'] : [coordName(cell.position), owner, tier];
-		})
+		.map((cell): PieceSpec => [coordName(cell.position), cell.piece!.owner, cell.piece!.tier])
 		.sort();
 
 /**
@@ -156,6 +153,7 @@ export function playExample(example: RuleExample, base: Options = DEFAULT_OPTION
 	const holds =
 		JSON.stringify(piecesOf(after)) === JSON.stringify([...expected.pieces].sort()) &&
 		after.force === (expected.force ?? 0) &&
+		after.broken.light === (expected.broken ?? 0) &&
 		after.winner === (expected.winner ?? null) &&
 		after.winReason === (expected.reason ?? null) &&
 		(expected.elements ?? []).every(([square, element]) => after.board[squareOf(square).row][squareOf(square).col].element === element);
@@ -236,7 +234,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'seed-edges',
 		topic: 'seed',
-		rule: "Round the board's edges, as rays go: a corner has eight squares around it too, across the edges.",
+		rule: "Round the board's edges: a corner has eight squares around it too, across the edges.",
 		pieces: [
 			['D4', 'light', 'rune'],
 			['A1', 'light', 'rune'],
@@ -251,44 +249,29 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			],
 		},
 	},
-	{
-		id: 'seed-contested',
-		topic: 'seed',
-		rule: 'With variant F (contested), each of their pieces around it takes one away: three of yours and one of theirs make a Spar.',
-		options: { seedCount: 'difference' },
-		pieces: [
-			['A4', 'light', 'rune'],
-			['B4', 'light', 'rune'],
-			['A3', 'light', 'rune'],
-			['C3', 'dark', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'seed', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'spar'],
-				['A4', 'light', 'rune'],
-				['B4', 'light', 'rune'],
-				['A3', 'light', 'rune'],
-				['C3', 'dark', 'rune'],
-			],
-		},
-	},
 
 	// ─── Grow + ─────────────────────────────────────────────────────────────
 	{
-		id: 'grow-piece',
+		id: 'grow-rune',
 		topic: 'grow',
-		rule: 'A die on your own piece Grows it a tier: Rune, Spar, Core, Atom. (An empty square is Seeded, not Grown.)',
-		pieces: [['B3', 'light', 'spar']],
+		rule: 'A die on your own piece Grows it a tier: Rune, Spar, Core, Atom. What else it does depends on the tier it Grew from: a Rune just rises. (An empty square is Seeded, not Grown.)',
+		pieces: [
+			['B3', 'light', 'rune'],
+			['A3', 'light', 'rune'],
+		],
 		dice: ['fire'],
 		move: { type: 'grow', on: 'B3' },
-		after: { pieces: [['B3', 'light', 'core']] },
+		after: {
+			pieces: [
+				['B3', 'light', 'spar'],
+				['A3', 'light', 'rune'],
+			],
+		},
 	},
 	{
 		id: 'grow-plus',
 		topic: 'grow',
-		rule: 'Then its + rays lift each of your pieces beside it a tier, up to an Atom. Theirs stand, and so does anything on a diagonal.',
+		rule: 'A Spar rises and sends its + rays: each of your pieces beside it rises a tier, up to an Atom. Theirs stand, and so does anything on a diagonal.',
 		pieces: [
 			['B3', 'light', 'spar'],
 			['A3', 'light', 'rune'],
@@ -309,28 +292,11 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		},
 	},
 	{
-		id: 'grow-atom',
-		topic: 'grow',
-		rule: 'An Atom is the top tier: a die on it just sends its + rays.',
-		pieces: [
-			['B3', 'light', 'atom'],
-			['A3', 'light', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'grow', on: 'B3' },
-		after: {
-			pieces: [
-				['B3', 'light', 'atom'],
-				['A3', 'light', 'spar'],
-			],
-		},
-	},
-	{
 		id: 'rays-beside',
 		topic: 'grow',
 		rule: "A ray reaches only the square beside it, never further; round the board's edges, so off one side it comes in at the other.",
 		pieces: [
-			['A3', 'light', 'rune'],
+			['A3', 'light', 'spar'],
 			['C3', 'light', 'rune'],
 			['D3', 'light', 'rune'],
 		],
@@ -338,232 +304,114 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		move: { type: 'grow', on: 'A3' },
 		after: {
 			pieces: [
-				['A3', 'light', 'spar'],
+				['A3', 'light', 'core'],
 				['C3', 'light', 'rune'],
 				['D3', 'light', 'spar'],
+			],
+		},
+	},
+	{
+		id: 'grow-nova',
+		topic: 'grow',
+		rule: 'An Atom is the top tier: a die on it sends it nova, all eight squares around. Your pieces there rise a tier and theirs drop one; the Atom stays.',
+		pieces: [
+			['B3', 'light', 'atom'],
+			['A3', 'light', 'rune'],
+			['A4', 'light', 'spar'],
+			['C3', 'dark', 'rune'],
+			['C2', 'dark', 'core'],
+		],
+		dice: ['fire'],
+		move: { type: 'grow', on: 'B3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'atom'],
+				['A3', 'light', 'spar'],
+				['A4', 'light', 'core'],
+				['C2', 'dark', 'spar'],
 			],
 		},
 	},
 
 	// ─── Hack × ─────────────────────────────────────────────────────────────
 	{
-		id: 'hack-tier',
+		id: 'hack-cross',
 		topic: 'hack',
-		rule: 'A die on their piece on its element Hacks it down a tier.',
-		pieces: [['C3', 'dark', 'spar']],
+		rule: 'No die targets their pieces: you strike with your pieces\' rays. A Core rises to an Atom and sends × rays too: each of their pieces on the diagonals drops a tier, whatever its tier. Yours there stand.',
+		pieces: [
+			['C3', 'light', 'core'],
+			['B4', 'dark', 'spar'],
+			['B2', 'light', 'rune'],
+		],
 		dice: ['water'],
-		move: { type: 'hack', on: 'C3' },
-		after: { pieces: [['C3', 'dark', 'rune']] },
+		move: { type: 'grow', on: 'C3' },
+		after: {
+			pieces: [
+				['C3', 'light', 'atom'],
+				['B4', 'dark', 'rune'],
+				['B2', 'light', 'rune'],
+			],
+		},
 	},
 	{
 		id: 'hack-atom',
 		topic: 'hack',
-		rule: 'Even an Atom: one Hack drops it to a Core.',
-		pieces: [['C3', 'dark', 'atom']],
+		rule: 'Even an Atom: a × ray drops it to a Core.',
+		pieces: [
+			['C3', 'light', 'core'],
+			['D2', 'dark', 'atom'],
+		],
 		dice: ['water'],
-		move: { type: 'hack', on: 'C3' },
-		after: { pieces: [['C3', 'dark', 'core']] },
+		move: { type: 'grow', on: 'C3' },
+		after: {
+			pieces: [
+				['C3', 'light', 'atom'],
+				['D2', 'dark', 'core'],
+			],
+		},
 	},
 	{
 		id: 'hack-rune',
 		topic: 'hack',
 		rule: 'Nothing is below a Rune: a Rune Hacked is Void, out of the game.',
-		pieces: [['C3', 'dark', 'rune']],
-		dice: ['wild'],
-		move: { type: 'hack', on: 'C3' },
-		after: { pieces: [] },
+		pieces: [
+			['C3', 'light', 'core'],
+			['D4', 'dark', 'rune'],
+		],
+		dice: ['water'],
+		move: { type: 'grow', on: 'C3' },
+		after: { pieces: [['C3', 'light', 'atom']] },
 	},
 	{
 		id: 'hack-wild',
 		topic: 'hack',
-		rule: "A Wild Hacks anywhere, but its target alone: a Wild's Hack sends no × rays.",
+		rule: "A Wild Grows any of your pieces, but drops none of theirs: from a Core it sends only its + rays, and an Atom's nova only lifts yours.",
 		pieces: [
-			['C3', 'dark', 'spar'],
-			['B4', 'dark', 'atom'],
-			['D2', 'dark', 'rune'],
+			['C3', 'light', 'core'],
+			['B4', 'dark', 'spar'],
+			['D3', 'light', 'rune'],
 		],
 		dice: ['wild'],
-		move: { type: 'hack', on: 'C3' },
+		move: { type: 'grow', on: 'C3' },
 		after: {
 			pieces: [
-				['B4', 'dark', 'atom'],
-				['C3', 'dark', 'rune'],
-				['D2', 'dark', 'rune'],
-			],
-		},
-	},
-	{
-		id: 'hack-cross',
-		topic: 'hack',
-		rule: 'Then × rays go out from its square: each of their pieces on the diagonals drops a tier, whatever its tier. Yours stand.',
-		pieces: [
-			['C3', 'dark', 'spar'],
-			['B4', 'dark', 'atom'],
-			['D2', 'dark', 'rune'],
-			['B2', 'light', 'rune'],
-		],
-		dice: ['water'],
-		move: { type: 'hack', on: 'C3' },
-		after: {
-			pieces: [
-				['C3', 'dark', 'rune'],
-				['B4', 'dark', 'core'],
-				['B2', 'light', 'rune'],
+				['C3', 'light', 'atom'],
+				['B4', 'dark', 'spar'],
+				['D3', 'light', 'spar'],
 			],
 		},
 	},
 
-	// ─── Once a cycle ───────────────────────────────────────────────────────
+	// ─── Your two dice ──────────────────────────────────────────────────────
 	{
 		id: 'twice',
 		topic: 'cycle',
-		rule: 'Each die does what you like with it: Grown already, your other die can Grow again (or Hack, or Pull).',
+		rule: 'Each die does what you like with it: Grown already, your other die can Grow again (or Seed, or Pull).',
 		spent: ['grow'],
 		pieces: [['C3', 'light', 'rune']],
 		dice: ['water'],
 		move: { type: 'grow', on: 'C3' },
 		after: { pieces: [['C3', 'light', 'spar']] },
-	},
-
-	// ─── Nuke ───────────────────────────────────────────────────────────────
-	{
-		id: 'nuke-tier',
-		topic: 'nuke',
-		rule: 'Both dice, a pair of its element (a Wild may stand in for either), Nuke any piece of yours: it is gone, for Force by its tier. A Rune 1, a Spar 2, a Core 3.',
-		pieces: [['C3', 'light', 'core']],
-		dice: ['water', 'wild'],
-		move: { type: 'nuke', on: 'C3' },
-		after: { pieces: [], force: 3 },
-	},
-	{
-		id: 'nuke-atom',
-		topic: 'nuke',
-		rule: 'An Atom gives the most: 4.',
-		pieces: [['C3', 'light', 'atom']],
-		dice: ['water', 'water'],
-		move: { type: 'nuke', on: 'C3' },
-		after: { pieces: [], force: 4 },
-	},
-	{
-		id: 'nuke-blast',
-		topic: 'nuke',
-		rule: 'Its × rays blast their pieces on the diagonals as it goes, each a tier down. What they Hack gives no Force.',
-		pieces: [
-			['C3', 'light', 'spar'],
-			['B4', 'dark', 'atom'],
-			['D2', 'dark', 'rune'],
-			['B2', 'light', 'rune'],
-		],
-		dice: ['water', 'wild'],
-		move: { type: 'nuke', on: 'C3' },
-		after: {
-			pieces: [
-				['B4', 'dark', 'core'],
-				['B2', 'light', 'rune'],
-			],
-			force: 2,
-		},
-	},
-
-	// ─── Pull ───────────────────────────────────────────────────────────────
-	{
-		id: 'pull',
-		topic: 'pull',
-		rule: "Instead of using a die on the board, Pull: the Force moves toward you by your pieces on the die's element (here 2), whatever their tiers, {pullCap} at most.",
-		pieces: [
-			['B3', 'light', 'rune'],
-			['A4', 'light', 'spar'],
-			['A3', 'dark', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'pull' },
-		after: {
-			pieces: [
-				['B3', 'light', 'rune'],
-				['A4', 'light', 'spar'],
-				['A3', 'dark', 'rune'],
-			],
-			force: 2,
-		},
-	},
-	{
-		id: 'drift',
-		topic: 'pull',
-		rule: "With the drift (v3.16, and variant I), at each cycle's end the board draws the Force 1 toward the side with more Atoms: no one's move, nothing to spend.",
-		options: { drift: 'atom-lead', orbit: 'off' },
-		pieces: [
-			['C3', 'light', 'atom'],
-			['C2', 'dark', 'rune'],
-		],
-		dice: ['air'],
-		endsCycle: true,
-		move: { type: 'seed', on: 'A1' },
-		after: {
-			pieces: [
-				['C3', 'light', 'atom'],
-				['C2', 'dark', 'rune'],
-				['A1', 'light', 'rune'],
-			],
-			force: 1,
-		},
-	},
-	{
-		id: 'pull-wild',
-		topic: 'pull',
-		rule: 'A Wild Pulls a flat 1, whatever the board: an elemental die is the one that counts your territory.',
-		pieces: [
-			['B3', 'light', 'rune'],
-			['C3', 'light', 'rune'],
-			['D3', 'light', 'rune'],
-			['C4', 'light', 'spar'],
-			['C2', 'dark', 'rune'],
-		],
-		dice: ['wild'],
-		move: { type: 'pull' },
-		after: {
-			pieces: [
-				['B3', 'light', 'rune'],
-				['C3', 'light', 'rune'],
-				['D3', 'light', 'rune'],
-				['C4', 'light', 'spar'],
-				['C2', 'dark', 'rune'],
-			],
-			force: 1,
-		},
-	},
-
-	// ─── Warp ───────────────────────────────────────────────────────────────
-	{
-		id: 'warp',
-		topic: 'warp',
-		rule: "With Warp (variant G), a die on a square of another element turns it to the die's element. Whatever stands there stays as it is, theirs too: no rays, no Force. A Wild matches every square, so it never Warps.",
-		options: { warpSquares: 'any' },
-		pieces: [['C3', 'dark', 'spar']],
-		dice: ['fire'],
-		move: { type: 'warp-square', on: 'C3' },
-		after: { pieces: [['C3', 'dark', 'spar']], elements: [['C3', 'fire']] },
-	},
-
-	// ─── Fusion, Orbit and Storms (options) ────────────────────────────────
-	{
-		id: 'seed-fusion',
-		topic: 'seed',
-		rule: "With Fusion Seed (an option), your pieces around a Seed feed it as before, and those on a square of another element than the Seed's pay for it, a tier each: a Rune pays with itself. Those on its element feed it free.",
-		options: { fusion: true },
-		pieces: [
-			['A4', 'light', 'spar'],
-			['C3', 'light', 'spar'],
-			['A2', 'light', 'rune'],
-		],
-		dice: ['fire'],
-		move: { type: 'seed', on: 'B3' },
-		after: {
-			pieces: [
-				['A4', 'light', 'spar'],
-				['B3', 'light', 'core'],
-				['C3', 'light', 'rune'],
-			],
-		},
 	},
 	{
 		id: 'orbit',
@@ -593,38 +441,111 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			],
 		},
 	},
+
+	// ─── Nuke ───────────────────────────────────────────────────────────────
 	{
-		id: 'storm',
-		topic: 'storm',
-		rule: "With Storms (an option), doubles (two dice of one element, or two Wilds) raise a Storm on that element, named by one of its squares: on every square of it your pieces Grow a tier and theirs are Hacked a tier. No rays, no Force. Storms take the Nuke's place.",
-		options: { storms: true },
+		id: 'nuke-tier',
+		topic: 'nuke',
+		rule: 'Both dice, a pair of its element (a Wild may stand in for either), Nuke any piece of yours: it is gone, for Force by its tier. A Rune 1, a Spar 2, a Core 3.',
+		pieces: [['C3', 'light', 'core']],
+		dice: ['water', 'wild'],
+		move: { type: 'nuke', on: 'C3' },
+		after: { pieces: [], force: 3 },
+	},
+	{
+		id: 'nuke-atom',
+		topic: 'nuke',
+		rule: 'An Atom gives 3 too, and breaks a step off your side of the Force track for good: you now win a step sooner (never below 4).',
+		pieces: [['C3', 'light', 'atom']],
+		dice: ['water', 'water'],
+		move: { type: 'nuke', on: 'C3' },
+		after: { pieces: [], force: 3, broken: 1 },
+	},
+	{
+		id: 'nuke-nova',
+		topic: 'nuke',
+		rule: 'It goes nova as it goes: your pieces on the eight squares around rise a tier, theirs drop one. What it drops gives no Force.',
 		pieces: [
-			['A4', 'light', 'rune'],
-			['B4', 'dark', 'core'],
-			['A3', 'dark', 'rune'],
 			['C3', 'light', 'spar'],
+			['B4', 'dark', 'atom'],
+			['D2', 'dark', 'rune'],
+			['B2', 'light', 'rune'],
 		],
-		dice: ['fire', 'fire'],
-		move: { type: 'storm', on: 'A4' },
+		dice: ['water', 'wild'],
+		move: { type: 'nuke', on: 'C3' },
 		after: {
 			pieces: [
-				['A4', 'light', 'spar'],
-				['B4', 'dark', 'spar'],
-				['C3', 'light', 'spar'],
+				['B4', 'dark', 'core'],
+				['B2', 'light', 'spar'],
 			],
+			force: 2,
 		},
 	},
 
-	// ─── Swap ───────────────────────────────────────────────────────────────
+	// ─── Pull ───────────────────────────────────────────────────────────────
 	{
-		id: 'swap',
-		topic: 'swap',
-		rule: "With Swap (an option), a die moves your piece to one of the eight squares around it of the die's element (a Wild: any of them). On an empty square it steps there; a piece there trades places with it, theirs too. Both then rest until the next cycle. No rays, no Force.",
-		options: { swap: 'any' },
-		pieces: [['B3', 'light', 'rune'], ['C3', 'dark', 'atom']],
-		dice: ['water'],
-		move: { type: 'swap', on: 'B3', to: 'C3' },
-		after: { pieces: [['B3', 'dark', 'atom'], ['C3', 'light', 'rune']] },
+		id: 'pull',
+		topic: 'pull',
+		rule: "Instead of using a die on the board, Pull: the Force moves toward you by your pieces on the die's element (here 2), whatever their tiers, 4 at most.",
+		pieces: [
+			['B3', 'light', 'rune'],
+			['A4', 'light', 'spar'],
+			['A3', 'dark', 'rune'],
+		],
+		dice: ['fire'],
+		move: { type: 'pull' },
+		after: {
+			pieces: [
+				['B3', 'light', 'rune'],
+				['A4', 'light', 'spar'],
+				['A3', 'dark', 'rune'],
+			],
+			force: 2,
+		},
+	},
+	{
+		id: 'pull-wild',
+		topic: 'pull',
+		rule: 'A Wild Pulls a flat 1, whatever the board: an elemental die is the one that counts your territory.',
+		pieces: [
+			['B3', 'light', 'rune'],
+			['C3', 'light', 'rune'],
+			['D3', 'light', 'rune'],
+			['C4', 'light', 'spar'],
+			['C2', 'dark', 'rune'],
+		],
+		dice: ['wild'],
+		move: { type: 'pull' },
+		after: {
+			pieces: [
+				['B3', 'light', 'rune'],
+				['C3', 'light', 'rune'],
+				['D3', 'light', 'rune'],
+				['C4', 'light', 'spar'],
+				['C2', 'dark', 'rune'],
+			],
+			force: 1,
+		},
+	},
+	{
+		id: 'atoms-pull',
+		topic: 'pull',
+		rule: 'Atoms pull: a lifting ray that reaches your own Atom, which can\'t rise, pulls the Force 1 toward you instead, once for each Atom it reaches.',
+		pieces: [
+			['B3', 'light', 'spar'],
+			['A3', 'light', 'atom'],
+			['C3', 'light', 'atom'],
+		],
+		dice: ['fire'],
+		move: { type: 'grow', on: 'B3' },
+		after: {
+			pieces: [
+				['B3', 'light', 'core'],
+				['A3', 'light', 'atom'],
+				['C3', 'light', 'atom'],
+			],
+			force: 2,
+		},
 	},
 
 	// ─── Winning ────────────────────────────────────────────────────────────
@@ -657,16 +578,19 @@ export const RULE_EXAMPLES: RuleExample[] = [
 			['A4', 'light', 'atom'],
 			['B4', 'light', 'atom'],
 			['C4', 'light', 'atom'],
-			['D4', 'light', 'core'],
+			['C3', 'light', 'rune'],
+			['D3', 'light', 'rune'],
 		],
 		dice: ['water'],
-		move: { type: 'grow', on: 'D4' },
+		move: { type: 'seed', on: 'D4' },
 		after: {
 			pieces: [
 				['A4', 'light', 'atom'],
 				['B4', 'light', 'atom'],
 				['C4', 'light', 'atom'],
 				['D4', 'light', 'atom'],
+				['C3', 'light', 'rune'],
+				['D3', 'light', 'rune'],
 			],
 			winner: 'light',
 			reason: 'atommate',

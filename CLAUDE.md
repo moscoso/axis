@@ -3,7 +3,8 @@
 A 4×4 board game: an event-sourced rules engine (`models/`), an Angular PWA
 with a Three.js board (`pwa/`), and an online server (`server/`), as npm
 workspaces. The rules are drafted in [`docs/`](./docs) (one rulebook per
-draft) and logged in [`CHANGELOG.md`](./CHANGELOG.md).
+draft, the last three kept; older ones live at git tags) and logged in
+[`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Working agreements
 
@@ -38,33 +39,35 @@ npm run build:pwa
   `evolve.ts` folds them into state (the reducer keeps the name `evolve`).
   Every state change goes through an event, and replaying the events must
   rebuild the same state (a test checks it).
-- The rules are options; `PRESETS` in `types.ts` names the drafts and
-  `CURRENT_DRAFT` the default. `VARIANTS` are the current draft's one-change
-  playtest variants. Every option needs a field in
-  `pwa/src/app/game/rule-options.ts` (the compiler checks).
+- The engine plays one draft, `CURRENT_DRAFT` (`PRESETS` in `types.ts`),
+  with a few options for playtests; `VARIANTS` are its one-change playtest
+  variants. Every option needs a field in `pwa/src/app/game/rule-options.ts`
+  (the compiler checks). Keep the options few: when a draft settles, fold or
+  cut the options it no longer needs, and tag the commit before cutting old
+  rules (`v3.17-final` holds every draft before v3.18).
 - `examples.ts` is the rules by example, checked by `examples.spec.ts` and
   shown in the app's Rules screen; update them with the rules.
-- The words: PICK, SEED, GROW (+), HACK (×), VOID, PULL, NUKE, PASS, and
-  WARP (a square to another element, an option); the
-  tiers Rune → Spar → Core → Atom. SEED is the only word for a new piece
-  on an empty square, in code and docs; the earlier drafts' word for it is
-  gone (old saved names survive only in `playtests.ts`, to load them).
+- The words: PICK, SEED, GROW, NOVA (an Atom's Grow, or a Nuke: all eight
+  squares around), HACK (a × ray or a nova dropping their piece), VOID,
+  PULL, NUKE, ORBIT, PASS; the tiers Rune → Spar → Core → Atom. SEED is the
+  only word for a new piece on an empty square, in code and docs.
 
 ## Bot simulations
 
 After `npm run build:models`:
 
 ```sh
-node models/scripts/simulate.cjs 300 --rows v316   # or playtest, v315, rules, …
+node models/scripts/simulate.cjs 300 --rows variants   # or rules, all
 ```
 
-The bots are one-move-deep and greedy. The row sets are defined at the top
-of `models/scripts/simulate.cjs`.
+The bots are one-move-deep and greedy. The row sets (the draft's variants,
+and a few rule changes to compare) are defined at the top of
+`models/scripts/simulate.cjs`.
 
 The bot ladder plays bots that look further ahead against each other (random,
 greedy, and `chooseSearchAction` at depth 1–4, which sees to the cycle's end
 and never past it), each seed twice with the sides swapped:
 
 ```sh
-node models/scripts/ladder.cjs 200            # or --rules v3.15, --rules B, --pairs greedy:s4
+node models/scripts/ladder.cjs 200            # or --rules B, --set wrap=none, --pairs greedy:s4, --stats
 ```

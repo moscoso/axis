@@ -9,9 +9,6 @@ import { FX_COLOR } from './textures';
 /** The ray's color: the orthogonal (+) rays Grow, the diagonal (×) rays Hack; a nova's (Grow by tier) do both, every way, in gold. */
 export const rayColor = (ray: Axis.WaveRay, nova = false): string => (nova ? NOVA_COLOR : ray.direction.row === 0 || ray.direction.col === 0 ? FX_COLOR.grow : FX_COLOR.hack);
 
-/** How many of the source's Atoms a ray passed through. */
-export const conducted = Axis.atomsPassed;
-
 /**
  * Where a ray's light should stop, in world (x, z): short of an enemy Atom's
  * face, on a Rune, at an empty square's centre, or at the board's edge. A ray
@@ -26,7 +23,7 @@ export function rayEnd(source: Position, ray: Axis.WaveRay, out = new THREE.Vect
     const dx = ray.direction.col / len;
     const dz = ray.direction.row / len;
     if (ray.end === 'edge') {
-        // Off the board: run on to the edge of the last square (a stub when nothing conducted it).
+        // Off the board: a stub, run on to the edge of the square.
         const reach = (CELL / 2) * Math.max(Math.abs(ray.direction.row), Math.abs(ray.direction.col)) * len;
         return out.set(out.x + dx * reach, out.y, out.z + dz * reach);
     }

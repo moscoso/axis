@@ -26,7 +26,7 @@ CommonJS in `models/dist` for Node (the server, the tests) and ES modules in
 
 ## AXIS
 
-AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.17, The ring turns](./docs/AXIS_Rulebook_v3.17.md): four tiers and five actions, the square deciding whether a die Seeds (a new piece, its tier by your pieces around it), Grows (+ rays) or Hacks (× rays), with the Pull and a Nuke on any piece, on a random board whose outer ring turns at every cycle's end ([v3.16](./docs/AXIS_Rulebook_v3.16.md), a still board with the drift, [v3.15](./docs/AXIS_Rulebook_v3.15.md), a Grow on an empty square, and [v3.14](./docs/AXIS_Rulebook_v3.14.md), Seed and Warp, stay to compare). Its rules engine and bot live
+AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.18, Power by tier](./docs/AXIS_Rulebook_v3.18.md). A die Seeds an empty square (a new piece, its tier by your pieces around it), Grows a piece of yours (more as its tier rises: + rays, then × rays, then an Atom's nova on all eight squares around), or Pulls the Force; a pair Nukes any piece of yours. Your Atoms pull the Force when your rays reach them, and the board's outer ring turns at every cycle's end. [v3.17](./docs/AXIS_Rulebook_v3.17.md) and [v3.16](./docs/AXIS_Rulebook_v3.16.md) stay to read. Its rules engine and bot live
 in `models/src/Axis/`. To play it locally against the bot or
 pass-and-play, with no server or login needed:
 
@@ -61,7 +61,10 @@ needs one restart; if a page ever runs old rules, stop the server, delete
 ## History
 
 The earlier AXIS game (v18, dice & chains on a 6×6 board) was removed after the
-tag `v18-final`; check that tag out to see or run it. The 4×4 game was
+tag `v18-final`; check that tag out to see or run it. The engine plays only
+the current draft: the earlier 4×4 drafts (v19, then v2.0 to v3.17), their rulebooks,
+their options and saved games are at the tag `v3.17-final`, and only the last
+three rulebooks stay in `docs/`. The 4×4 game was
 code-named Meridian while it was designed, so older rulebook drafts, changelog
 entries and commits call it that.
 

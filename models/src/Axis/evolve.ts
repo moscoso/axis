@@ -20,7 +20,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			s.options = { ...options };
 			s.board = buildBoard(elements);
 			for (const a of atoms) s.board[a.position.row][a.position.col].piece = { owner: a.owner, tier: 'atom' };
-			for (const r of runes ?? []) s.board[r.position.row][r.position.col].piece = { owner: r.owner, tier: 'rune' };
+			for (const r of runes) s.board[r.position.row][r.position.col].piece = { owner: r.owner, tier: 'rune' };
 			s.rngSeed = seed;
 			s.rngCursor = rngCursor;
 			return;
@@ -28,8 +28,6 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Cycle Started':
 			s.cycle = e.payload.cycle;
 			s.lead = e.payload.lead;
-			// Pieces that Swapped last cycle may move again.
-			for (const cell of s.board.flat()) if (cell.piece?.moved) delete cell.piece.moved;
 			return;
 		case 'Dice Rolled':
 			s.dice = e.payload.faces.map((face, id) => ({ id, face, owner: null, used: false }));
@@ -44,42 +42,23 @@ export function applyEvent(s: State, e: GameEvent): void {
 			die(s, e.payload.dieId).owner = e.payload.player;
 			return;
 		case 'Piece Seeded': {
-			// A v3.15 Grow on an empty square is the cycle's Grow; a v3.16 Seed (it has `allies`) is its Seed.
-			const { player, dieId, pairDieId, position, tier, grow, allies } = e.payload;
-			Object.assign(die(s, dieId), { used: true, ...(grow ? { use: 'grow' } : allies ? { use: 'seed' } : {}) });
-			if (pairDieId !== undefined) die(s, pairDieId).used = true;
+			const { player, dieId, position, tier } = e.payload;
+			Object.assign(die(s, dieId), { used: true, use: 'seed' });
 			s.board[position.row][position.col].piece = { owner: player, tier };
-			return;
-		}
-		case 'Square Warped': {
-			Object.assign(die(s, e.payload.dieId), { used: true, use: 'warp' });
-			s.board[e.payload.position.row][e.payload.position.col].element = e.payload.to;
 			return;
 		}
 		case 'Force Step Broken':
 			s.broken[e.payload.player]++;
 			return;
-		case 'Storm Raged':
-			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, use: 'storm' });
-			return;
 		case 'Ring Orbited': {
-			// Every piece on the ring moves one square on, clockwise; with `squares`, the squares' elements turn with them.
+			// Every square on the ring moves one on, clockwise, with its element and its piece.
 			const pieces = RING.map(p => s.board[p.row][p.col].piece);
 			const elements = RING.map(p => s.board[p.row][p.col].element);
 			RING.forEach((p, i) => {
 				const from = (i + RING.length - 1) % RING.length;
 				s.board[p.row][p.col].piece = pieces[from];
-				if (e.payload.squares) s.board[p.row][p.col].element = elements[from];
+				s.board[p.row][p.col].element = elements[from];
 			});
-			return;
-		}
-		case 'Pieces Swapped': {
-			Object.assign(die(s, e.payload.dieId), { used: true, use: 'swap' });
-			const { from, to } = e.payload;
-			const mover = s.board[from.row][from.col].piece;
-			const other = s.board[to.row][to.col].piece;
-			s.board[to.row][to.col].piece = mover ? { ...mover, moved: true } : null;
-			s.board[from.row][from.col].piece = other ? { ...other, moved: true } : null;
 			return;
 		}
 		case 'Die Used':
@@ -88,48 +67,23 @@ export function applyEvent(s: State, e: GameEvent): void {
 		case 'Dice Pulled':
 			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, pulled: true });
 			return;
-		case 'Piece Grown': {
-			// A new tier, whole again.
-			const p = piece(s, e.payload.position);
-			p.tier = e.payload.to;
-			delete p.chipped;
-			return;
-		}
-		case 'Piece Healed':
-			delete piece(s, e.payload.position).chipped;
-			return;
-		case 'Piece Chipped':
-			piece(s, e.payload.position).chipped = true;
+		case 'Piece Grown':
+			piece(s, e.payload.position).tier = e.payload.to;
 			return;
 		case 'Piece Hacked':
-			if (e.payload.to) {
-				const p = piece(s, e.payload.position);
-				p.tier = e.payload.to;
-				if (e.payload.chipped) p.chipped = true;
-				else delete p.chipped;
-			} else {
+			if (e.payload.to) piece(s, e.payload.position).tier = e.payload.to;
+			else {
 				// A Rune has no tier below it: it breaks and is out of the game.
 				s.board[e.payload.position.row][e.payload.position.col].piece = null;
 				s.lost[e.payload.owner]++;
 			}
 			return;
-		case 'Atom Warped': {
-			// The Atom moves to the empty square beside it.
-			die(s, e.payload.dieId).used = true;
-			const { from, to } = e.payload;
-			s.board[to.row][to.col].piece = s.board[from.row][from.col].piece;
-			s.board[from.row][from.col].piece = null;
-			return;
-		}
 		case 'Atom Nuked':
 			for (const id of e.payload.dieIds) die(s, id).used = true;
 			s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
 		case 'Atom Pulled':
 			// Its Force follows as a Force Moved.
-			return;
-		case 'Energy Drained':
-			if (e.payload.chipped) piece(s, e.payload.position).chipped = true;
 			return;
 		case 'Force Moved':
 			s.force = e.payload.to;

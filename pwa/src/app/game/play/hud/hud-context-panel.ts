@@ -9,16 +9,6 @@ import { faceColor } from './hud-text';
 
 type Mode = 'pick' | 'act';
 
-/** The moves these rules have, so the panel keeps one tile for each whatever the dice allow (a Warp and a pair's Spar only in older drafts). */
-function kindsOf(o: Axis.Options): MoveKind[] {
-    return MOVE_KINDS.filter(kind => {
-        if (kind === 'seed') return Axis.seeds({ options: o }) || !o.energy;
-        if (kind === 'warp') return !o.energy;
-        if (kind === 'spar') return o.sparSeed;
-        if (kind === 'warpSquare') return Axis.warpsSquares({ options: o });
-        return true;
-    });
-}
 
 /**
  * The right-hand panel of the 3D HUD, mostly a billboard: pictures and
@@ -71,7 +61,7 @@ export class HudContextPanel {
         // The other moves on the staged square: their tiles switch to them there.
         const here = new Set(this.game.alternatives().map(m => m.kind));
         const pull = this.game.pullMove();
-        return kindsOf(s.options).map(kind => {
+        return MOVE_KINDS.map(kind => {
             const entry = menu.get(kind);
             const count = kind === 'pull' ? (pull ? pullForce(s, pull) : 0) : (entry?.count ?? 0);
             const open = kind === 'pull' ? !!pull : !!entry?.total;
@@ -102,8 +92,7 @@ export class HudContextPanel {
                 if (move.kind !== kind) continue;
                 list.push({
                     move,
-                    // A v3.14 Warp says where it goes: "B4 → C4".
-                    square: move.kind === 'warp' && move.to ? `${Axis.coordName(move.target!)} → ${Axis.coordName(move.to)}` : Axis.coordName(move.target!),
+                    square: Axis.coordName(move.target!),
                     result: moveResult(s, move),
                     faces: move.dice.map(id => s.dice.find(d => d.id === id)!.face),
                     color: markColor(move.mark) ?? '#ffffff',

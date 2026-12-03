@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { CHIP_COLOR, FORCE_COLOR, HACK_COLOR, HEAL_COLOR, markColor, MARKS, NUKE_COLOR, ORBIT_COLOR, SEED_COLOR, useMark, WARP_COLOR } from './mark-colors';
+import { FORCE_COLOR, markColor, NUKE_COLOR, ORBIT_COLOR, SEED_COLOR, useMark } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { WorldEnvironment } from './environment';
-import { ChipView } from './chip-view';
 import { Fx } from './fx';
 import { CELL, cellCenter, Layout, RACK_TOP, RUNE_Y, TILE_TOP } from './layout';
 import { FACE_GLOW } from './piece-textures';
@@ -17,25 +16,20 @@ import { FX_COLOR, PALETTE } from './textures';
 import { Animator, ease } from './tween';
 import { cellKey as key, tierChange } from '../../moves';
 import type { ForceMoved, WaveShape, WorldCallbacks } from './world-types';
-import { conducted, rayColor, rayLegs } from './ray-geometry';
+import { rayColor, rayLegs } from './ray-geometry';
 
 
 /** What ended a game decided by Atoms, as the banner says it. */
 const ENDING_TEXT: Record<Axis.Ending, string> = {
-    'full-board': 'The board is full',
     'cycle-cap': 'The last cycle is over',
-    deadlock: 'No one can act',
 };
 
 /** An event a wave caused, which follows its Wave Fired. */
 const isWaveEffect = (e: Axis.GameEvent): boolean =>
-    ((e.type === 'Piece Grown' || e.type === 'Piece Hacked' || e.type === 'Piece Chipped') && e.payload.cause === 'wave') ||
+    ((e.type === 'Piece Grown' || e.type === 'Piece Hacked') && e.payload.cause === 'wave') ||
     e.type === 'Atom Pulled' ||
-    // A wave's Force: its Hacks', or (`atomsPull`) its Atoms' pulls.
-    (e.type === 'Force Moved' && (e.payload.cause === 'hack' || e.payload.cause === 'pull'));
-
-/** A side's color on the board. */
-type DrainEvent = Extract<Axis.GameEvent, { type: 'Energy Drained' }>;
+    // A wave's Force: its Atoms' pulls.
+    (e.type === 'Force Moved' && e.payload.cause === 'pull');
 
 const TIER_NAME = Axis.TIER_NAME;
 
@@ -49,7 +43,6 @@ export interface Stage {
     readonly atoms: AtomView;
     readonly board: BoardView;
     readonly callbacks: WorldCallbacks;
-    readonly chips: ChipView;
     readonly dice: DiceView;
     readonly environment: WorldEnvironment;
     readonly force: ForceView;
@@ -76,13 +69,6 @@ export interface Stage {
  * one. It owns no scene objects; it moves the world's (its {@link Stage}).
  */
 export class EventPlayer {
-    /**
-     * Whether the Hacks being played moved the Force: a die's Hack with a
-     * Force Moved after it, or a wave whose Hacks moved it. Off for a Nuke's
-     * blast (it moves no Force) and when the rules give no Force for a Hack.
-     */
-    private hacksFeedForce = false;
-
     constructor(private readonly w: Stage) {}
 
     async play(events: Axis.GameEvent[], generation: number): Promise<void> {
@@ -90,9 +76,7 @@ export class EventPlayer {
             const event = events[i];
             if (generation !== this.w.animator.generation) return;
             if (event.type === 'Atom Nuked') {
-                // A Nuke plays as one sequence: what it drains, its blast and its effects, then its Force.
-                const drains: DrainEvent[] = [];
-                while (i + 1 < events.length && events[i + 1].type === 'Energy Drained') drains.push(events[++i] as DrainEvent);
+                // A Nuke plays as one sequence: its nova and its effects, then its Force.
                 let blast: WaveShape | null = null;
                 const hits: Axis.GameEvent[] = [];
                 const next = events[i + 1];
@@ -103,7 +87,7 @@ export class EventPlayer {
                 }
                 const force: ForceMoved[] = [];
                 while (i + 1 < events.length && events[i + 1].type === 'Force Moved') force.push(events[++i] as ForceMoved);
-                await this.playNuke(event.payload, drains, blast, hits, force);
+                await this.playNuke(event.payload, blast, hits, force);
                 if (generation !== this.w.animator.generation) return;
                 // The broken step: the Nuke's energy runs on and tears a step off the track.
                 const broken = events[i + 1];
@@ -122,11 +106,9 @@ export class EventPlayer {
                     const next = events[++i];
                     (next.type === 'Force Moved' ? forceMoves : effects).push(next);
                 }
-                this.hacksFeedForce = forceMoves.some(m => m.type === 'Force Moved' && m.payload.cause === 'hack');
                 await this.playWave(event.payload, effects);
-                this.hacksFeedForce = false;
                 if (generation !== this.w.animator.generation) return;
-                // The wave's Hacks that move the Force: one move, the whole way.
+                // The Force the wave's Atoms pulled: one move, the whole way.
                 if (forceMoves.length) await this.playForce(forceMoves as ForceMoved[]);
                 continue;
             }
@@ -134,37 +116,30 @@ export class EventPlayer {
                 // Force moves in a row play as one.
                 const moves: ForceMoved[] = [event];
                 while (i + 1 < events.length && events[i + 1].type === 'Force Moved') moves.push(events[++i] as ForceMoved);
-                const drift = moves.find(m => m.payload.cause === 'drift');
-                if (drift) await this.playDrift(drift.payload.player);
                 await this.playForce(moves);
                 if (generation !== this.w.animator.generation) return;
                 continue;
             }
-            // A die's Hack feeds the Force only when a Force Moved follows it.
-            this.hacksFeedForce = event.type === 'Piece Hacked' && events[i + 1]?.type === 'Force Moved';
             await this.playEvent(event);
-            this.hacksFeedForce = false;
             if (generation !== this.w.animator.generation) return;
         }
     }
 
     /**
      * A Nuke, the biggest moment in the game, its intensity growing with the
-     * Force it earns (+1 a flicker, +5 everything): the dice fly into the
-     * Atom; energy is torn from the pieces beside it, which fracture; the
-     * Atom trembles, swells with light and implodes; a beat of stillness;
-     * the diagonal shockwave chips and shatters what it reaches; the
-     * released energy surges into the Force.
+     * Force it earns: the dice fly into the piece; it trembles, swells with
+     * light and implodes; a beat of stillness; its nova goes out to all eight
+     * squares around; the released energy surges into the Force.
      */
-    private async playNuke(n: Axis.GameEventPayload<'Atom Nuked'>, drains: DrainEvent[], blast: WaveShape | null, hits: Axis.GameEvent[], force: ForceMoved[]): Promise<void> {
+    private async playNuke(n: Axis.GameEventPayload<'Atom Nuked'>, blast: WaveShape | null, hits: Axis.GameEvent[], force: ForceMoved[]): Promise<void> {
         const a = this.w.animator;
         const generation = a.generation;
         const reduced = this.w.reducedMotion;
         const k = key(n.position);
-        // Since v3.15 any piece of theirs: an Atom unless `tier` says otherwise.
+        // Any piece of yours: an Atom unless `tier` says otherwise.
         const tier = n.tier ?? 'atom';
         const core = cellCenter(n.position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
-        const power = Math.min(1, n.force / 4);
+        const power = Math.min(1, n.force / 3);
         this.w.callbacks.narrate(`${Axis.sideName(n.player)} nukes the ${TIER_NAME[tier]} at ${Axis.coordName(n.position)}: +${n.force} Force.`);
         // The two dice fly into the piece, and its element's squares flare.
         this.w.sound.play('warp', { rate: 0.72 });
@@ -179,22 +154,6 @@ export class EventPlayer {
         );
         if (generation !== a.generation) return;
         this.w.atoms.energize(k, 1.6);
-        // Energy is torn out of the pieces beside it, which fracture as it goes.
-        await Promise.all(
-            drains.map(async (d, i) => {
-                const { position, tier, player, chipped } = d.payload;
-                const from = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
-                if (!(await a.wait(i * 0.09))) return;
-                this.w.fx.flash(from, NUKE_COLOR, 1.1, 0.3);
-                this.w.fx.sparks(from, NUKE_COLOR, 10, 1.6, 0.4, core);
-                if (chipped) this.w.chips.hit(key(position), player, tier);
-                this.w.sound.play('wave', { rate: 1.5 + i * 0.12, volume: 0.6 });
-                await this.w.fx.mote(from, core, NUKE_COLOR, a, 0.34);
-                this.w.atoms.energize(k, 2 + i * 0.7);
-                this.w.fx.flash(core, NUKE_COLOR, 1.2 + i * 0.3, 0.25);
-            })
-        );
-        if (generation !== a.generation) return;
         // Unstable and luminous, it implodes...
         this.w.environment.surge(NUKE_COLOR, 0.35 + 0.5 * power);
         const blowUp = () => {
@@ -209,8 +168,6 @@ export class EventPlayer {
         // ...a beat of stillness, then the shockwave.
         if (!reduced && !(await a.wait(0.07 + 0.11 * power))) return;
         void this.w.fx.ringWave(cellCenter(n.position), NUKE_COLOR, 1.3 + 1.3 * power, a, 0.6);
-        // The blast's Hacks move no Force.
-        this.hacksFeedForce = false;
         if (blast) await this.playWave(blast, hits, NUKE_COLOR);
         else for (const e of hits) await this.playEvent(e);
         if (generation !== a.generation) return;
@@ -249,7 +206,7 @@ export class EventPlayer {
         await this.w.force.breakStep(player, a, reduced);
     }
 
-    /** A Rune, Spar or Core sacrificed in a Nuke (v3.15): it swells with light and implodes, then `onBreak`. */
+    /** A Rune, Spar or Core sacrificed in a Nuke: it swells with light and implodes, then `onBreak`. */
     private async implodeToken(k: number, reduced: boolean, onBreak: () => void): Promise<boolean> {
         const a = this.w.animator;
         const token = this.w.tokens.get(k);
@@ -293,29 +250,16 @@ export class EventPlayer {
 
     private async playRay(source: Position, ray: Axis.WaveRay, effects: Map<number, Axis.GameEvent>, nova = false): Promise<void> {
         const color = rayColor(ray, nova);
-        const through = conducted(ray);
-        const strong = ray.end === 'effect' || ray.end === 'blocked' || through > 0;
+        const strong = ray.end === 'effect' || ray.end === 'blocked';
         // A ray that wraps runs in stretches: off one edge, back in at the other.
         const legs = rayLegs(source, ray);
         const { from, to } = legs[legs.length - 1];
-        // How far along the ray its head reaches each Atom it passes through.
-        const step = Math.hypot(ray.direction.row, ray.direction.col) * CELL;
-        const marks = ray.path.slice(0, through).map((_, i) => (i + 1) * step);
-        let next = 0;
         for (const leg of legs) {
             const arrived = await this.w.fx.ray(leg.from, leg.to, color, this.w.animator, {
                 seconds: (legs.length > 1 ? 0.03 : 0.06) + 0.13 * (leg.length / CELL),
                 width: strong ? 0.085 : 0.055,
                 strength: strong ? 1 : 0.55,
                 fade: strong ? 0.3 : 0.14,
-                onHead: k => {
-                    const along = leg.start + k * leg.length;
-                    while (next < marks.length && along >= marks[next] - 1e-6) {
-                        const p = ray.path[next++];
-                        this.w.atoms.energize(key(p), 1.8);
-                        this.w.fx.flash(cellCenter(p, ATOM_CORE_Y), color, 0.9, 0.28);
-                    }
-                },
             });
             if (!arrived) return;
         }
@@ -344,23 +288,6 @@ export class EventPlayer {
      * what changed: a side taking the lead sends a wave to its rack; reaching
      * an end blazes.
      */
-    /** The board's drift at a cycle's end: the side ahead on Atoms draws the Force, a spark from each of its Atoms. */
-    private async playDrift(player: PlayerSide): Promise<void> {
-        const a = this.w.animator;
-        this.w.callbacks.narrate(`The board draws the Force toward ${Axis.sideName(player)}: more Atoms.`);
-        const atoms = (this.w.shown?.board ?? []).flat().filter(c => c.piece?.owner === player && c.piece.tier === 'atom');
-        if (!atoms.length || this.w.reducedMotion) return;
-        const orb = this.w.force.orbPosition();
-        this.w.forceFed = true;
-        await Promise.all(
-            atoms.map((c, i) => {
-                const at = cellCenter(c.position, ATOM_CORE_Y);
-                this.w.atoms.energize(key(c.position), 0.8);
-                return this.w.fx.mote(at, orb, sideColor(player), a, 0.5 + i * 0.05);
-            })
-        );
-    }
-
     private async playForce(moves: ForceMoved[]): Promise<void> {
         const a = this.w.animator;
         const generation = a.generation;
@@ -510,25 +437,14 @@ export class EventPlayer {
                 return;
             }
             case 'Piece Seeded': {
-                const { player, position, tier, dieId, pairDieId, element, wild, grow, allies, enemies } = e.payload;
-                // v3.16: a Seed's piece by the allies around it, drawing their energy in. Before: one die Seeds a Rune (v3.15: Grows one), a pair a Spar; either waves as its tier.
-                const pairName = wild ? 'two Wilds' : `${/^[AEIOU]/.test(Axis.faceName(element)) ? 'an' : 'a'} ${Axis.faceName(element)} pair`;
-                const dice = pairDieId !== undefined ? pairName : wild ? 'a Wild' : Axis.faceName(element);
+                // A Seed's piece, by the allies around it, drawing their energy in.
+                const { player, position, tier, dieId, element, wild, allies } = e.payload;
                 const made = `${/^[AEIOU]/.test(TIER_NAME[tier]) ? 'an' : 'a'} ${TIER_NAME[tier]}`;
-                if (allies) {
-                    const n = allies.length;
-                    const m = enemies?.length ?? 0;
-                    const against = m ? `, ${m} ${m === 1 ? 'enemy holds' : 'enemies hold'} it back` : '';
-                    this.w.callbacks.narrate(
-                        `${side(player)} seeds ${made} on ${Axis.coordName(position)} with ${dice}: ${n ? `${n} ${n === 1 ? 'ally draws' : 'allies draw'} in` : 'no allies around it'}${against}.`
-                    );
-                } else {
-                    const anyTier = this.w.shown?.options.waveReach !== 'lower';
-                    const split = this.w.shown?.options.energy || this.w.shown?.options.waves === 'split';
-                    const tone = split ? ' Its + rays lift yours beside it.' : anyTier ? ' It waves: + grows and heals, × hits.' : tier === 'spar' ? ' It waves: + grows, × hacks Runes.' : ' It waves: + grows.';
-                    this.w.callbacks.narrate(`${side(player)} ${grow ? 'grows' : 'seeds'} ${made} on ${Axis.coordName(position)} with ${dice}.${tone}`);
-                }
-                // The die (or the pair) flies to the square and turns into the piece.
+                const n = allies.length;
+                this.w.callbacks.narrate(
+                    `${side(player)} seeds ${made} on ${Axis.coordName(position)} with ${wild ? 'a Wild' : Axis.faceName(element)}: ${n ? `${n} ${n === 1 ? 'ally draws' : 'allies draw'} in` : 'no allies around it'}.`
+                );
+                // The die flies to the square and turns into the piece.
                 const to = cellCenter(position, RUNE_Y);
                 const at = cellCenter(position, RUNE_Y + 0.3);
                 const atom = tier === 'atom';
@@ -542,14 +458,10 @@ export class EventPlayer {
                 this.w.tokens.get(key(position))?.group.removeFromParent();
                 if (token) this.w.tokens.set(key(position), token);
                 else this.w.tokens.delete(key(position));
-                const spent = pairDieId !== undefined ? [dieId, pairDieId] : [dieId];
-                if (grow) this.w.dice.markSpent(dieId, 'grow');
-                if (allies) this.w.dice.markSpent(dieId, 'seed');
-                const arrived = await Promise.all(spent.map((id, i) => this.w.dice.spend(id, at, a, this.w.reducedMotion, 0.5 + i * 0.07)));
-                if (arrived.includes(false)) return;
-                // v3.16: each ally's light flows in to the square (from beyond the edge, for one across it), and the piece forms of it; contested, each enemy around flares crimson.
-                for (const p of enemies ?? []) this.w.fx.flash(cellCenter(p, RUNE_Y + 0.3), HACK_COLOR, 0.8, 0.35);
-                if (allies?.length) {
+                this.w.dice.markSpent(dieId, 'seed');
+                if (!(await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.5))) return;
+                // Each ally's light flows in to the square (from beyond the edge, for one across it), and the piece forms of it.
+                if (allies.length) {
                     const color = sideColor(player);
                     const flows = allies.map((p, i) => {
                         const from = cellCenter(nearSide(position, p), RUNE_Y + 0.3);
@@ -587,15 +499,11 @@ export class EventPlayer {
                 return;
             }
             case 'Die Used': {
-                // A die used on a piece flies into it and is absorbed; the effect follows.
-                const { player, dieId, face, position, use, tier, from } = e.payload;
-                // A Hack from your own piece (split waves): its × rays follow, and the piece stays as it is.
-                const mark = from ? 'hack-from' : useMark(use, tier);
-                const o = this.w.shown?.options;
-                const result = from ? '' : o ? tierChange(o, use, tier) : MARKS[mark].result;
-                // v3.15: an Atom can't rise, so a Grow on it only sends its + rays.
-                if (use === 'grow' && tier === 'atom') this.w.callbacks.narrate(`${side(player)} sends + rays from the Atom on ${Axis.coordName(position)} with ${Axis.faceName(face)}.`);
-                else this.w.callbacks.narrate(`${side(player)} ${Axis.DIE_USE_VERB[use]}${from ? ' from' : ''} ${Axis.coordName(position)} with ${Axis.faceName(face)}${result ? `: ${result}` : ''}.`);
+                // A die used on your piece flies into it and is absorbed; the Grow, and the rays its tier sends, follow.
+                const { player, dieId, face, position, use, tier } = e.payload;
+                const mark = useMark(use, tier);
+                const what = tier === 'atom' ? 'the Atom goes nova' : tierChange('grow', tier);
+                this.w.callbacks.narrate(`${side(player)} grows ${Axis.coordName(position)} with ${Axis.faceName(face)}: ${what}.`);
                 const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.25);
                 sfx('wave', { rate: 1.35, volume: 0.7 });
                 this.w.dice.markSpent(dieId, use);
@@ -605,8 +513,6 @@ export class EventPlayer {
                 return;
             }
             case 'Piece Grown': {
-                // A new tier, whole again.
-                this.w.chips.clear(key(e.payload.position));
                 if (e.payload.to === 'spar' || e.payload.to === 'core') {
                     // A Rune lights up into a Spar; a Spar charges into a Core.
                     const token = this.w.tokens.get(key(e.payload.position));
@@ -619,7 +525,7 @@ export class EventPlayer {
                     await token.flipTo(e.payload.to, a);
                     return;
                 } else {
-                    // A Core (with three tiers, a Spar) rises into an Atom.
+                    // A Core rises into an Atom.
                     const { player: owner, position } = e.payload;
                     const forged = e.payload.cause === 'direct';
                     const k = key(position);
@@ -659,43 +565,10 @@ export class EventPlayer {
                     return;
                 }
             }
-            case 'Piece Chipped': {
-                // A healthy piece chips: a fracture spreads under it, and its badge lights. The next hit breaks it.
-                const { owner, position, tier } = e.payload;
-                const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.2);
-                this.w.callbacks.narrate(`${side(owner)}'s ${TIER_NAME[tier]} on ${Axis.coordName(position)} chips: the next hit hacks it.`);
-                this.w.chips.hit(key(position), owner, tier);
-                this.w.fx.flash(at, CHIP_COLOR, 1.1, 0.3);
-                this.w.fx.sparks(at, CHIP_COLOR, 10, 1.6, 0.4);
-                if (tier === 'atom') this.w.atoms.energize(key(position), 1.2);
-                sfx('void', { rate: 1.45, volume: 0.45 });
-                await a.wait(0.18);
-                return;
-            }
-            case 'Square Warped': {
-                // Warp: the die flies to its square, which twists from its element into the die's, and that territory flares.
-                const { player, dieId, position, from, to } = e.payload;
-                this.w.callbacks.narrate(`${side(player)} warps ${Axis.coordName(position)} from ${Axis.faceName(from)} to ${Axis.faceName(to)}.`);
-                this.w.dice.markSpent(dieId, 'warp');
-                const at = cellCenter(position, RUNE_Y + 0.3);
-                const arrived = await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.5);
-                if (!arrived) return;
-                sfx('warp');
-                this.w.fx.flash(at, PALETTE[from], 1.4, 0.3);
-                void this.w.fx.ringWave(cellCenter(position), PALETTE[to], 0.9, a, 0.5);
-                const regions = this.w.shown?.board.map(row => row.map(c => c.element));
-                if (regions) {
-                    regions[position.row][position.col] = to;
-                    this.w.board.setRegions(regions);
-                }
-                this.w.fx.sparks(at, PALETTE[to], 16, 1.8, 0.6);
-                await this.w.board.flare(to, a);
-                return;
-            }
             case 'Ring Orbited': {
-                // The ring turns: a light runs round it clockwise, and every piece on it slides one square on, together;
-                // with `squares` its tiles turn too, carrying their pieces, and the territories are drawn again where they land.
-                const { moves, squares } = e.payload;
+                // The ring turns: a light runs round it clockwise, and its tiles turn one square on, carrying their pieces;
+                // the territories are drawn again where they land.
+                const { moves } = e.payload;
                 this.w.callbacks.narrate('The ring turns.');
                 sfx('warp', { rate: 0.55, volume: 0.7 });
                 Axis.RING.forEach((p, i) => {
@@ -712,40 +585,24 @@ export class EventPlayer {
                 for (const s of stones) this.w.tokens.set(s.k, s.token);
                 const ring = Axis.RING.map(p => this.w.board.tiles[key(p)]);
                 const home = ring.map(tile => tile.position.clone());
-                if (squares) this.w.board.hideOutlines();
+                this.w.board.hideOutlines();
                 const place = (t: number) => {
                     for (const s of stones) s.token.group.position.lerpVectors(s.from, s.to, t);
-                    if (squares) ring.forEach((tile, i) => tile.position.lerpVectors(home[i], home[(i + 1) % home.length], t));
+                    ring.forEach((tile, i) => tile.position.lerpVectors(home[i], home[(i + 1) % home.length], t));
                 };
                 const slid = this.w.reducedMotion ? Promise.resolve(true) : a.tween(0.5, place, ease.inOutCubic);
                 // Atoms slide in their own view (it skips the squares without one).
                 await Promise.all([slid, this.w.atoms.slide(moves.map(m => [key(m.from), key(m.to)]), a, this.w.reducedMotion)]);
                 place(1);
-                if (squares) {
-                    // Each tile goes home to its square, and the square takes the element that has turned onto it.
-                    ring.forEach((tile, i) => tile.position.copy(home[i]));
-                    const regions = this.w.shown?.board.map(row => row.map(c => c.element));
-                    if (regions) {
-                        const turned = Axis.RING.map(p => regions[p.row][p.col]);
-                        Axis.RING.forEach((p, i) => (regions[p.row][p.col] = turned[(i + turned.length - 1) % turned.length]));
-                        this.w.board.setRegions(regions);
-                    }
+                // Each tile goes home to its square, and the square takes the element that has turned onto it.
+                ring.forEach((tile, i) => tile.position.copy(home[i]));
+                const regions = this.w.shown?.board.map(row => row.map(c => c.element));
+                if (regions) {
+                    const turned = Axis.RING.map(p => regions[p.row][p.col]);
+                    Axis.RING.forEach((p, i) => (regions[p.row][p.col] = turned[(i + turned.length - 1) % turned.length]));
+                    this.w.board.setRegions(regions);
                 }
                 for (const m of moves) this.w.fx.sparks(cellCenter(m.to, RUNE_Y + 0.2), ORBIT_COLOR, 4, 0.6, 0.3);
-                return;
-            }
-            case 'Atom Warped': {
-                // The die flies into the Atom; it glides to the empty square beside it (its wave follows, as a Wave Fired).
-                const { player, dieId, face, from, to } = e.payload;
-                const at = cellCenter(from, ATOM_CORE_Y);
-                this.w.callbacks.narrate(`${side(player)} warps the Atom from ${Axis.coordName(from)} to ${Axis.coordName(to)}.`);
-                if (await this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.42)) this.w.fx.flash(at, FACE_GLOW[face], 1.1, 0.25);
-                sfx('warp', { rate: 1.05, volume: 0.8 });
-                this.w.fx.flash(at, WARP_COLOR, 1.3, 0.3);
-                void this.w.fx.mote(at, cellCenter(to, ATOM_CORE_Y), WARP_COLOR, a, 0.45);
-                await this.w.atoms.slide([[key(from), key(to)]], a, this.w.reducedMotion);
-                this.w.chips.swap(key(from), key(to));
-                this.w.fx.sparks(cellCenter(to, ATOM_CORE_Y), WARP_COLOR, 10, 1.1, 0.35);
                 return;
             }
             case 'Atom Pulled': {
@@ -756,13 +613,6 @@ export class EventPlayer {
                 this.w.sound.play('force-gain', { rate: 1.2, volume: 0.6 });
                 this.w.forceFed = true;
                 await this.w.fx.mote(at, this.w.force.orbPosition(), FORCE_COLOR, a, 0.45);
-                return;
-            }
-            case 'Energy Drained': {
-                // A drain on its own (a Nuke plays its drains itself): the piece gives its energy and chips.
-                const { player, position, tier, chipped } = e.payload;
-                this.w.fx.flash(cellCenter(position, RUNE_Y + 0.25), NUKE_COLOR, 1, 0.3);
-                if (chipped) this.w.chips.hit(key(position), player, tier);
                 return;
             }
             case 'Force Step Broken':
@@ -777,31 +627,15 @@ export class EventPlayer {
                 this.w.tokens.delete(k);
                 return;
             }
-            case 'Piece Healed': {
-                // A + ray seals the chip with light. Healing never waves.
-                const { player, position, tier } = e.payload;
-                const at = cellCenter(position, tier === 'atom' ? ATOM_CORE_Y : RUNE_Y + 0.2);
-                this.w.callbacks.narrate(`${side(player)}'s ${TIER_NAME[tier]} on ${Axis.coordName(position)} is healed.`);
-                this.w.chips.clear(key(position));
-                this.w.fx.flash(at, HEAL_COLOR, 1.3, 0.35);
-                this.w.fx.sparks(at, HEAL_COLOR, 12, 1.4, 0.5);
-                sfx('grow', { rate: 1.5, volume: 0.5 });
-                await a.wait(0.15);
-                return;
-            }
             case 'Turn Passed':
                 this.w.callbacks.narrate(`${side(e.payload.player)} has no move and passes.`);
                 await a.wait(0.3);
                 return;
             case 'Piece Hacked': {
-                // A chipped piece that breaks stays chipped on its new tier (`chipped`); otherwise it is whole.
-                const { owner, position: hitAt, to, chipped } = e.payload;
-                if (chipped && to) this.w.chips.set(key(hitAt), true, owner, to);
-                else this.w.chips.clear(key(hitAt));
                 if (e.payload.from === 'atom') {
-                    // An hack splits an enemy Atom: it falls back to the tile as a Core (with three tiers, a Spar).
+                    // A ray splits an enemy Atom: it falls back to the tile as a Core.
                     const { player, owner, position } = e.payload;
-                    const fallen: 'spar' | 'core' = e.payload.to === 'core' ? 'core' : 'spar';
+                    const fallen = 'core';
                     const k = key(position);
                     const at = cellCenter(position, ATOM_CORE_Y);
                     const to = cellCenter(position, RUNE_Y);
@@ -858,11 +692,6 @@ export class EventPlayer {
                         token.dispose();
                         this.w.tokens.delete(k);
                     }
-                    // When this Hack moves the Force, the voided Rune's energy flies to it; otherwise it is simply gone.
-                    if (!this.hacksFeedForce) return;
-                    if (!(await a.wait(0.2))) return;
-                    this.w.forceFed = true;
-                    await this.w.fx.mote(at.clone().setY(RUNE_Y + 0.3), this.w.force.orbPosition(), FX_COLOR.hack, a, 0.55);
                     return;
                 }
             }
@@ -870,24 +699,13 @@ export class EventPlayer {
                 await this.playForce([e]);
                 return;
             case 'Dice Pulled': {
-                // Each die flies into the Force's marble, is absorbed, and pulls it toward its side.
+                // The die flies into the Force's marble, is absorbed, and pulls it toward its side.
                 const { player, dieIds, faces, force, element } = e.payload;
-                const from = element && faces.length === 1 && faces[0] === 'wild' ? ` (${Axis.faceName(element)})` : '';
+                const from = element && faces[0] === 'wild' ? ` (${Axis.faceName(element)})` : '';
                 this.w.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${faces.map(Axis.faceName).join(' and ')}${from}.`);
-                // A territory Pull draws on the element's squares: they flare as the dice go in.
+                // A Pull draws on the element's squares: they flare as the die goes in.
                 if (element) void this.w.board.flare(element, a);
                 const orb = this.w.force.orbPosition();
-                if (this.w.dice.hasPullDock && dieIds.length === 1) {
-                    // One Pull a cycle: the die drops into its side's dock and stays there; its energy runs to the Force.
-                    if (!(await this.w.dice.park(dieIds[0], player, a, this.w.reducedMotion))) return;
-                    const dock = this.w.dice.dockAt(player).setY(RACK_TOP + 0.2);
-                    this.w.fx.flash(dock, FACE_GLOW[faces[0]], 1.2, 0.3);
-                    this.w.sound.play('force-gain');
-                    this.w.forceFed = true;
-                    await this.w.fx.mote(dock, orb, FACE_GLOW[faces[0]], a, 0.45);
-                    this.w.fx.flash(orb, FACE_GLOW[faces[0]], 1.1, 0.3);
-                    return;
-                }
                 sfx('force-gain');
                 this.w.forceFed = true;
                 await Promise.all(

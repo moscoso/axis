@@ -1,5 +1,5 @@
 import { PlayerSide } from '../Player/Player';
-import { DieUse, GameEvent, GameEventPayload } from './events';
+import { GameEvent, GameEventPayload } from './events';
 import { coordName, faceName, sideName } from './rules';
 import { Ending, LogEntry, Tier } from './types';
 
@@ -29,7 +29,7 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 		if (open) effects.push(text);
 	};
 
-	for (const [i, e] of events.entries()) {
+	for (const e of events) {
 		switch (e.type) {
 			case 'Cycle Started':
 				cycle = e.payload.cycle;
@@ -44,59 +44,27 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				break;
 			}
 			case 'Piece Seeded': {
-				const { player, position, element, wild, tier, pairDieId, grow, allies, enemies } = e.payload;
-				const dice = pairDieId === undefined ? (wild ? 'Wild' : faceName(element)) : wild ? 'two Wilds' : `${/^[aeiou]/i.test(element) ? 'an' : 'a'} ${faceName(element)} pair`;
-				// v3.16: a Seed's tier comes from the allies around it.
-				const against = enemies ? `, ${enemies.length} ${enemies.length === 1 ? 'enemy' : 'enemies'}` : '';
-				const from = allies ? ` (${allies.length} ${allies.length === 1 ? 'ally' : 'allies'}${against})` : '';
-				line(player, `${sideName(player)} ${grow ? 'grows' : 'seeds'} ${/^[aeiou]/i.test(tier) ? 'an' : 'a'} ${TIER_NAME[tier]} on ${coordName(position)} with ${dice}${from}.`, true);
+				const { player, position, element, wild, tier, allies } = e.payload;
+				// Its tier comes from the allies around it.
+				const from = ` (${allies.length} ${allies.length === 1 ? 'ally' : 'allies'})`;
+				line(player, `${sideName(player)} seeds ${/^[aeiou]/i.test(tier) ? 'an' : 'a'} ${TIER_NAME[tier]} on ${coordName(position)} with ${wild ? 'Wild' : faceName(element)}${from}.`, true);
 				break;
 			}
 			case 'Die Used': {
-				const { player, face, position, use, from, tier } = e.payload;
-				// v3.15: an Atom can't rise, so a Grow on one only sends its + rays; Grown by tier (`growByTier`), it bursts.
-				const next = events[i + 1];
-				const nova = use === 'grow' && next?.type === 'Wave Fired' && !!next.payload.nova;
-				if (nova) line(player, `${sideName(player)} sends the Atom on ${coordName(position)} nova with ${faceName(face)}: all eight squares around.`, true);
-				else if (use === 'grow' && tier === 'atom') line(player, `${sideName(player)} sends + rays from the Atom on ${coordName(position)} with ${faceName(face)}.`, true);
-				else line(player, `${sideName(player)} ${DIE_USE_VERB[use]}${from ? ' from' : ''} ${coordName(position)} with ${faceName(face)}.`, true);
-				break;
-			}
-			case 'Square Warped': {
-				const { player, face, position, from, to } = e.payload;
-				line(player, `${sideName(player)} warps ${coordName(position)} from ${faceName(from)} to ${faceName(to)} with ${faceName(face)}.`, true);
-				break;
-			}
-			case 'Storm Raged': {
-				const { player, faces, element } = e.payload;
-				const dice = faces[0] === 'wild' ? 'two Wilds' : `two ${faceName(faces[0])} dice`;
-				line(player, `${sideName(player)} raises a ${faceName(element)} Storm with ${dice}.`, true);
+				const { player, face, position, tier } = e.payload;
+				// An Atom can't rise: a Grow on one sends it nova.
+				if (tier === 'atom') line(player, `${sideName(player)} sends the Atom on ${coordName(position)} nova with ${faceName(face)}: all eight squares around.`, true);
+				else line(player, `${sideName(player)} grows ${coordName(position)} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Ring Orbited': {
 				const n = e.payload.moves.length;
-				const pieces = n === 1 ? 'one piece' : `${n} pieces`;
-				line(null, e.payload.squares ? `The ring turns a square clockwise, carrying ${pieces}.` : `The ring turns: ${pieces} ${n === 1 ? 'moves' : 'move'} a square clockwise.`);
+				line(null, `The ring turns a square clockwise, carrying ${n === 1 ? 'one piece' : `${n} pieces`}.`);
 				break;
 			}
 			case 'Force Step Broken': {
 				const { player, target } = e.payload;
 				line(player, `${sideName(player)} breaks a step off the Force: ${sideName(player)} now wins at ${target}.`);
-				break;
-			}
-			case 'Pieces Swapped': {
-				const { player, face, from, to, tier, other } = e.payload;
-				const mine = `the ${TIER_NAME[tier]} on ${coordName(from)}`;
-				if (!other) line(player, `${sideName(player)} moves the ${TIER_NAME[tier]} from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}.`, true);
-				else {
-					const theirs = other.owner === player ? `its ${TIER_NAME[other.tier]}` : `${sideName(other.owner)}'s ${TIER_NAME[other.tier]}`;
-					line(player, `${sideName(player)} swaps ${mine} with ${theirs} on ${coordName(to)}, with ${faceName(face)}.`, true);
-				}
-				break;
-			}
-			case 'Atom Warped': {
-				const { player, face, from, to } = e.payload;
-				line(player, `${sideName(player)} warps the Atom from ${coordName(from)} to ${coordName(to)} with ${faceName(face)}.`, true);
 				break;
 			}
 			case 'Atom Nuked': {
@@ -108,14 +76,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			case 'Atom Pulled':
 				effect(`${coordName(e.payload.position)} pulls`);
 				break;
-			case 'Energy Drained':
-				effect(`Drained ${coordName(e.payload.position)}`);
-				break;
 			case 'Dice Pulled': {
-				const { player, faces, force, element } = e.payload;
-				// A Wild's Pull names the element it counted.
-				const from = element && faces.length === 1 && faces[0] === 'wild' ? ` (${faceName(element)})` : '';
-				line(player, `${sideName(player)} pulls +${force} with ${faces.map(faceName).join(' and ')}${from}.`, true);
+				const { player, faces, force } = e.payload;
+				line(player, `${sideName(player)} pulls +${force} with ${faces.map(faceName).join(' and ')}.`, true);
 				break;
 			}
 			case 'Turn Passed':
@@ -124,20 +87,12 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 			case 'Piece Hacked':
 				effect(`${e.payload.to ? 'Hacked' : 'Voided'} ${coordName(e.payload.position)}`);
 				break;
-			case 'Piece Chipped':
-				effect(`Chipped ${coordName(e.payload.position)}`);
-				break;
-			case 'Piece Healed':
-				effect(`Healed ${coordName(e.payload.position)}`);
-				break;
 			case 'Piece Grown':
 				// A die's Grow already names its square.
 				if (e.payload.cause !== 'direct') effect(`Grew ${coordName(e.payload.position)}`);
 				break;
 			case 'Force Moved':
-				// The board's drift, at a cycle's end, is no one's move: its own line.
-				if (e.payload.cause === 'drift') line(null, `The board draws the Force toward ${sideName(e.payload.player)}: more Atoms. Force ${forceText(e.payload.to)}.`);
-				else effect(`Force ${forceText(e.payload.to)}`);
+				effect(`Force ${forceText(e.payload.to)}`);
 				break;
 			case 'Game Ended':
 				line(e.payload.winner === 'draw' ? null : e.payload.winner, endText(e.payload));
@@ -155,19 +110,11 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 	return out;
 }
 
-/** What a die does to the piece it is used on, as a verb: "Light grows B2". */
-export const DIE_USE_VERB: Record<DieUse, string> = {
-	grow: 'grows',
-	hack: 'hacks',
-};
-
-/** Each tier's name as players read it: the second tier is the Spar (the Gem before v3.13). */
+/** Each tier's name as players read it. */
 export const TIER_NAME: Record<Tier, string> = { rune: 'Rune', spar: 'Spar', core: 'Core', atom: 'Atom' };
 
 const ENDING_TEXT: Record<Ending, string> = {
-	'full-board': 'the board is full',
 	'cycle-cap': 'the last cycle is over',
-	'deadlock': 'no one can act',
 };
 
 /** A position on the Force track as players say it: "Light 2", "Dark 1" or "even". */

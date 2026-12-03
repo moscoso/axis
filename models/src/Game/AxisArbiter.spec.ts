@@ -97,16 +97,9 @@ describe('AXIS on the Dealer', () => {
 		const actions: Action[] = [
 			{ type: 'pick', dieId: 0 },
 			{ type: 'seed', dieId: 1, target: at },
-			{ type: 'seed-spar', dieIds: [0, 2], target: at },
-			{ type: 'warp-square', dieId: 1, target: at },
 			{ type: 'grow', dieId: 1, target: at },
-			{ type: 'hack', dieId: 1, target: at },
-			{ type: 'warp', dieId: 1, target: at, to: at },
-			{ type: 'swap', dieId: 1, target: at, to: { row: 2, col: 2 } },
 			{ type: 'nuke', dieIds: [0, 2], target: at },
-			{ type: 'storm', dieIds: [0, 2], target: at },
 			{ type: 'pull', dieIds: [3] },
-			{ type: 'pull', dieIds: [1, 3] },
 		];
 		expect(new Set(actions.map(a => a.type))).to.have.length(Object.keys(MOVES).length);
 		for (const action of actions) {
@@ -119,11 +112,15 @@ describe('AXIS on the Dealer', () => {
 	});
 
 	it('turns away move commands that are not moves or have the wrong fields', () => {
-		for (const name of ['Act', 'StartGame', 'toString', 'seed', 42]) expect(actionOf(name, { dieId: 0 }), String(name)).to.equal(null);
+		for (const name of ['Act', 'StartGame', 'toString', 'seed', 'Hack', 42]) expect(actionOf(name, { dieId: 0 }), String(name)).to.equal(null);
 		expect(actionOf('Seed', { dieId: 0 })).to.equal(null);
 		expect(actionOf('Seed', { dieId: '0', target: { row: 0, col: 0 } })).to.equal(null);
-		expect(actionOf('SeedSpar', { dieIds: [0, 1, 2], target: { row: 0, col: 0 } })).to.equal(null);
+		expect(actionOf('Nuke', { dieIds: [0, 1, 2], target: { row: 0, col: 0 } })).to.equal(null);
+		expect(actionOf('Nuke', { dieIds: [0], target: { row: 0, col: 0 } })).to.equal(null);
 		expect(actionOf('Pull', { dieIds: [] })).to.equal(null);
+		expect(actionOf('Pull', { dieIds: [1, 3] })).to.equal(null);
+		// The moves of earlier drafts are gone.
+		for (const name of ['Hack', 'Warp', 'WarpSquare', 'Swap', 'Storm', 'SeedSpar']) expect(actionOf(name, { dieId: 0, dieIds: [0, 1], target: { row: 0, col: 0 }, to: { row: 0, col: 1 } }), name).to.equal(null);
 		expect(actionOf('Pick', null)).to.equal(null);
 		// Only the action's own fields come through: a sent player or game is dropped.
 		expect(actionOf('Grow', { dieId: 1, target: { row: 0, col: 3, x: 1 }, player: 'dark', game: {} })).to.deep.equal({ type: 'grow', dieId: 1, target: { row: 0, col: 3 } });
@@ -156,20 +153,20 @@ describe('AXIS on the Dealer', () => {
 		const broadcaster = { to: () => ({ emit: (event: string, payload: any) => sent.push({ event, payload }) }) };
 		const dealer = new Dealer('room', broadcaster, AXIS_ARBITER, AXIS_TABLE);
 		dealer.executeTableCommand(clientTableCommand('JoinTable', { user: { id: 'ana', name: 'Ana', photoURL: '' } }));
-		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, sparSeed: true } }));
+		dealer.executeTableCommand(clientTableCommand('SetOptions', { userId: 'ana', options: { forceTarget: 5, wrap: 'none' } }));
 		await seat(dealer);
 		const update = sent.find(s => s.event === 'GameUpdate')!.payload;
 		expect(update.game.rngSeed).to.equal(0);
 		expect(update.events[0].type).to.equal('Game Started');
 		expect(update.events[0].payload.seed).to.equal(0);
 		expect(dealer.clientEvents[0].payload).to.include({ seed: 0 });
-		expect(dealer.clientState.options).to.include({ forceTarget: 5, sparSeed: true });
+		expect(dealer.clientState.options).to.include({ forceTarget: 5, wrap: 'none' });
 		// The server keeps the seed: the game still rolls from it.
 		expect(dealer.gameEvents[0].payload).to.have.property('seed', dealer.gameState.rngSeed);
 	});
 
 	it('keeps a table to real options with values of the right type', () => {
-		expect(tableOptions({ forceTarget: 6, sparSeed: true, bogus: 1, supply: '9', pull: 'population', leadRule: 'chaos' })).to.deep.equal({ forceTarget: 6, sparSeed: true, pull: 'population' });
+		expect(tableOptions({ forceTarget: 6, wrap: 'atoms', bogus: 1, supply: '9', sparSeed: true, pull: 'population', leadRule: 'chaos', orbit: 'pieces' })).to.deep.equal({ forceTarget: 6, wrap: 'atoms' });
 		expect(tableOptions(null)).to.deep.equal({});
 		expect(tableOptions('forceTarget')).to.deep.equal({});
 	});

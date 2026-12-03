@@ -1,7 +1,7 @@
 import { computed, effect, Injectable, signal, untracked } from '@angular/core';
 import { Axis, PlayerSide, Position } from 'axis-models';
-import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_UI, moveId, MoveKind, moveSquare, moveTitle, pullForce, pullOfMove, toMove, warpWays } from './moves';
-import { countEvents, isBeforeV311, PlaytestRecord, RuleSet, STORAGE, withDefaults } from './playtests';
+import { cellKey, compareMoves, diceText, distinctMoves, faceKey, fitsDice, Move, MOVE_KINDS, MOVE_UI, moveId, MoveKind, moveSquare, moveTitle, pullForce, pullOfMove, toMove } from './moves';
+import { countEvents, PlaytestRecord, RuleSet, STORAGE, withDefaults } from './playtests';
 import { NumberOption } from './rule-options';
 import { PlaytestRecords } from './playtest-records';
 import { readJson, writeJson } from './storage';
@@ -45,8 +45,8 @@ export { cellKey } from './moves';
 export type PresetName = keyof typeof Axis.PRESETS;
 export type VariantName = Axis.VariantName;
 
-/** Options compared as rules: layout and pick order don't make a different rule set. */
-const rulesKey = (o: Axis.Options): string => JSON.stringify({ ...o, layout: null, pickOrder: null });
+/** Options compared as rules, whatever order their keys are in. */
+const rulesKey = (o: Axis.Options): string => JSON.stringify(Object.entries(Axis.normalizeOptions(o)).sort(([a], [b]) => a.localeCompare(b)));
 
 const WIN_REASON: Record<Axis.WinReason, string> = {
     forcebreak: 'Forcebreak',
@@ -57,18 +57,13 @@ const WIN_REASON: Record<Axis.WinReason, string> = {
 const BOT_DELAY_MS = 700;
 
 
-/**
- * The setup remembered from the last visit, or the defaults. A setup saved
- * before v3.11 starts on v3.11, keeping only its board's regions and pick
- * order (its rules are v3.10's, still a preset).
- */
+/** The setup remembered from the last visit, or the defaults (options it doesn't name take theirs). */
 function storedSetup(): Setup {
     const saved = readJson<Partial<Setup> | null>(STORAGE.setup, null);
-    const old = saved?.options && isBeforeV311(saved.options);
     return {
         mode: saved?.mode === 'local' || saved?.mode === 'online' ? saved.mode : 'bot',
         humanSide: saved?.humanSide === 'dark' ? 'dark' : 'light',
-        options: old ? withDefaults({ ...Axis.DEFAULT_OPTIONS, layout: saved.options!.layout, pickOrder: saved.options!.pickOrder }) : withDefaults(saved?.options),
+        options: withDefaults(saved?.options),
     };
 }
 
@@ -113,7 +108,7 @@ export class GameController {
 
     /**
      * The name the current setup's rules go by: a saved rule set with exactly
-     * these options, else a preset they match (layout and pick order aside),
+     * these options, else the draft or a variant they match,
      * else 'custom'.
      */
     readonly activeRules = computed(() => this.activeRuleSet()?.name ?? this.preset());
@@ -136,7 +131,7 @@ export class GameController {
 
     /** The dice chosen to act with, by id: none, one die, or both (a pair). Each tap on a die toggles it. */
     readonly chosenDice = signal<number[]>([]);
-    /** The move named first (Grow, Hack, …): the board narrows to its targets. */
+    /** The move named first (Seed, Grow, …): the board narrows to its targets. */
     readonly moveKind = signal<MoveKind | null>(null);
     /** A move name pointed at in the HUD: the board shows its targets until the pointer leaves. */
     readonly peekKind = signal<MoveKind | null>(null);
@@ -155,8 +150,6 @@ export class GameController {
     readonly dragDie = signal<number | null>(null);
     /** While a die is dragged: the pointer is over the Force track, where letting go Pulls. */
     readonly dragOverForce = signal(false);
-    /** A Warp's Atom, once chosen: the board then lights where it can go. */
-    readonly warpFrom = signal<Position | null>(null);
 
     /**
      * Counts the player's commits of a staged move or pick pick, whichever
@@ -396,9 +389,6 @@ export class GameController {
         }
         const kind = this.moveKind() ?? this.peekKind();
         const chosen = this.chosenDice();
-        // A Warp's Atom chosen: only its Warps, each on where it lands.
-        const from = this.warpFrom();
-        if (from) return this.moves().filter(m => m.kind === 'warp' && m.target && cellKey(m.target) === cellKey(from) && fitsDice(m, chosen));
         return this.moves().filter(m => m.target && (!kind || m.kind === kind) && fitsDice(m, chosen));
     });
 
@@ -411,8 +401,8 @@ export class GameController {
         const map = new Map<number, Move[]>();
         if (!s) return map;
         for (const m of s.phase === 'pick' ? this.pickMoves() : this.candidates()) {
-            // A Pull has no square (a pool die's moves include its Pulls). A Warp sits on its Atom until that is chosen, then on where it lands.
-            const square = m.kind === 'warp' && this.warpFrom() ? m.to : m.target;
+            // A Pull has no square (a pool die's moves include its Pulls).
+            const square = m.target;
             if (!square) continue;
             const k = cellKey(square);
             const list = map.get(k);
@@ -440,7 +430,7 @@ export class GameController {
         const s = this.state();
         if (!s) return false;
         if (s.phase === 'pick') return true;
-        return !!(this.moveKind() || this.peekKind() || this.chosenDice().length || this.dragDie() !== null || this.warpFrom());
+        return !!(this.moveKind() || this.peekKind() || this.chosenDice().length || this.dragDie() !== null);
     });
 
     /** The staged move, while it is still open. */
@@ -504,11 +494,6 @@ export class GameController {
         const move = this.hoveredMove();
         if (move && this.moves().some(m => m.id === moveId(move))) return move;
         const h = this.hovered();
-        // An Atom that can Warp more than one way previews none of them until it is chosen: then each lit square shows its own.
-        if (h && !this.warpFrom()) {
-            const list = this.squareMoves().get(cellKey(h));
-            if (list?.[0].kind === 'warp' && warpWays(list) > 1) return null;
-        }
         const onSquare = h ? this.targets().get(cellKey(h)) : undefined;
         return onSquare ?? this.peekMove()?.action ?? null;
     });
@@ -538,7 +523,7 @@ export class GameController {
         const staged = this.stagedMove();
         if (staged?.kind === 'nuke' && staged.target) {
             // The Nuke says its Force on the button: "Nuke +4".
-            const force = Axis.nukeForceOf(s, s.turn, staged.target);
+            const force = Axis.nukeForceOf(s, staged.target);
             return { mode: 'confirm', action: staged.action, label: `Nuke +${force} · ${Axis.coordName(staged.target)}`, short: `Nuke +${force}`, mark: staged.mark };
         }
         if (staged) return { mode: 'confirm', action: staged.action, label: `Confirm · ${moveTitle(s, staged)}`, short: 'Confirm', mark: staged.mark };
@@ -624,22 +609,12 @@ export class GameController {
         const die = this.selectedDie();
         const fits = pair ? Axis.pairOf(pair[0].face, pair[1].face) : null;
         const dice = pair ? (fits ? ' with the pair' : ' with both dice') : die ? ` with the ${Axis.faceName(die.face)} die` : '';
-        const from = this.warpFrom();
-        if (from) {
-            const tier = s.board[from.row][from.col].piece?.tier;
-            return `${who}: Warp the ${tier ? Axis.TIER_NAME[tier] : 'Atom'} on ${Axis.coordName(from)}: pick a lit square beside it.`;
-        }
         if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${MOVE_UI[kind].pick}`;
         if (pair) {
-            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke, a Spar Seed, or a Pull with both.
-            const both = this.pullMoves().find(m => m.dice.length === 2);
+            // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke.
             const nukes = this.moves().filter(m => m.kind === 'nuke' && fitsDice(m, pair.map(d => d.id)) && m.target);
-            const strongest = Math.max(0, ...nukes.map(m => Axis.nukeForceOf(s, s.turn, m.target!)));
-            const moves = [
-                nukes.length ? `Nuke a lit ${s.options.energy ? 'piece' : 'Atom'} (up to +${strongest})` : '',
-                fits && s.options.sparSeed ? 'Seed a Spar on a lit square' : '',
-                both ? `Pull +${pullForce(s, both)} with both` : '',
-            ].filter(Boolean);
+            const strongest = Math.max(0, ...nukes.map(m => Axis.nukeForceOf(s, m.target!)));
+            const moves = [nukes.length ? `Nuke a lit piece (up to +${strongest})` : ''].filter(Boolean);
             const name = fits ? `${fits === 'any' ? 'Wild' : Axis.faceName(fits)} pair` : pair.map(d => Axis.faceName(d.face)).join(' and ');
             return `${who}: ${name}: ${moves.join(', or ') || 'nothing takes both'}. Tap a die to let it go.`;
         }
@@ -647,13 +622,8 @@ export class GameController {
             const pull = this.pullHint(s, die);
             const name = Axis.faceName(die.face);
             const where = die.face === 'wild' ? 'anywhere' : `on ${name} squares`;
-            // v3.16: the square decides, an empty one is Seeded, yours Grows and theirs Hacks. v3.15: an empty one or yours Grows.
-            const warp = Axis.warpsSquares(s) && die.face !== 'wild' ? `, or Warp another square to ${name}` : '';
-            if (Axis.seeds(s)) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Seed an empty square, Grow yours or Hack theirs, ${where}${warp}.${pull}`;
-            if (s.options.energy) return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Grow on an empty square or yours, or Hack theirs, ${where}.${pull}`;
-            if (die.face === 'wild') return `${who}: Wild: Seed a Rune, Grow yours or Hack theirs, anywhere.${pull} Tap it again to let it go.`;
-            if (!s.options.seedOnElement) return `${who}: ${name}: Seed a Rune on any empty square, or Grow yours or Hack theirs on ${name}.${pull}`;
-            return `${who}: ${name}: Seed a Rune, Grow yours or Hack theirs, on ${name} squares.${pull}`;
+            // The square decides: an empty one is Seeded, yours Grows.
+            return `${who}: ${die.face === 'wild' ? 'Wild' : name}: Seed an empty square or Grow yours, ${where}.${pull}`;
         }
         return `${who}: pick a move or a die to light its squares, or try any square.`;
     }
@@ -740,27 +710,19 @@ export class GameController {
             if (!onTray && this.legal().some(a => a.type === 'pick' && a.dieId === id)) this.commit({ type: 'pick', dieId: id });
             return;
         }
-        // A die on your Atom that can Warp more than one way chooses the Atom and the die: the board lights where it can go.
-        if (move?.action.type === 'warp' && pos && warpWays(this.squareMoves().get(cellKey(pos))!) > 1) {
-            this.chosenDice.set([id]);
-            this.warpFrom.set(move.action.target);
-            this.staged.set(null);
-            return;
-        }
         if (move) this.commit(move.action);
     }
 
     /**
      * Each tap on a die toggles it. Tapped while your other die is chosen, it
-     * joins it: any two dice Pull together, and two that match (two of an
-     * element, an element and a Wild, or two Wilds) can also Seed a Spar.
-     * Tapping a chosen die lets it go.
+     * joins it when the two make a pair (two of an element, an element and a
+     * Wild, or two Wilds) that can Nuke. Tapping a chosen die lets it go.
      */
     onHandDie(die: Axis.Die): void {
         const s = this.state();
         if (!s || !this.heldNow().some(d => d.id === die.id)) return;
         const chosen = this.chosenHeld();
-        // Two dice go together only when a move takes both (a Spar Seed, or v3.10's Pull with both); otherwise the tap switches dice.
+        // Two dice go together only when a move takes both (a Nuke); otherwise the tap switches dice.
         const together = (a: number, b: number) => this.moves().some(m => m.dice.length === 2 && m.dice.includes(a) && m.dice.includes(b));
         let next: number[];
         if (chosen.some(d => d.id === die.id)) next = chosen.filter(d => d.id !== die.id).map(d => d.id);
@@ -786,7 +748,6 @@ export class GameController {
             if (pull) this.play(pull.action, by);
             return;
         }
-        this.warpFrom.set(null);
         if (!kind || this.moveKind() === kind) {
             this.moveKind.set(null);
             return;
@@ -818,10 +779,9 @@ export class GameController {
         if (by === 'mouse' && !this.confirmClicks() && this.staged() === action) this.confirm();
     }
 
-    /** Stages `action`: its preview stays up until it is confirmed or put down. A Warp also chooses its Atom. */
+    /** Stages `action`: its preview stays up until it is confirmed or put down. */
     stage(action: Axis.Action): void {
         if (!this.legal().some(a => moveId(a) === moveId(action))) return;
-        if (action.type === 'warp') this.warpFrom.set(action.target);
         this.staged.set(action);
         this.hoveredMove.set(null);
     }
@@ -857,10 +817,9 @@ export class GameController {
         else this.stage(c.action);
     }
 
-    /** One step back (Esc): puts down the staged move, else a Warp's Atom, else the move named, else the dice. */
+    /** One step back (Esc): puts down the staged move, else the move named, else the dice. */
     back(): void {
         if (this.staged()) this.staged.set(null);
-        else if (this.warpFrom()) this.warpFrom.set(null);
         else if (this.moveKind()) this.moveKind.set(null);
         else this.chosenDice.set([]);
     }
@@ -887,17 +846,8 @@ export class GameController {
             return;
         }
         const list = k === null ? undefined : this.squareMoves().get(k);
-        // A Warp's Atom: choose it, and the board lights where it can go.
-        if (pos && list && list[0].kind === 'warp' && !this.warpFrom()) {
-            this.warpFrom.set(pos);
-            this.staged.set(null);
-            return;
-        }
         if (list) this.play(list[0].action, by);
-        else {
-            this.staged.set(null);
-            this.warpFrom.set(null);
-        }
+        else this.staged.set(null);
     }
 
     undo(): void {
@@ -937,26 +887,21 @@ export class GameController {
         this.setOption(key, value);
     }
 
-    /** The rule picks and v3.11's playtest variants, for the setup's buttons. */
+    /** The draft and its playtest variants, for the setup's buttons. */
     readonly presetNames = Object.keys(Axis.PRESETS) as PresetName[];
     readonly variantNames = Object.keys(Axis.VARIANTS) as VariantName[];
 
-    /** Loads a named rule set, keeping the layout and pick order already chosen. */
+    /** Loads the draft as it is. */
     applyPreset(name: PresetName): void {
-        const { layout, pickOrder } = this.setup().options;
-        this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS[name], layout, pickOrder } }));
+        this.setup.update(s => ({ ...s, options: { ...Axis.PRESETS[name] } }));
     }
 
-    /** Loads one of the current draft's playtest variants (the pick with one change), keeping the layout and pick order. */
+    /** Loads one of the current draft's playtest variants: the draft with one change. */
     applyVariant(name: VariantName): void {
-        const { layout, pickOrder } = this.setup().options;
-        this.setup.update(s => ({ ...s, options: { ...Axis.DEFAULT_OPTIONS, ...Axis.VARIANTS[name], layout, pickOrder } }));
+        this.setup.update(s => ({ ...s, options: { ...Axis.DEFAULT_OPTIONS, ...Axis.VARIANTS[name] } }));
     }
 
-    /**
-     * The rule set the current options match, ignoring layout and pick order:
-     * the pick ("v3.14"), a variant ("v3.14 B · Aggressive"), or "custom".
-     */
+    /** The rule set the current options match: the draft ("v3.18"), a variant ("v3.18 B · Atoms wrap"), or "custom". */
     readonly preset = computed<string>(() => {
         const key = rulesKey(this.setup().options);
         const preset = this.presetNames.find(name => rulesKey(Axis.PRESETS[name]) === key);
@@ -1170,6 +1115,5 @@ export class GameController {
         this.peekDie.set(null);
         this.dragDie.set(null);
         this.dragOverForce.set(false);
-        this.warpFrom.set(null);
     }
 }

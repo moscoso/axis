@@ -2,10 +2,7 @@ import { Cell, Element, ELEMENTS, Layout, Position } from './types';
 
 export const SIZE = 4;
 
-/**
- * Region shapes, as region indexes 0–3 per square. Each region has four
- * squares, and in both shapes the centre 2×2 holds one square of every region.
- */
+/** The quadrants, as region indexes 0–3 per square: each region has four squares. */
 const QUADRANTS = [
 	[0, 0, 1, 1],
 	[0, 0, 1, 1],
@@ -13,22 +10,13 @@ const QUADRANTS = [
 	[2, 2, 3, 3],
 ];
 
-/** Four L-shaped arms turning around the centre, each with one centre square. */
-const PINWHEEL_ARMS = [
-	[0, 0, 0, 1],
-	[3, 3, 0, 1],
-	[3, 2, 1, 1],
-	[3, 2, 2, 2],
-];
-
 /** How many uniform draws {@link elementMap} uses for a layout. */
-export const elementDraws = (layout: Layout): number => (layout === 'random' ? 15 : layout === 'pinwheel' ? 4 : 3);
+export const elementDraws = (layout: Layout): number => (layout === 'random' ? 15 : 3);
 
 /**
  * The element of every square, from uniform draws in [0, 1) ({@link
- * elementDraws} of them). Quadrants and pinwheel arms get the elements in a
- * shuffled order, and the arms are mirrored half the time so they spin either
- * way. Random deals each element four squares anywhere.
+ * elementDraws} of them). Quadrants get the elements in a shuffled order.
+ * Random deals each element four squares anywhere.
  */
 export function elementMap(layout: Layout, draws: number[]): Element[][] {
 	if (layout === 'random') {
@@ -36,9 +24,7 @@ export function elementMap(layout: Layout, draws: number[]): Element[][] {
 		return Array.from({ length: SIZE }, (_, row) => bag.slice(row * SIZE, row * SIZE + SIZE));
 	}
 	const elements = shuffled([...ELEMENTS], draws.slice(0, 3));
-	const shape = layout === 'pinwheel' ? PINWHEEL_ARMS : QUADRANTS;
-	const mirror = layout === 'pinwheel' && draws[3] < 0.5;
-	return shape.map(row => (mirror ? [...row].reverse() : row).map(i => elements[i]));
+	return QUADRANTS.map(row => row.map(i => elements[i]));
 }
 
 /** Builds the grid from each square's element. */
@@ -57,5 +43,3 @@ function shuffled<T>(items: T[], draws: number[]): T[] {
 }
 
 export const inBounds = (p: Position): boolean => p.row >= 0 && p.row < SIZE && p.col >= 0 && p.col < SIZE;
-
-export const samePosition = (a: Position, b: Position): boolean => a.row === b.row && a.col === b.col;

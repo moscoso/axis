@@ -8,12 +8,10 @@ import type { Axis } from 'axis-models';
  * | Action | Color                                             |
  * | ------ | ------------------------------------------------- |
  * | Seed   | pearl `#eef0fb` (a new piece, and its allies' energy drawn in) |
- * | Grow   | mint `#7dffb0` (a new Rune, a climb, the + rays)  |
- * | Heal   | pale mint `#c6ffe8` (a + ray seals a chip)       |
- * | Hack | crimson `#ff3d5a` (the × hack rays)             |
- * | Chip  | white-hot `#fff1cf`                               |
- * | Warp   | ice blue `#8fe3ff` (an Atom moves, then waves)     |
- * | Nuke   | reactor magenta `#ff4fd8` (and what it drains)    |
+ * | Grow   | mint `#7dffb0` (a climb, the + rays)              |
+ * | Hack   | crimson `#ff3d5a` (the × rays)                    |
+ * | Nova   | gold `#ffd36e` (an Atom's rays, every way)        |
+ * | Nuke   | reactor magenta `#ff4fd8`                         |
  * | Force  | Force gold `#ffd25a` (Force chips, and a Pull)    |
  *
  * Grow is one mint for every climb (Rune → Spar → Core → Atom). Hack is one
@@ -24,18 +22,13 @@ import type { Axis } from 'axis-models';
 /** A Seed: pearl, light gathering into a new piece (v3.16: drawn in from the allies around it). */
 export const SEED_COLOR = '#eef0fb';
 export const GROW_COLOR = '#7dffb0';
-/** A heal: the + rays' mint, paler, as light sealing a chip. */
-export const HEAL_COLOR = '#c6ffe8';
 export const HACK_COLOR = '#ff3d5a';
-export const WARP_COLOR = '#8fe3ff';
-/** A Nuke, and the energy it drains: reactor magenta, apart from every element's color and the Hack's crimson. */
+/** A Nuke: reactor magenta, apart from every element's color and the Hack's crimson. */
 export const NUKE_COLOR = '#ff4fd8';
 export const FORCE_COLOR = '#ffd25a';
-/** A chip: white-hot, apart from every element's color. */
-export const CHIP_COLOR = '#fff1cf';
 /** The ring turning (Orbit): an orrery's brass, apart from the Force's gold and every element's color. */
 export const ORBIT_COLOR = '#f0a95e';
-/** An Atom's nova (Grow by tier): its rays go every way, lifting yours and dropping theirs, in one gold. */
+/** A nova (an Atom's Grow, or a Nuke): its rays go every way, lifting yours and dropping theirs, in one gold. */
 export const NOVA_COLOR = '#ffd36e';
 
 /** How one mark looks and reads, wherever it shows. */
@@ -51,43 +44,33 @@ export interface MarkLook {
 }
 
 /**
- * A mark: what a move does to its square. The Seeds are named for the piece
- * they make, and a die on a piece for the piece it is used on: `grow-rune`
- * lifts a Rune to a Spar, and `hack-atom` knocks an Atom down to a Spar.
- * Every mark with its color and its words: the one table the board, the
- * preview's chips, the codex and the HUD read. A climb is a Grow (◆ when
- * it makes an Atom), a sealed chip a Heal, a hit on a healthy piece a Chip,
- * and every knock-down a Hack (a Rune it breaks says so).
+ * A mark: what a move or a ray does to its square. The Seeds are named for
+ * the piece they make, a Grow for the piece it is used on (`grow-rune` lifts
+ * a Rune to a Spar), and a ray's drop for the piece it hits (`hack-atom`
+ * knocks an Atom down to a Core). Every mark with its color and its words:
+ * the one table the board, the preview's chips, the codex and the HUD read.
+ * A climb is a Grow (◆ when it makes an Atom), and every knock-down a Hack
+ * (a Rune it drops is Void).
  */
 const MARK_TABLE = {
-    /** A Seed, by the piece it makes (v3.16: by the allies around it; before, a Rune, or a Spar from a pair). */
+    /** A Seed, by the piece it makes: by the allies around it. */
     'seed-rune': { color: SEED_COLOR, chip: '✦ Rune', badge: 'Seed', result: 'a new Rune' },
     'seed-spar': { color: SEED_COLOR, chip: '✦ Spar', badge: 'Seed', result: 'a new Spar' },
     'seed-core': { color: SEED_COLOR, chip: '✦ Core', badge: 'Seed', result: 'a new Core' },
     'seed-atom': { color: SEED_COLOR, chip: '✦ Atom', badge: 'Seed', result: 'a new Atom' },
-    /** v3.15: a Grow on an empty square, a new Rune. */
-    'grow-new': { color: GROW_COLOR, chip: '+ Rune', badge: 'Grow', result: 'a new Rune' },
     'grow-rune': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Rune → Spar' },
     'grow-spar': { color: GROW_COLOR, chip: '+ Grow', badge: 'Grow', result: 'Spar → Core' },
-    /** A climb that makes an Atom (from a Core; with three tiers, from a Spar). */
+    /** A climb that makes an Atom, from a Core. */
     'grow-core': { color: GROW_COLOR, chip: '◆ Grow', badge: 'Grow', result: 'Core → Atom' },
-    /** v3.15: a Grow on your Atom, the top tier, which only sends its + rays. */
-    'grow-atom': { color: GROW_COLOR, chip: '+ Rays', badge: 'Grow' },
+    /** A Grow on your Atom, the top tier: it stays, and goes nova. */
+    'grow-atom': { color: NOVA_COLOR, chip: '✺ Nova', badge: 'Nova' },
     'hack-atom': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Atom → Core' },
     'hack-core': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Core → Spar' },
     'hack-spar': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack', result: 'Spar → Rune' },
     'hack-rune': { color: HACK_COLOR, chip: '∅ Void', badge: 'Void', result: 'Rune voided' },
-    /** A Hack sent from your own piece's × rays (split waves): the piece itself stays as it is. */
-    'hack-from': { color: HACK_COLOR, chip: '× Hack', badge: 'Hack' },
-    heal: { color: HEAL_COLOR, chip: '+ Heal', badge: 'Heal', result: 'healed' },
-    chip: { color: CHIP_COLOR, chip: '× Chip', badge: 'Chip', result: 'chips' },
-    warp: { color: WARP_COLOR, chip: '⇢ Warp', badge: 'Warp' },
-    /** A square turned to another element (with `warpSquares`). */
-    'warp-square': { color: WARP_COLOR, chip: '↻ Warp', badge: 'Warp' },
     nuke: { color: NUKE_COLOR, chip: '☢ Nuke', badge: 'Nuke' },
-    drain: { color: NUKE_COLOR, chip: '− Drained', badge: 'Drained', result: 'drained' },
     pull: { color: FORCE_COLOR, chip: '', badge: '' },
-    /** An Atom a ray reached, which pulls the Force instead of rising (`atomsPull`). */
+    /** Your Atom a ray reached, which pulls the Force instead of rising. */
     'pull-atom': { color: FORCE_COLOR, chip: '↗ Pull', badge: 'Pull', result: 'pulls the Force 1' },
 } satisfies Record<string, MarkLook>;
 
@@ -101,31 +84,23 @@ export const markLook = (mark: string): MarkLook | undefined => (MARKS as Record
 /** A mark's color, or undefined for a name that is not a mark (a pick). */
 export const markColor = (mark: string): string | undefined => markLook(mark)?.color;
 
-/** The mark of a die used on a piece of `tier` (a Hack that only chips is a `chip`; see `toMove`). */
+/** The mark of a die used on a piece of `tier`. */
 export const useMark = (use: Axis.DieUse, tier: Axis.Tier): Mark => `${use}-${tier}` as Mark;
 
 /** The mark that made a square's effect (`CellEffect`): its tier is the piece's tier afterwards. */
-export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier' | 'was'>): Mark {
+export function effectMark(effect: Pick<Axis.CellEffect, 'kind' | 'tier'>): Mark {
     switch (effect.kind) {
         case 'seeded':
             return `seed-${effect.tier ?? 'rune'}`;
         case 'grown':
-            return effect.tier === 'atom' ? 'grow-core' : effect.tier === 'core' ? 'grow-spar' : effect.tier === 'rune' ? 'grow-new' : 'grow-rune';
-        case 'healed':
-            return 'heal';
+            return effect.tier === 'atom' ? 'grow-core' : effect.tier === 'core' ? 'grow-spar' : 'grow-rune';
         case 'hacked':
             return effect.tier === 'core' ? 'hack-atom' : effect.tier === 'spar' ? 'hack-core' : 'hack-spar';
         case 'voided':
             return 'hack-rune';
-        case 'warped':
-            return effect.was ? 'warp-square' : 'warp';
         case 'nuked':
             return 'nuke';
-        case 'drained':
-            return 'drain';
         case 'pulled':
             return 'pull-atom';
-        case 'chipped':
-            return 'chip';
     }
 }

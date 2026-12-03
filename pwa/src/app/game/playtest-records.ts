@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { Axis } from 'axis-models';
-import { downloadText, keepRecent, PlaytestRecord, playtestsCsv, readPlaytests, RuleSet, STORAGE, summarizePlaytests, withDefaults } from './playtests';
+import { downloadText, keepRecent, PlaytestRecord, playtestsCsv, readPlaytests, readRuleSets, RuleSet, STORAGE, summarizePlaytests } from './playtests';
 import { readJson, writeJson } from './storage';
 
 /**
@@ -11,7 +11,7 @@ import { readJson, writeJson } from './storage';
  */
 export class PlaytestRecords {
     /** Named rule sets saved for playtesting. */
-    readonly ruleSets = signal<RuleSet[]>(readJson<RuleSet[]>(STORAGE.ruleSets, []).map(r => ({ ...r, options: withDefaults(r.options) })));
+    readonly ruleSets = signal<RuleSet[]>(readRuleSets());
     /** Every finished game, oldest first. */
     readonly games = signal<PlaytestRecord[]>(readPlaytests());
     /** The Playtests dialog is open. */

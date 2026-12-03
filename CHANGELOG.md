@@ -3,38 +3,48 @@
 What changed in AXIS, the 4×4 game (code-named Meridian while it was
 designed, so older entries call it that), newest first: its rules (the engine
 in `models/src/Axis/`), the board that plays them (`pwa/`) and the
-online server. Each rules draft has a rulebook in [`docs/`](./docs) that
-explains it in full; this file says what changed and what it means for play.
+online server. Each rules draft has a rulebook that explains it in full
+(the last three are in [`docs/`](./docs); the earlier ones, with the engine
+that played them, are at the git tag `v3.17-final`); this file says what
+changed and what it means for play.
 
 There are no releases yet, so entries are grouped by date. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-### Grow by tier, a playtest option
+### Rules draft v3.18: Power by tier
 
-- **Grow by tier** (`growByTier`, variant **N · Tiered Grow**): what a Grow
-  does depends on the tier it Grows. A Rune just rises; a Spar rises and
-  sends + rays; a Core rises and sends + and × rays; an Atom goes **nova**,
-  lifting yours and dropping theirs on all eight squares around it, and
-  stays. A Nuke of any of your pieces goes nova too, then the piece is
-  gone, for its tier's Force: a Rune 1, a Spar 2, a Core 3, an Atom 3 and a
-  broken step. The move guide draws it as the Seed's diagram turned
-  outward.
-- **Sanctum's finish:** the Force's helix strands are polished metal (gold
-  for Light, a violet metal for Dark) with the Force's light running along
-  them, and a spent die's ghost is dark glass with its mark painted on, so
-  both read on white marble.
-- **Atoms pull** (`atomsPull`): a ray that would lift your piece but
-  reaches your own Atom pulls the Force 1 toward you instead, once for each
-  Atom.
-- **No die on their pieces** (`directHack` off): you strike only with your
-  pieces' rays.
-- **Only Atoms wrap** (`wrapAtomsOnly`, variant **O · Atoms wrap**): only
-  an Atom's waves wrap round the board's edges.
+Rules draft v3.18 ([rulebook](./docs/AXIS_Rulebook_v3.18.md)) is now the only
+rule set the engine plays. It is v3.17 with a Grow that does more as its
+piece rises:
+
+- **Grow by tier:** a Rune just rises; a Spar rises and sends + rays; a
+  Core rises and sends + and × rays; an Atom goes **nova**, lifting yours
+  and dropping theirs on all eight squares around it, and stays. A Wild's
+  Grow drops none of theirs.
+- **Atoms pull:** a ray that would lift your piece but reaches your own Atom
+  pulls the Force 1 toward you instead, once for each Atom.
+- **No die on their pieces:** there is no Hack move; you strike only with
+  your pieces' rays.
+- **A Nuke of any piece of yours goes nova,** then the piece is gone, for
+  its tier's Force: a Rune 1, a Spar 2, a Core 3, an Atom 3 and a broken
+  step. The move guide draws it as the Seed's diagram turned outward.
+- **Six options, everything else fixed.** The setup keeps how rays wrap
+  round the edges (all waves, only an Atom's, or none), the board (random
+  or quadrants), Orbit (the ring turns, or not), who leads (alternate, or
+  the side the Force favours), Forcebreak and the cycle limit. The
+  variants: A · As drafted, B · Atoms wrap, C · No wrap, D · Still, E ·
+  Quadrants, F · Force leads, G · Long.
+- **The old rules are cut** from the engine, the app and the server: the
+  v3.14–v3.17 rule sets and the options only they used (the Hack and Warp
+  moves, Swap, Fusion Seed, Storms, the drift, chipped pieces, two-die
+  Pulls and more). Games saved under earlier drafts no longer load. All of
+  it is at the git tag `v3.17-final`, and the rulebooks before v3.16 were
+  removed from `docs/`.
 - In the app, a nova's rays are gold, every way, in the preview and the
   animation; an Atom that will pull shows "↗ Pull", and its energy runs to
-  the Force. The spec is in [docs/specs/grow-by-tier.md](./docs/specs/grow-by-tier.md).
+  the Force.
 
 ### Turn the view
 
@@ -48,6 +58,11 @@ There are no releases yet, so entries are grouped by date. The format follows
 
 ### Sanctum, a new look
 
+- **Sanctum's finish:** the Force's two colours (gold for Light, violet for
+  Dark) are inlaid as a flat enamel band along the plinth's top edge, the
+  Force's light running along it, in place of the raised strands; and a
+  spent die's ghost is dark glass with its mark painted on, so both read on
+  white marble.
 - **The temple's surroundings, in code:** ruins float round the platform on
   islands of marble over rock keels (colonnades under a broken lintel with
   gold-banded capitals and navy banners with gold stars swaying between the
@@ -247,7 +262,7 @@ new games, adds a fifth action. v3.15 and v3.14 stay as rule sets to compare.
 
 ### v3.15: Grow + and Hack ×
 
-Rules draft v3.15 ([rulebook](./docs/AXIS_Rulebook_v3.15.md)), the default for
+Rules draft v3.15 (rulebook), the default for
 new games, cuts the game to four actions. v3.14 stays as a second rule set.
 
 - **The square decides:** a die on an empty square or your piece **Grows**
@@ -309,7 +324,7 @@ new games, cuts the game to four actions. v3.14 stays as a second rule set.
 ### The words: one syllable, four letters
 
 Every core action renamed, in the rules and in the code, in the
-[v3.14 rulebook](./docs/AXIS_Rulebook_v3.14.md)'s table: **PICK** (was
+v3.14 rulebook's table: **PICK** (was
 Draft), **GROW** (Evolve), **HACK** (Attack: a piece down a tier),
 **VOID** (a Rune hacked, gone), **CHIP** (Crack), **WAVE** (Pulse), with
 SEED, HEAL, WARP, NUKE, PULL and PASS as they were; the Gem is the
@@ -325,7 +340,7 @@ SEED, HEAL, WARP, NUKE, PULL and PASS as they were; the Gem is the
 
 ### Rules draft v3.14: Warp and Nuke
 
-The rules the engine plays, in the [v3.14 rulebook](./docs/AXIS_Rulebook_v3.14.md):
+The rules the engine plays, in the v3.14 rulebook:
 v3.13 with the Atom's moves made simple. It is the only rule set now: the
 presets v3.10 to v3.13 are at the git tag `axis-presets-v3.10-v3.13`, and
 their rulebooks stay in `docs/`.
@@ -350,7 +365,7 @@ their rulebooks stay in `docs/`.
 
 ### Rules draft v3.13: Four Tiers
 
-The new default rules, in the [v3.13 rulebook](./docs/AXIS_Rulebook_v3.13.md):
+The new default rules, in the v3.13 rulebook:
 v3.12 with four tiers and no cracks. v3.12, v3.11 and v3.10 are still presets.
 
 - **Four tiers:** Rune, Spar, Core, Atom. The Gem is now the Spar (a floating
@@ -376,7 +391,7 @@ v3.12 with four tiers and no cracks. v3.12, v3.11 and v3.10 are still presets.
 
 ### Rules draft v3.12: Nuke, Pulse and Shift
 
-The new default rules, in the [v3.12 rulebook](./docs/AXIS_Rulebook_v3.12.md):
+The new default rules, in the v3.12 rulebook:
 v3.11 with the Nuke instead of Warp, Atom Pulse, Shift, and Forcebreak at 9.
 v3.11 (Warp) and v3.10 are still presets.
 
@@ -449,7 +464,7 @@ v3.11 (Warp) and v3.10 are still presets.
 ### Rules draft v3.11: Formation & Dominion
 
 The new default rules, explained in full in the
-[v3.11 rulebook](./docs/AXIS_Rulebook_v3.11.md). v3.10 is still a preset, so
+v3.11 rulebook. v3.10 is still a preset, so
 its games replay and the two can be compared.
 
 - **One crack system.** Every piece is healthy or cracked. A hit cracks a
@@ -820,7 +835,7 @@ its games replay and the two can be compared.
 
 ### Rules (v3.10)
 
-The [v3.10 rulebook](./docs/AXIS_Rulebook_v3.10.md) has the full rules and bot
+The v3.10 rulebook has the full rules and bot
 results.
 
 - **A Pull counts dice, not faces.** Every die pulls the Force 1, a Wild
@@ -905,7 +920,7 @@ channel. No rule changed. Evidence: `pwa/screenshots/evidence/force-track/`.
 
 ### Rules (v3.9)
 
-The [v3.9 rulebook](./docs/AXIS_Rulebook_v3.9.md) has the full rules and bot
+The v3.9 rulebook has the full rules and bot
 results. Every die is now a choice between the board and the Force.
 
 - **Pull replaces Pass.** Instead of playing a die on the board, you can spend
@@ -992,7 +1007,7 @@ results. Every die is now a choice between the board and the Force.
 - **Watch the balance.** In 300 bot games, bots Pass about 8.5 times a game
   and build far less: 2.8 Rune Seeds a game instead of 7.3. Atommate drops
   from 21% of games to 4%, and Forcebreak rises from 49% to 63%. The
-  [v3.8 rulebook](./docs/AXIS_Rulebook_v3.8.md) has the full table and ideas
+  v3.8 rulebook has the full table and ideas
   for toning it down.
 - The log tells a chosen Pass ("Light passes 2 dice") from one made with no
   move ("has no move and passes").

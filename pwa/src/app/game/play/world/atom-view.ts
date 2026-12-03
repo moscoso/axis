@@ -84,7 +84,7 @@ interface Slot {
     yaw: number;
     /** 0…1 (overshooting while it grows). */
     grow: number;
-    /** 0…1 as it comes apart (a Warp), driven by a tween. */
+    /** 0…1 as it comes apart (a Nuke), driven by a tween. */
     burst: number;
     /** Offset from the hover height, driven by tweens. */
     lift: number;
@@ -303,11 +303,9 @@ export class AtomView {
     /** Allocation-free iteration in `tick`. */
     private readonly list: Slot[] = [];
     private readonly owned: { dispose(): void }[] = [];
-    /** Your Atoms a Warp could take (they breathe), and the one it would take (it flickers). */
+    /** Your Atoms a Nuke could take (they breathe), and the one it would take (it flickers). */
     private highlight: ReadonlySet<number> = new Set();
     private consumed: number | null = null;
-    /** Atoms a previewed wave would pass through (they glow steadily). */
-    private conduct: ReadonlySet<number> = new Set();
     /** Counts `appear` calls, so a cancelled intro leaves a newer one alone. */
     private intro = 0;
     private time = 0;
@@ -491,7 +489,7 @@ export class AtomView {
         return slot;
     }
 
-    /** Slides Atoms one square each (a Warp), rekeyed at once. */
+    /** Slides Atoms one square each (the ring turning), rekeyed at once. */
     async slide(pairs: [number, number][], animator: Animator, reducedMotion: boolean): Promise<boolean> {
         const moving = pairs.map(([from, to]) => ({ slot: this.slots.get(from), to })).filter((m): m is { slot: Slot; to: number } => !!m.slot);
         for (const { slot } of moving) this.slots.delete(slot.key);
@@ -500,7 +498,7 @@ export class AtomView {
             this.slots.set(to, slot);
             const x1 = cellX(to % 4);
             const z1 = cellZ(Math.floor(to / 4));
-            // Round an edge (a Warp that wraps): out past one edge and in from the other, one cell's stride in all.
+            // Round an edge: out past one edge and in from the other, one cell's stride in all.
             const wrapX = Math.abs(x1 - slot.x) > CELL * 1.5 ? -Math.sign(x1 - slot.x) : 0;
             const wrapZ = Math.abs(z1 - slot.z) > CELL * 1.5 ? -Math.sign(z1 - slot.z) : 0;
             return { slot, x0: slot.x, z0: slot.z, x1, z1, wrapX, wrapZ };
@@ -573,15 +571,10 @@ export class AtomView {
         }
     }
 
-    /** `highlight`: Atoms a Warp could take; `consumed`: the one the hovered move takes. */
-    setWarps(highlight: ReadonlySet<number>, consumed: number | null): void {
+    /** `highlight`: Atoms a Nuke could take; `consumed`: the one the hovered move takes. */
+    setNukeTargets(highlight: ReadonlySet<number>, consumed: number | null): void {
         this.highlight = highlight;
         this.consumed = consumed;
-    }
-
-    /** Atoms the hovered move's wave would pass through. */
-    setConduct(keys: ReadonlySet<number>): void {
-        this.conduct = keys;
     }
 
     // ─── Animation ──────────────────────────────────────────────────────────
@@ -636,7 +629,7 @@ export class AtomView {
     }
 
     /**
-     * A Warp: the atom trembles as its light swells and its electrons
+     * A Nuke: the atom trembles as its light swells and its electrons
      * race, then comes apart: the nucleus collapses into light, the orbits
      * swell and break into fragments, the electrons fly off. It is gone
      * afterwards. `onBreak` fires at the moment it breaks.
@@ -702,7 +695,6 @@ export class AtomView {
             // Light: a slow breath at rest, plus whatever is happening to it.
             const breathe = reducedMotion ? 1 : 1 + 0.1 * Math.sin(t * 1.3 + slot.phase);
             let glow = breathe + slot.flare + slot.wave;
-            if (this.conduct.has(slot.key)) glow += 0.55 + (reducedMotion ? 0 : 0.15 * Math.sin(t * 5 + slot.phase));
             if (this.highlight.has(slot.key)) glow += 0.5 + (reducedMotion ? 0.3 : 0.5 * (0.5 + 0.5 * Math.sin(t * 3.2)));
             if (this.consumed === slot.key) glow += reducedMotion ? 1.2 : 1 + 0.8 * Math.abs(Math.sin(t * 9));
             // Strong light rises more gently in the atom itself, so a flare doesn't blow it out to a blob.

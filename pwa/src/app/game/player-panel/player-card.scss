@@ -3,15 +3,13 @@
 // The 3D HUD's card: one headline number that decides the game, everything else small.
 :host { display: block; }
 .dice { @include hud.dice-row; grid-area: dice; }
-// This cycle's moves: Grow, Hack and Pull, lit once made.
-.moves { grid-area: moves; display: flex; gap: 10px; align-items: center; }
 .card {
     --side: var(--color-light);
     @include hud.glass;
     position: relative;
     display: grid;
     grid-template-columns: auto 1fr auto;
-    grid-template-areas: 'sigil who head' 'facts facts facts' 'dice dice dice' 'moves moves moves';
+    grid-template-areas: 'sigil who head' 'facts facts facts' 'dice dice dice';
     align-items: center;
     gap: 8px 10px;
     padding: 12px 14px;

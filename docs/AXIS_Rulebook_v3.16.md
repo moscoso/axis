@@ -1,13 +1,13 @@
 # AXIS — Rules Draft v3.16: Seed receives, Grow radiates
 
-> **Superseded.** [v3.17, The ring turns](./AXIS_Rulebook_v3.17.md) is now
-> the default: the outer ring turns at each cycle's end (Orbit), there is
-> no drift, and a game runs to 24 cycles at most. v3.16 stays in the engine
-> to compare.
+> **Superseded.** [v3.17, The ring turns](./AXIS_Rulebook_v3.17.md) came
+> next, then [v3.18, Power by tier](./AXIS_Rulebook_v3.18.md), now the only
+> rule set the engine plays. v3.16 is kept to read; to play it, check out
+> the git tag `v3.17-final`.
 
 > **Build note.** This is the rules source for the engine's `v3.16` preset,
 > the default for every new game until v3.17. It is
-> [v3.15, Grow + and Hack ×](./AXIS_Rulebook_v3.15.md) with a fifth action:
+> v3.15 (Grow + and Hack ×) with a fifth action:
 >
 > - **Seed** an empty square: a new piece whose tier comes from your pieces
 >   on the eight squares around it. It draws energy in: no rays go out, the

@@ -9,11 +9,10 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Axis, PlayerSide, Position } from 'axis-models';
 import { BoardView } from './board-view';
-import { effectMark, HACK_COLOR, Mark, SEED_COLOR } from './mark-colors';
+import { effectMark, Mark, SEED_COLOR } from './mark-colors';
 import { ATOM_CORE_Y, AtomView } from './atom-view';
 import { DiceView } from './dice-view';
 import { CelestialEnvironment, WorldEnvironment } from './environment';
-import { ChipView } from './chip-view';
 import { AbyssEnvironment } from './environment-abyss';
 import { worldTheme } from './theme';
 import { Fx } from './fx';
@@ -27,7 +26,7 @@ import { glowTexture, markerTexture, ringTexture } from './textures';
 import { Animator, ease } from './tween';
 import { cellKey as key } from '../../moves';
 import { EventPlayer, sideColor, Stage } from './event-player';
-import { conducted, rayColor, rayLegs } from './ray-geometry';
+import { rayColor, rayLegs } from './ray-geometry';
 import type { ForceAnchor, Interaction, Preview, WaveShape, WorldCallbacks, WorldChange } from './world-types';
 
 export type { ForceAnchor, Interaction, Preview, WaveShape, WorldCallbacks, WorldChange } from './world-types';
@@ -148,7 +147,6 @@ export class GameWorld {
     /** The hovered move's wave, as faint paths. */
     private readonly rayPreview = new RayPreview();
     /** Chips on the pieces (the damage models with toughness). */
-    private readonly chips = new ChipView();
     private readonly sound = new SoundBank();
     /** The human's side against the bot (for win/lose sounds); null in pass and play. */
     private humanSide: PlayerSide | null = null;
@@ -219,7 +217,7 @@ export class GameWorld {
     private slowWindows = 0;
     private quality = 2;
     private disposed = false;
-    /** Energy has already flown to the marble for the Force move about to play (a broken Rune, a Warp, a Pull). */
+    /** Energy has already flown to the marble for the Force move about to play (a Pull, an Atom's pull, a Nuke). */
     private forceFed = false;
     /** A debug animation preview is playing on the Force track. */
     private demoing = false;
@@ -310,7 +308,6 @@ export class GameWorld {
             this.atoms.group,
             this.ghostAtoms.group,
             this.rayPreview.group,
-            this.chips.group,
             this.fx.group,
             this.environment.group
         );
@@ -582,7 +579,6 @@ export class GameWorld {
 
         const still = this.reducedMotion;
         this.board.tick(dt, still);
-        this.chips.tick(dt, still);
         this.dice.tick(dt, still);
         this.force.tick(dt, still);
         this.atoms.tick(dt, still);
@@ -977,7 +973,7 @@ export class GameWorld {
         this.dice.setPickGuide(interaction.pick ?? null);
         this.showPullDrop();
         const consumed = interaction.preview?.consumed;
-        this.atoms.setWarps(interaction.warps ?? NO_KEYS, consumed ? key(consumed) : null);
+        this.atoms.setNukeTargets(interaction.nukeTargets ?? NO_KEYS, consumed ? key(consumed) : null);
         // A chime as a die lights up, higher when it makes a pair.
         const lit = new Set(interaction.litDice);
         const added = interaction.litDice.filter(id => !this.litDice.has(id)).length;
@@ -1021,23 +1017,16 @@ export class GameWorld {
         }
         const perCell = new Map<number, number>();
         for (const effect of preview.effects) {
-            // A Seed's chip (v3.16) names the piece and the allies it draws on; before, the ghost said it all.
+            // A Seed's chip names the piece and the allies it draws on.
             if ((effect.kind === 'seeded' && !inflow) || used >= this.markers.length) continue;
             const k = key(effect.position);
             const stack = perCell.get(k) ?? 0;
             perCell.set(k, stack + 1);
-            // A Nuke's chip says its Force; a Warp's, the territory it changes.
+            // A Nuke's chip says its Force.
             let text = effect.kind === 'nuked' && effect.force !== undefined ? `☢ Nuke +${effect.force}` : undefined;
             if (effect.kind === 'seeded' && inflow) {
                 const n = inflow.allies.length;
-                const m = inflow.enemies?.length ?? 0;
-                text = `✦ ${Axis.TIER_NAME[effect.tier ?? 'rune']} · ${n} ${n === 1 ? 'ally' : 'allies'}${inflow.enemies ? ` − ${m}` : ''}`;
-            }
-            if (effect.kind === 'warped' && effect.was && effect.element) text = `↻ ${Axis.faceName(effect.was)} → ${Axis.faceName(effect.element)}`;
-            if (effect.kind === 'warped' && effect.from && this.shown) {
-                const was = this.shown.board[effect.from.row][effect.from.col].element;
-                const now = this.shown.board[effect.position.row][effect.position.col].element;
-                text = was === now ? '⇢ Warp' : `⇢ ${Axis.faceName(was)} → ${Axis.faceName(now)}`;
+                text = `✦ ${Axis.TIER_NAME[effect.tier ?? 'rune']} · ${n} ${n === 1 ? 'ally' : 'allies'}`;
             }
             this.placeMarker(this.markers[used++], effectMark(effect), text, cellCenter(effect.position, 1.15 + stack * 0.42));
         }
@@ -1065,26 +1054,13 @@ export class GameWorld {
     }
 
     /**
-     * The hovered move's wave as faint paths. Rays that act, pass through
-     * Atoms or are blocked are drawn; the rest would only add noise. The Atoms
-     * a ray would pass through glow. A Seed's allies (v3.16) send theirs the
-     * other way: from each one in to its square, round the edges as rays go,
-     * with an arrowhead where it arrives. Contested, each enemy around it
-     * draws a crimson ray out of the square, its head at the enemy.
+     * The hovered move's wave as faint paths. Rays that act or are blocked
+     * are drawn; the rest would only add noise. A Seed's allies send theirs
+     * the other way: from each one in to its square, round the edges as rays
+     * go, with an arrowhead where it arrives.
      */
     private showWavePreview(wave: WaveShape | null, inflow: Preview['inflow'] = null): void {
         const lines: RayLine[] = [];
-        for (const enemy of inflow?.enemies ?? []) {
-            const ray = inwardRay(inflow!.position, enemy);
-            if (!ray) continue;
-            // Laid out from the Seed's square out to the enemy, as it is: the energy it takes away.
-            const legs = rayLegs(inflow!.position, ray);
-            legs.forEach((leg, i) => {
-                const from = i === 0 ? leg.from.clone().lerp(leg.to, 0.3) : leg.from;
-                const to = i === legs.length - 1 ? leg.to.clone().lerp(leg.from, 0.18) : leg.to;
-                lines.push({ from, to, color: HACK_COLOR, strength: 0.75, wall: false, arrow: i === legs.length - 1 });
-            });
-        }
         for (const ally of inflow?.allies ?? []) {
             const ray = inwardRay(inflow!.position, ally);
             if (!ray) continue;
@@ -1097,12 +1073,9 @@ export class GameWorld {
                 lines.push({ from: i === 0 ? leg.to.clone().lerp(to, 0.18) : leg.to, to, color: SEED_COLOR, strength: 0.9, wall: false, arrow: i === legs.length - 1 });
             });
         }
-        const conduct = new Set<number>();
         if (wave) {
             for (const ray of wave.rays) {
-                const through = conducted(ray);
-                for (let i = 0; i < through; i++) conduct.add(key(ray.path[i]));
-                if (ray.end !== 'effect' && ray.end !== 'blocked' && through === 0) continue;
+                if (ray.end !== 'effect' && ray.end !== 'blocked') continue;
                 // A ray that wraps is drawn in stretches, coming back in at the opposite edge.
                 const legs = rayLegs(wave.position, ray);
                 legs.forEach((leg, i) =>
@@ -1117,7 +1090,6 @@ export class GameWorld {
             }
         }
         this.rayPreview.set(lines);
-        this.atoms.setConduct(conduct);
     }
 
     // ─── Changes ────────────────────────────────────────────────────────────
@@ -1192,7 +1164,6 @@ export class GameWorld {
             get atoms() { return w.atoms; },
             get board() { return w.board; },
             get callbacks() { return w.callbacks; },
-            get chips() { return w.chips; },
             get dice() { return w.dice; },
             get environment() { return w.environment; },
             get force() { return w.force; },
@@ -1239,7 +1210,6 @@ export class GameWorld {
             this.callbacks.forceShown?.(state.force);
         }
         this.atoms.setBoard(state.board);
-        this.chips.sync(state.board);
 
         for (const row of state.board) {
             for (const cell of row) {
@@ -1268,7 +1238,6 @@ export class GameWorld {
 
         // The last cycle's dice sink away before Game Ended; leave them gone.
         const sunk = state.phase === 'game-over' && this.dice.count === 0;
-        this.dice.showDocks(state.options);
         if (withoutDice) this.dice.clear();
         else if (!sunk) this.dice.snap(state);
         this.focusGoal = state.phase !== 'pick' && this.dice.trayCount === 0 ? 1 : 0;
@@ -1296,7 +1265,6 @@ export class GameWorld {
         this.unDemo();
         this.force.dispose();
         this.rayPreview.dispose();
-        this.chips.dispose();
         this.scene.traverse(o => {
             if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
                 o.geometry?.dispose();
