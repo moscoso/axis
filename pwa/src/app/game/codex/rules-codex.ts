@@ -74,7 +74,7 @@ export class RulesCodex {
             title: Axis.ruleText(example),
             dice: example.dice,
             board: shown.board,
-            target: example.move.type === 'pull' ? null : Axis.squareOf(example.move.on),
+            target: example.move.on ? Axis.squareOf(example.move.on) : null,
             effects: shown === after ? after.lastEffects : [],
             /** The move about to be made, as the HUD names it. */
             move: move ? moveTitle(before, move) : '',

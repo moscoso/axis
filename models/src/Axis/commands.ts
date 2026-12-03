@@ -10,6 +10,8 @@ interface MoveSpec {
 	readonly fields: readonly MoveField[];
 	/** How many dice a move with `dieIds` takes, at least and at most. */
 	readonly dice?: readonly [number, number];
+	/** Fields it may carry or leave out (a Pull's square, when a Pull spends a piece). */
+	readonly optional?: readonly MoveField[];
 }
 
 /**
@@ -25,7 +27,7 @@ export const MOVES = {
 	Seed: { action: 'seed', fields: ['dieId', 'target'] },
 	Grow: { action: 'grow', fields: ['dieId', 'target'] },
 	Nuke: { action: 'nuke', fields: ['dieIds', 'target'], dice: [2, 2] },
-	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 1] },
+	Pull: { action: 'pull', fields: ['dieIds'], dice: [1, 1], optional: ['target'] },
 	Spin: { action: 'spin', fields: ['dieIds', 'target'], dice: [1, 2] },
 } as const satisfies Record<string, MoveSpec>;
 
@@ -86,6 +88,12 @@ export function actionOf(name: unknown, params: unknown): Action | null {
 	const sent = params as Record<string, unknown>;
 	const action: Record<string, unknown> = { type: move.action };
 	for (const field of move.fields) {
+		const value = READ[field](sent[field], move);
+		if (value === null) return null;
+		action[field] = value;
+	}
+	for (const field of move.optional ?? []) {
+		if (sent[field] === undefined) continue;
 		const value = READ[field](sent[field], move);
 		if (value === null) return null;
 		action[field] = value;

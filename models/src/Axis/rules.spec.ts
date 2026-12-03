@@ -596,6 +596,51 @@ describe('AXIS v3.20', () => {
 			expect(applyAction(back, pull(2)).force).to.equal(4);
 		});
 
+		describe('spending a piece (`pull: piece`, variant I)', () => {
+			const I: Partial<Options> = VARIANTS['I · Pull pieces'];
+			const spend = (face: Face, pieces: Piece[], force = 0) =>
+				position({ step: 0, dice: [{ face, owner: 'light' }, { face: 'water', owner: 'dark' }, { ...SPENT, owner: 'light' }, SPENT], pieces, force, options: I });
+			const pullOn = (name: string, dieId = 0): Action => ({ type: 'pull', dieIds: [dieId], target: at(name) });
+			const mixed: Piece[] = [['A1', 'light', 'rune'], ['B1', 'light', 'spar'], ['A2', 'light', 'core'], ['B2', 'light', 'atom'], ['C1', 'light', 'core'], ['D1', 'dark', 'core']];
+
+			it('takes your piece off the board, and the Force moves by its tier: a Rune 1, a Spar 2, a Core 3', () => {
+				const after = (name: string) => applyAction(spend('fire', mixed), pullOn(name));
+				expect(['A1', 'B1', 'A2'].map(n => after(n).force)).to.deep.equal([1, 2, 3]);
+				const s = after('A2');
+				expect(piece(s, 'A2')).to.equal(null);
+				expect(only(s, 'Dice Pulled')[0]).to.deep.equal({ player: 'light', dieIds: [0], faces: ['fire'], force: 3, position: at('A2'), tier: 'core' });
+				expect(text(s)).to.equal(`Light pulls the Core off ${sq('A2')} +3 with Fire. Force Light 3.`);
+				expect(s.lost.light).to.equal(0);
+			});
+
+			it("can't Pull an Atom, their piece, or a square off the die's element; a Wild or a Spin Pulls on any square", () => {
+				const s = spend('fire', mixed);
+				expect(validateAction(s, pullOn('B2'))).to.equal('An Atom can’t be Pulled.');
+				expect(validateAction(s, pullOn('D1'))).to.equal('Pull one of your own pieces.');
+				expect(validateAction(s, pullOn('C1'))).to.equal('A Fire die can only Pull on Fire squares.');
+				expect(validateAction(s, pull())).to.equal('A Pull takes one of your pieces: name it.');
+				const targets = (face: Face) => names(legalActions(spend(face, mixed)).flatMap(a => (a.type === 'pull' && a.target ? [a.target] : [])));
+				expect(targets('fire')).to.deep.equal(['A1', 'A2', 'B1']);
+				expect(targets('wild')).to.deep.equal(['A1', 'A2', 'B1', 'C1']);
+				expect(targets('spin')).to.deep.equal(['A1', 'A2', 'B1', 'C1']);
+				expect(pullOf(s, 'light', 'fire')).to.deep.equal({ force: 3 });
+				expect(whyNoPull(spend('water', [['A1', 'light', 'rune']]), 'light', 'water')).to.equal('You have no Rune, Spar or Core on Water.');
+			});
+
+			it('has no Nukes, and a ray at your Atom pulls nothing: only Pulls move the Force', () => {
+				const s = lightPair('fire', 'fire', [['A1', 'light', 'core'], ['B1', 'light', 'rune'], ['C1', 'light', 'atom']], 0, I);
+				expect(legalActions(s).some(a => a.type === 'nuke')).to.equal(false);
+				expect(validateAction(s, nuke('A1'))).to.equal('There are no Nukes when a Pull spends a piece.');
+				// B1's + ray runs right through C1's Atom, which pulls nothing.
+				expect(applyAction(s, on('grow', 'B1')).force).to.equal(0);
+			});
+
+			it('wins by Forcebreak when a Pull reaches the target', () => {
+				const s = applyAction(spend('fire', mixed, 5), pullOn('A2'));
+				expect([s.phase, s.winner, s.winReason]).to.deep.equal(['game-over', 'light', 'forcebreak']);
+			});
+		});
+
 		it('passes a player whose dice have no move', () => {
 			// Light's second die is Water: Dark holds every Water square, so it can't Seed, Grow or Pull.
 			const s = position({
@@ -729,6 +774,7 @@ describe('AXIS v3.20', () => {
 		const variants: Partial<Options>[] = [
 			{},
 			{ conduct: 'pass' },
+			VARIANTS['I · Pull pieces'],
 			{ dice: 'draft' },
 			{ orbit: 'ring' },
 			{ layout: 'quadrants' },

@@ -89,8 +89,9 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				effect(`${coordName(e.payload.position)} pulls`);
 				break;
 			case 'Dice Pulled': {
-				const { player, faces, force } = e.payload;
-				line(player, `${sideName(player)} pulls +${force} with ${faces.map(faceName).join(' and ')}.`, true);
+				const { player, faces, force, position, tier } = e.payload;
+				const piece = position && tier ? ` the ${TIER_NAME[tier]} off ${coordName(position)}` : '';
+				line(player, `${sideName(player)} pulls${piece} +${force} with ${faces.map(faceName).join(' and ')}.`, true);
 				break;
 			}
 			case 'Turn Passed':

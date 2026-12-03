@@ -112,6 +112,9 @@ describe('AXIS on the Dealer', () => {
 		expect(actionOf('Nuke', { dieIds: [0], target: { row: 0, col: 0 } })).to.equal(null);
 		expect(actionOf('Pull', { dieIds: [] })).to.equal(null);
 		expect(actionOf('Pull', { dieIds: [1, 3] })).to.equal(null);
+		// A Pull may name a piece (when Pulls spend pieces), and it must be a square.
+		expect(actionOf('Pull', { dieIds: [1], target: { row: 0, col: 2 } })).to.deep.equal({ type: 'pull', dieIds: [1], target: { row: 0, col: 2 } });
+		expect(actionOf('Pull', { dieIds: [1], target: 'B2' })).to.equal(null);
 		// The moves of earlier drafts are gone.
 		for (const name of ['Hack', 'Warp', 'WarpSquare', 'Swap', 'Storm', 'SeedSpar']) expect(actionOf(name, { dieId: 0, dieIds: [0, 1], target: { row: 0, col: 0 }, to: { row: 0, col: 1 } }), name).to.equal(null);
 		expect(actionOf('Pick', null)).to.equal(null);

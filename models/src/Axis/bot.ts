@@ -1,6 +1,6 @@
 import { PlayerSide } from '../Player/Player';
 import { inBounds } from './board';
-import { diceActions, forceTargetOf, hasAtomOf, LINES, nukeable, nukeForceOf, pieceCount, territory } from './moves';
+import { diceActions, forceTargetOf, hasAtomOf, LINES, nukeable, nukeForceOf, PIECE_PULL, pieceCount, pullsPieces, territory } from './moves';
 import { applyAction, forceSign, heldDice, legalActions, opponent, playsFor, simulatePlay } from './rules';
 import { Action, Cell, Die, ELEMENTS, isElement, State } from './types';
 
@@ -38,8 +38,26 @@ export function evaluate(state: State, me: PlayerSide): number {
 		(lineThreat(state, me) - 1.3 * lineThreat(state, them)) +
 		(dominion(state, me) - dominion(state, them)) +
 		nukeOutlook(state, me) -
-		1.2 * nukeOutlook(state, them)
+		1.2 * nukeOutlook(state, them) +
+		pullOutlook(state, me) -
+		1.2 * pullOutlook(state, them)
 	);
+}
+
+/**
+ * Batteries (`pull: piece`): what `side`'s pieces are worth as Pulls. One die
+ * on the right square cashes one, so the best is stored Force (and a threat
+ * when it would finish the game); the rest count a little.
+ */
+function pullOutlook(state: State, side: PlayerSide): number {
+	if (!pullsPieces(state)) return 0;
+	const forces: number[] = [];
+	for (const cell of state.board.flat()) if (cell.piece?.owner === side) forces.push(PIECE_PULL[cell.piece.tier]);
+	forces.sort((a, b) => b - a);
+	const [best = 0, ...rest] = forces;
+	if (!best) return 0;
+	const toWin = forceTargetOf(state, side) - state.force * forceSign(side);
+	return 0.5 * best + 0.1 * rest.reduce((sum, f) => sum + f, 0) + (best >= toWin ? 6 : 0);
 }
 
 /** How often the dice for a Nuke come: a pair of the piece's element (a Wild standing in) is about one hand in six. */
@@ -69,6 +87,8 @@ function nukeOutlook(state: State, side: PlayerSide): number {
 
 /** Territory for Pulls: what `side` could Pull on each element (their pieces there). */
 function dominion(state: State, side: PlayerSide): number {
+	// Spending pieces (`pull: piece`), a Pull doesn't count territory.
+	if (pullsPieces(state)) return 0;
 	const counts = territory(state);
 	return 0.6 * ELEMENTS.reduce((sum, e) => sum + counts[e][side], 0);
 }

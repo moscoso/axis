@@ -45,8 +45,15 @@ face, and no draft.
 - **Orbit is off:** the ring stands still, and turning it is now variant C.
   The variants are A · As drafted, B · Cores pass, C · Orbit, D ·
   Quadrants, E · Force leads, F · Long, G · Draft first (the pick, then
-  act, as in v3.19) and H · Atom Nukes (only your Atoms can be Nuked).
-  v3.19's rolled dice option is gone.
+  act, as in v3.19), H · Atom Nukes (only your Atoms can be Nuked) and
+  I · Pull pieces (below). v3.19's rolled dice option is gone.
+- **Variant I · Pull pieces**, to playtest a Force made only by Pulls: one
+  die on your Rune, Spar or Core (on the die's element; a Wild or a Spin,
+  any square) takes it off the board, and the Force moves 1, 2 or 3 by its
+  tier. An Atom can't be Pulled, there are no Nukes, and a ray at your Atom
+  pulls nothing. In the app the Pull becomes a square move like a Grow:
+  choose Pull, then the piece; the piece breaks into light that streams
+  into the Force.
 - Games and rule sets saved under v3.19 move aside (to
   `axis.playtests.before-v3.20`), since its dice rolled other faces; from
   now on each save names its draft. v3.19 is at the git tag `v3.19-final`,

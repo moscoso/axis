@@ -50,6 +50,7 @@ export const OPTION_GROUPS = [
                     { value: 'count', label: 'By your pieces', title: "v3.20: by your pieces on the die's element (a Wild your best, a Spin 1)" },
                     { value: 'net', label: 'By your lead', title: "By how many more pieces you have than they do on the die's element (none when you aren't ahead)" },
                     { value: 'half', label: 'By half', title: "By half your pieces on the die's element, rounded up" },
+                    { value: 'piece', label: 'Spend a piece', title: "Variant I: one die takes your piece off the board, for its tier (a Rune 1, a Spar 2, a Core 3; not an Atom). Then only Pulls move the Force: no Nukes, and Atoms don't pull" },
                 ],
             },
             {

@@ -61,7 +61,8 @@ export class HudContextPanel {
         // The other moves on the staged square: their tiles switch to them there.
         const here = new Set(this.game.alternatives().map(m => m.kind));
         const pull = this.game.pullMove();
-        return MOVE_KINDS.map(kind => {
+        // Spending pieces (`pull: piece`), there are no Nukes.
+        return MOVE_KINDS.filter(kind => !(kind === 'nuke' && Axis.pullsPieces(s))).map(kind => {
             const entry = menu.get(kind);
             const count = kind === 'pull' ? (pull ? pullForce(s, pull) : 0) : (entry?.count ?? 0);
             const open = kind === 'pull' ? !!pull : !!entry?.total;
@@ -113,10 +114,12 @@ export class HudContextPanel {
 
     readonly by = tapBy;
 
-    /** Pointing at a move's tile shows its targets on the board and previews the first; at the Pull, its Force move. */
+    /** Pointing at a move's tile shows its targets on the board and previews the first; at the Pull, its Force move (spending a piece, its pieces, as a Grow's). */
     peek(kind: MoveKind | null): void {
-        this.game.peekKind.set(kind === 'pull' ? null : kind);
-        if (kind === 'pull') this.game.hoveredMove.set(this.game.pullMove()?.action ?? null);
+        const s = this.game.state();
+        const squarePull = !!s && Axis.pullsPieces(s);
+        this.game.peekKind.set(kind === 'pull' && !squarePull ? null : kind);
+        if (kind === 'pull' && !squarePull) this.game.hoveredMove.set(this.game.pullMove()?.action ?? null);
         else if (this.game.hoveredMove()?.type === 'pull') this.game.hoveredMove.set(null);
     }
 

@@ -79,6 +79,8 @@ export function applyEvent(s: State, e: GameEvent): void {
 			return;
 		case 'Dice Pulled':
 			for (const id of e.payload.dieIds) Object.assign(die(s, id), { used: true, pulled: true });
+			// Pulling a piece spends it: it leaves the board.
+			if (e.payload.position) s.board[e.payload.position.row][e.payload.position.col].piece = null;
 			return;
 		case 'Piece Grown':
 			piece(s, e.payload.position).tier = e.payload.to;

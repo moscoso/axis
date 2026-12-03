@@ -109,7 +109,21 @@ export function dieUses(player: PlayerSide, face: Face, cell: Cell): DieUse[] {
 
 /** Whether `player` could Nuke the piece on `cell`: any piece of theirs. */
 export const nukeable = (state: Pick<State, 'options'>, player: PlayerSide, cell: Cell): boolean =>
-	cell.piece?.owner === player && (state.options.nuke !== 'atom' || cell.piece.tier === 'atom');
+	!pullsPieces(state) && cell.piece?.owner === player && (state.options.nuke !== 'atom' || cell.piece.tier === 'atom');
+
+/** The Force a Pull that spends a piece gives (`pull: piece`): a Rune 1, a Spar 2, a Core 3. An Atom can't be Pulled. */
+export const PIECE_PULL: Record<Tier, number> = { rune: 1, spar: 2, core: 3, atom: 0 };
+
+/** Whether a Pull spends a piece in these rules (`pull: piece`): then Pulls alone move the Force (no Nukes, no Atoms pulling). */
+export const pullsPieces = (state: Pick<State, 'options'>): boolean => state.options.pull === 'piece';
+
+/**
+ * Whether a die showing `face` can Pull `player`'s piece on `cell` off the
+ * board (`pull: piece`): their own Rune, Spar or Core, on the die's element
+ * (a Wild or a Spin, any square).
+ */
+export const piecePullable = (player: PlayerSide, face: Face, cell: Cell): boolean =>
+	cell.piece?.owner === player && cell.piece.tier !== 'atom' && (face === 'spin' || matchesSquare(face, cell));
 
 /** Whether two dice showing `a` and `b` Nuke a piece on `cell`: a pair of its element (two of it, it and a Wild, or two Wilds). */
 export const nukeFits = (a: Face, b: Face, cell: Cell): boolean => pairFits(pairOf(a, b), cell);
@@ -288,6 +302,7 @@ export function validateDiceAction(state: State, player: PlayerSide, held: Die[]
 			if (ids.length !== 2 || !a || !b || a.id === b.id) return 'A Nuke takes both of your dice.';
 			if (!pairs) return 'A Nuke takes two dice at once: only with your first die of the cycle.';
 			const cell = cellAt(state, action.target);
+			if (pullsPieces(state)) return 'There are no Nukes when a Pull spends a piece.';
 			if (!cell || cell.piece?.owner !== player) return 'Nuke one of your own pieces.';
 			if (!nukeable(state, player, cell)) return 'Only an Atom can be Nuked.';
 			if (nukeFits(a.face, b.face, cell)) return null;
@@ -440,8 +455,8 @@ function traceWave(s: State, player: PlayerSide, source: Position, tier: Tier, k
 		hits.push({ cell, use });
 	};
 	const pull = (cell: Cell) => {
-		// With `atomPull: off`, the ray passes your Atom by.
-		if (s.options.atomPull === 'off' || pulled.has(cell)) return;
+		// With `atomPull: off`, or when Pulls spend pieces, the ray passes your Atom by.
+		if (s.options.atomPull === 'off' || pullsPieces(s) || pulled.has(cell)) return;
 		pulled.add(cell);
 		pulls.push({ ...cell.position });
 	};
@@ -512,9 +527,14 @@ export function territory(state: State): Record<Element, Record<PlayerSide, numb
  * pieces on its squares, whatever their tiers (4 at most: an element has
  * four squares, wherever the board turns them); a Wild counts their best
  * element, and Pulls at least 1; a Spin Pulls a flat 1. Null when an
- * element's die would Pull 0.
+ * element's die would Pull 0. With `pull: piece`, the most it could Pull:
+ * its best piece's tier (null with no piece it can Pull).
  */
 export function pullOf(state: State, player: PlayerSide, face: Face): { force: number; element?: Element } | null {
+	if (pullsPieces(state)) {
+		const best = Math.max(0, ...state.board.flat().map(c => (piecePullable(player, face, c) ? PIECE_PULL[c.piece!.tier] : 0)));
+		return best > 0 ? { force: best } : null;
+	}
 	if (face === 'spin') return { force: 1 };
 	const counts = territory(state);
 	// What an element Pulls: your pieces on it (`count`), your lead over theirs (`net`), or half yours, rounded up (`half`).
@@ -531,8 +551,19 @@ export function pullOf(state: State, player: PlayerSide, face: Face): { force: n
 	return force > 0 ? { force, element: face } : null;
 }
 
-/** `player` Pulls with `die`: the Force moves toward them by its Pull. */
-export function pullDie(s: State, player: PlayerSide, die: Die): void {
+/**
+ * `player` Pulls with `die`: the Force moves toward them by its Pull. With
+ * `pull: piece`, their piece on `target` leaves the board, for its tier.
+ */
+export function pullDie(s: State, player: PlayerSide, die: Die, target?: Position): void {
+	if (target && pullsPieces(s)) {
+		const { tier } = s.board[target.row][target.col].piece!;
+		const force = PIECE_PULL[tier];
+		const position = { ...target };
+		emit(s, 'Dice Pulled', { player, dieIds: [die.id], faces: [die.face], force, position, tier });
+		moveForce(s, player, force, position, 'pull');
+		return;
+	}
 	const pull = pullOf(s, player, die.face);
 	const force = pull?.force ?? 0;
 	emit(s, 'Dice Pulled', { player, dieIds: [die.id], faces: [die.face], force, ...(pull?.element ? { element: pull.element } : {}) });

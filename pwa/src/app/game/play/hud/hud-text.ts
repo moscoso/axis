@@ -39,10 +39,11 @@ const { faceName, sideName, coordName, forceText } = Axis;
 const TIER_NAME = Axis.TIER_NAME;
 
 /** One line on what a die does, for lists of dice. */
-export function dieBrief(_s: Axis.State, face: Axis.Face): string {
-    if (face === 'spin') return 'Spin your piece’s quadrant · Pull 1 · with a Spin or a Wild: a half turn';
+export function dieBrief(s: Axis.State, face: Axis.Face): string {
+    const pieces = Axis.pullsPieces(s);
+    if (face === 'spin') return `Spin your piece’s quadrant · ${pieces ? 'Pull a piece of yours' : 'Pull 1'} · with a Spin or a Wild: a half turn`;
     const on = Axis.isElement(face) ? `on ${faceName(face)}` : 'anywhere';
-    return `Seed an empty square · Grow yours ${on} · Pull · pair: Nuke`;
+    return pieces ? `Seed an empty square · Grow or Pull yours ${on}` : `Seed an empty square · Grow yours ${on} · Pull · pair: Nuke`;
 }
 
 /** One line of the selected die's detail: an action's name in its color, then what it does. */
@@ -69,6 +70,9 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
     const second = face === 'wild' ? "with any second die of the piece's element, or another Wild" : `with a second ${faceName(face)} die or a Wild`;
     const conduct = o.conduct === 'rise' ? ' (a + ray lifts your Core to an Atom as it passes)' : '';
+    // Spending pieces, Pulls alone move the Force: no Nukes, and Atoms don't pull.
+    const pieces = Axis.pullsPieces(s);
+    const forceLine = plain(`Force: ${pieces ? 'only Pulls move it' : 'Pulls, Atoms pulling and Nukes move it'}. ${o.forceTarget} on your side wins (Forcebreak).`);
     const spin = line(
         SPIN_COLOR,
         'Spin',
@@ -80,8 +84,8 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         return [
             spin,
             plain('A Spin never Nukes, and it Seeds and Grows nothing. It can complete an Atommate.'),
-            plain(`Pull: ${pullText()}${nowText}`),
-            plain(`Force: Pulls, Atoms pulling and Nukes move it. ${o.forceTarget} on your side wins (Forcebreak).`),
+            plain(`Pull: ${pullText(o)}${nowText}`),
+            forceLine,
             plain('Atommate: four of your Atoms in a row, column or long diagonal win.'),
         ];
     }
@@ -89,18 +93,22 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
         line(SEED_COLOR, 'Seed', `an empty square${where} takes a new piece, its tier by ${SEED_SOURCE}: ${SEED_TIERS}. It draws energy in: no rays, no Force.`),
         line(GROW_COLOR, 'Grow', `your piece${where} rises a tier (${TIER_LADDER}), and sends rays by the tier it was: a Rune + rays (yours beside it rise); a Spar or a Core + and × rays (theirs on the diagonals drop, a Rune is Void).`),
         line(NOVA_COLOR, 'Warp', `Grow your Atom${where}: it stays, and sends + and × rays that warp: off one edge, in at the other.`),
-        line(
-            NUKE_COLOR,
-            'Nuke',
-            o.nuke === 'atom'
+        ...(pieces
+            ? []
+            : [
+                  line(
+                      NUKE_COLOR,
+                      'Nuke',
+                      o.nuke === 'atom'
                 ? `${second}: your Atom${where} goes nova, then it is gone, for 2 Force and a broken step off your side of the track (never below 4). Only Atoms can be Nuked.`
-                : `${second}: any piece of yours${where} goes nova, then it is gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a broken step off your side of the track, never below 4).`
-        ),
+                          : `${second}: any piece of yours${where} goes nova, then it is gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a broken step off your side of the track, never below 4).`
+                  ),
+              ]),
         ...(face === 'wild' ? [spin] : []),
         plain(`No die goes on their pieces: you strike with your pieces' rays. Your Cores and Atoms pass rays on to the next square${conduct}. Only an Atom's rays warp.`),
-        plain('Atoms pull: a lifting ray at your Atom pulls the Force 1 toward you as it passes through, once for each Atom.'),
-        plain(`Pull: ${pullText()}${nowText}`),
-        plain(`Force: Pulls, Atoms pulling and Nukes move it. ${o.forceTarget} on your side wins (Forcebreak).`),
+        ...(pieces || o.atomPull === 'off' ? [] : [plain('Atoms pull: a lifting ray at your Atom pulls the Force 1 toward you as it passes through, once for each Atom.')]),
+        plain(`Pull: ${pullText(o)}${nowText}`),
+        forceLine,
         ...(o.orbit === 'off' ? [] : [plain("Orbit: at each cycle's end the outer ring of squares turns one square clockwise with its pieces; it can complete an Atommate.")]),
         plain('Atommate: four of your Atoms in a row, column or long diagonal win.'),
     ];
@@ -206,9 +214,10 @@ export function summarize(events: readonly Axis.GameEvent[] | undefined): MoveSu
                 chips.push({ text: `${sideName(e.payload.player)} has no move and passes`, color: sideColor(e.payload.player) });
                 break;
             case 'Dice Pulled': {
-                const { player: who, faces, force, element } = e.payload;
+                const { player: who, faces, force, element, position, tier } = e.payload;
                 const from = element && faces.length === 1 && faces[0] === 'wild' ? ` (${faceName(element)})` : '';
-                decide(who, `Pulls +${force} with ${faces.map(faceName).join(' and ')}${from}`);
+                const piece = position && tier ? ` the ${TIER_NAME[tier]} off ${coordName(position)}` : '';
+                decide(who, `Pulls${piece} +${force} with ${faces.map(faceName).join(' and ')}${from}`);
                 break;
             }
             case 'Force Moved':

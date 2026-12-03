@@ -69,7 +69,7 @@ export function primaryActionOf(game: GameController): PrimaryAction | null {
 
     const kind = game.moveKind();
     if (kind) {
-        return make({ mode: 'idle', tone: kind, icon: { symbol: MOVE_UI[kind].icon }, verb: MOVE_UI[kind].verb, detail: kind === 'pull' ? 'Choose the dice' : 'Pick a lit square', element: null, win: false, action: null });
+        return make({ mode: 'idle', tone: kind, icon: { symbol: MOVE_UI[kind].icon }, verb: MOVE_UI[kind].verb, detail: kind === 'pull' && !Axis.pullsPieces(s) ? 'Choose the dice' : 'Pick a lit square', element: null, win: false, action: null });
     }
     const chosen = game.chosenDice().map(id => s.dice.find(d => d.id === id)?.face).filter((f): f is Axis.Face => !!f);
     const detail = chosen.length ? `With ${chosen.map(Axis.faceName).join(' + ')}` : 'Pick a square or die';
@@ -116,6 +116,11 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
             break;
         }
         case 'pull': {
+            // Spending a piece: which, and the Force it gives ("B2 · Core · +3 Force").
+            if (move.target) {
+                detail = join(at, Axis.TIER_NAME[s.board[move.target.row][move.target.col].piece?.tier ?? 'rune'], force || 'Force at its end');
+                break;
+            }
             // A Wild names the element it counts; two faces would not fit (the side panel names them).
             const pulled = after?.lastEvents.find(e => e.type === 'Dice Pulled');
             const element = pulled?.type === 'Dice Pulled' ? pulled.payload.element : undefined;

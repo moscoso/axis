@@ -174,7 +174,8 @@ interface Payloads {
 	 * Force Moved (cause `pull`) follows, unless the Force was already at its
 	 * end.
 	 */
-	'Dice Pulled': { player: PlayerSide; dieIds: number[]; faces: Face[]; force: number; element?: Element };
+	/** `position` and `tier`: the piece the Pull took off the board (`pull: piece`). */
+	'Dice Pulled': { player: PlayerSide; dieIds: number[]; faces: Face[]; force: number; element?: Element; position?: Position; tier?: Tier };
 	/** `player` holds dice but has no move at `step`: their action is passed over (there is no Discard). */
 	'Turn Passed': { player: PlayerSide; step: number };
 	'Cycle Ended': { cycle: number };

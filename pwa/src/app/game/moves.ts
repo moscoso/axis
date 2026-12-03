@@ -80,7 +80,7 @@ const MOVE_TABLE = {
         icon: 'call_received',
         mark: 'pull',
         pick: 'confirm it.',
-        brief: () => pullText(),
+        brief: o => pullText(o),
     },
 } satisfies Record<string, MoveUi>;
 
@@ -116,7 +116,7 @@ export function toMove(s: Axis.State, action: Axis.Action): Move | null {
     const kind = KIND_OF[action.type];
     if (!kind) return null;
     const dice = 'dieIds' in action ? [...action.dieIds] : 'dieId' in action ? [action.dieId] : [];
-    const target = 'target' in action ? action.target : null;
+    const target = ('target' in action ? action.target : null) ?? null;
     let mark: Mark = MOVE_UI[kind].mark;
     // A Seed is marked by the piece it would make, from the allies around it.
     if (action.type === 'seed') mark = `seed-${Axis.seedOf(s, s.turn, action.target).tier}`;
@@ -171,8 +171,12 @@ export function diceText(s: Axis.State, move: Move): string {
     return `the ${faces.map(Axis.faceName).join(' and ')} dice`;
 }
 
-/** How far a Pull with this move's dice moves the Force for the player to act, and (one die) the element it counts. */
+/** How far a Pull with this move's dice moves the Force for the player to act, and (one die) the element it counts. Spending a piece (`pull: piece`), by that piece's tier. */
 export function pullOfMove(s: Axis.State, move: Move): { force: number; element?: Axis.Element } {
+    if (move.target && Axis.pullsPieces(s)) {
+        const piece = s.board[move.target.row][move.target.col].piece;
+        return { force: piece ? Axis.PIECE_PULL[piece.tier] : 0 };
+    }
     const pulls = move.dice.map(id => s.dice.find(d => d.id === id)).map(d => (d ? Axis.pullOf(s, s.turn, d.face) : null));
     return { force: pulls.reduce((sum, p) => sum + (p?.force ?? 0), 0), element: move.dice.length === 1 ? pulls[0]?.element : undefined };
 }
@@ -218,8 +222,11 @@ export function spinText(): string {
     return "A Spin die on any of your pieces: its quadrant turns a quarter turn clockwise, squares and pieces together, and your piece acts from where it lands, by its tier, without rising. With a second Spin or a Wild, both at once: a half turn. It never Nukes, and Pulls 1.";
 }
 
-/** What a Pull does, in a line. */
-export function pullText(): string {
+/** What a Pull does, in a line (`pull: piece`: it spends a piece). */
+export function pullText(o: Pick<Axis.Options, 'pull'> = { pull: 'count' }): string {
+    if (o.pull === 'piece') {
+        return "One die on your piece of its element (a Wild or a Spin, any square) takes it off the board: the Force moves by its tier, a Rune 1, a Spar 2, a Core 3. An Atom can't be Pulled. Only Pulls move the Force: no Nukes, and Atoms don't pull.";
+    }
     return `One die Pulls: the Force moves by your pieces on its element, ${PULL_CAP} at most (none when that is 0). A Wild counts your best element, 1 at the least; a Spin Pulls 1.`;
 }
 
@@ -232,6 +239,8 @@ export function moveTitle(s: Axis.State, move: Move): string {
     switch (move.kind) {
         case 'pull': {
             const { force, element } = pullOfMove(s, move);
+            // Spending a piece: which, and what it gives.
+            if (move.target) return `Pull ${at} · the ${TIER_NAME[s.board[move.target.row][move.target.col].piece?.tier ?? 'rune']} · +${force} Force`;
             const wild = !!element && move.dice.length === 1 && s.dice.find(d => d.id === move.dice[0])?.face === 'wild';
             return `${force > 0 ? `Pull · +${force} Force` : 'Pull'}${wild ? ` · Wild → ${Axis.faceName(element!)}` : ''}`;
         }

@@ -470,7 +470,7 @@ export class GameController {
     readonly peekMove = computed<Move | null>(() => {
         const s = this.state();
         const kind = this.peekKind();
-        if (!s || !kind || kind === 'pull') return null;
+        if (!s || !kind || (kind === 'pull' && !Axis.pullsPieces(s))) return null;
         const chosen = this.chosenDice();
         const of = this.moves().filter(m => m.kind === kind && m.target);
         const fit = of.filter(m => fitsDice(m, chosen));
@@ -489,7 +489,9 @@ export class GameController {
         if (id === null || !s || s.phase !== 'act') return null;
         const chosen = this.chosenHeld();
         const both = chosen.length === 2 && chosen.some(d => d.id === id);
-        return this.pullMoves().find(m => (both ? m.dice.length === 2 : m.dice.length === 1 && m.dice[0] === id)) ?? null;
+        // Spending a piece, the die's biggest Pull.
+        const fits = this.pullMoves().filter(m => (both ? m.dice.length === 2 : m.dice.length === 1 && m.dice[0] === id));
+        return [...fits].sort((a, b) => pullForce(s, b) - pullForce(s, a) || compareMoves(s, a, b))[0] ?? null;
     });
 
     /** The move the hovered square (or button, or move name) would make, if it makes one. */
@@ -539,7 +541,9 @@ export class GameController {
         const faces = pull.dice.map(id => s.dice.find(d => d.id === id)!.face);
         // A Wild names the element it counts: "Wild → Earth".
         const dice = faces.length === 1 && faces[0] === 'wild' && element ? `Wild → ${Axis.faceName(element)}` : faces.map(Axis.faceName).join(' + ');
-        return { mode: 'pull', action: pull.action, label: `Pull +${force} · ${dice}`, short: `Pull +${force}`, mark: 'pull' };
+        // Spending a piece, the button names it: "Pull B2 +3 · Fire".
+        const at = pull.target ? ` ${Axis.coordName(pull.target)}` : '';
+        return { mode: 'pull', action: pull.action, label: `Pull${at} +${force} · ${dice}`, short: `Pull +${force}`, mark: 'pull' };
     });
 
     /** The position after the previewed move, used to show its effects. */
@@ -615,7 +619,9 @@ export class GameController {
         const die = this.selectedDie();
         const fits = pair ? Axis.pairOf(pair[0].face, pair[1].face) : null;
         const dice = pair ? (fits ? ' with the pair' : ' with both dice') : die ? ` with the ${Axis.faceName(die.face)} die` : '';
-        if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${MOVE_UI[kind].pick}`;
+        // A Pull that spends a piece names it, as a Grow does.
+        const pick = kind === 'pull' && Axis.pullsPieces(s) ? 'pick your lit piece: it leaves the board for its tier.' : kind ? MOVE_UI[kind].pick : '';
+        if (kind) return `${who}: ${MOVE_UI[kind].name}${dice}: ${pick}`;
         if (pair) {
             // A pair is chosen only when a move takes both dice (see `onHandDie`): a Nuke, or a double Spin.
             const both = this.moves().filter(m => fitsDice(m, pair.map(d => d.id)) && m.target);
@@ -762,7 +768,9 @@ export class GameController {
      */
     chooseKind(kind: MoveKind | null, by: TapBy = 'touch'): void {
         this.peekKind.set(null);
-        if (kind === 'pull') {
+        // A Pull that spends a piece names its piece, as a Grow does; any other Pull is staged straight away.
+        const s = this.state();
+        if (kind === 'pull' && !(s && Axis.pullsPieces(s))) {
             const pull = this.pullMove();
             if (pull) this.play(pull.action, by);
             return;

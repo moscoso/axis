@@ -104,9 +104,14 @@ export interface Options {
 	 * How far a Pull moves the Force, by your pieces on the die's element (a
 	 * Wild counts your best element and Pulls 1 at least; a Spin Pulls 1).
 	 * `count`: one for each. `net`: one for each more than theirs there (none
-	 * when you aren't ahead). `half`: half of them, rounded up.
+	 * when you aren't ahead). `half`: half of them, rounded up. `piece`: a
+	 * Pull spends a piece instead: one die on a piece of yours takes it off
+	 * the board, and the Force moves by its tier (a Rune 1, a Spar 2, a Core
+	 * 3; an Atom can't be Pulled). An element's die Pulls on its element's
+	 * squares, a Wild or a Spin on any. These Pulls are then all that moves
+	 * the Force: there are no Nukes, and a ray at your Atom pulls nothing.
 	 */
-	pull: 'count' | 'net' | 'half';
+	pull: 'count' | 'net' | 'half' | 'piece';
 	/** Whether a lifting ray (or a nova) that reaches your Atom pulls the Force 1 (`on`), or passes it by (`off`). */
 	atomPull: 'on' | 'off';
 }
@@ -168,7 +173,9 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * your Cores without lifting them (v3.19's conduct); C turns the ring at each cycle's end (Orbit) as
  * well; D keeps each element to a quadrant; E gives each cycle's lead to the
  * side the Force favors; F wins by Forcebreak at 9; G picks all four dice
- * before anyone plays (v3.19's draft).
+ * before anyone plays (v3.19's draft); H Nukes only Atoms; I moves the
+ * Force by Pulls alone, each spending a piece of yours for its tier (no
+ * Nukes, and no Atoms pulling).
  */
 export const VARIANTS = {
 	'A · As drafted': {},
@@ -179,6 +186,7 @@ export const VARIANTS = {
 	'F · Long': { forceTarget: 9 },
 	'G · Draft first': { dice: 'draft' },
 	'H · Atom Nukes': { nuke: 'atom' },
+	'I · Pull pieces': { pull: 'piece' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -191,7 +199,7 @@ export const OPTION_CHOICES = {
 	leadRule: ['alternate', 'force'],
 	dice: ['snake', 'draft'],
 	nuke: ['any', 'atom'],
-	pull: ['count', 'net', 'half'],
+	pull: ['count', 'net', 'half', 'piece'],
 	atomPull: ['on', 'off'],
 } as const satisfies { [K in keyof Options]?: readonly Options[K][] };
 
@@ -290,7 +298,7 @@ export type Action =
 	| { type: 'grow'; dieId: number; target: Position }
 	/** Nuke: a pair of its element sacrifices your piece on `target` for Force; it goes nova as it goes. */
 	| { type: 'nuke'; dieIds: [number, number]; target: Position }
-	/** Pull: one die pulls the Force toward you. */
-	| { type: 'pull'; dieIds: [number] }
+	/** Pull: one die pulls the Force toward you; with `pull: piece`, by taking your piece on `target` off the board. */
+	| { type: 'pull'; dieIds: [number]; target?: Position }
 	/** Spin: a Spin die turns the quadrant holding `target` a quarter turn; a Spin with a second Spin or a Wild, a half turn. */
 	| { type: 'spin'; dieIds: [number] | [number, number]; target: Position };

@@ -34,7 +34,7 @@ export const RULE_TOPICS: { id: RuleTopic; title: string }[] = [
 ];
 
 /** The move an example makes: a die (or both, for a Nuke or a double Spin) on a square, or a Pull. */
-export type ExampleMove = { type: 'seed' | 'grow' | 'nuke'; on: Square } | { type: 'spin'; on: Square; double?: boolean } | { type: 'pull' };
+export type ExampleMove = { type: 'seed' | 'grow' | 'nuke'; on: Square } | { type: 'spin'; on: Square; double?: boolean } | { type: 'pull'; on?: Square };
 
 export interface RuleExample {
 	id: string;
@@ -130,7 +130,7 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 /** The example's move as an engine action on {@link exampleState}: die 0, or dice 0 and 1 (a Nuke). */
 export function exampleAction(example: RuleExample): Action {
 	const move = example.move;
-	if (move.type === 'pull') return { type: 'pull', dieIds: [0] };
+	if (move.type === 'pull') return { type: 'pull', dieIds: [0], ...(move.on ? { target: squareOf(move.on) } : {}) };
 	const target = squareOf(move.on);
 	if (move.type === 'nuke') return { type: 'nuke', dieIds: [0, 1], target };
 	if (move.type === 'spin') return { type: 'spin', dieIds: move.double ? [0, 1] : [0], target };
@@ -686,6 +686,26 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['C3', 'light', 'atom'],
 			],
 			force: 2,
+		},
+	},
+	{
+		id: 'pull-piece',
+		topic: 'pull',
+		rule: 'Played with Pulls that spend a piece (variant I), a Pull takes your piece off the board, and the Force moves by its tier: a Rune 1, a Spar 2, a Core 3. An Atom can’t be Pulled, and there are no Nukes.',
+		options: { pull: 'piece' },
+		pieces: [
+			['B3', 'light', 'core'],
+			['A4', 'light', 'spar'],
+			['A3', 'dark', 'rune'],
+		],
+		dice: ['fire'],
+		move: { type: 'pull', on: 'B3' },
+		after: {
+			pieces: [
+				['A4', 'light', 'spar'],
+				['A3', 'dark', 'rune'],
+			],
+			force: 3,
 		},
 	},
 

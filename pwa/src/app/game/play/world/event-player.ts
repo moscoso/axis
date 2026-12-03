@@ -760,8 +760,24 @@ export class EventPlayer {
                 await this.playForce([e]);
                 return;
             case 'Dice Pulled': {
+                const { player, dieIds, faces, force, element, position, tier } = e.payload;
+                if (position && tier) {
+                    // Spending a piece (`pull: piece`): the die flies into it, it swells and breaks into
+                    // light, and the Force Moved that follows streams that light into the Force.
+                    const at = cellCenter(position, RUNE_Y + 0.25);
+                    this.w.callbacks.narrate(`${side(player)} pulls the ${TIER_NAME[tier]} off ${Axis.coordName(position)}: +${force} Force.`);
+                    await Promise.all(
+                        dieIds.map((dieId, i) =>
+                            this.w.dice.spend(dieId, at, a, this.w.reducedMotion, 0.5 + i * 0.08).then(ok => {
+                                if (ok) this.w.fx.flash(at, FACE_GLOW[faces[i]], 1.1, 0.3);
+                            })
+                        )
+                    );
+                    sfx('force-gain');
+                    await this.implodeToken(key(position), this.w.reducedMotion, () => this.w.fx.flash(at, FORCE_COLOR, 1.8, 0.4));
+                    return;
+                }
                 // The die flies into the Force's marble, is absorbed, and pulls it toward its side.
-                const { player, dieIds, faces, force, element } = e.payload;
                 const from = element && faces[0] === 'wild' ? ` (${Axis.faceName(element)})` : '';
                 this.w.callbacks.narrate(`${side(player)} pulls the Force ${force} with ${faces.map(Axis.faceName).join(' and ')}${from}.`);
                 // A Pull draws on the element's squares: they flare as the die goes in.

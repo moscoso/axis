@@ -1,10 +1,10 @@
 import { PlayerSide } from '../Player/Player';
 import { elementDraws, elementMap } from './board';
-import { dieById, draws, emit, faceName, heldDice, opponent, forceSign } from './core';
-import { atommateOf, atomCount, DiceAction, diceActions, dealSetup, endingOf, forceTargetOf, nextLead, orbitMoves, pullDie, pullOf, resolveDiceAction, validateDiceAction } from './moves';
+import { cellAt, dieById, draws, emit, faceName, heldDice, opponent, forceSign } from './core';
+import { atommateOf, atomCount, DiceAction, diceActions, dealSetup, endingOf, forceTargetOf, nextLead, orbitMoves, piecePullable, pullDie, pullOf, pullsPieces, resolveDiceAction, validateDiceAction } from './moves';
 import { effectsOf } from './events';
 import { cloneState, emptyState } from './evolve';
-import { Action, Ending, Die, Face, FACES, normalizeOptions, Options, Position, State, WinReason } from './types';
+import { Action, Ending, Die, Face, FACES, isElement, normalizeOptions, Options, Position, State, WinReason } from './types';
 
 export { cellAt, coordName, faceName, heldDice, opponent, forceSign, sideName } from './core';
 
@@ -86,13 +86,30 @@ export function legalActions(state: State): Action[] {
 /** Every action `player` could take with `dice`: their board actions (with `pairs`, the doubles too), and a Pull with each die that can Pull. */
 export function playsFor(state: State, player: PlayerSide, dice: Die[], pairs = dice.length === 2): Play[] {
 	const pulls: Play[] = [];
-	for (const d of dice) if (pullOf(state, player, d.face)) pulls.push({ type: 'pull', dieIds: [d.id] });
+	const cells = state.board.flat();
+	for (const d of dice) {
+		// Spending a piece (`pull: piece`), a Pull names it: one for each piece the die can Pull.
+		if (pullsPieces(state)) {
+			for (const c of cells) if (piecePullable(player, d.face, c)) pulls.push({ type: 'pull', dieIds: [d.id], target: { ...c.position } });
+		} else if (pullOf(state, player, d.face)) pulls.push({ type: 'pull', dieIds: [d.id] });
+	}
 	return [...diceActions(state, player, dice, pairs), ...pulls];
 }
 
 /** Why `player` can't Pull with a die showing `face` right now (an element they have no pieces on), or null when they can. */
 export function whyNoPull(state: State, player: PlayerSide, face: Face): string | null {
-	return pullOf(state, player, face) ? null : `You have no pieces on ${faceName(face)}.`;
+	if (pullOf(state, player, face)) return null;
+	if (!pullsPieces(state)) return `You have no pieces on ${faceName(face)}.`;
+	return isElement(face) ? `You have no Rune, Spar or Core on ${faceName(face)}.` : 'You have no Rune, Spar or Core to Pull.';
+}
+
+/** Why a Pull with `die` on `target` is illegal for `player` (`pull: piece`), or null when it is legal. */
+function whyNoPiecePull(state: State, player: PlayerSide, die: Die, target: Position | undefined): string | null {
+	if (!target) return 'A Pull takes one of your pieces: name it.';
+	const cell = cellAt(state, target);
+	if (!cell?.piece || cell.piece.owner !== player) return 'Pull one of your own pieces.';
+	if (cell.piece.tier === 'atom') return 'An Atom can’t be Pulled.';
+	return piecePullable(player, die.face, cell) ? null : `A ${faceName(die.face)} die can only Pull on ${faceName(die.face)} squares.`;
 }
 
 /** Why `action` is illegal for `state.turn`, or null when it is legal. */
@@ -112,6 +129,8 @@ export function validateAction(state: State, action: Action): string | null {
 		if (ids.length !== 1) return 'Pull with one die.';
 		const die = held.find(d => d.id === ids[0]);
 		if (!die) return 'You do not hold that die.';
+		if (pullsPieces(state)) return whyNoPiecePull(state, player, die, action.target);
+		if (action.target) return 'A Pull takes no square in these rules.';
 		return whyNoPull(state, player, die.face);
 	}
 	return validateDiceAction(state, player, held, action, pairsOpen(state, player));
@@ -272,7 +291,7 @@ function endGame(s: State, winner: PlayerSide | 'draw', reason: WinReason, endin
 
 function resolvePlay(s: State, player: PlayerSide, action: Play): void {
 	if (action.type === 'pull') {
-		pullDie(s, player, dieById(s, action.dieIds[0]));
+		pullDie(s, player, dieById(s, action.dieIds[0]), action.target);
 		return;
 	}
 	resolveDiceAction(s, player, action as DiceAction);

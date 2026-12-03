@@ -192,13 +192,15 @@ A Pull with one die moves the Force toward you, 4 at the most:
 
 ## Options
 
-The setup keeps eight choices for playtests; everything else above is
+The setup keeps ten choices for playtests; everything else above is
 fixed.
 
 | Option | Choices |
 | --- | --- |
 | The dice | **off the roll** (as above), or **drafted**: pick lead, other, other, lead, then act lead, other, lead, other; your two dice may go together when you hold both |
 | A Nuke takes | **any piece** of yours (as above), or **Atoms only** |
+| A Pull | **counts your pieces** on the die's element (as above; or, milder, your lead there, or half), or **spends a piece**: one die on your Rune, Spar or Core (on the die's element; a Wild or a Spin, any square) takes it off the board for 1, 2 or 3. An Atom can't be Pulled. Then only Pulls move the Force: no Nukes, and Atoms don't pull |
+| A ray at your Atom | **pulls the Force 1** (as above), or **pulls nothing** |
 | A ray through your Core | **lifts it** to an Atom as it passes (as above), or **passes on**: the Core stays a Core |
 | The board | **random**, or **quadrants** (an element to each) |
 | Orbit | **still** (as above), or **the ring turns**: at each cycle's end the outer twelve squares turn one place clockwise with their elements and pieces (a line it makes for both sides at once is a draw) |
@@ -208,7 +210,8 @@ fixed.
 
 The draft's variants are one change each: **A · As drafted**, **B · Cores
 pass**, **C · Orbit**, **D · Quadrants**, **E · Force leads**, **F · Long**
-(Forcebreak at 9), **G · Draft first** and **H · Atom Nukes**.
+(Forcebreak at 9), **G · Draft first**, **H · Atom Nukes** and **I · Pull
+pieces** (a Pull spends a piece, as above).
 
 Bot studies informed this draft. Their numbers stay outside the rulebook, so
 the rules can keep changing with playtests.
