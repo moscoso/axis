@@ -63,7 +63,7 @@ function nukeOutlook(state: State, side: PlayerSide): number {
 	if (!forces.length) return 0;
 	const [best, ...rest] = forces;
 	const toWin = forceTargetOf(state, side) - state.force * forceSign(side);
-	const stored = 0.7 * best + 0.25 * rest.reduce((sum, f) => sum + (f - 1), 0);
+	const stored = 0.7 * best + 0.25 * rest.reduce((sum, f) => sum + Math.max(0, f - 1), 0);
 	return NUKE_REACH * (stored + (best >= toWin ? 6 : 0));
 }
 
@@ -168,7 +168,7 @@ function nukePick(state: State, me: PlayerSide, die: Die): number {
 }
 
 /** Whether picking `die` keeps from the opponent a Nuke worth `least` or more that they could make with a die they hold (for the simulations' counts). */
-export function deniesNuke(state: State, picker: PlayerSide, die: Die, least = 3): boolean {
+export function deniesNuke(state: State, picker: PlayerSide, die: Die, least = 2): boolean {
 	const them = opponent(picker);
 	const held = heldDice(state, them)[0];
 	if (!held) return false;

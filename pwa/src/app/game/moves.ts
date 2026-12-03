@@ -207,7 +207,7 @@ export function growText(): string {
 
 /** What a Nuke does, in a line. */
 export function nukeText(): string {
-    return 'Both dice, a pair of its element (a Wild stands in for either): any piece of yours goes nova, then it is gone, for Force by its tier (a Rune 1, a Spar 2, a Core 3, an Atom 3 and a broken step).';
+    return 'Both dice, a pair of its element (a Wild stands in for either): any piece of yours goes nova, then it is gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a broken step).';
 }
 
 /** What a Spin does, in a line. */

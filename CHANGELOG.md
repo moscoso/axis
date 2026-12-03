@@ -33,6 +33,10 @@ face, and no draft.
   lead who plays two at once is done for the cycle.
 - **Pulls:** a Wild Pulls by your best element, 1 at the least; a Spin
   Pulls 1. An element's die is as before.
+- **A Nuke gives less Force:** a Rune 0, a Spar 1, a Core 2, an Atom 2
+  (and its broken step), down from 1, 2, 3 and 3. Every Nuke still goes
+  nova, and your Atoms in the blast still pull. Off the roll, the cycle's
+  lead can pair any two of four dice, so Nukes came far more often.
 - **Orbit is off:** the ring stands still, and turning it is now variant C.
   The variants are A · As drafted, B · Cores rise, C · Orbit, D ·
   Quadrants, E · Force leads, F · Long and G · Draft first (the pick, then

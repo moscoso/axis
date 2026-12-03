@@ -74,6 +74,6 @@ describe('the moves the HUD offers (v3.20)', () => {
         expect(MOVE_UI.seed.brief(o)).toContain('no rays');
         expect(MOVE_UI.grow.brief(o)).toContain('A Rune + rays');
         expect(MOVE_UI.grow.brief(o)).toContain('warp');
-        expect(MOVE_UI.nuke.brief(o)).toContain('an Atom 3 and a broken step');
+        expect(MOVE_UI.nuke.brief(o)).toContain('an Atom 2 and a broken step');
     });
 });

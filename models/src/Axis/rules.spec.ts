@@ -393,7 +393,7 @@ describe('AXIS v3.20', () => {
 			expect(validateAction(lightPair('wild', 'fire', board), spin('A1'))).to.equal('Only a Spin die Spins.');
 		});
 
-		it("can complete their Atommate as well as yours: their line wins, unless it makes yours too", () => {
+		it('can complete their Atommate as well as yours: their line wins, unless it makes yours too', () => {
 			// Light's Rune on B2 turns the quadrant: Dark's Atom on A2 comes to A1, and the one on A1 to B1, beside C1 and D1.
 			const board: Piece[] = [['A1', 'dark', 'atom'], ['A2', 'dark', 'atom'], ['C1', 'dark', 'atom'], ['D1', 'dark', 'atom'], ['B2', 'light', 'rune']];
 			const after = applyAction(lightWith('spin', board), spin('B2'));
@@ -485,29 +485,32 @@ describe('AXIS v3.20', () => {
 			expect(validateAction(fire([['B2', 'dark', 'spar']]), nuke('B2'))).to.equal('Nuke one of your own pieces.');
 		});
 
-		it('takes any piece of yours, going nova as it goes, for Force by its tier: a Rune 1, a Spar 2, a Core 3', () => {
+		it('takes any piece of yours, going nova as it goes, for Force by its tier: a Rune 0, a Spar 1, a Core 2', () => {
 			const nukeB2 = (tier: Tier) => applyAction(fire([['B2', 'light', tier], ...around]), nuke('B2'));
 			const rune = nukeB2('rune');
 			expect(look(rune)).to.deep.equal([null, 'spar', 'spar', 'spar', null, 'rune', null]);
-			expect([nukeB2('rune').force, nukeB2('spar').force, nukeB2('core').force]).to.deep.equal([1, 2, 3]);
+			expect([nukeB2('rune').force, nukeB2('spar').force, nukeB2('core').force]).to.deep.equal([0, 1, 2]);
 			expect(rune.broken.light).to.equal(0);
 			expect(only(rune, 'Wave Fired')[0]).to.include({ blast: true, nova: true, tier: 'rune' });
-			expect(only(rune, 'Atom Nuked')[0]).to.include({ force: 1, tier: 'rune' });
+			// A Rune's Nuke gives no Force: only its nova.
+			expect(only(rune, 'Atom Nuked')[0]).to.include({ force: 0, tier: 'rune' });
+			expect(only(rune, 'Force Moved')).to.deep.equal([]);
 			// What the nova drops gives no Force: the Nuke's own is all it gives.
-			expect(only(rune, 'Force Moved').map(m => m.cause)).to.deep.equal(['nuke']);
-			expect(text(nukeB2('core'))).to.match(/^Light nukes the Core at \w\d with two Fire dice for \+3\./);
+			expect(only(nukeB2('spar'), 'Force Moved').map(m => m.cause)).to.deep.equal(['nuke']);
+			expect(text(nukeB2('core'))).to.match(/^Light nukes the Core at \w\d with two Fire dice for \+2\./);
 		});
 
-		it('an Atom Nuke goes nova the same, then the Atom is gone, for 3 Force and a step broken off your side of the track for good', () => {
+		it('an Atom Nuke goes nova the same, then the Atom is gone, for 2 Force and a step broken off your side of the track for good', () => {
 			const s = applyAction(fire([['B2', 'light', 'atom'], ...around]), nuke('B2'));
 			expect(look(s)).to.deep.equal([null, 'spar', 'spar', 'spar', null, 'rune', null]);
-			expect([s.force, s.broken.light, forceTargetOf(s, 'light'), forceTargetOf(s, 'dark')]).to.deep.equal([3, 1, 7, 8]);
+			expect([s.force, s.broken.light, forceTargetOf(s, 'light'), forceTargetOf(s, 'dark')]).to.deep.equal([2, 1, 7, 8]);
 			expect(logOf(s.lastEvents).map(l => l.text)).to.include('Light breaks a step off the Force: Light now wins at 7.');
 		});
 
 		it('pulls the Force for your Atoms its nova reaches, as well as its own', () => {
 			const s = applyAction(fire([['B2', 'light', 'spar'], ['A1', 'light', 'atom'], ['C2', 'light', 'atom']]), nuke('B2'));
-			expect([only(s, 'Atom Pulled').length, s.force]).to.deep.equal([2, 4]);
+			// The Spar's own 1, and 1 for each Atom.
+			expect([only(s, 'Atom Pulled').length, s.force]).to.deep.equal([2, 3]);
 		});
 
 		it('breaks no step below 4', () => {
@@ -519,20 +522,20 @@ describe('AXIS v3.20', () => {
 		});
 
 		it('wins by Forcebreak at your own target', () => {
-			// A step broken: Light wins at 7. A Core's 3 from 4 gets there.
-			const s0 = fire([['A1', 'light', 'core']], 4);
+			// A step broken: Light wins at 7. A Core's 2 from 5 gets there.
+			const s0 = fire([['A1', 'light', 'core']], 5);
 			s0.broken = { light: 1, dark: 0 };
 			const s = applyAction(s0, nuke('A1'));
 			expect([s.force, s.winner, s.winReason]).to.deep.equal([7, 'light', 'forcebreak']);
 		});
 
 		it('breaks no step when the Nuke wins outright, and the Force stops at your last step', () => {
-			// From 5 an Atom's 3 reaches 8: Forcebreak, the track whole.
-			const won = applyAction(fire([['A1', 'light', 'atom']], 5), nuke('A1'));
+			// From 6 an Atom's 2 reaches 8: Forcebreak, the track whole.
+			const won = applyAction(fire([['A1', 'light', 'atom']], 6), nuke('A1'));
 			expect(types(won)).to.not.include('Force Step Broken');
 			expect([won.force, won.winner, won.broken.light]).to.deep.equal([8, 'light', 0]);
-			// A step broken: from 5 the Force stops at 7, Light's last step.
-			const s0 = fire([['A1', 'light', 'atom']], 5);
+			// A step broken: from 6 the Force stops at 7, Light's last step.
+			const s0 = fire([['A1', 'light', 'atom']], 6);
 			s0.broken = { light: 1, dark: 0 };
 			const s = applyAction(s0, nuke('A1'));
 			expect([s.force, s.winner, s.broken.light]).to.deep.equal([7, 'light', 1]);

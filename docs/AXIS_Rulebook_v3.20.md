@@ -13,6 +13,8 @@
 >   of the cycle may go with a second at once.
 > - **Pulls:** a Wild Pulls by your best element (1 at the least), and a
 >   Spin Pulls 1.
+> - **A Nuke gives less:** a Rune 0, a Spar 1, a Core 2, an Atom 2 (and
+>   its broken step). Every Nuke still goes nova.
 > - **The ring stands still.** Orbit is now a playtest option (variant C).
 >
 > The draft (pick first, then act) stays as variant G. The v3.19 option for
@@ -153,10 +155,10 @@ moves toward you by its tier:
 
 | You Nuke a… | Force |
 | --- | --- |
-| Rune | 1 |
-| Spar | 2 |
-| Core | 3 |
-| Atom | 3, and a **broken step** |
+| Rune | 0 (only its nova) |
+| Spar | 1 |
+| Core | 2 |
+| Atom | 2, and a **broken step** |
 
 **The broken step.** Nuking an Atom also breaks the last step off your side
 of the Force track, for good: you now win by Forcebreak at 7 instead of 8,

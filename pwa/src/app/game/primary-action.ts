@@ -124,7 +124,7 @@ function readyMove(s: Axis.State, move: Move, after: Axis.State | null): Primary
             break;
         }
     }
-    // A Nuke says its Force in the verb: "Nuke +3", in a win's detail too; a Seed, its piece: "Seed Core".
+    // A Nuke says its Force in the verb: "Nuke +2", in a win's detail too; a Seed, its piece: "Seed Core".
     const verb = move.kind === 'nuke' ? `Nuke +${gain}` : drawn ? `Seed ${Axis.TIER_NAME[drawn.tier]}` : MOVE_UI[move.kind].verb;
     if (win) {
         const how = WIN_BY[after!.winReason!];

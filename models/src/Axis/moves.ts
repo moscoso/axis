@@ -192,8 +192,8 @@ export function forceTargetOf(state: Pick<State, 'options' | 'broken'>, side: Pl
 	return Math.max(Math.min(NUKE_STEP_FLOOR, target), target - (state.broken?.[side] ?? 0));
 }
 
-/** The Force a Nuke gives for each tier: a Rune 1, a Spar 2, a Core 3, an Atom 3 (and a broken step). */
-const NUKE_FORCE: Record<Tier, number> = { rune: 1, spar: 2, core: 3, atom: 3 };
+/** The Force a Nuke gives for each tier: a Rune 0, a Spar 1, a Core 2, an Atom 2 (and a broken step). Its nova goes out whatever the tier. */
+const NUKE_FORCE: Record<Tier, number> = { rune: 0, spar: 1, core: 2, atom: 2 };
 
 /** The Force a Nuke on `position` gives: its piece's tier's (`NUKE_FORCE`); 0 on an empty square. */
 export function nukeForceOf(state: State, position: Position): number {

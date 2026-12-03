@@ -295,7 +295,7 @@ export class GameController {
         return s ? Axis.atomCount(s) : { light: 0, dark: 0 };
     });
 
-    /** Who would lead the next cycle if it started now (the Force decides). */
+    /** Who would lead the next cycle if it started now: the other side (with `leadRule: 'force'`, the side the Force favors). */
     readonly nextLead = computed<PlayerSide | null>(() => {
         const s = this.state();
         return s && s.phase !== 'game-over' ? Axis.nextLead(s) : null;

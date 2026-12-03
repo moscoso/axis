@@ -55,8 +55,8 @@ function playOne(seed, options, t) {
 			const legal = Axis.legalActions(s);
 			nukes = legal.filter(a => a.type === 'nuke');
 			if (nukes.length) t.nukeChances++;
-			// A strong chance: a Nuke worth +3.
-			if (nukes.some(a => Axis.nukeForceOf(s, a.target) >= 3)) t.strongChances++;
+			// A strong chance: a Nuke worth the most a Nuke gives (+2).
+			if (nukes.some(a => Axis.nukeForceOf(s, a.target) >= 2)) t.strongChances++;
 		}
 		const pick = Axis.chooseBotAction(s, rng);
 		if (s.phase === 'pick' && pick.type === 'pick') {
@@ -71,7 +71,7 @@ function playOne(seed, options, t) {
 			t.rejected++;
 		}
 		const next = Axis.applyAction(s, pick);
-		if (pick.type === 'nuke' && Axis.nukeForceOf(s, pick.target) >= 3) t.strongNukes++;
+		if (pick.type === 'nuke' && Axis.nukeForceOf(s, pick.target) >= 2) t.strongNukes++;
 		if (pick.type === 'nuke') {
 			if (next.phase === 'game-over' && next.winner === me && next.winReason === 'forcebreak') t.finishers++;
 			else t.midgame++;
@@ -220,7 +220,7 @@ table(
 	results.map(t => [t.rules, t.light, t.dark, t.draw, pct(t.forcebreak, t.games), pct(t.atommate, t.games), pct(t.atoms, t.games), per(t.cycles, t.games), pct(t.firstLeadWins, t.games), pct(t.comebacks, t.games)])
 );
 table(
-	['Rules', 'Nuke chances (+3)', 'Nukes (+3)', 'Taken (of +3 chances)', 'Avg Nuke', 'Max', 'Finishers / midgame', 'Steps broken', 'Denied in pick (+3)', 'Instead of a Nuke (share, avg preference)'],
+	['Rules', 'Nuke chances (+2)', 'Nukes (+2)', 'Taken (of +2 chances)', 'Avg Nuke', 'Max', 'Finishers / midgame', 'Steps broken', 'Denied in pick (+2)', 'Instead of a Nuke (share, avg preference)'],
 	results.map(t => {
 		const reasons = Object.entries(t.rejections)
 			.sort((a, b) => b[1] - a[1])

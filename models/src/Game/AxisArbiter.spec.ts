@@ -9,7 +9,7 @@ import { toEngineEvent } from '../Axis/events';
 import { replay } from '../Axis/evolve';
 import { applyAction, legalActions } from '../Axis/rules';
 import { Action, State } from '../Axis/types';
-import { AXIS_ARBITER, Seed, gameCommand, moveCommand, tableOptions } from './AxisArbiter';
+import { AXIS_ARBITER, GAME_COMMANDS, gameCommand, moveCommand, tableOptions } from './AxisArbiter';
 
 /** Lets the Dealer's deferred broadcasts and triggers run. */
 const settle = async () => {
@@ -76,11 +76,10 @@ describe('AXIS on the Dealer', () => {
 	it('rebuilds commands from their wire form', async () => {
 		const dealer = await dealt();
 		const s = dealer.gameState;
-		const seed = legalActions(s).find((a): a is Extract<Action, { type: 'seed' }> => a.type === 'seed')!;
-		const wire = JSON.parse(JSON.stringify({ name: 'Seed', params: { player: s.turn, dieId: seed.dieId, target: seed.target } }));
-		const command = gameCommand(wire.name, wire.params);
-		expect(command).to.be.instanceOf(Seed);
-		expect(command.name).to.equal('Seed');
+		// The deal is random: play whatever move comes first (a Pull, when no die can Seed).
+		const wire = JSON.parse(JSON.stringify(commandFor(legalActions(s)[0])));
+		const command = gameCommand(wire.name, { player: s.turn, ...wire.params });
+		expect(command).to.be.instanceOf(GAME_COMMANDS[wire.name as keyof typeof GAME_COMMANDS]);
 		expect(dealer.executeGameCommand(command).isSuccess).to.equal(true);
 	});
 

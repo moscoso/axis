@@ -125,7 +125,7 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
  * 1. Pull: the Force moves by your pieces on the die's element (a Wild by
  * your best element, at least 1; a Spin 1). The ring stands still.
  * Nuke a piece of yours with a pair of its element: it goes nova, then is
- * gone, for Force by its tier (a Rune 1, a Spar 2, a Core 3, an Atom 3 and a
+ * gone, for Force by its tier (a Rune 0, a Spar 1, a Core 2, an Atom 2 and a
  * broken step). No die targets their pieces. Forcebreak at 8, Atommate, or
  * the most Atoms after 24 cycles.
  */

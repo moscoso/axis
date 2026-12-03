@@ -83,7 +83,7 @@ export interface Interaction {
     preview: Preview | null;
     /** Your pieces a Nuke could sacrifice. */
     nukeTargets?: ReadonlySet<number>;
-    /** Chips over squares before anything is pointed at: each piece a Nuke could take, with its Force ("☢ +3"). */
+    /** Chips over squares before anything is pointed at: each piece a Nuke could take, with its Force ("☢ +2"). */
     labels?: { position: Position; mark: Mark; text: string }[];
     /**
      * In the pick, the pool die in focus and the side picking it. Its rack

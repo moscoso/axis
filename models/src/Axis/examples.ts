@@ -578,20 +578,20 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'nuke-tier',
 		topic: 'nuke',
-		rule: 'Both dice, a pair of its element (a Wild may stand in for either), Nuke any piece of yours: it is gone, for Force by its tier. A Rune 1, a Spar 2, a Core 3.',
+		rule: 'Both dice, a pair of its element (a Wild may stand in for either), Nuke any piece of yours: it is gone, for Force by its tier. A Rune 0, a Spar 1, a Core 2.',
 		pieces: [['C3', 'light', 'core']],
 		dice: ['water', 'wild'],
 		move: { type: 'nuke', on: 'C3' },
-		after: { pieces: [], force: 3 },
+		after: { pieces: [], force: 2 },
 	},
 	{
 		id: 'nuke-atom',
 		topic: 'nuke',
-		rule: 'An Atom gives 3 too, and breaks a step off your side of the Force track for good: you now win a step sooner (never below 4).',
+		rule: 'An Atom gives 2 too, and breaks a step off your side of the Force track for good: you now win a step sooner (never below 4).',
 		pieces: [['C3', 'light', 'atom']],
 		dice: ['water', 'water'],
 		move: { type: 'nuke', on: 'C3' },
-		after: { pieces: [], force: 3, broken: 1 },
+		after: { pieces: [], force: 2, broken: 1 },
 	},
 	{
 		id: 'nuke-nova',
@@ -610,7 +610,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 				['B4', 'dark', 'core'],
 				['B2', 'light', 'spar'],
 			],
-			force: 2,
+			force: 1,
 		},
 	},
 
