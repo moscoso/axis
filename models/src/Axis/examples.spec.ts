@@ -50,15 +50,15 @@ describe('AXIS rule examples', () => {
 	});
 
 	it('tells when another setup changes a rule: the example no longer holds there', () => {
-		// With Cores rising (variant B), the Core a ray passes becomes an Atom.
-		expect(under('conduct', { conduct: 'rise' }).holds).to.equal(false);
+		// With Cores passing rays on (variant B), the Core a ray passes stays a Core.
+		expect(under('conduct', { conduct: 'pass' }).holds).to.equal(false);
 		// Forcebreak at 9 (variant F): 8 is a step short.
 		expect(under('forcebreak', { forceTarget: 9 }).holds).to.equal(false);
 		// Drafted first (variant G), the dice are held, and the moves are the same.
 		expect(under('spin-double', { dice: 'draft' }).holds).to.equal(true);
 		expect(under('nuke-tier', { dice: 'draft' }).holds).to.equal(true);
 		// Rules the setup leaves alone still hold.
-		expect(under('warp', { conduct: 'rise', dice: 'draft' }).holds).to.equal(true);
+		expect(under('warp', { conduct: 'pass', dice: 'draft' }).holds).to.equal(true);
 		expect(under('seed-rune', { layout: 'quadrants', leadRule: 'force', cycleCap: 12 }).holds).to.equal(true);
 		expect(under('nuke-atom', { orbit: 'ring' }).holds).to.equal(true);
 	});

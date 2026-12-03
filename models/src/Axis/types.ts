@@ -83,10 +83,11 @@ export interface Options {
 	orbit: 'ring' | 'off';
 	/**
 	 * What a ray does at your Core: your Cores and Atoms conduct your rays,
-	 * passing them on to the next square. `pass`: the Core passes the ray on
-	 * as it is. `rise`: a + ray lifts the Core to an Atom as it passes.
+	 * passing them on to the next square. `rise`: a + ray lifts the Core to
+	 * an Atom as it passes. `pass`: the Core passes the ray on and stays a
+	 * Core (v3.19's rule).
 	 */
-	conduct: 'pass' | 'rise';
+	conduct: 'rise' | 'pass';
 	/** Who leads each cycle after the first (Light leads it): `alternate`, or the side the Force favors (`force`; an even Force alternates). */
 	leadRule: 'alternate' | 'force';
 	/**
@@ -132,7 +133,8 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
  * rays by the tier it was: a Rune + rays; a Spar or a Core + and × rays; an
  * Atom + and × rays that warp round the edges. + rays lift your pieces, ×
  * rays drop theirs. A ray reaches the square beside it, and your Cores and
- * Atoms conduct it on to the next. A lifting ray at your Atom pulls the Force
+ * Atoms conduct it on to the next; a + ray lifts a Core it passes to an
+ * Atom. A lifting ray at your Atom pulls the Force
  * 1. Pull: the Force moves by your pieces on the die's element (a Wild by
  * your best element, at least 1; a Spin 1). The ring stands still.
  * Nuke a piece of yours with a pair of its element: it goes nova, then is
@@ -146,7 +148,7 @@ export const PRESETS: Record<'v3.20', Options> = {
 		cycleCap: 24,
 		layout: 'random',
 		orbit: 'off',
-		conduct: 'pass',
+		conduct: 'rise',
 		leadRule: 'alternate',
 		dice: 'snake',
 		nuke: 'any',
@@ -162,15 +164,15 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
 /**
  * The current draft's playtest variants, each with one change, to compare in
- * playtests and simulations (A is the draft itself). B lifts your Cores as
- * rays pass through them; C turns the ring at each cycle's end (Orbit) as
+ * playtests and simulations (A is the draft itself). B passes rays through
+ * your Cores without lifting them (v3.19's conduct); C turns the ring at each cycle's end (Orbit) as
  * well; D keeps each element to a quadrant; E gives each cycle's lead to the
  * side the Force favors; F wins by Forcebreak at 9; G picks all four dice
  * before anyone plays (v3.19's draft).
  */
 export const VARIANTS = {
 	'A · As drafted': {},
-	'B · Cores rise': { conduct: 'rise' },
+	'B · Cores pass': { conduct: 'pass' },
 	'C · Orbit': { orbit: 'ring' },
 	'D · Quadrants': { layout: 'quadrants' },
 	'E · Force leads': { leadRule: 'force' },
@@ -185,7 +187,7 @@ export type VariantName = keyof typeof VARIANTS;
 export const OPTION_CHOICES = {
 	layout: ['random', 'quadrants'],
 	orbit: ['ring', 'off'],
-	conduct: ['pass', 'rise'],
+	conduct: ['rise', 'pass'],
 	leadRule: ['alternate', 'force'],
 	dice: ['snake', 'draft'],
 	nuke: ['any', 'atom'],

@@ -401,7 +401,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 	{
 		id: 'conduct',
 		topic: 'rays',
-		rule: 'Your Cores and Atoms conduct: a ray that reaches one passes through it to the next square, and on through as many as stand in a line.',
+		rule: 'Your Cores and Atoms conduct: a ray that reaches one passes through it to the next square, and on through as many as stand in a line. A + ray lifts a Core it passes to an Atom.',
 		pieces: [
 			['A3', 'light', 'rune'],
 			['B3', 'light', 'core'],
@@ -412,7 +412,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		after: {
 			pieces: [
 				['A3', 'light', 'spar'],
-				['B3', 'light', 'core'],
+				['B3', 'light', 'atom'],
 				['C3', 'light', 'spar'],
 			],
 		},
@@ -437,10 +437,10 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		},
 	},
 	{
-		id: 'conduct-rise',
+		id: 'conduct-pass',
 		topic: 'rays',
-		rule: 'Played with Cores rising, a + ray lifts your Core to an Atom as it passes through.',
-		options: { conduct: 'rise' },
+		rule: 'Played with Cores passing rays on (variant B), the ray still reaches the square beyond, but your Core stays a Core.',
+		options: { conduct: 'pass' },
 		pieces: [
 			['A3', 'light', 'rune'],
 			['B3', 'light', 'core'],
@@ -451,7 +451,7 @@ export const RULE_EXAMPLES: RuleExample[] = [
 		after: {
 			pieces: [
 				['A3', 'light', 'spar'],
-				['B3', 'light', 'atom'],
+				['B3', 'light', 'core'],
 				['C3', 'light', 'spar'],
 			],
 		},

@@ -37,8 +37,13 @@ face, and no draft.
   (and its broken step), down from 1, 2, 3 and 3. Every Nuke still goes
   nova, and your Atoms in the blast still pull. Off the roll, the cycle's
   lead can pair any two of four dice, so Nukes came far more often.
+- **Cores rise:** a + ray that passes through your Core lifts it to an
+  Atom, and still carries on past it (v3.19's variant B). Before, the Core
+  passed the ray on and stayed a Core, so a Grow beside your Core couldn't
+  make it an Atom, which felt wrong in play. Passing it on unchanged is now
+  variant B · Cores pass.
 - **Orbit is off:** the ring stands still, and turning it is now variant C.
-  The variants are A · As drafted, B · Cores rise, C · Orbit, D ·
+  The variants are A · As drafted, B · Cores pass, C · Orbit, D ·
   Quadrants, E · Force leads, F · Long, G · Draft first (the pick, then
   act, as in v3.19) and H · Atom Nukes (only your Atoms can be Nuked).
   v3.19's rolled dice option is gone.

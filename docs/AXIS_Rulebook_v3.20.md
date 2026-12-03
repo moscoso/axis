@@ -15,6 +15,8 @@
 >   Spin Pulls 1.
 > - **A Nuke gives less:** a Rune 0, a Spar 1, a Core 2, an Atom 2 (and
 >   its broken step). Every Nuke still goes nova.
+> - **Cores rise:** a + ray that passes through your Core lifts it to an
+>   Atom (v3.19's variant B). Passing it on unchanged is now variant B.
 > - **The ring stands still.** Orbit is now a playtest option (variant C).
 >
 > The draft (pick first, then act) stays as variant G. The v3.19 option for
@@ -133,8 +135,10 @@ changes at most once a move.
 
 **Conduct.** When a ray reaches your own Core or Atom, it passes through to
 the next square in its line, and on through as many of your Cores and Atoms
-as stand there, until it meets anything else. The pieces it passes stay as
-they are. Their pieces never conduct your rays. A ray that comes all the way
+as stand there, until it meets anything else. A + ray **lifts each Core it
+passes to an Atom** as it goes; your Atoms it passes stay Atoms (and pull:
+see below), and a × ray leaves the pieces it passes as they are. Their
+pieces never conduct your rays. A ray that comes all the way
 round the board stops at its source.
 
 **Warp.** A ray stops at the board's edge, unless it is an Atom's: an
@@ -195,7 +199,7 @@ fixed.
 | --- | --- |
 | The dice | **off the roll** (as above), or **drafted**: pick lead, other, other, lead, then act lead, other, lead, other; your two dice may go together when you hold both |
 | A Nuke takes | **any piece** of yours (as above), or **Atoms only** |
-| A ray through your Core | **passes on** (as above), or **lifts it**: a + ray lifts your Core to an Atom as it passes |
+| A ray through your Core | **lifts it** to an Atom as it passes (as above), or **passes on**: the Core stays a Core |
 | The board | **random**, or **quadrants** (an element to each) |
 | Orbit | **still** (as above), or **the ring turns**: at each cycle's end the outer twelve squares turn one place clockwise with their elements and pieces (a line it makes for both sides at once is a draw) |
 | Who leads | **alternate** each cycle, or **the Force** (the side it favours leads; an even Force alternates) |
@@ -203,7 +207,7 @@ fixed.
 | The cycle limit | 24 |
 
 The draft's variants are one change each: **A · As drafted**, **B · Cores
-rise**, **C · Orbit**, **D · Quadrants**, **E · Force leads**, **F · Long**
+pass**, **C · Orbit**, **D · Quadrants**, **E · Force leads**, **F · Long**
 (Forcebreak at 9), **G · Draft first** and **H · Atom Nukes**.
 
 Bot studies informed this draft. Their numbers stay outside the rulebook, so

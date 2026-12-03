@@ -78,7 +78,7 @@ describe('AXIS v3.20', () => {
 			expect(Object.keys(PRESETS)).to.deep.equal(['v3.20']);
 			expect(CURRENT_DRAFT).to.equal('v3.20');
 			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.20']);
-			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', conduct: 'pass', leadRule: 'alternate', dice: 'snake', nuke: 'any', pull: 'count', atomPull: 'on' });
+			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', conduct: 'rise', leadRule: 'alternate', dice: 'snake', nuke: 'any', pull: 'count', atomPull: 'on' });
 			expect(createGame(1).options).to.deep.equal(DEFAULT_OPTIONS);
 		});
 
@@ -95,7 +95,7 @@ describe('AXIS v3.20', () => {
 			expect(normalizeOptions(old)).to.deep.equal(DEFAULT_OPTIONS);
 			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', conduct: 'sideways', dice: 'roll', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
 			expect(normalizeOptions(bad)).to.deep.equal(DEFAULT_OPTIONS);
-			const all = { conduct: 'rise', layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom', pull: 'net', atomPull: 'off' } as const;
+			const all = { conduct: 'pass', layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom', pull: 'net', atomPull: 'off' } as const;
 			expect(normalizeOptions(all)).to.include(all);
 			expect([0, 7.6, 500].map(forceTarget => normalizeOptions({ forceTarget }).forceTarget)).to.deep.equal([1, 8, 99]);
 			expect([0, 5, 30, 1000].map(cycleCap => normalizeOptions({ cycleCap }).cycleCap)).to.deep.equal([256, 12, 30, 256]);
@@ -305,9 +305,9 @@ describe('AXIS v3.20', () => {
 		const right = (s: State) => wave(s).rays.find(r => r.direction.row === 0 && r.direction.col === 1)!;
 
 		it('passes a ray through your Cores and Atoms to the next square, on along a line of them', () => {
-			// A2's + ray runs right through B2's Core and C2's Atom (which pulls) to D2's Rune.
+			// A2's + ray runs right through B2's Core (lifting it) and C2's Atom (which pulls) to D2's Rune.
 			const s = applyAction(lightWith('fire', [['A2', 'light', 'rune'], ['B2', 'light', 'core'], ['C2', 'light', 'atom'], ['D2', 'light', 'rune']]), on('grow', 'A2'));
-			expect(['A2', 'B2', 'C2', 'D2'].map(n => piece(s, n)?.tier)).to.deep.equal(['spar', 'core', 'atom', 'spar']);
+			expect(['A2', 'B2', 'C2', 'D2'].map(n => piece(s, n)?.tier)).to.deep.equal(['spar', 'atom', 'atom', 'spar']);
 			expect(names(right(s).path)).to.deep.equal(['B2', 'C2', 'D2']);
 			expect([right(s).end, passedThrough(right(s))]).to.deep.equal(['effect', 2]);
 			expect(s.force).to.equal(1);
@@ -320,7 +320,7 @@ describe('AXIS v3.20', () => {
 			expect(['B2', 'C2'].map(n => piece(theirs, n)?.tier)).to.deep.equal(['core', 'rune']);
 		});
 
-		it('lifts the Core it passes with `conduct: rise`', () => {
+		it('lifts the Core it passes to an Atom, and with `conduct: pass` leaves it a Core', () => {
 			const line: Piece[] = [['A2', 'light', 'rune'], ['B2', 'light', 'core'], ['C2', 'light', 'rune']];
 			const after = (conduct: Options['conduct']) => ['B2', 'C2'].map(n => piece(applyAction(lightWith('fire', line, { conduct }), on('grow', 'A2')), n)?.tier);
 			expect(after('pass')).to.deep.equal(['core', 'spar']);
@@ -335,7 +335,7 @@ describe('AXIS v3.20', () => {
 		});
 
 		it('stops a ray that comes all the way round at its source', () => {
-			const s = applyAction(lightWith('fire', [['A2', 'light', 'atom'], ['B2', 'light', 'core'], ['C2', 'light', 'core'], ['D2', 'light', 'core']]), on('grow', 'A2'));
+			const s = applyAction(lightWith('fire', [['A2', 'light', 'atom'], ['B2', 'light', 'core'], ['C2', 'light', 'core'], ['D2', 'light', 'core']], { conduct: 'pass' }), on('grow', 'A2'));
 			expect(right(s).path.map(p => 'ABCD'[p.col] + (p.row + 1))).to.deep.equal(['B2', 'C2', 'D2', 'A2']);
 			expect(right(s).end).to.equal('unaffected');
 			expect(['B2', 'C2', 'D2'].map(n => piece(s, n)?.tier)).to.deep.equal(['core', 'core', 'core']);
@@ -728,7 +728,7 @@ describe('AXIS v3.20', () => {
 	describe('full games', () => {
 		const variants: Partial<Options>[] = [
 			{},
-			{ conduct: 'rise' },
+			{ conduct: 'pass' },
 			{ dice: 'draft' },
 			{ orbit: 'ring' },
 			{ layout: 'quadrants' },

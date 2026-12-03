@@ -68,7 +68,7 @@ export function dieDetail(s: Axis.State, face: Axis.Face): DetailLine[] {
     const now = Axis.pullOf(s, s.turn, face);
     const nowText = why ? ` Now: ${why}` : now ? ` Now: +${now.force}${face === 'wild' && now.element ? ` (${faceName(now.element)})` : ''}.` : '';
     const second = face === 'wild' ? "with any second die of the piece's element, or another Wild" : `with a second ${faceName(face)} die or a Wild`;
-    const conduct = o.conduct === 'rise' ? ' (a + ray lifts the Core as it passes)' : '';
+    const conduct = o.conduct === 'rise' ? ' (a + ray lifts your Core to an Atom as it passes)' : '';
     const spin = line(
         SPIN_COLOR,
         'Spin',

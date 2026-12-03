@@ -22,10 +22,10 @@ import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Position
  *   tier it Grew from, the tier ladder: a Rune + rays; a Spar and a Core +
  *   and × rays; an Atom + and × rays that warp.
  * - A ray reaches the square beside its source. Your Cores and Atoms conduct
- *   it: it passes through them to the next square (with `conduct: 'rise'`, a
- *   + ray lifts the Core to an Atom as it passes). + rays lift your pieces a
- *   tier (a lifting ray at your Atom pulls the Force 1); × rays drop theirs a
- *   tier, any tier (a Rune is Void). A wave changes each piece at most once,
+ *   it: it passes through them to the next square, and a + ray lifts the
+ *   Core to an Atom as it passes (with `conduct: 'pass'`, the Core stays).
+ *   + rays lift your pieces a tier (a lifting ray at your Atom pulls the
+ *   Force 1); × rays drop theirs a tier, any tier (a Rune is Void). A wave changes each piece at most once,
  *   and pieces it changes never wave in turn.
  * - Warp: only an Atom's rays pass through the board's edges, coming back in
  *   at the other side; and only your Atoms count across an edge for a Seed.
@@ -420,7 +420,7 @@ function applyHits(s: State, player: PlayerSide, hits: { cell: Cell; use: 'grow'
  * Each ray reaches the square beside its source. Your Cores and Atoms there
  * conduct it on to the next square, and the next, until it meets anything
  * else (or the edge, or its own source again). A + ray lifts your Rune or
- * Spar a tier, and with `conduct: 'rise'` your Core as it passes; at your
+ * Spar a tier, and your Core as it passes (unless `conduct: 'pass'`); at your
  * Atom it pulls the Force 1. A × ray drops their piece a tier. Their pieces
  * never conduct. A nova (a Nuke's) reaches the eight squares around and is
  * not conducted: yours there rise (your Atoms pull) and theirs drop. A wave
@@ -472,7 +472,7 @@ function traceWave(s: State, player: PlayerSide, source: Position, tier: Tier, k
 			const mine = target.owner === player;
 			const conducts = !nova && mine && (target.tier === 'core' || target.tier === 'atom');
 			if (conducts) {
-				// Your Core or Atom passes the ray on: a + ray pulls at your Atom, and lifts your Core with `conduct: 'rise'`.
+				// Your Core or Atom passes the ray on: a + ray pulls at your Atom, and lifts your Core (not with `conduct: 'pass'`).
 				if (lifts && target.tier === 'atom') pull(cell);
 				if (lifts && target.tier === 'core' && riseThrough && !changed.has(cell)) hit(cell, 'grow');
 				at = p;
