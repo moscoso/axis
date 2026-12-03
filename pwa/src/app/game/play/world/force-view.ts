@@ -401,6 +401,19 @@ export class ForceView {
         return out.set(FORCE_X, this.restY(this.z) + this.lift, this.z);
     }
 
+    /**
+     * Where the track ends on `side`'s side, on its centre line: the far edge
+     * of its housing (the outline it wears as a drop target goes all round it).
+     * The Pull sockets sit just past it.
+     */
+    trackEnd(side: PlayerSide, out = new THREE.Vector3()): THREE.Vector3 {
+        const outline = this.dropOutline;
+        if (!outline) return this.endPosition(side, out);
+        if (!outline.geometry.boundingBox) outline.geometry.computeBoundingBox();
+        const box = outline.geometry.boundingBox!;
+        return out.set(FORCE_X, 0, side === 'light' ? box.max.z : box.min.z);
+    }
+
     /** A side's emblem, for effects at its end. */
     endPosition(side: PlayerSide, out = new THREE.Vector3()): THREE.Vector3 {
         return out.copy(this.emblems[side].group.position);

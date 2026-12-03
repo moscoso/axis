@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { Axis, PlayerSide } from 'axis-models';
-import { FORCE_X } from './layout';
 import { RuneKit, RuneToken, StoneTier } from './rune-view';
 
 const SIDES: readonly PlayerSide[] = ['light', 'dark'];
 
-/** How far out from the track (away from the board) a socket sits, beside its side's emblem. */
-const OUT = 0.82;
-/** The socket's radius, and the height it rests at. */
-const RADIUS = 0.34;
+/** A socket's side (it is square), its gold frame's width, and the gap between it and the track's end. */
+const SIZE = 0.74;
+const FRAME = 0.06;
+const GAP = 0.16;
+/** The height it rests at. */
 const Y = 0.06;
 const RIM = '#c39a4a';
 /** Each side's light in its socket, as on the Force track. */
@@ -17,10 +17,10 @@ const DARK_GLOW = '#9a7bff';
 
 interface Socket {
     readonly group: THREE.Group;
-    readonly well: THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
-    /** An unseen disc, wider than the socket, that catches a dropped piece. */
-    readonly catcher: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
-    readonly rim: THREE.Mesh<THREE.TorusGeometry, THREE.MeshStandardMaterial>;
+    readonly well: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshStandardMaterial>;
+    readonly rim: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshStandardMaterial>;
+    /** An unseen square, wider than the socket, that catches a dropped piece. */
+    readonly catcher: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
     /** The ghosts of the pieces this side Pulled this cycle, oldest first. */
     ghosts: { tier: StoneTier; token: RuneToken }[];
     /** How lit it is as a drop target: 0 none, 1 a target, 2 a piece held over it; eased in `tick`. */
@@ -28,34 +28,56 @@ interface Socket {
     litGoal: number;
 }
 
+/** A rounded square of side `size`, centred, in the shape's plane. */
+function roundedSquare(size: number, radius: number): THREE.Shape {
+    const h = size / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(-h + radius, -h);
+    shape.lineTo(h - radius, -h);
+    shape.quadraticCurveTo(h, -h, h, -h + radius);
+    shape.lineTo(h, h - radius);
+    shape.quadraticCurveTo(h, h, h - radius, h);
+    shape.lineTo(-h + radius, h);
+    shape.quadraticCurveTo(-h, h, -h, h - radius);
+    shape.lineTo(-h, -h + radius);
+    shape.quadraticCurveTo(-h, -h, -h + radius, -h);
+    return shape;
+}
+
 /**
- * The Pull sockets (`pull: piece`): one beside each side's emblem on the
- * Force track. A piece dragged there is Pulled, and the socket keeps a ghost
- * of each piece its side Pulled this cycle, so both players can see what was
- * spent. The ghosts follow the engine's dice (each Pull's die keeps its
- * piece's tier), so they clear with the dice when the cycle ends.
+ * The Pull sockets (`pull: piece`): a square on the Force track's line just
+ * past each end, Light's below its end and Dark's above. A piece dragged
+ * there is Pulled, and the socket keeps a ghost of each piece its side
+ * Pulled this cycle, so both players can see what was spent. The ghosts
+ * follow the engine's dice (each Pull's die keeps its piece's tier), so they
+ * clear with the dice when the cycle ends.
  */
 export class PullSockets {
     readonly group = new THREE.Group();
     private readonly sockets: Record<PlayerSide, Socket>;
-    private readonly wellGeometry = new THREE.CircleGeometry(RADIUS, 40);
-    private readonly rimGeometry = new THREE.TorusGeometry(RADIUS, 0.035, 10, 48);
-    private readonly catcherGeometry = new THREE.CircleGeometry(RADIUS * 2, 24);
+    private readonly wellGeometry = new THREE.ShapeGeometry(roundedSquare(SIZE - FRAME, 0.06), 6);
+    private readonly rimGeometry: THREE.ShapeGeometry;
+    private readonly catcherGeometry = new THREE.PlaneGeometry(SIZE * 1.8, SIZE * 1.8);
     private readonly catcherMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
     constructor(private readonly kit: RuneKit) {
+        const frame = roundedSquare(SIZE, 0.1);
+        frame.holes.push(roundedSquare(SIZE - 2 * FRAME, 0.06));
+        this.rimGeometry = new THREE.ShapeGeometry(frame, 6);
         this.sockets = { light: this.build('light'), dark: this.build('dark') };
         this.group.visible = false;
     }
 
     private build(side: PlayerSide): Socket {
         const group = new THREE.Group();
-        const well = new THREE.Mesh(this.wellGeometry, new THREE.MeshStandardMaterial({ color: '#0b0c14', roughness: 0.55, metalness: 0.2, emissive: side === 'light' ? LIGHT_GLOW : DARK_GLOW, emissiveIntensity: 0 }));
+        const well = new THREE.Mesh(
+            this.wellGeometry,
+            new THREE.MeshStandardMaterial({ color: '#0b0c14', roughness: 0.55, metalness: 0.2, emissive: side === 'light' ? LIGHT_GLOW : DARK_GLOW, emissiveIntensity: 0 })
+        );
         well.rotation.x = -Math.PI / 2;
-        well.userData['pullSocket'] = side;
         const rim = new THREE.Mesh(this.rimGeometry, new THREE.MeshStandardMaterial({ color: RIM, roughness: 0.3, metalness: 1, emissive: RIM, emissiveIntensity: 0.15 }));
         rim.rotation.x = -Math.PI / 2;
-        rim.position.y = 0.01;
+        rim.position.y = 0.012;
         const catcher = new THREE.Mesh(this.catcherGeometry, this.catcherMaterial);
         catcher.rotation.x = -Math.PI / 2;
         catcher.position.y = 0.3;
@@ -79,11 +101,12 @@ export class PullSockets {
         return out.copy(this.sockets[side].group.position);
     }
 
-    /** Keeps each socket beside its side's emblem (which moves in as steps break). */
+    /** Keeps each socket centred on the track's line, just past `side`'s end (`endOf`: where the track ends there). */
     place(endOf: (side: PlayerSide) => THREE.Vector3): void {
         for (const side of SIDES) {
             const end = endOf(side);
-            this.sockets[side].group.position.set(FORCE_X - OUT, Y, end.z);
+            const out = side === 'light' ? 1 : -1;
+            this.sockets[side].group.position.set(end.x, Y, end.z + out * (GAP + SIZE / 2));
         }
     }
 
@@ -112,11 +135,11 @@ export class PullSockets {
             g.token.group.removeFromParent();
             g.token.dispose();
         }
-        // One ghost sits in the middle; two share the socket, side by side along the track.
+        // One ghost sits in the middle; two share the socket, side by side across the track.
         socket.ghosts = tiers.slice(-2).map((tier, i, all) => {
             const token = new RuneToken(this.kit, side, tier, true);
-            token.group.scale.setScalar(all.length > 1 ? 0.5 : 0.62);
-            token.group.position.set(0, 0.02, all.length > 1 ? (i - 0.5) * 0.34 : 0);
+            token.group.scale.setScalar(all.length > 1 ? 0.48 : 0.62);
+            token.group.position.set(all.length > 1 ? (i - 0.5) * 0.36 : 0, 0.02, 0);
             socket.group.add(token.group);
             return { tier, token };
         });

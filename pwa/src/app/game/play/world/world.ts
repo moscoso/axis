@@ -603,7 +603,7 @@ export class GameWorld {
         this.rayPreview.tick(dt, still);
         this.fx.tick(dt);
         for (const token of this.tokens.values()) token.tick(this.time, still);
-        this.sockets.place(side => this.force.endPosition(side, this.socketScratch));
+        this.sockets.place(side => this.force.trackEnd(side, this.socketScratch));
         this.sockets.tick(this.time, dt, still);
         for (const ghost of this.ghosts.values()) {
             if (ghost.group.visible) {
