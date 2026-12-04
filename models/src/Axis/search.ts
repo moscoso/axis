@@ -15,14 +15,17 @@ import { Action, State } from './types';
  * The search stops where the cycle ends. The next cycle's dice come from the
  * game's seed, so the state past that point already holds dice no player
  * has seen; scoring it there is fair, since `evaluate` reads no dice outside
- * the act phase, but searching on through them would not be.
+ * the act phase, but searching on through them would not be. Under the
+ * Horizon (`horizon: on`) the next cycle's dice are in plain sight, so the
+ * search goes on through that cycle and stops where it ends.
  */
 export function chooseSearchAction(state: State, depth: number, random: () => number = Math.random): Action {
 	const actions = legalActions(state);
 	if (actions.length === 0) throw new Error('No legal actions.');
 	if (actions.length === 1) return actions[0];
 	const me = state.turn;
-	const cycle = state.cycle;
+	// The last cycle whose dice both sides can see.
+	const cycle = state.cycle + (state.options.horizon === 'on' && state.horizon.length ? 1 : 0);
 	const cost = (s: State): number => (s.phase === 'act' ? 1 : 0);
 
 	/**
@@ -30,7 +33,7 @@ export function chooseSearchAction(state: State, depth: number, random: () => nu
 	 * the new dice: when the roll is all alike its picks are handed out at
 	 * once and the state is already acting, holding dice nobody has seen.
 	 */
-	const leaf = (s: State): number => evaluate(s.cycle !== cycle && s.phase === 'act' ? { ...s, phase: 'pick' } : s, me);
+	const leaf = (s: State): number => evaluate(s.cycle > cycle && s.phase === 'act' ? { ...s, phase: 'pick' } : s, me);
 
 	/** A finished game's score, a sooner win higher and a sooner loss lower (`left`: the moves still unseen when it ended). */
 	const over = (s: State, left: number): number => {
@@ -41,7 +44,7 @@ export function chooseSearchAction(state: State, depth: number, random: () => nu
 	/** The value of `s` for `me`, `left` moves with dice still to look at. */
 	const search = (s: State, left: number, alpha: number, beta: number): number => {
 		if (s.phase === 'game-over') return over(s, left);
-		if (s.cycle !== cycle || (s.phase === 'act' && left === 0)) return leaf(s);
+		if (s.cycle > cycle || (s.phase === 'act' && left === 0)) return leaf(s);
 		const moves = legalActions(s);
 		if (moves.length === 0) return leaf(s);
 		const mine = s.turn === me;

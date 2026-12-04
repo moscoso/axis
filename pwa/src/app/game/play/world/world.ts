@@ -167,6 +167,10 @@ export class GameWorld {
     private readonly environment: WorldEnvironment = worldTheme().id === 'abyss' ? new AbyssEnvironment() : new CelestialEnvironment(worldTheme().environment);
 
     private layout: Layout = computeLayout(16 / 9);
+    /** The view's width over height, for the layout. */
+    private aspect = 16 / 9;
+    /** Whether the layout has room for the Horizon's ledge (variant J). */
+    private horizonRoom = false;
     private shown: Axis.State | null = null;
     /** The region map on show ('' before the first game). */
     private boardSignature = '';
@@ -468,7 +472,8 @@ export class GameWorld {
         this.composer?.setPixelRatio(ratio);
         this.composer?.setSize(this.width, this.height);
         const area = this.slot ?? new DOMRect(0, 0, this.width, this.height);
-        const layout = computeLayout(area.width / Math.max(1, area.height));
+        this.aspect = area.width / Math.max(1, area.height);
+        const layout = computeLayout(this.aspect, this.horizonRoom);
         if (layout.portrait !== this.layout.portrait) {
             this.layout = layout;
             if (this.running) this.layoutPending = true;
@@ -1297,7 +1302,7 @@ export class GameWorld {
         this.callbacks.busy(false);
     }
 
-    /** A new game's starting Atoms rise out of the board as the camera settles. */
+    /** The Atoms on a board just shown (a saved game, or a table joined midway) rise out of it as the camera settles; a new game has none yet. */
     private async introAtoms(): Promise<void> {
         const a = this.animator;
         await this.atoms.appear(a, this.reducedMotion, 0.55, (k, owner) => {
@@ -1398,9 +1403,17 @@ export class GameWorld {
         const sunk = state.phase === 'game-over' && this.dice.count === 0;
         if (withoutDice) this.dice.clear();
         else if (!sunk) this.dice.snap(state);
+        this.dice.snapHorizon(state);
         this.focusGoal = state.phase !== 'pick' && this.dice.trayCount === 0 ? 1 : 0;
         this.shown = state;
         this.environment.setProgress(matchProgress(state));
+        // A game with the Horizon makes room for its ledge; one without gives the room back.
+        const horizon = state.options.horizon === 'on';
+        if (horizon !== this.horizonRoom) {
+            this.horizonRoom = horizon;
+            this.layout = computeLayout(this.aspect, horizon);
+            this.layoutPending = true;
+        }
         if (this.layoutPending && !this.running) this.applyLayout();
     }
 

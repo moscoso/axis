@@ -248,8 +248,8 @@ export class GameController {
         return s && s.phase === 'act' && this.canAct() ? Axis.playableDice(s, s.turn) : [];
     });
 
-    /** Whether the dice are played straight off the roll (the snake), not drafted first. */
-    readonly offTheRoll = computed(() => this.state()?.options.dice === 'snake');
+    /** Whether the dice are played straight off the roll, not drafted first. */
+    readonly offTheRoll = computed(() => this.state()?.options.dice === 'roll');
 
     /** The chosen dice still in hand. */
     private readonly chosenHeld = computed(() => this.heldNow().filter(d => this.chosenDice().includes(d.id)));

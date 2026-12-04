@@ -13,22 +13,18 @@ export type Play = Exclude<Action, { type: 'pick' }>;
 
 const DICE_PER_CYCLE = 4;
 
-/** The order of the pick, a snake: lead, other, other, lead. */
+/** The order of the pick (`dice: draft`), a snake draft: lead, other, other, lead. */
 export function pickOrder(state: Pick<State, 'lead'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
 	return [lead, other, other, lead];
 }
 
-/**
- * The order of play for acting. Played straight off the roll (`dice:
- * snake`), it is the snake: lead, other, other, lead. Drafted first, the
- * lead acts first and the sides alternate: lead, other, lead, other.
- */
-export function actOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
+/** The order of play: the lead plays first and the sides take turns, lead, other, lead, other (off the roll or drafted). */
+export function actOrder(state: Pick<State, 'lead'>): PlayerSide[] {
 	const lead = state.lead;
 	const other = opponent(lead);
-	return state.options.dice === 'snake' ? [lead, other, other, lead] : [lead, other, lead, other];
+	return [lead, other, lead, other];
 }
 
 /**
@@ -36,7 +32,7 @@ export function actOrder(state: Pick<State, 'lead' | 'options'>): PlayerSide[] {
  * the roll, every die still in the pool.
  */
 export function playableDice(state: State, player: PlayerSide): Die[] {
-	return state.options.dice === 'snake' ? state.dice.filter(d => d.owner === null && !d.used) : heldDice(state, player);
+	return state.options.dice === 'roll' ? state.dice.filter(d => d.owner === null && !d.used) : heldDice(state, player);
 }
 
 /**
@@ -46,7 +42,7 @@ export function playableDice(state: State, player: PlayerSide): Die[] {
  */
 export function pairsOpen(state: State, player: PlayerSide): boolean {
 	const dice = playableDice(state, player);
-	if (state.options.dice !== 'snake') return dice.length === 2;
+	if (state.options.dice !== 'roll') return dice.length === 2;
 	return dice.length >= 2 && !state.dice.some(d => d.owner === player);
 }
 
@@ -64,7 +60,6 @@ export function createGame(seed: number, options: Partial<Options> = {}, players
 		seed,
 		options: { ...opts },
 		elements: elements.map(row => [...row]),
-		atoms: setup.atoms.map(c => ({ position: { ...c.position }, owner: c.owner })),
 		runes: setup.runes.map(c => ({ position: { ...c.position }, owner: c.owner })),
 		rngCursor,
 		players: players ? { ...players } : null,
@@ -177,11 +172,19 @@ export function simulatePlay(state: State, player: PlayerSide, die: Die, action:
 // ─── Cycle flow ─────────────────────────────────────────────────────────────
 
 function startCycle(s: State, cycle: number, lead: PlayerSide): void {
-	const faces = draws(s.rngSeed, s.rngCursor, DICE_PER_CYCLE).map(x => FACES[Math.floor(x * FACES.length)]);
+	// The Horizon rolls each cycle's dice a cycle early: this cycle plays the ones it showed (the first rolls its own), and the next
+	// cycle's are rolled now, unless this is the last. Drawn in the same order, a seed's dice are the same with it or without.
+	const horizon = s.options.horizon === 'on';
+	const shown = horizon && s.horizon.length === DICE_PER_CYCLE ? s.horizon : null;
+	const ahead = horizon && cycle < s.options.cycleCap;
+	const count = (shown ? 0 : DICE_PER_CYCLE) + (ahead ? DICE_PER_CYCLE : 0);
+	const rolled = draws(s.rngSeed, s.rngCursor, count).map(x => FACES[Math.floor(x * FACES.length)]);
+	const faces = shown ? [...shown] : rolled.slice(0, DICE_PER_CYCLE);
+	const next = ahead ? rolled.slice(shown ? 0 : DICE_PER_CYCLE) : [];
 	emit(s, 'Cycle Started', { cycle, lead });
-	emit(s, 'Dice Rolled', { cycle, faces, rngCursor: s.rngCursor + DICE_PER_CYCLE });
+	emit(s, 'Dice Rolled', { cycle, faces, horizon: next, rngCursor: s.rngCursor + count });
 	// Straight off the roll there is no pick: the lead plays first.
-	if (s.options.dice === 'snake') advanceAct(s, 0);
+	if (s.options.dice === 'roll') advanceAct(s, 0);
 	else pickFrom(s, 0);
 }
 
@@ -193,9 +196,8 @@ function pick(s: State, player: PlayerSide, dieId: number): void {
 /**
  * Hands the pick to whoever picks at `step`, unless there is no choice left:
  * when every die in the pool shows the same face (four of a kind at the roll,
- * three alike after a pick, the last die), or there is no pick (`dice:
- * 'roll'`), they are handed out in pick order, each a forced pick, and the
- * acting starts.
+ * three alike after a pick, the last die), they are handed out in pick
+ * order, each a forced pick, and the acting starts.
  */
 function pickFrom(s: State, step: number): void {
 	const order = pickOrder(s);
@@ -213,14 +215,15 @@ function pickFrom(s: State, step: number): void {
  * are passed over, and so is a player whose dice have no move (there is no
  * Discard): a Turn Passed says so, and drafted, they keep their dice for a
  * later slot. Straight off the roll, each side plays two dice a cycle: a
- * side that has played both (a double counts two) has no more slots.
+ * side that has played both (a double counts two) has no more slots, so the
+ * other side plays the rest in a row.
  */
 function advanceAct(s: State, step: number): void {
 	const order = actOrder(s);
-	const snake = s.options.dice === 'snake';
+	const offTheRoll = s.options.dice === 'roll';
 	for (; step < order.length; step++) {
 		const player = order[step];
-		if (snake && s.dice.filter(d => d.owner === player).length >= 2) continue;
+		if (offTheRoll && s.dice.filter(d => d.owner === player).length >= 2) continue;
 		const held = playableDice(s, player);
 		if (held.length === 0) continue;
 		if (playsFor(s, player, held, pairsOpen(s, player)).length === 0) {

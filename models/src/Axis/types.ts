@@ -86,13 +86,14 @@ export interface Options {
 	/** Who leads each cycle after the first (Light leads it): `alternate`, or the side the Force favors (`force`; an even Force alternates). */
 	leadRule: 'alternate' | 'force';
 	/**
-	 * How each cycle's four dice are played. `snake`: no pick: the side to
-	 * play takes a die from the roll and plays it at once, lead, other,
-	 * other, lead; a side's first die may be played with a second as a double
-	 * (the lead's double ends their cycle). `draft`: the four are picked
-	 * first, lead, other, other, lead, then played lead, other, lead, other.
+	 * How each cycle's four dice are played. Either way the sides play them
+	 * in turn, lead, other, lead, other. `roll`: no pick: the side to play
+	 * takes a die from the roll and plays it at once; a side's first die may
+	 * be played with a second as a double, which is their two dice for the
+	 * cycle (the other side then plays the rest). `draft`: the four are
+	 * picked first, lead, other, other, lead (a snake draft), then played.
 	 */
-	dice: 'snake' | 'draft';
+	dice: 'roll' | 'draft';
 	/** What a Nuke may take: `any` piece of yours, or only your Atoms (`atom`). */
 	nuke: 'any' | 'atom';
 	/**
@@ -109,21 +110,29 @@ export interface Options {
 	pull: 'count' | 'net' | 'half' | 'piece';
 	/** Whether a lifting ray (or a nova) that reaches your Atom pulls the Force 1 (`on`), or passes it by (`off`). */
 	atomPull: 'on' | 'off';
+	/**
+	 * Whether the next cycle's four dice are rolled a cycle early and shown
+	 * face up (`on`, the Horizon), or rolled as their cycle starts (`off`).
+	 * Either way each cycle gets the same dice from the game's seed; the
+	 * Horizon only shows them sooner. The last cycle has none.
+	 */
+	horizon: 'off' | 'on';
 }
 
 /** The cycle limit's range. */
 export const CYCLE_CAP = { min: 12, max: 256 } as const;
 
 /**
- * The rules. `v3.20` is the current draft, and the only one the engine
+ * The rules. `v3.21` is the current draft, and the only one the engine
  * plays (the drafts before it are in git history and their rulebooks in
- * docs/): the tier ladder, conduction, Atoms warp, the Spin, and dice played
- * straight off the roll.
+ * docs/): the tier ladder, conduction, Atoms warp, the Spin, dice played
+ * straight off the roll in turn, and a start with a Rune each.
  *
- * Each cycle four dice are rolled (Fire, Water, Earth, Air, Wild, Spin), and
- * the sides take them one at a time and play each at once, lead, other,
- * other, lead; a side's first die may go with a second as a double (a Nuke,
- * a double Spin), and the lead's double ends their cycle. A Spin turns a
+ * Each side starts with one Rune, Dark's opposite Light's through the
+ * centre. Each cycle four dice are rolled (Fire, Water, Earth, Air, Wild,
+ * Spin), and the sides take them one at a time and play each at once, lead,
+ * other, lead, other; a side's first die may go with a second as a double (a
+ * Nuke, a double Spin), and that is their two dice for the cycle. A Spin turns a
  * quadrant a quarter turn clockwise, squares and pieces together (Spin and
  * Spin, or Spin and a Wild, a half turn); the quadrant must hold a piece.
  * A die plays only on its element's squares (a Wild anywhere). Seed an empty
@@ -142,22 +151,23 @@ export const CYCLE_CAP = { min: 12, max: 256 } as const;
  * broken step). No die targets their pieces. Forcebreak at 8, Atommate, or
  * the most Atoms after 24 cycles.
  */
-export const PRESETS: Record<'v3.20', Options> = {
-	'v3.20': {
+export const PRESETS: Record<'v3.21', Options> = {
+	'v3.21': {
 		forceTarget: 8,
 		cycleCap: 24,
 		layout: 'random',
 		orbit: 'off',
 		leadRule: 'alternate',
-		dice: 'snake',
+		dice: 'roll',
 		nuke: 'any',
 		pull: 'count',
 		atomPull: 'on',
+		horizon: 'off',
 	},
 };
 
 /** The current rules draft: the default for new games, and what the variants change. */
-export const CURRENT_DRAFT = 'v3.20' as const;
+export const CURRENT_DRAFT = 'v3.21' as const;
 
 export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
 
@@ -167,9 +177,11 @@ export const DEFAULT_OPTIONS: Options = PRESETS[CURRENT_DRAFT];
  * rays through your Cores without lifting them); the others keep their
  * letters. C turns the ring at each cycle's end (Orbit) as well; D keeps each element to a quadrant; E gives each cycle's lead to the
  * side the Force favors; F wins by Forcebreak at 9; G picks all four dice
- * before anyone plays (v3.19's draft); H Nukes only Atoms; I moves the
+ * before anyone plays (v3.19's draft, a snake: lead, other, other, lead);
+ * H Nukes only Atoms; I moves the
  * Force by Pulls alone, each spending a piece of yours for its tier (no
- * Nukes, and no Atoms pulling).
+ * Nukes, and no Atoms pulling); J shows the next cycle's dice a cycle early
+ * (the Horizon).
  */
 export const VARIANTS = {
 	'A · As drafted': {},
@@ -180,6 +192,7 @@ export const VARIANTS = {
 	'G · Draft first': { dice: 'draft' },
 	'H · Atom Nukes': { nuke: 'atom' },
 	'I · Pull pieces': { pull: 'piece' },
+	'J · Horizon': { horizon: 'on' },
 } as const satisfies Record<string, Partial<Options>>;
 
 export type VariantName = keyof typeof VARIANTS;
@@ -189,10 +202,11 @@ export const OPTION_CHOICES = {
 	layout: ['random', 'quadrants'],
 	orbit: ['ring', 'off'],
 	leadRule: ['alternate', 'force'],
-	dice: ['snake', 'draft'],
+	dice: ['roll', 'draft'],
 	nuke: ['any', 'atom'],
 	pull: ['count', 'net', 'half', 'piece'],
 	atomPull: ['on', 'off'],
+	horizon: ['off', 'on'],
 } as const satisfies { [K in keyof Options]?: readonly Options[K][] };
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(n)));
@@ -254,6 +268,8 @@ export interface State {
 	phase: Phase;
 	/** This cycle's four dice. */
 	dice: Die[];
+	/** The next cycle's faces, shown a cycle early (`horizon: on`); empty otherwise, and in the last cycle. */
+	horizon: Face[];
 	/** The side whose decision it is (a pick or an action). */
 	turn: PlayerSide;
 	/** Index into the current phase's order of play. */

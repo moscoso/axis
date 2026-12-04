@@ -51,7 +51,7 @@ and run them in the background.
   (the compiler checks). Keep the options few: when a draft settles, fold or
   cut the options it no longer needs, and tag the commit before cutting old
   rules (`v3.17-final` holds every draft before v3.18, `v3.18-final` v3.18,
-  `v3.19-final` v3.19).
+  `v3.19-final` v3.19, `v3.20-final` v3.20).
 - `examples.ts` is the rules by example, checked by `examples.spec.ts` and
   shown in the app's Rules screen; update them with the rules.
 - The words: PICK, SEED, GROW, SPIN (a Spin die turning your piece's

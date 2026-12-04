@@ -47,7 +47,7 @@ export const OPTION_GROUPS = [
                 key: 'pull',
                 label: 'A Pull moves the Force',
                 choices: [
-                    { value: 'count', label: 'By your pieces', title: "v3.20: by your pieces on the die's element (a Wild your best, a Spin 1)" },
+                    { value: 'count', label: 'By your pieces', title: "v3.21: by your pieces on the die's element (a Wild your best, a Spin 1)" },
                     { value: 'net', label: 'By your lead', title: "By how many more pieces you have than they do on the die's element (none when you aren't ahead)" },
                     { value: 'half', label: 'By half', title: "By half your pieces on the die's element, rounded up" },
                     { value: 'piece', label: 'Spend a piece', title: "Variant I: one die takes your piece off the board, for its tier (a Rune 1, a Spar 2, a Core 3; not an Atom). Then only Pulls move the Force: no Nukes, and Atoms don't pull" },
@@ -57,7 +57,7 @@ export const OPTION_GROUPS = [
                 key: 'atomPull',
                 label: 'A ray at your Atom',
                 choices: [
-                    { value: 'on', label: 'Pulls 1', title: 'v3.20: a lifting ray at your Atom pulls the Force 1' },
+                    { value: 'on', label: 'Pulls 1', title: 'v3.21: a lifting ray at your Atom pulls the Force 1' },
                     { value: 'off', label: 'Passes by', title: 'Your Atoms pull nothing' },
                 ],
             },
@@ -70,7 +70,7 @@ export const OPTION_GROUPS = [
                 key: 'orbit',
                 label: "The ring turns at each cycle's end",
                 choices: [
-                    { value: 'off', label: 'Still', title: 'v3.20: the board stays still (a Spin die turns a quadrant)' },
+                    { value: 'off', label: 'Still', title: 'v3.21: the board stays still (a Spin die turns a quadrant)' },
                     { value: 'ring', label: 'The ring', title: 'Variant C: the outer twelve squares turn one place clockwise with their pieces' },
                 ],
             },
@@ -78,7 +78,7 @@ export const OPTION_GROUPS = [
                 key: 'layout',
                 label: 'Elements',
                 choices: [
-                    { value: 'random', label: 'Random', title: "v3.20: each element's four squares scattered, a new board each game" },
+                    { value: 'random', label: 'Random', title: "v3.21: each element's four squares scattered, a new board each game" },
                     { value: 'quadrants', label: 'Quadrants', title: 'Variant D: a quadrant to each element' },
                 ],
             },
@@ -91,7 +91,7 @@ export const OPTION_GROUPS = [
                 key: 'nuke',
                 label: 'A Nuke takes',
                 choices: [
-                    { value: 'any', label: 'Any piece', title: 'v3.20: any piece of yours, for Force by its tier' },
+                    { value: 'any', label: 'Any piece', title: 'v3.21: any piece of yours, for Force by its tier' },
                     { value: 'atom', label: 'Atoms only', title: 'Variant H: only your Atoms can be Nuked' },
                 ],
             },
@@ -104,8 +104,16 @@ export const OPTION_GROUPS = [
                 key: 'dice',
                 label: 'The dice',
                 choices: [
-                    { value: 'snake', label: 'Off the roll', title: 'v3.20: no pick: lead, other, other, lead, each taking a die as they play it; your first die may go with a second' },
-                    { value: 'draft', label: 'Drafted', title: 'Variant G: picked from the pool first (lead, other, other, lead), then played lead, other, lead, other' },
+                    { value: 'roll', label: 'Off the roll', title: 'v3.21: no pick: lead, other, lead, other, each taking a die as they play it; your first die may go with a second' },
+                    { value: 'draft', label: 'Drafted', title: 'Variant G: picked from the pool first in a snake draft (lead, other, other, lead), then played lead, other, lead, other' },
+                ],
+            },
+            {
+                key: 'horizon',
+                label: 'The next dice',
+                choices: [
+                    { value: 'off', label: 'Unseen', title: 'v3.21: each cycle rolls its dice as it starts' },
+                    { value: 'on', label: 'Horizon', title: "Variant J: the next cycle's four dice wait face up, a cycle early" },
                 ],
             },
             {

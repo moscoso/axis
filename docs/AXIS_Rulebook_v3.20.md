@@ -1,5 +1,10 @@
 # AXIS — Rules Draft v3.20: Spin, off the roll
 
+> **Superseded.** [v3.21, A Rune each, in turn](./AXIS_Rulebook_v3.21.md) is
+> now the only rule set the engine plays: each side starts with one Rune and
+> no Atom, and the dice off the roll go lead, other, lead, other. v3.20 is
+> kept to read; to play it, check out the git tag `v3.20-final`.
+
 > **Build note.** This is the rules source for the engine's `v3.20` preset,
 > the default for every new game and the only rule set the engine plays. It
 > is [v3.19, The tier ladder](./AXIS_Rulebook_v3.19.md) with a new face on

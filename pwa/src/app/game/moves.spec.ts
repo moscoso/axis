@@ -23,7 +23,7 @@ function lightWithFire(pieces: [string, 'light' | 'dark', Axis.Tier][], options:
     return s;
 }
 
-describe('the moves the HUD offers (v3.20)', () => {
+describe('the moves the HUD offers (v3.21)', () => {
     // Light's Rune on A1, Spar on B1, Core on A2 and Atom on D4; Dark's Rune on C3.
     const board: [string, 'light' | 'dark', Axis.Tier][] = [
         ['A1', 'light', 'rune'],

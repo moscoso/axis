@@ -13,13 +13,12 @@ import { DEFAULT_OPTIONS, Piece, Position, State } from './types';
 export function applyEvent(s: State, e: GameEvent): void {
 	switch (e.type) {
 		case 'Game Started': {
-			const { seed, options, elements, atoms, runes, rngCursor, players } = e.payload;
+			const { seed, options, elements, runes, rngCursor, players } = e.payload;
 			Object.assign(s, emptyState(), { lastEvents: s.lastEvents, lastEffects: s.lastEffects });
 			s.phase = 'pick';
 			s.players = players ? { ...players } : null;
 			s.options = { ...options };
 			s.board = buildBoard(elements);
-			for (const a of atoms) s.board[a.position.row][a.position.col].piece = { owner: a.owner, tier: 'atom' };
 			for (const r of runes) s.board[r.position.row][r.position.col].piece = { owner: r.owner, tier: 'rune' };
 			s.rngSeed = seed;
 			s.rngCursor = rngCursor;
@@ -31,6 +30,7 @@ export function applyEvent(s: State, e: GameEvent): void {
 			return;
 		case 'Dice Rolled':
 			s.dice = e.payload.faces.map((face, id) => ({ id, face, owner: null, used: false }));
+			s.horizon = [...e.payload.horizon];
 			s.rngCursor = e.payload.rngCursor;
 			return;
 		case 'Turn Started':
@@ -138,6 +138,7 @@ export function emptyState(): State {
 		lead: 'light',
 		phase: 'setup',
 		dice: [],
+		horizon: [],
 		turn: 'light',
 		step: 0,
 		lost: { light: 0, dark: 0 },
@@ -159,6 +160,7 @@ export function cloneState(state: State): State {
 		...state,
 		board: state.board.map(row => row.map(cell => ({ ...cell, piece: cell.piece ? { ...cell.piece } : null }))),
 		dice: state.dice.map(d => ({ ...d })),
+		horizon: [...state.horizon],
 		lost: { ...state.lost },
 		broken: { ...(state.broken ?? { light: 0, dark: 0 }) },
 		lastEvents: [],

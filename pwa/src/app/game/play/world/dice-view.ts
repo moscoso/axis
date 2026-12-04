@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Axis, PlayerSide } from 'axis-models';
 import { faceRemap, simulateThrow, TrayBox } from './dice-physics';
-import { DIE, Layout, RACK_TOP, rackSlot } from './layout';
+import { DIE, HORIZON_DEPTH, Layout, RACK_TOP, rackSlot } from './layout';
 import { GROW_COLOR, NUKE_COLOR, SEED_COLOR, SPIN_COLOR } from './mark-colors';
 import { beveledSlab, chamferedCube, flatOutline, flatPlane } from './piece-geometry';
 import { spinArrow } from './textures';
@@ -41,6 +41,32 @@ const CHAMFER = 0.06;
 /** Physics frames that flatten a die at the end of a throw (see dice-physics.ts). */
 const SETTLE_FRAMES = 9;
 const SIDES: readonly PlayerSide[] = ['light', 'dark'];
+/** The Horizon's dice (variant J): smaller than the tray's, a little apart, on a low ledge. */
+const HZ_SCALE = 0.75;
+const HZ_GAP = 0.7;
+const LEDGE_TOP = 0.1;
+/** The Horizon's line on a light table (the Sanctum's marble), painted rather than lit, in each side's color. */
+const HORIZON_PAINT: Record<PlayerSide, string> = { light: '#b98f3c', dark: '#6a4ae0' };
+
+/** The side that leads the cycle after `state`'s, when it is known now: the other side, unless the Force decides it. */
+const nextLeadOf = (state: Axis.State): PlayerSide | null => (state.options.leadRule === 'alternate' ? (state.lead === 'light' ? 'dark' : 'light') : null);
+
+/** A short engraved word for the Horizon's ledge, white on clear (tinted by its material), spaced wide. */
+function ledgeLabel(text: string): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.font = '600 30px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text.split('').join(String.fromCharCode(8202, 8202)), 256, 34);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return texture;
+}
 
 /**
  * How bright a face glyph's core is (linear luminance; bloom starts near 1).
@@ -437,6 +463,29 @@ export class DiceView {
     private gathering = false;
     /** Set by a layout change so the next snap re-tidies the tray. */
     private relaid = false;
+    /**
+     * The Horizon (variant J): a low ledge past the tray where the next
+     * cycle's dice wait face up, over a line of light in the color of the
+     * side that will lead them, with its name below. It shows only in a game
+     * with the Horizon, and its line goes dark in the last cycle.
+     */
+    private readonly horizonGroup = new THREE.Group();
+    private horizonOn = false;
+    private horizonDice: DieMesh[] = [];
+    private horizonLead: PlayerSide | null = null;
+    /** A flare along the line as new dice come up, decaying in `tick`. */
+    private horizonFlare = 0;
+    private readonly horizonColor = new THREE.Color();
+    // Drawn in light (added) over dark stone; painted over a light table, where added light would not show.
+    private readonly horizonLine = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, blending: LIGHT_TABLE() ? THREE.NormalBlending : THREE.AdditiveBlending });
+    private readonly horizonLabel = new THREE.MeshBasicMaterial({
+        map: ledgeLabel('NEXT CYCLE'),
+        color: LIGHT_TABLE() ? '#7d6634' : '#c9a25a',
+        transparent: true,
+        opacity: LIGHT_TABLE() ? 0.75 : 0.6,
+        depthWrite: false,
+        blending: LIGHT_TABLE() ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
 
     // Furniture materials live as long as the view; geometry is rebuilt per layout.
     // The tray's and racks' stone: the table's marble in the Sanctum (a copy, as this view disposes its own), else glossy dark stone.
@@ -455,6 +504,10 @@ export class DiceView {
         light: this.poolMaterial(RUNE_GLOW.light),
         dark: this.poolMaterial(RUNE_GLOW.dark),
     };
+    /** The soft light the Horizon's line spills over its ledge. */
+    private readonly horizonGlow: THREE.MeshBasicMaterial = LIGHT_TABLE()
+        ? new THREE.MeshBasicMaterial({ map: this.kit.poolTexture, transparent: true, opacity: 0, depthWrite: false })
+        : this.poolMaterial('#ffcf7a');
     /** Each rack socket's outline, lit while a picked die could go there (one material per socket, for its own brightness). */
     private readonly socketMarks: Record<PlayerSide, THREE.MeshBasicMaterial[]> = {
         light: [0, 1].map(() => this.markMaterial(RUNE_GLOW.light)),
@@ -478,7 +531,7 @@ export class DiceView {
 
     constructor() {
         this.computeFaceOrientations();
-        this.group.add(this.furniture);
+        this.group.add(this.furniture, this.horizonGroup);
         for (let i = 0; i < 2; i++) this.sigils.push({ mesh: this.makeSigil(), for: null });
     }
 
@@ -642,8 +695,174 @@ export class DiceView {
             glow.scale.set(4.4, 1, 2.2);
             glow.renderOrder = 1;
         }
+
+        // ─── The Horizon's ledge: a low plinth with four small sockets, a line of light in front of them, and its name ───
+        for (const child of [...this.horizonGroup.children]) {
+            this.horizonGroup.remove(child);
+            if (child instanceof THREE.Mesh && child.geometry !== this.kit.decal) child.geometry.dispose();
+        }
+        const h = layout.horizon;
+        add(this.horizonGroup, new THREE.Mesh(beveledSlab(h.length, HORIZON_DEPTH, LEDGE_TOP, { radius: 0.14, bevel: 0.03 }), [this.obsidian, this.obsidian]), h.center.x, 0, h.center.z);
+        for (let i = 0; i < 4; i++) {
+            const at = this.horizonSlot(i);
+            add(
+                this.horizonGroup,
+                new THREE.Mesh(beveledSlab(0.64, 0.64, 0.028, { radius: 0.05, bevel: 0.01, hole: { w: 0.55, d: 0.55, radius: 0.04 } }), [this.brass, this.gunmetal]),
+                at.x,
+                LEDGE_TOP,
+                at.z
+            );
+        }
+        const lineGeo = new THREE.PlaneGeometry(h.length - 0.3, 0.05);
+        lineGeo.rotateX(-Math.PI / 2);
+        add(this.horizonGroup, new THREE.Mesh(lineGeo, this.horizonLine), h.center.x, LEDGE_TOP + 0.004, h.center.z + 0.2, 'none').renderOrder = 3;
+        const spill = add(this.horizonGroup, new THREE.Mesh(this.kit.decal, this.horizonGlow), h.center.x, LEDGE_TOP + 0.003, h.center.z + 0.05, 'none');
+        spill.scale.set(h.length * 1.15, 1, HORIZON_DEPTH * 1.3);
+        spill.renderOrder = 2;
+        const labelGeo = new THREE.PlaneGeometry(2.6, 0.325);
+        labelGeo.rotateX(-Math.PI / 2);
+        add(this.horizonGroup, new THREE.Mesh(labelGeo, this.horizonLabel), h.center.x, LEDGE_TOP + 0.004, h.center.z + 0.42, 'none').renderOrder = 3;
         this.relaid = true;
         if (state) this.snap(state);
+    }
+
+    /** Where the Horizon's die `i` (0–3) rests on its ledge. */
+    private horizonSlot(i: number): THREE.Vector3 {
+        const h = this.layout.horizon;
+        return new THREE.Vector3(h.center.x + (i - 1.5) * HZ_GAP, LEDGE_TOP + (DIE * HZ_SCALE) / 2, h.center.z - 0.12);
+    }
+
+    /** A die on the Horizon's ledge, showing `face`: smaller, dimmer, and not one you can take. */
+    private makeHorizonDie(i: number, face: Axis.Face): DieMesh {
+        const die = new DieMesh(100 + i, face, this.kit, SLOT_FACES);
+        die.floorY = LEDGE_TOP;
+        die.home.copy(this.horizonSlot(i));
+        die.homeQ.copy(this.faceQ[die.topSlot]);
+        die.mesh.position.copy(die.home);
+        die.mesh.quaternion.copy(die.homeQ);
+        die.mesh.scale.setScalar(HZ_SCALE);
+        die.setDim(0.2);
+        this.group.add(die.mesh);
+        return die;
+    }
+
+    private clearHorizon(): void {
+        for (const die of this.horizonDice) {
+            this.group.remove(die.mesh);
+            die.dispose();
+        }
+        this.horizonDice = [];
+    }
+
+    /** Shows the Horizon as `state` has it, with no animation: the ledge in a game with one, and the next cycle's dice on it (none once the game is over). */
+    snapHorizon(state: Axis.State): void {
+        this.horizonOn = state.options.horizon === 'on';
+        this.horizonLead = nextLeadOf(state);
+        const faces = this.horizonOn && state.phase !== 'game-over' ? state.horizon : [];
+        const same = this.horizonDice.length === faces.length && this.horizonDice.every((d, i) => d.face === faces[i]);
+        if (!same || this.relaid) {
+            this.clearHorizon();
+            this.horizonDice = faces.map((face, i) => this.makeHorizonDie(i, face));
+        }
+        for (const die of this.horizonDice) {
+            die.animating = false;
+            die.mesh.position.copy(die.home);
+            die.mesh.quaternion.copy(die.homeQ);
+            die.mesh.scale.setScalar(HZ_SCALE);
+        }
+    }
+
+    /**
+     * The next cycle's dice come up on the Horizon's ledge: the line flares
+     * in the next lead's color and each die swells out of its socket in
+     * turn. In the last cycle there are none, and the line goes dark.
+     */
+    async riseHorizon(faces: Axis.Face[], lead: PlayerSide | null, animator: Animator, reducedMotion: boolean): Promise<void> {
+        this.horizonOn = true;
+        this.horizonLead = lead;
+        this.clearHorizon();
+        const dice = faces.map((face, i) => this.makeHorizonDie(i, face));
+        this.horizonDice = dice;
+        if (!dice.length) return;
+        this.horizonFlare = 1;
+        if (reducedMotion) return;
+        for (const die of dice) {
+            die.animating = true;
+            die.mesh.scale.setScalar(0.001);
+        }
+        await Promise.all(
+            dice.map(async (die, i) => {
+                if (!(await animator.wait(0.1 + i * 0.12))) return;
+                this.sound?.play('dice-hit', { volume: 0.16, rate: 1.35 + i * 0.07 });
+                die.flash = 0.6;
+                const from = die.home.clone().setY(LEDGE_TOP);
+                await animator.tween(
+                    0.42,
+                    k => {
+                        die.mesh.position.lerpVectors(from, die.home, Math.min(1, k));
+                        die.mesh.scale.setScalar(Math.max(0.001, HZ_SCALE * k));
+                    },
+                    ease.outBack
+                );
+            })
+        );
+        for (const die of dice) {
+            die.animating = false;
+            die.mesh.position.copy(die.home);
+            die.mesh.scale.setScalar(HZ_SCALE);
+        }
+    }
+
+    /**
+     * The cycle turns under the Horizon: the dice waiting on its ledge lift
+     * off one by one, arc over into the tray and grow to full size as they
+     * land, face up as they were shown. No throw: their faces were known.
+     */
+    private async fromHorizon(faces: Axis.Face[], animator: Animator, reducedMotion: boolean): Promise<void> {
+        const from = this.horizonDice.map(d => ({ at: d.mesh.position.clone(), q: d.mesh.quaternion.clone() }));
+        this.clearHorizon();
+        this.clear();
+        this.relaid = false;
+        this.rolling = true;
+        const dice = faces.map((face, id) => this.add(id, face));
+        dice.forEach((die, i) => {
+            die.floorY = TRAY_FLOOR;
+            this.tidyTrayHome(die, i, dice.length);
+            die.animating = true;
+            die.mesh.position.copy(from[i].at);
+            die.mesh.quaternion.copy(from[i].q);
+            die.mesh.scale.setScalar(HZ_SCALE);
+        });
+        const at = new THREE.Vector3();
+        await Promise.all(
+            dice.map(async (die, i) => {
+                if (!reducedMotion && !(await animator.wait(i * 0.09))) return;
+                const done = await animator.tween(
+                    reducedMotion ? 0.25 : 0.6,
+                    k => {
+                        at.lerpVectors(from[i].at, die.home, k);
+                        if (!reducedMotion) at.y += Math.sin(k * Math.PI) * 1.1;
+                        die.mesh.position.copy(at);
+                        die.mesh.quaternion.slerpQuaternions(from[i].q, die.homeQ, k);
+                        die.mesh.scale.setScalar(HZ_SCALE + (1 - HZ_SCALE) * k);
+                    },
+                    ease.inOutCubic
+                );
+                if (!done) return;
+                die.flash = 0.55;
+                die.squash = 1;
+                this.sound?.play('dice-hit', { volume: 0.45, rate: 0.95 + i * 0.05 });
+            })
+        );
+        this.rolling = false;
+        dice.forEach((die, i) => {
+            die.mesh.position.copy(die.home);
+            die.mesh.quaternion.copy(die.homeQ);
+            die.mesh.scale.setScalar(1);
+            die.animating = false;
+            die.reveal = 1;
+            die.offerWait = 0.2 + i * 0.12;
+        });
     }
 
     /** Places every die where `state` says, with no animation. */
@@ -689,6 +908,7 @@ export class DiceView {
             die.mesh.quaternion.copy(die.homeQ);
             die.mesh.visible = !die.gone;
         }
+        this.snapHorizon(state);
         this.rolling = false;
         this.relaid = false;
     }
@@ -741,7 +961,10 @@ export class DiceView {
      * Throws new dice into the tray; each lands showing its engine face. While
      * they tumble every face glows dimly; as each settles, its rolled face lights.
      */
-    async roll(faces: Axis.Face[], animator: Animator, reducedMotion: boolean): Promise<void> {
+    async roll(faces: Axis.Face[], animator: Animator, reducedMotion: boolean, fromHorizon = false): Promise<void> {
+        if (fromHorizon && this.horizonDice.length === faces.length && this.horizonDice.every((d, i) => d.face === faces[i])) {
+            return this.fromHorizon(faces, animator, reducedMotion);
+        }
         this.clear();
         this.relaid = false;
         this.rolling = true;
@@ -1188,6 +1411,27 @@ export class DiceView {
             const free = this.sigils.filter(sg => !isLit(sg.for)).sort((a, b) => a.mesh.material.opacity - b.mesh.material.opacity)[0];
             if (free) free.for = die;
         }
+        // The Horizon: its line burns in the next lead's color (gold while the Force has yet to decide), and dims to an
+        // ember in the last cycle, with no dice to show; the dice waiting on it glow softly, each at its own pace.
+        this.horizonGroup.visible = this.horizonOn;
+        if (this.horizonOn) {
+            this.horizonFlare = Math.max(0, this.horizonFlare - dt * 1.3);
+            const lit = this.horizonDice.length ? 1 : 0.12;
+            const paint = LIGHT_TABLE();
+            this.horizonColor.set(this.horizonLead ? (paint ? HORIZON_PAINT : RUNE_GLOW)[this.horizonLead] : paint ? '#9c8450' : '#ffcf7a');
+            this.horizonLine.color.copy(this.horizonColor).multiplyScalar(paint ? 1 : 1.5);
+            this.horizonLine.opacity = Math.min(1, lit * (0.6 + 0.2 * breathe) + this.horizonFlare * 0.5);
+            this.horizonGlow.color.copy(this.horizonColor);
+            this.horizonGlow.opacity = lit * (0.1 + 0.04 * breathe) + this.horizonFlare * 0.16;
+            this.horizonDice.forEach((die, i) => {
+                die.flash = Math.max(0, die.flash - dt * 1.8);
+                die.reveal = 1;
+                die.topLevel = 0.4 + (reducedMotion ? 0 : 0.07 * Math.sin(this.time * 1.7 + i * 1.3));
+                die.sideLevel = 0.05;
+                die.applyLight();
+            });
+        }
+
         this.sigils.forEach(sigil => {
             const on = isLit(sigil.for);
             const mat = sigil.mesh.material;
@@ -1203,6 +1447,9 @@ export class DiceView {
 
     dispose(): void {
         this.clear();
+        this.clearHorizon();
+        this.horizonLabel.map?.dispose();
+        for (const m of [this.horizonLine, this.horizonLabel, this.horizonGlow]) m.dispose();
         this.kit.dispose();
         this.guideGhost?.material.dispose();
         for (const m of [this.obsidian, this.gunmetal, this.brass, this.trayInlay, this.rackInlay.light, this.rackInlay.dark, this.rackPool.light, this.rackPool.dark, ...this.socketMarks.light, ...this.socketMarks.dark]) m.dispose();

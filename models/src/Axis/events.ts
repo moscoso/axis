@@ -55,23 +55,26 @@ export const passedThrough = (ray: WaveRay): number => (ray.end === 'edge' ? ray
 
 interface Payloads {
 	/**
-	 * `elements`: each square's element. `atoms` and `runes`: each side's
-	 * starting Atom and Rune. `rngCursor`: draws already used to lay out the
-	 * board. `players`: who plays each side at a hosted table; null in local
-	 * play.
+	 * `elements`: each square's element. `runes`: each side's starting Rune.
+	 * `rngCursor`: draws already used to lay out the board. `players`: who
+	 * plays each side at a hosted table; null in local play.
 	 */
 	'Game Started': {
 		seed: number;
 		options: Options;
 		elements: Element[][];
-		atoms: { position: Position; owner: PlayerSide }[];
 		runes: { position: Position; owner: PlayerSide }[];
 		rngCursor: number;
 		players: Record<PlayerSide, string> | null;
 	};
 	'Cycle Started': { cycle: number; lead: PlayerSide };
-	/** `faces[i]` is the face of die `i`. `rngCursor` is the cursor after the roll. */
-	'Dice Rolled': { cycle: number; faces: Face[]; rngCursor: number };
+	/**
+	 * `faces[i]` is the face of die `i`. `horizon`: the next cycle's faces,
+	 * shown now (`horizon: on`; empty otherwise and in the last cycle), and
+	 * under the Horizon this cycle's `faces` are the ones the last roll showed.
+	 * `rngCursor` is the cursor after the roll.
+	 */
+	'Dice Rolled': { cycle: number; faces: Face[]; horizon: Face[]; rngCursor: number };
 	/** The next decision: `player` picks or acts at `step` of that phase's order. */
 	'Turn Started': { player: PlayerSide; phase: 'pick' | 'act'; step: number };
 	/** `forced`: a pick with no choice (the last die, every die left alike, or every die when the dice are rolled, not drafted), handed to the player whose pick it was. */

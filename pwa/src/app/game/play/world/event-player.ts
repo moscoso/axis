@@ -72,6 +72,9 @@ export interface Stage {
  * one. It owns no scene objects; it moves the world's (its {@link Stage}).
  */
 export class EventPlayer {
+    /** The lead of the cycle being played, from its Cycle Started: the Horizon's line shows who leads the next. */
+    private cycleLead: PlayerSide = 'light';
+
     constructor(private readonly w: Stage) {}
 
     async play(events: Axis.GameEvent[], generation: number): Promise<void> {
@@ -476,6 +479,7 @@ export class EventPlayer {
                 return;
             case 'Cycle Started': {
                 const { cycle, lead } = e.payload;
+                this.cycleLead = lead;
                 // The Force decides who leads; say so, since it changes from cycle to cycle.
                 const force = this.w.force.current;
                 const why =
@@ -497,16 +501,28 @@ export class EventPlayer {
                 return;
             }
             case 'Dice Rolled': {
-                this.w.callbacks.narrate('Rolling the dice…');
-                await this.w.dice.roll(e.payload.faces, a, this.w.reducedMotion);
-                this.w.callbacks.narrate(`Rolled ${e.payload.faces.map(Axis.faceName).join(', ')}.`);
+                const { cycle, faces, horizon } = e.payload;
+                const options = this.w.shown?.options;
+                // Under the Horizon the cycle plays the dice its ledge showed: they come in from there, and the next cycle's rise in their place.
+                const underHorizon = options?.horizon === 'on';
+                const fromHorizon = underHorizon && cycle > 1;
+                this.w.callbacks.narrate(fromHorizon ? 'The Horizon’s dice come into play…' : 'Rolling the dice…');
+                await this.w.dice.roll(faces, a, this.w.reducedMotion, fromHorizon);
+                this.w.callbacks.narrate(`${fromHorizon ? 'In play' : 'Rolled'}: ${faces.map(Axis.faceName).join(', ')}.`);
+                if (underHorizon) {
+                    const next = options?.leadRule === 'alternate' ? (this.cycleLead === 'light' ? 'dark' : 'light') : null;
+                    await this.w.dice.riseHorizon(horizon, next, a, this.w.reducedMotion);
+                    this.w.callbacks.narrate(
+                        horizon.length ? `On the Horizon for cycle ${cycle + 1}: ${horizon.map(Axis.faceName).join(', ')}.` : 'The last cycle: nothing on the Horizon.'
+                    );
+                }
                 await a.wait(0.25);
                 return;
             }
             case 'Die Picked': {
                 const { player, dieId, face, forced } = e.payload;
                 // Straight off the roll, a die is taken as it is played.
-                const played = this.w.shown?.options.dice === 'snake';
+                const played = this.w.shown?.options.dice === 'roll';
                 this.w.callbacks.narrate(
                     forced
                         ? `${side(player)} takes ${Axis.faceName(face)}: no choice left.`

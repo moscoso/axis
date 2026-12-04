@@ -10,7 +10,7 @@ import { actOrder, applyAction, coordName, createGame, legalActions, validateAct
 import { Action, CURRENT_DRAFT, DEFAULT_OPTIONS, Element, ELEMENTS, Face, normalizeOptions, Options, Position, PRESETS, State, Tier, TIERS, VARIANTS } from './types';
 
 /**
- * v3.20, the only draft: its moves' edges, the cycle, the seven options and
+ * v3.21, the only draft: its moves' edges, the cycle, the eight options and
  * whole games. The codex's examples (examples.spec.ts) show each rule on a
  * board. Squares go by internal test names: "B2" is { row: 1, col: 1 },
  * rows from the top (players see A1 at Light's bottom left; `sq` converts).
@@ -38,9 +38,9 @@ const types = (s: State) => s.lastEvents.map(e => e.type);
 /**
  * A cycle-1 position on the fixed map, Light leading, at an action step with
  * the given dice and pieces. The dice are held, as drafted, and the ring
- * turns (as before v3.20), unless `options` say otherwise: the moves' own
- * rules are the same either way. The snake (play straight off the roll) has
- * its own tests below.
+ * turns (as it did before v3.20), unless `options` say otherwise: the moves' own
+ * rules are the same either way. Play straight off the roll has its own
+ * tests below.
  */
 const position = (spec: { step: number; dice: DieSpec[]; pieces?: Piece[]; force?: number; cycle?: number; options?: Partial<Options> }): State => {
 	const s = createGame(1, { dice: 'draft', orbit: 'ring', ...spec.options });
@@ -72,13 +72,13 @@ const has = (s: State, a: Action) => legalActions(s).some(x => JSON.stringify(x)
 const names = (list: Position[]) => list.map(p => 'ABCD'[p.col] + (p.row + 1)).sort();
 const text = (s: State) => logOf(s.lastEvents)[0].text;
 
-describe('AXIS v3.20', () => {
+describe('AXIS v3.21', () => {
 	describe('the rules', () => {
-		it('are one draft, v3.20, with seven options for the table', () => {
-			expect(Object.keys(PRESETS)).to.deep.equal(['v3.20']);
-			expect(CURRENT_DRAFT).to.equal('v3.20');
-			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.20']);
-			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', leadRule: 'alternate', dice: 'snake', nuke: 'any', pull: 'count', atomPull: 'on' });
+		it('are one draft, v3.21, with eight options for the table', () => {
+			expect(Object.keys(PRESETS)).to.deep.equal(['v3.21']);
+			expect(CURRENT_DRAFT).to.equal('v3.21');
+			expect(DEFAULT_OPTIONS).to.equal(PRESETS['v3.21']);
+			expect(DEFAULT_OPTIONS).to.deep.equal({ forceTarget: 8, cycleCap: 24, layout: 'random', orbit: 'off', leadRule: 'alternate', dice: 'roll', nuke: 'any', pull: 'count', atomPull: 'on', horizon: 'off' });
 			expect(createGame(1).options).to.deep.equal(DEFAULT_OPTIONS);
 		});
 
@@ -90,12 +90,12 @@ describe('AXIS v3.20', () => {
 			}
 		});
 
-		it('keeps options to the seven: anything else dropped, a bad value back to its default, numbers in range', () => {
+		it('keeps options to the eight: anything else dropped, a bad value back to its default, numbers in range', () => {
 			const old = { sparSeed: true, wrapWaves: false, wrap: 'atoms', growByTier: false, pickOrder: 'alternate' } as unknown as Partial<Options>;
 			expect(normalizeOptions(old)).to.deep.equal(DEFAULT_OPTIONS);
-			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', dice: 'roll', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
+			const bad = { layout: 'pinwheel', orbit: 'pieces', leadRule: 'trailing', dice: 'snake', forceTarget: '9', cycleCap: Number.NaN } as unknown as Partial<Options>;
 			expect(normalizeOptions(bad)).to.deep.equal(DEFAULT_OPTIONS);
-			const all = { layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom', pull: 'net', atomPull: 'off' } as const;
+			const all = { layout: 'quadrants', orbit: 'ring', leadRule: 'force', dice: 'draft', nuke: 'atom', pull: 'net', atomPull: 'off', horizon: 'on' } as const;
 			expect(normalizeOptions(all)).to.include(all);
 			expect([0, 7.6, 500].map(forceTarget => normalizeOptions({ forceTarget }).forceTarget)).to.deep.equal([1, 8, 99]);
 			expect([0, 5, 30, 1000].map(cycleCap => normalizeOptions({ cycleCap }).cycleCap)).to.deep.equal([256, 12, 30, 256]);
@@ -103,15 +103,13 @@ describe('AXIS v3.20', () => {
 	});
 
 	describe('setup', () => {
-		it('deals an Atom and a Rune each, Dark\'s opposite Light\'s through the centre, and Light leads cycle 1', () => {
+		it('deals a Rune each, Dark\'s opposite Light\'s through the centre, and Light leads cycle 1', () => {
 			for (const seed of [1, 2, 3, 4, 5]) {
 				const s = createGame(seed);
-				const find = (owner: PlayerSide, tier: Tier) => s.board.flat().find(c => c.piece?.owner === owner && c.piece.tier === tier)!.position;
-				expect(s.board.flat().filter(c => c.piece).map(c => `${c.piece!.owner} ${c.piece!.tier}`).sort()).to.deep.equal(['dark atom', 'dark rune', 'light atom', 'light rune']);
-				for (const tier of ['atom', 'rune'] as const) {
-					const l = find('light', tier);
-					expect(find('dark', tier), tier).to.deep.equal({ row: 3 - l.row, col: 3 - l.col });
-				}
+				const find = (owner: PlayerSide) => s.board.flat().find(c => c.piece?.owner === owner)!.position;
+				expect(s.board.flat().filter(c => c.piece).map(c => `${c.piece!.owner} ${c.piece!.tier}`).sort()).to.deep.equal(['dark rune', 'light rune']);
+				const l = find('light');
+				expect(find('dark')).to.deep.equal({ row: 3 - l.row, col: 3 - l.col });
 				expect(s.lead).to.equal('light');
 			}
 		});
@@ -410,9 +408,9 @@ describe('AXIS v3.20', () => {
 		});
 	});
 
-	describe('the snake: dice played straight off the roll', () => {
+	describe('dice played straight off the roll', () => {
 		/** Cycle 1 straight off the roll, Light leading, the pool's faces set to `faces`, and `pieces` on the board. */
-		const snake = (faces: Face[], pieces: Piece[] = []): State => {
+		const roll = (faces: Face[], pieces: Piece[] = []): State => {
 			const s = createGame(1);
 			s.dice = s.dice.map((d, i) => ({ ...d, face: faces[i] }));
 			for (const [name, owner, tier] of pieces) s.board[at(name).row][at(name).col].piece = { owner, tier };
@@ -422,8 +420,8 @@ describe('AXIS v3.20', () => {
 		const doubles = (s: State) => legalActions(s).filter(a => 'dieIds' in a && a.dieIds.length === 2);
 		const seed = (s: State, dieId: number): Action => legalActions(s).find(a => a.type === 'seed' && a.dieId === dieId)!;
 
-		it('takes a die as it is played: lead, other, other, lead, the lead leading the next cycle\'s other way round', () => {
-			let s = snake(['fire', 'water', 'air', 'earth']);
+		it('takes a die as it is played: lead, other, lead, other, the other leading the next cycle', () => {
+			let s = roll(['fire', 'water', 'air', 'earth']);
 			const turns: string[] = [];
 			for (let i = 0; i < 4; i++) {
 				turns.push(`${s.turn} ${s.step}`);
@@ -432,20 +430,20 @@ describe('AXIS v3.20', () => {
 				const id = 'dieId' in a ? a.dieId : a.dieIds[0];
 				if (i < 3) expect(s.dice.find(d => d.id === id)!.owner).to.equal(turns[i].split(' ')[0]);
 			}
-			expect(turns).to.deep.equal(['light 0', 'dark 1', 'dark 2', 'light 3']);
-			expect([s.cycle, s.lead, s.turn, s.phase]).to.deep.equal([2, 'dark', 'dark', 'act']);
+			expect(turns).to.deep.equal(['light 0', 'dark 1', 'light 2', 'dark 3']);
+			expect([s.cycle, s.lead, s.turn, s.step, s.phase]).to.deep.equal([2, 'dark', 'dark', 0, 'act']);
 		});
 
 		it('opens a double only with a side\'s first die: a lead who doubles is done, and the other plays the last two', () => {
-			let s = snake(['spin', 'wild', 'fire', 'fire'], [['A1', 'light', 'rune']]);
+			let s = roll(['spin', 'wild', 'fire', 'fire'], [['A1', 'light', 'rune']]);
 			const spin = doubles(s).find(a => a.type === 'spin')!;
 			expect(spin.dieIds).to.deep.equal([0, 1]);
 			s = applyAction(s, spin);
 			expect(only(s, 'Die Picked').map(d => d.dieId)).to.deep.equal([0, 1]);
 			expect([s.turn, s.step]).to.deep.equal(['dark', 1]);
-			// Dark may play the two one by one (or both at once, had they a piece on Fire to Nuke).
+			// Dark may play the two one by one (or both at once, had they a piece on Fire to Nuke): the lead's turn between is passed over.
 			s = applyAction(s, single(s));
-			expect([s.turn, s.step]).to.deep.equal(['dark', 2]);
+			expect([s.turn, s.step]).to.deep.equal(['dark', 3]);
 			expect(doubles(s)).to.deep.equal([]);
 			s = applyAction(s, single(s));
 			// The lead already played their two: the cycle is over.
@@ -453,19 +451,53 @@ describe('AXIS v3.20', () => {
 		});
 
 		it('refuses a double after a side\'s first die', () => {
-			let s = snake(['fire', 'water', 'spin', 'wild']);
-			s = applyAction(s, seed(s, 0));
-			const dark = seed(s, 1) as Extract<Action, { type: 'seed' }>;
-			s = applyAction(s, dark);
-			expect([s.turn, s.step]).to.deep.equal(['dark', 2]);
-			expect(validateAction(s, { type: 'spin', dieIds: [2, 3], target: dark.target })).to.match(/only with your first die of the cycle/);
-			expect(has(s, { type: 'spin', dieIds: [2], target: dark.target })).to.equal(true);
+			let s = roll(['fire', 'water', 'spin', 'wild']);
+			const light = seed(s, 0) as Extract<Action, { type: 'seed' }>;
+			s = applyAction(s, light);
+			s = applyAction(s, seed(s, 1));
+			expect([s.turn, s.step]).to.deep.equal(['light', 2]);
+			expect(validateAction(s, { type: 'spin', dieIds: [2, 3], target: light.target })).to.match(/only with your first die of the cycle/);
+			expect(has(s, { type: 'spin', dieIds: [2], target: light.target })).to.equal(true);
 		});
 
 		it('logs the play, not a pick', () => {
-			const s = applyAction(snake(['wild', 'water', 'air', 'earth']), { type: 'pull', dieIds: [0] });
+			const s = applyAction(roll(['wild', 'water', 'air', 'earth']), { type: 'pull', dieIds: [0] });
 			expect(types(s).slice(0, 2)).to.deep.equal(['Die Picked', 'Dice Pulled']);
 			expect(text(s)).to.match(/^Light pulls \+1 with Wild\./);
+		});
+	});
+
+	describe('the Horizon (variant J)', () => {
+		const faces = (s: State) => s.dice.map(d => d.face);
+
+		it("shows the next cycle's dice a cycle early, and that cycle plays them: the same dice as without it", () => {
+			const rng = mulberry32(5);
+			let on = createGame(5, { horizon: 'on' });
+			let off = createGame(5);
+			expect(off.horizon).to.deep.equal([]);
+			expect(on.horizon).to.have.length(4);
+			expect(faces(on)).to.deep.equal(faces(off));
+			for (let cycle = 1; cycle <= 3; cycle++) {
+				const shown = [...on.horizon];
+				while (on.cycle === cycle) {
+					const action = chooseBotAction(on, rng);
+					on = applyAction(on, action);
+					off = applyAction(off, action);
+				}
+				expect(faces(on), `cycle ${cycle + 1}`).to.deep.equal(shown);
+				expect(faces(off), `cycle ${cycle + 1}`).to.deep.equal(shown);
+				expect(on.horizon, `cycle ${cycle + 1}`).to.have.length(4);
+			}
+			expect(logOf(on.lastEvents).map(l => l.text).join(' ')).to.match(/Rolled \w+, \w+, \w+, \w+\. On the Horizon: \w+, \w+, \w+, \w+\.$/);
+		});
+
+		it('shows nothing in the last cycle', () => {
+			const rng = mulberry32(2);
+			let s: State = { ...createGame(2, { horizon: 'on', cycleCap: 12 }), cycle: 11 };
+			const shown = [...s.horizon];
+			while (s.cycle === 11) s = applyAction(s, chooseBotAction(s, rng));
+			expect([s.cycle, s.horizon]).to.deep.equal([12, []]);
+			expect(faces(s)).to.deep.equal(shown);
 		});
 	});
 
@@ -734,7 +766,8 @@ describe('AXIS v3.20', () => {
 			expect(types(s).slice(0, 3)).to.deep.equal(['Game Started', 'Cycle Started', 'Dice Rolled']);
 			const [started] = only(s, 'Game Started');
 			expect(started.seed).to.equal(7);
-			expect([started.atoms.length, started.runes.length]).to.deep.equal([2, 2]);
+			expect(started.runes.length).to.equal(2);
+			expect(started).not.to.have.property('atoms');
 			expect(only(s, 'Dice Rolled')[0].faces).to.deep.equal(s.dice.map(d => d.face));
 		});
 	});

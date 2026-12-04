@@ -9,7 +9,7 @@
 
 > **Build note.** This is the rules source for the engine's `v3.19` preset,
 > the default for every new game and the only rule set the engine plays. It
-> is [v3.18, Power by tier](./AXIS_Rulebook_v3.18.md) with a new ladder:
+> is v3.18, Power by tier (its rulebook is at the git tag `v3.18-final`) with a new ladder:
 >
 > - **Every Grow sends rays, more as the tier rises:** a Rune + rays; a
 >   Spar or a Core + and × rays; an Atom + and × rays that warp. The Atom's

@@ -588,7 +588,7 @@ export class AtomView {
 
     /**
      * Hides every Atom at once, then after `delay` raises them one by one
-     * (a new game's starting Atoms). `onEach` fires as each begins to grow.
+     * (the Atoms on a board just shown). `onEach` fires as each begins to grow.
      */
     async appear(animator: Animator, reducedMotion: boolean, delay: number, onEach?: (key: number, owner: PlayerSide) => void): Promise<void> {
         // A newer intro (a new game started during this one) owns the Atoms from then on.

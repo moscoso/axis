@@ -5,14 +5,40 @@ designed, so older entries call it that), newest first: its rules (the engine
 in `models/src/Axis/`), the board that plays them (`pwa/`) and the
 online server. Each rules draft has a rulebook that explains it in full
 (the last three are in [`docs/`](./docs); the earlier ones, with the engine
-that played them, are at the git tags `v3.17-final`, `v3.18-final` and
-`v3.19-final`);
+that played them, are at the git tags `v3.17-final`, `v3.18-final`,
+`v3.19-final` and `v3.20-final`);
 this file says what changed and what it means for play.
 
 There are no releases yet, so entries are grouped by date. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+
+### Rules draft v3.21: A Rune each, in turn
+
+Rules draft v3.21 ([rulebook](./docs/AXIS_Rulebook_v3.21.md)) replaces
+v3.20 as the only rule set the engine plays. Two changes:
+
+- **A Rune each:** each side starts with one Rune, Dark's opposite Light's
+  through the centre, and no Atom. Every Atom on the board was built.
+- **In turn:** the dice are still played straight off the roll, but the
+  sides alternate, lead, other, lead, other, instead of lead, other, other,
+  lead. Your first die may still go with a second; that is your two for the
+  cycle, and the other side plays the rest. The draft (variant G) still
+  picks lead, other, other, lead, a snake draft, then plays in turn.
+- The dice option's off-the-roll setting is now called `roll` (it was
+  `snake`, a name that belongs to the draft's pick).
+- **Variant J · Horizon** (`horizon: on`): each cycle's four dice are rolled
+  a cycle early and shown face up, so the next cycle's dice, and who will
+  lead them, are known all through this one. A seed rolls the same dice
+  either way; the Horizon only shows them sooner, and the last cycle shows
+  none. In the app they wait on a low ledge past the tray (below it in
+  portrait) over a line lit in the next lead's color; when the cycle ends
+  they arc into the tray and the next four rise. The look-ahead bot
+  searches through the cycle the Horizon shows.
+- Saves from v3.20 move aside to `axis.playtests.before-v3.21` (and
+  `axis.rulesets.before-v3.21`); the git tag `v3.20-final` plays them. The
+  v3.18 rulebook leaves `docs/` (it is at the git tag `v3.18-final`).
 
 ### Rules draft v3.20: Spin, off the roll
 
@@ -104,7 +130,7 @@ further as a piece rises:
 
 ### Rules draft v3.18: Power by tier
 
-Rules draft v3.18 ([rulebook](./docs/AXIS_Rulebook_v3.18.md)) is now the only
+Rules draft v3.18 (its rulebook is at the git tag `v3.18-final`) is now the only
 rule set the engine plays. It is v3.17 with a Grow that does more as its
 piece rises:
 

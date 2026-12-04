@@ -5,7 +5,7 @@ import { DieUse, WaveRay } from './events';
 import { Action, Cell, Die, Element, ELEMENTS, Ending, Face, isElement, Position, State, Tier } from './types';
 
 /**
- * Rules draft v3.20: the moves with dice, their waves, the Pull and the
+ * Rules draft v3.21: the moves with dice, their waves, the Pull and the
  * board's helpers. (`rules.ts` runs the cycle around them.)
  *
  * - The faces: Fire, Water, Earth, Air, Wild and Spin. An element die plays
@@ -592,24 +592,17 @@ export function nextLead(s: State): PlayerSide {
 }
 
 /**
- * The starting Atoms and Runes, drawn from the game's seed from `cursor` on:
- * Light's Atom on a random square and Dark's opposite it through the centre;
- * Light's Rune on a random empty square and Dark's opposite it. Returns how
- * many draws were used: five, two of them spare, so the deal lines up with
- * the drafts' before it.
+ * The starting Runes, drawn from the game's seed from `cursor` on: Light's
+ * on a random square and Dark's opposite it through the centre (no square is
+ * its own mirror on a 4×4 board). Returns how many draws were used: five,
+ * four of them spare, so each seed rolls the same dice as in the drafts
+ * before.
  */
-export function dealSetup(seed: number, cursor: number): { atoms: { position: Position; owner: PlayerSide }[]; runes: { position: Position; owner: PlayerSide }[]; used: number } {
-	const [a, , , d] = draws(seed, cursor, 5);
+export function dealSetup(seed: number, cursor: number): { runes: { position: Position; owner: PlayerSide }[]; used: number } {
+	const [d] = draws(seed, cursor, 5);
 	const square = (index: number): Position => ({ row: Math.floor(index / 4), col: index % 4 });
-	// No square is its own mirror on a 4×4 board.
-	const atom = Math.floor(a * 16);
-	const free = Array.from({ length: 16 }, (_, i) => i).filter(i => i !== atom && i !== 15 - atom);
-	const rune = free[Math.floor(d * free.length)];
+	const rune = Math.floor(d * 16);
 	return {
-		atoms: [
-			{ position: square(atom), owner: 'light' },
-			{ position: square(15 - atom), owner: 'dark' },
-		],
 		runes: [
 			{ position: square(rune), owner: 'light' },
 			{ position: square(15 - rune), owner: 'dark' },

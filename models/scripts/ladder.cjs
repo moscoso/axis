@@ -112,8 +112,8 @@ const diceOf = action => (action.dieIds ?? (action.dieId !== undefined ? [action
  * was the cycle's first. Played straight off the roll, a play is the pick.
  */
 function notePick(st, before, action, pickIndex) {
-	const snake = before.options.dice === 'snake';
-	if ((before.phase === 'pick' && action.type === 'pick') || (snake && before.phase === 'act')) {
+	const offTheRoll = before.options.dice === 'roll';
+	if ((before.phase === 'pick' && action.type === 'pick') || (offTheRoll && before.phase === 'act')) {
 		const pool = before.dice.filter(d => d.owner === null && !d.used);
 		if (new Set(pool.map(d => d.face)).size < 2) return;
 		const taken = action.type === 'pick' ? [action.dieId] : diceOf(action);

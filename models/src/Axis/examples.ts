@@ -106,20 +106,20 @@ export function exampleState(example: RuleExample, base: Options = DEFAULT_OPTIO
 		const { row, col } = squareOf(square);
 		s.board[row][col].piece = { owner, tier };
 	}
-	const snake = s.options.dice === 'snake';
+	const offTheRoll = s.options.dice === 'roll';
 	const faces: { face: Face; owner: PlayerSide | null; used: boolean; use?: 'seed' | 'grow'; pulled?: boolean }[] = [
-		...example.dice.map(face => ({ face, owner: snake ? null : ('light' as const), used: false })),
-		{ face: 'wild', owner: snake && !example.endsCycle ? null : 'dark', used: !!example.endsCycle },
+		...example.dice.map(face => ({ face, owner: offTheRoll ? null : ('light' as const), used: false })),
+		{ face: 'wild', owner: offTheRoll && !example.endsCycle ? null : 'dark', used: !!example.endsCycle },
 		...(example.spent ?? []).map(use => ({ face: 'wild' as const, owner: 'light' as const, used: true, ...(use === 'pull' ? { pulled: true } : { use }) })),
 	];
 	// The dice left over are out of play: off the roll, set aside (so neither side's count of dice is full).
-	while (faces.length < 4) faces.push({ face: 'wild', owner: snake ? null : 'dark', used: true });
+	while (faces.length < 4) faces.push({ face: 'wild', owner: offTheRoll ? null : 'dark', used: true });
 	s.dice = faces.map((d, id) => ({ id, ...d }));
 	s.phase = 'act';
 	s.lead = 'light';
 	s.turn = 'light';
-	// Straight off the roll, a die Light already played makes this Light's last turn of the snake.
-	s.step = snake && example.spent?.length ? 3 : 0;
+	// Straight off the roll, a die Light already played makes this Light's second turn (lead, other, lead, other).
+	s.step = offTheRoll && example.spent?.length ? 2 : 0;
 	s.cycle = 1;
 	s.force = example.force ?? 0;
 	s.lastEvents = [];

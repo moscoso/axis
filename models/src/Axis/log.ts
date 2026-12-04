@@ -36,7 +36,10 @@ export function logOf(events: GameEvent[]): LogEntry[] {
 				line(null, `Cycle ${cycle}: ${sideName(e.payload.lead)} leads.`);
 				break;
 			case 'Dice Rolled':
-				if (out.length) out[out.length - 1].text += ` Rolled ${e.payload.faces.map(faceName).join(', ')}.`;
+				if (out.length) {
+					out[out.length - 1].text += ` Rolled ${e.payload.faces.map(faceName).join(', ')}.`;
+					if (e.payload.horizon.length) out[out.length - 1].text += ` On the Horizon: ${e.payload.horizon.map(faceName).join(', ')}.`;
+				}
 				break;
 			case 'Die Picked': {
 				const { player, face, forced } = e.payload;

@@ -106,14 +106,14 @@ export const STORAGE = {
 } as const;
 
 /**
- * Where games and rule sets saved under drafts before v3.20 are set aside
- * (the git tags `v3.17-final`, `v3.18-final` and `v3.19-final` play them).
- * Those set aside earlier stay under `axis.playtests.before-v3.18` and
- * `axis.playtests.before-v3.19`.
+ * Where games and rule sets saved under drafts before v3.21 are set aside
+ * (the git tags `v3.17-final` to `v3.20-final` play them; each save from
+ * v3.20 on names its draft). Those set aside earlier stay under
+ * `axis.playtests.before-v3.18`, `before-v3.19` and `before-v3.20`.
  */
 const ARCHIVE = {
-    ruleSets: 'axis.rulesets.before-v3.20',
-    playtests: 'axis.playtests.before-v3.20',
+    ruleSets: 'axis.rulesets.before-v3.21',
+    playtests: 'axis.playtests.before-v3.21',
 } as const;
 
 /** Old records are dropped past this many, so storage stays small. */

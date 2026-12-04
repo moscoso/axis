@@ -26,7 +26,7 @@ CommonJS in `models/dist` for Node (the server, the tests) and ES modules in
 
 ## AXIS
 
-AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.20, Spin, off the roll](./docs/AXIS_Rulebook_v3.20.md). Four dice (Fire, Water, Earth, Air, Wild and Spin) are played straight off the roll, lead, other, other, lead. A die Seeds an empty square (a new piece, its tier by your pieces around it), Grows a piece of yours (it sends rays by its tier: a Rune + rays, a Spar or a Core + and × rays, an Atom rays that warp through the board's edges), Spins one (its quadrant turns, and it acts from where it lands) or Pulls the Force; a pair Nukes any piece of yours. Your Cores and Atoms conduct your rays on, and your Atoms pull the Force when your rays reach them. [v3.19](./docs/AXIS_Rulebook_v3.19.md) and [v3.18](./docs/AXIS_Rulebook_v3.18.md) stay to read. Its rules engine and bot live
+AXIS is a 4×4 game of Runes, Spars, Cores and Atoms; the current rules draft is [v3.21, A Rune each, in turn](./docs/AXIS_Rulebook_v3.21.md). Each side starts with one Rune. Four dice (Fire, Water, Earth, Air, Wild and Spin) are played straight off the roll in turn, lead, other, lead, other. A die Seeds an empty square (a new piece, its tier by your pieces around it), Grows a piece of yours (it sends rays by its tier: a Rune + rays, a Spar or a Core + and × rays, an Atom rays that warp through the board's edges), Spins one (its quadrant turns, and it acts from where it lands) or Pulls the Force; a pair Nukes any piece of yours. Your Cores and Atoms conduct your rays on, and your Atoms pull the Force when your rays reach them. [v3.20](./docs/AXIS_Rulebook_v3.20.md) and [v3.19](./docs/AXIS_Rulebook_v3.19.md) stay to read. Its rules engine and bot live
 in `models/src/Axis/`. To play it locally against the bot or
 pass-and-play, with no server or login needed:
 
@@ -63,8 +63,8 @@ needs one restart; if a page ever runs old rules, stop the server, delete
 The earlier AXIS game (v18, dice & chains on a 6×6 board) was removed after the
 tag `v18-final`; check that tag out to see or run it. The engine plays only
 the current draft: the earlier 4×4 drafts (v19, then v2.0 to v3.17), their rulebooks,
-their options and saved games are at the tag `v3.17-final` (v3.18 and v3.19 at
-`v3.18-final` and `v3.19-final`), and only the last three rulebooks stay in `docs/`. The 4×4 game was
+their options and saved games are at the tag `v3.17-final` (v3.18, v3.19 and v3.20 at
+`v3.18-final`, `v3.19-final` and `v3.20-final`), and only the last three rulebooks stay in `docs/`. The 4×4 game was
 code-named Meridian while it was designed, so older rulebook drafts, changelog
 entries and commits call it that.
 
